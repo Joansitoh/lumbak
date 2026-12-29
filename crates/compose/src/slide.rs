@@ -164,9 +164,7 @@ impl Slide {
 
 impl Drop for Slide {
     fn drop(&mut self) {
-        if let Ok(p) = self.holder.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.holder));
-        }
+        crate::let_go(&self.holder);
     }
 }
 

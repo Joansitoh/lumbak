@@ -286,9 +286,7 @@ impl Glow {
 
 impl Drop for Glow {
     fn drop(&mut self) {
-        if let Ok(p) = self.place.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.place));
-        }
+        crate::let_go(&self.place);
     }
 }
 

@@ -349,7 +349,9 @@ impl Bar {
             Some(f) if f.rows.sight * self.each() < all => f.rows.sight * self.each(),
             _ => n - n % self.each(),
         };
-        let most = slot * ((all - before).min(self.each()) - 1) as f32;
+        // (One of those that can't may be in the hand all the same: it stays where it is.)
+        let there = all.saturating_sub(before).clamp(1, self.each());
+        let most = slot * (there - 1) as f32;
         let along = first + x.clamp(0.0, most);
         let (to_x, to_y) = self.pair((along, 0.0));
         self.tiles[n].put(to_x, to_y)?;
@@ -368,7 +370,7 @@ impl Bar {
             if let Over::On(k) = over && !comes { self.ring(painter, k)? } else { self.ring_off()? }
         }
         // (From another row it comes into this one, not to the end of the one before nor the start of the next.)
-        let here = |to: usize| to.clamp(before, (before + self.each().min(all - before)) - 1);
+        let here = |to: usize| to.clamp(before, before + there - 1);
         Ok(match over {
             Over::Place(to) if here(to) != n => Some((n, here(to))),
             // (A fast hand got there without passing the others: the place is beside that app.)

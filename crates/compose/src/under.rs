@@ -37,6 +37,7 @@ impl Under {
         self.visual.Children()?.InsertAtTop(what)
     }
 
+    /// (With all it holds, which goes along.)
     fn leave(&self) {
         if let Ok(p) = self.visual.Parent() {
             _ = p.Children().and_then(|c| c.Remove(&self.visual));
@@ -51,6 +52,6 @@ impl Under {
 
 impl Drop for Under {
     fn drop(&mut self) {
-        self.leave();
+        crate::let_go(&self.visual);
     }
 }

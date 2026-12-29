@@ -168,6 +168,7 @@ pub fn moves() -> bool {
 
 impl Drop for Window {
     fn drop(&mut self) {
+        crate::empty(&self.root);
         unsafe { _ = DestroyWindow(self.hwnd) };
     }
 }

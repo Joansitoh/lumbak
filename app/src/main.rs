@@ -28,7 +28,7 @@
 //!                           made-up songs: it opens by clicks posted to itself, goes through what it can show and goes back (some 24 s; see `fake_player`). No player, no sound and no server is asked anything
 //!   --fake-float            the big player with a made-up song leaves its bar by itself, is dragged about, shows its lyrics and goes back (some
 //!                           13 s; see `fake_float`). As `--fake-player`, nothing real is asked anything
-//!   --fake-panels [times]   with `--trial`: each panel of the first bar and the Start menu open and shut, calmly and then fast, and when each
+//!   --fake-panels [times]   (0: from one to the next with no rest, until the trial ends) with `--trial`: each panel of the first bar and the Start menu open and shut, calmly and then fast, and when each
 //!                           did is said, for measuring (some 27 s a time; see `hand::pace`). No song and no notification is read
 //!   --still                 the waves of what is playing don't move, and nothing is listened to: for measuring rest
 //!   --fake-quick            the same of the quick settings: a made-up PC, its tiles on and off, their lists and pages, and
@@ -5289,7 +5289,7 @@ fn run() -> Result<()> {
                 // As a game changes the mode, Windows refuses for a while what it always does: a taskbar doesn't end for
                 // that. All is made again in a moment, and if that fails too, later each time.
                 Err(e) => {
-                    eprintln!("lumbak: {e}, in message {:#x}", m.message); // (never what came with it: it may be a key)
+                    eprintln!("lumbak: {e}, in message {:#x} [{}]", m.message, bars.iter().map(Bar::doing).collect::<Vec<_>>().join("; ")); // (never what came with it: it may be a key)
                     afresh = true;
                     if settling == 0 {
                         // (An option just chosen that makes it fail twice will go on doing so. The next one starts without it.)

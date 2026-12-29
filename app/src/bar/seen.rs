@@ -1,7 +1,7 @@
 //! For tests: a bar on a monitor that isn't there, as a picture. With `LUMBAK_SHOTS` naming a folder they are kept there, for
 //! somebody to look at.
 use super::*;
-use lumbak_compose::{Shot, shaded, shot};
+use lumbak_compose::{Look as Look2, Shot, shaded, shot};
 use lumbak_core::settings::{Look, Settings};
 use lumbak_platform::wins::Win;
 
@@ -111,4 +111,214 @@ impl Seen {
 /// second and the tests at its side measure what they see.
 pub fn looked_at(t: &Seen, name: &str) -> Result<()> {
     if std::env::var_os("LUMBAK_SHOTS").is_some() { t.seen(name).map(|_| ()) } else { Ok(()) }
+}
+
+/// Anything in any order, for a good while: nothing is used once Windows has closed it with what it was in. `LUMBAK_SEED` and
+/// `LUMBAK_STEPS` say another way and how long.
+#[test]
+fn nothing_is_used_once_what_held_it_is_gone() {
+    use lumbak_core::pill::{Greeting, Notification, Track};
+    use lumbak_core::settings::Glass;
+    let of = |name: &str, or: u32| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (mut seed, steps) = (of("LUMBAK_SEED", 7), of("LUMBAK_STEPS", 60));
+    let slow = of("LUMBAK_SLOW", 0); // (ms at most from one thing to the next: what takes its time gets to end)
+    let mut dice = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as usize % n
+    };
+    fn any(dice: &mut impl FnMut(usize) -> usize, look: Look, position: Edge) -> Settings {
+        use lumbak_core::settings::{Load, News, Overflow, StartMenu, StartSide, ValueLook};
+        let values = [ValueLook::Numbers, ValueLook::Rings, ValueLook::Charts];
+        let widgets = [Widget::Load, Widget::Ai, Widget::Devices, Widget::Notes, Widget::Talk].into_iter().filter(|_| dice(4) > 0).collect();
+        Settings {
+            look, position, widgets,
+            notifications: if dice(2) == 0 { News::Own } else { News::default() },
+            overflow: if dice(2) == 0 { Overflow::Compress } else { Overflow::Scroll },
+            start_menu: if dice(2) == 0 { StartMenu::Tile } else { StartMenu::Pill },
+            start_side: if dice(2) == 0 { StartSide::Start } else { StartSide::End },
+            load_look: values[dice(3)], ai_look: values[dice(3)],
+            app_names: dice(3) == 0, clock_in_status: dice(3) == 0, calendar_on_clock: dice(2) == 0, pointer_light: dice(2) == 0,
+            clock_seconds: dice(2) == 0, lock_bar: dice(5) == 0, corners: (dice(5) * 25) as u8, bar_blur: (dice(3) * 40) as u8,
+            load_values: Load::ALL.into_iter().map(|(load, _)| load).filter(|_| dice(3) > 0).collect(),
+            ..Settings::default()
+        }
+    }
+    let network = lumbak_platform::status::Network { kind: lumbak_platform::status::NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
+    // (Somebody's own options, as they export them: `LUMBAK_OPTIONS` names the file. Only their options: not what they have pinned.)
+    let theirs = std::env::var("LUMBAK_OPTIONS").ok().and_then(|path| std::fs::read_to_string(path).ok()).map(|text| lumbak_core::carry::read(&text, &Settings::default(), &Default::default(), "").expect("their options").0);
+    let mut fell = Vec::new();
+    for look in [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+        for edge in [Edge::Bottom, Edge::Left] {
+            if theirs.as_ref().is_some_and(|own| (own.look, own.position) != (look, edge)) {
+                continue;
+            }
+            let islands_glass = if dice(2) == 0 { Glass::Blur } else { Glass::Liquid };
+            let mut t = Seen::on(theirs.clone().unwrap_or_else(|| Settings { islands_glass, ..any(&mut dice, look, edge) }), 1.0, SIZE).unwrap();
+            t.bar.look(if islands_glass == Glass::Liquid { Look2::Liquid } else { Look2::Glass }).unwrap();
+            let sound = Sound::new(&t.painter).unwrap();
+            let mut start = super::start::Start::of_nobody();
+            let (mut loads, mut plans) = (Vec::new(), Vec::new());
+            for (load, _) in lumbak_core::settings::Load::ALL { widget::go(&mut loads, &t.painter, lumbak_core::load::Thing { load, drive: None }, 0.4).unwrap(); }
+            for (ai, _) in crate::ai::made_up_plans() { widget::go(&mut plans, &t.painter, ai, 0.6).unwrap(); }
+            let mut free: Option<Bar> = None;
+            let one = Track { title: "A made-up song".into(), artist: "Nobody".into(), app: Seen::app(1), playing: true };
+            let day = Home { among: None, greeting: "Hello", date: "Today", time: "12:34", today: lumbak_core::month::Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track: Some(&one), cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
+            let now = || player::Now { cover: None, previous: true, next: true, shuffle: Some(true), repeat: None, sound: Some((3, 0.6, false)), lyrics: None };
+            let mut past: Vec<String> = Vec::new();
+            for _ in 0..steps {
+                let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+                let at = match edge {
+                    Edge::Left => (dice(70) as f32, dice(h) as f32),
+                    _ => (dice(w) as f32, (h - 1 - dice(70)) as f32),
+                };
+                let (what, went) = match dice(64) {
+                    0..9 => {
+                        // (Half the time over whatever is open.)
+                        let at = if dice(2) == 0 { at } else { (dice(w) as f32, dice(h) as f32) };
+                        let loose = free.as_mut().map_or(Ok(()), |f| f.point(Some(at)));
+                        (format!("point {at:?}"), loose.and_then(|()| t.bar.point(Some(at))))
+                    }
+                    9 => ("point away".into(), t.bar.point(None)),
+                    10 => ("tidy".into(), { t.bar.tidy(); free.iter_mut().for_each(Bar::tidy); Ok(()) }),
+                    11..14 => {
+                        let many = 1 + dice(40);
+                        let front = 1 + dice(60) as isize;
+                        let apps: Vec<Button> = (0..many).map(|n| Button { app: Seen::app(n), windows: (0..dice(4)).map(|k| Win { hwnd: (n * 4 + k + 1) as isize, title: format!("{n} {k}"), app: Seen::app(n), minimized: false }).collect(), recent: 0 }).collect();
+                        (format!("show {many}"), t.bar.show(&t.painter, &mut t.icons, &apps, front))
+                    }
+                    14..16 => match t.bar.hit(at.0, at.1) {
+                        Some(hit @ Hit::App(n)) => (format!("peek {n}"), t.bar.peek(&t.engine, &t.painter, Some((hit, "A name")), &[(1, "one"), (2, "two")][..dice(3)])),
+                        _ => ("peek none".into(), t.bar.peek(&t.engine, &t.painter, None, &[])),
+                    },
+                    16 => {
+                        let rect = RECT { left: 100, top: 100, right: 500, bottom: 400 };
+                        let on = dice(2) == 0;
+                        (format!("gaze {on}"), t.bar.gaze(&t.engine, &t.painter, on.then_some((1, rect))))
+                    }
+                    17 => ("press".into(), t.bar.press(Some(at)).and_then(|()| t.bar.press(None))),
+                    18 => ("drawer".into(), t.bar.drawer(&t.engine, &t.painter)),
+                    19 => {
+                        let to = [None, Some(Panel::Home), Some(Panel::Quick), Some(Panel::Month), Some(Panel::Drawer)][dice(5)];
+                        (format!("open {}", to.map_or("none", |to| match to { Panel::Home => "home", Panel::Quick => "quick", Panel::Month => "month", _ => "drawer" })), t.bar.open(to))
+                    }
+                    20 => {
+                        let n = dice(6);
+                        let sign = |k: usize| Sign { key: format!("t{k}"), icon: Arc::new(icon(16, 0x30A0E0)) };
+                        (format!("sign {n}"), t.bar.sign(&t.painter, [(0..n / 2).map(sign).collect(), (3..3 + n).map(sign).collect(), Vec::new()], "\u{E839}\u{E767}"))
+                    }
+                    21 => {
+                        t.bar.grasp(at.0, at.1);
+                        let along = if edge == Edge::Left { at.1 } else { at.0 };
+                        let mut went = Ok(());
+                        for k in 0..4 { went = went.and_then(|()| t.bar.haul(&t.painter, along + 40.0 * k as f32).map(|_| ())); }
+                        ("drag".into(), went.and_then(|()| t.bar.let_go().map(|_| ())))
+                    }
+                    22 => {
+                        let chosen = theirs.clone().unwrap_or_else(|| Settings { islands_glass, ..any(&mut dice, look, edge) });
+                        ("set".into(), t.bar.set(&chosen))
+                    }
+                    23 => {
+                        let n = dice(4) as u32;
+                        let note = Notification { id: n, title: "Somebody".into(), text: "Something a little longer, 123456".into(), sender: Seen::app(1), call: false, code: None };
+                        let notice = notice::Notice { note: &note, name: "Made-up mail", extra: None, more: dice(3), until: None };
+                        (format!("notice {n}"), t.bar.notice(&t.painter, (n > 0).then_some(&notice), &mut t.icons))
+                    }
+                    24..26 => {
+                        let face = match dice(3) {
+                            0 => Face::Media(one.clone()),
+                            1 => Face::Volume(lumbak_core::pill::Volume { level: 40, muted: false }),
+                            _ => Face::Idle(Greeting::Morning),
+                        };
+                        ("say".into(), t.bar.say(&face, &mut t.icons, None))
+                    }
+                    26 => ("home".into(), t.bar.head(&t.painter, &day, &mut t.icons).and_then(|()| t.bar.open(Some(Panel::Home)))),
+                    27 => ("play".into(), t.bar.play_big(&t.painter, &day, now(), &mut t.icons)),
+                    28 => ("shrink".into(), t.bar.shrink()),
+                    29 => match free.take() {
+                        None if t.bar.playing() => {
+                            let went = Bar::free(&t.engine, &t.painter, &sound, &t.bar, t.bar.big_at()).and_then(|mut f| {
+                                f.take_player(&mut t.bar)?;
+                                t.bar.emptied()?;
+                                let to = t.bar.rests_at(t.bar.player_size());
+                                f.comes_at(to)?;
+                                free = Some(f);
+                                Ok(())
+                            });
+                            ("off".into(), went)
+                        }
+                        Some(mut f) if t.bar.opened().is_none() && !t.bar.flat() => ("back".into(), t.bar.takes_in(&mut f).map(|()| t.bar.bin(f))),
+                        Some(f) => ("loose gone".into(), { t.bar.bin(f); Ok(()) }),
+                        None => ("nothing".into(), Ok(())),
+                    },
+                    30 | 31 => {
+                        let about = Button { app: Seen::app(1), windows: vec![Win { hwnd: 2, title: "one".into(), app: Seen::app(1), minimized: false }], recent: 0 };
+                        let on = Hit::App(0);
+                        let about = menu::About { on, name: "An app", of: menu::Of::App(&about, true) };
+                        ("menu".into(), if dice(3) == 0 { t.bar.menu_away() } else { t.bar.menu(&t.engine, &t.painter, at, (dice(2) == 0).then_some(&about)) })
+                    }
+                    32 | 33 => ("start".into(), t.bar.start(&t.engine, &t.painter, &mut start, &[])),
+                    34 => ("look".into(), t.bar.look(if dice(2) == 0 { Look2::Liquid } else { Look2::Glass })),
+                    35..43 => {
+                        let widget = [Widget::Load, Widget::Load, Widget::Ai, Widget::Devices, Widget::Notes][dice(5)];
+                        let opens = dice(3) > 0;
+                        let told = match widget {
+                            Widget::Load => { let mut h = crate::load::Loads::made_up(|_| {}).history; if dice(2) == 0 { h.heats.clear(); } t.bar.busy(&t.painter, &h, &loads).and_then(|()| t.bar.history(&t.painter, &h)) }
+                            Widget::Ai => { let p = crate::ai::made_up_plans(); let n = dice(p.len() + 1); t.bar.plans(&t.painter, &p[..n], &plans, None, 0).and_then(|()| t.bar.limits(&t.painter, &p[..n], None, 0)) }
+                            Widget::Devices => { let d = crate::devices::made_up(); t.bar.batteries(&t.painter, &d[..dice(d.len() + 1)]) }
+                            _ => Ok(()),
+                        };
+                        (format!("widget {widget:?} {opens}"), told.and_then(|()| if opens { t.bar.open(Some(Panel::Widget(widget))) } else { Ok(()) }))
+                    }
+                    43 => ("spin".into(), { let on = dice(2) == 0; t.bar.spin_button(Widget::Ai, on).and_then(|()| t.bar.nod_button()) }),
+                    // (What was asked for as its panel opened comes when another may be open.)
+                    44 => ("devices late".into(), { let d = crate::devices::made_up(); t.bar.devices(&t.painter, &d[..dice(d.len() + 1)]) }),
+                    45 => {
+                        let h = crate::load::Loads::made_up(|_| {}).history;
+                        ("busy".into(), t.bar.busy(&t.painter, &h, &loads))
+                    }
+                    46 => ("button".into(), { let at = t.bar.head_button().map(|(_, s)| (s.x + 3.0, s.y + 3.0)); t.bar.point(at) }),
+                    47..52 => {
+                        use lumbak_core::quick::{State, Tile};
+                        if t.bar.opened() == Some(Panel::Quick) {
+                            t.bar.quick.view = [None, Some(Tile::Load), Some(Tile::Ai), Some(Tile::Devices), Some(Tile::Theme), Some(Tile::Sound), Some(Tile::Network), Some(Tile::Notes), Some(Tile::Agenda), Some(Tile::Calc)][dice(10)];
+                        }
+                        let state = State { sound: true, wifi: Some(true), quiet: Some(dice(2) == 0), ..State::default() };
+                        let app = |id: usize| crate::mixer::Playing { id: id as _, app: Arc::new(lumbak_platform::sessions::App { app: format!("a{id}"), name: format!("App {id}"), icon: None }), sound: lumbak_core::sounds::Sound { level: (id % 5) as f32 / 5.0, muted: id % 3 == 0 } };
+                        let apps: Vec<_> = (0..dice(6)).map(|_| dice(9)).collect::<std::collections::BTreeSet<_>>().into_iter().map(app).collect();
+                        let q = Quick { sound: Some(('\u{E767}', dice(100) as u8)), outputs: &[("a", "Speakers", true), ("b", "Headphones", false)][..1 + dice(2)], apps: (dice(4) > 0).then_some(&apps[..]), screens: &[("0", "Screen", 70)], state, network: &network, devices: &[], battery: None, known: true, leaving: false };
+                        let opens = dice(2) == 0;
+                        (format!("quick {opens}"), t.bar.quick(&t.painter, &q).and_then(|()| if opens { t.bar.open(Some(Panel::Quick)) } else { Ok(()) }))
+                    }
+                    54..60 if t.bar.flat() => {
+                        let panel = [Panel::Calendar, Panel::Volume, Panel::Notes][dice(3)];
+                        let q = Quick { sound: Some(('\u{E767}', 30)), outputs: &[("a", "Speakers", true)], apps: None, screens: &[], state: Default::default(), network: &network, devices: &[], battery: None, known: true, leaving: false };
+                        let went = t.bar.open(Some(panel)).and_then(|()| match panel {
+                            Panel::Calendar => t.bar.calendar(&t.painter, &day),
+                            Panel::Volume => t.bar.volume(&t.painter, &q),
+                            _ => t.bar.notes(&t.painter, &[], &mut t.icons).and_then(|()| t.bar.actions(&t.painter, &q)),
+                        });
+                        (format!("flyout {panel:?}"), went)
+                    }
+                    52 | 53 => {
+                        let note = |id: u32| lumbak_platform::notes::Note { id, app: String::new(), app_name: ["Made-up mail", "Chat"][id as usize % 2].into(), title: format!("Made-up {id}"), text: "Nothing of the user's".into(), when: std::time::SystemTime::now(), extra: Default::default() };
+                        let all: Vec<_> = (0..dice(6) as u32).map(note).collect();
+                        ("notes".into(), t.bar.notes(&t.painter, &all, &mut t.icons))
+                    }
+                    _ => ("settle".into(), t.bar.settle(Instant::now()).map(|_| ())),
+
+                };
+                past.push(what);
+                if slow > 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(dice(slow as usize) as u64));
+                }
+                if let Err(e) = went {
+                    fell.push(format!("{look:?} {edge:?}: {e} after {:?}", &past[past.len().saturating_sub(14)..]));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(fell.is_empty(), "{}", fell.join("\n"));
 }

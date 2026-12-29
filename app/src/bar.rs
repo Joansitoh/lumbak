@@ -99,7 +99,7 @@ pub use reply::label;
 pub use start::{Ask, Pick, Start, Touch, asks as start_asks, file as start_file, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell, widens as start_widens};
 
 /// What a pill can grow into: the pill its panel, the status pill the quick settings.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Panel {
     Home,
     Quick,
@@ -261,7 +261,7 @@ impl Icons {
 }
 
 /// What the pointer is on.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Hit {
     Widget(Widget),
     /// The button in the load's panel: Task Manager.
@@ -842,6 +842,13 @@ impl Bar {
 
     pub fn opened(&self) -> Option<Panel> {
         self.open
+    }
+
+    /// For the log, as something fails: how the bar is, what is open and what kind of thing the pointer is on. (Places and numbers:
+    /// never what any of it says.)
+    pub fn doing(&self) -> String {
+        let on = self.pointer.and_then(|(x, y)| self.hit(x, y));
+        format!("{:?} {:?}, open {:?}, pointer on {on:?}", self.chosen.look, self.screen.edge, self.open)
     }
 
     /// A pill becomes its panel, or goes back: one piece of glass. What it held leaves fast and

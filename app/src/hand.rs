@@ -182,7 +182,7 @@ impl Places {
     }
 }
 
-const PANELS: [(Hit, &str); 6] = [(Hit::Pill, "pill"), (Hit::System, "quick"), (Hit::Clock, "clock"), (Hit::Widget(Widget::Load), "load"), (Hit::Widget(Widget::Devices), "devices"), (Hit::Start, "start")];
+const PANELS: [(Hit, &str); 7] = [(Hit::Pill, "pill"), (Hit::System, "quick"), (Hit::Clock, "clock"), (Hit::Widget(Widget::Load), "load"), (Hit::Widget(Widget::Devices), "devices"), (Hit::Widget(Widget::Ai), "ai"), (Hit::Start, "start")];
 
 static PLACES: Mutex<Places> = Mutex::new(Places { things: Vec::new(), item: None, panels: [None; PANELS.len()] });
 
@@ -308,6 +308,15 @@ pub fn pace(bar: HWND, times: usize) {
         let shut = || send(WM_KEYDOWN, ESC, (0.0, 0.0));
         // (What the program does as it starts is not of this.)
         wait(4000);
+        // (`0`: from one to the next with no rest, and never shut, for as long as the trial lasts; the pointer goes there first.)
+        for n in (0..PANELS.len() - 1).cycle().take_while(|_| times == 0) {
+            post(WM_PLACES);
+            wait(30);
+            let Some(at) = PLACES.lock().unwrap().panels[n] else { continue };
+            (0..4).for_each(|k| send(WM_MOUSEMOVE, 0, (at.0 - 6.0 + 2.0 * k as f32, at.1)));
+            click(at);
+            wait(20 + (now() as u64 * 37) % 260);
+        }
         let notes = Arc::new(AtomicBool::new(false));
         if times > 1 {
             let on = notes.clone();

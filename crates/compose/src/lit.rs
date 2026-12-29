@@ -50,8 +50,6 @@ impl Lit {
 
 impl Drop for Lit {
     fn drop(&mut self) {
-        if let Ok(on) = self.visual.Parent() {
-            _ = on.Children().and_then(|all| all.Remove(&self.visual));
-        }
+        crate::let_go(&self.visual);
     }
 }

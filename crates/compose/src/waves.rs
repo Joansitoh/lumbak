@@ -224,9 +224,7 @@ impl Waves {
 
 impl Drop for Waves {
     fn drop(&mut self) {
-        if let Ok(p) = self.row.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.row));
-        }
+        crate::let_go(&self.row);
     }
 }
 

@@ -207,9 +207,7 @@ impl Rise {
 
 impl Drop for Rise {
     fn drop(&mut self) {
-        if let Ok(p) = self.place.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.place));
-        }
+        crate::let_go(&self.place);
     }
 }
 

@@ -59,8 +59,6 @@ impl Ground {
 
 impl Drop for Ground {
     fn drop(&mut self) {
-        if let Ok(p) = self.visual.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.visual));
-        }
+        crate::let_go(&self.visual);
     }
 }

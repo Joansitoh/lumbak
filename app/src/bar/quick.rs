@@ -381,7 +381,7 @@ pub(super) struct Pieces {
     hot: Option<Spot>,
     /// The tile whose subview is open, and the one it was the last time the panel was laid. It lasts as long as the panel is open, as
     /// the page of the small ones does.
-    view: Option<Tile>,
+    pub(super) view: Option<Tile>,
     viewed: Option<Tile>,
     /// When what shows took the place of another.
     came: Option<Instant>,

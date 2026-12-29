@@ -295,6 +295,7 @@ impl Screen {
 
 impl Drop for Screen {
     fn drop(&mut self) {
+        crate::empty(&self.root);
         unsafe {
             _ = DestroyWindow(self.input);
             _ = DestroyWindow(self.showing);

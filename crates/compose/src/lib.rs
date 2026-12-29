@@ -117,3 +117,72 @@ pub(crate) fn rest(comp: &windows::UI::Composition::Compositor, props: &windows:
     still.SetDuration(windows::Foundation::TimeSpan { Duration: 10_000 })?;
     props.StartAnimation(name, &still)
 }
+
+/// A box is done with: it leaves what holds it, and what is in it leaves it. (Windows closes a visual once nobody has it, **and all
+/// that is still in it, though somebody has that**: the next thing asked of one of those would be an error for good.)
+pub(crate) fn let_go(visual: &impl windows::core::Interface) {
+    let Ok(visual) = visual.cast::<windows::UI::Composition::ContainerVisual>() else { return };
+    if let Ok(p) = visual.Parent() {
+        _ = p.Children().and_then(|all| all.Remove(&visual));
+    }
+    empty(&visual);
+}
+
+/// What is in it leaves it, to go on by itself if somebody has it.
+pub(crate) fn empty(visual: &windows::UI::Composition::ContainerVisual) {
+    _ = visual.Children().and_then(|all| all.RemoveAll());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::UI::Color;
+    use windows::core::Result;
+
+    /// What somebody still has when the box it is in goes can be moved, lit and put in another, whatever box it was. (It was the bar
+    /// going away and coming back: one error is enough for all of it to be made again.)
+    #[test]
+    fn what_was_in_a_box_that_is_gone_is_still_good() -> Result<()> {
+        let engine = Engine::new()?;
+        let (painter, screen) = (Painter::new(&engine)?, Screen::unseen(&engine, 200, 200, 1.0)?);
+        let (at, tint) = (Shape { x: 0.0, y: 0.0, w: 40.0, h: 40.0, r: 4.0 }, Color { A: 255, R: 9, G: 9, B: 9 });
+        let plate = || Plate::new(&painter, at, tint);
+        let good = |what: &str, plate: Plate| {
+            let used = plate.go(Shape { x: 5.0, ..at }).and_then(|()| plate.fade(1.0)).and_then(|()| screen.under(plate.visual()));
+            assert!(used.is_ok(), "{what}: {used:?}");
+        };
+        let held = plate()?;
+        let glass = Glass::new(&engine, &screen, at, tint)?;
+        glass.hold(held.visual())?;
+        drop(glass);
+        good("a glass", held);
+
+        let held = plate()?;
+        let surface = Surface::new(&painter, 40, 40)?;
+        surface.visual().Children()?.InsertAtTop(held.visual())?;
+        drop(surface);
+        good("a surface", held);
+
+        let (held, box_) = (plate()?, plate()?);
+        box_.visual().Children()?.InsertAtTop(held.visual())?;
+        drop(box_);
+        good("a plate", held);
+
+        let held = plate()?;
+        let stand = Stand::new(&painter, 40.0)?;
+        stand.visual().Children()?.InsertAtTop(held.visual())?;
+        let glass = Glass::new(&engine, &screen, at, tint)?;
+        stand.on(&glass)?;
+        drop(glass);
+        assert!(stand.on(&Glass::new(&engine, &screen, at, tint)?).is_ok(), "a stand in a glass that is gone");
+        drop(stand);
+        good("a stand", held);
+
+        let held = plate()?;
+        let other = Screen::unseen(&engine, 200, 200, 1.0)?;
+        other.under(held.visual())?;
+        drop(other);
+        good("a screen", held);
+        Ok(())
+    }
+}

@@ -143,6 +143,7 @@ impl Print {
 impl Drop for Print {
     fn drop(&mut self) {
         unsafe { _ = DwmUnregisterThumbnail(self.id) };
+        // (Not `let_go`: what is in it is Windows' own.)
         if let Ok(p) = self.holder.Parent() {
             _ = p.Children().and_then(|c| c.Remove(&self.holder));
         }
@@ -280,9 +281,7 @@ fn tie(comp: &Compositor, props: &CompositionPropertySet, what: &CompositionObje
 
 impl Drop for Thumb {
     fn drop(&mut self) {
-        if let Ok(p) = self.frame.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.frame));
-        }
+        crate::let_go(&self.frame);
     }
 }
 

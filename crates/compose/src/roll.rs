@@ -164,7 +164,7 @@ impl View {
 
 impl Drop for View {
     fn drop(&mut self) {
-        remove(&self.visual);
+        crate::let_go(&self.visual);
     }
 }
 
@@ -250,13 +250,7 @@ impl Roll {
 
 impl Drop for Roll {
     fn drop(&mut self) {
-        remove(&self.visual);
-    }
-}
-
-fn remove(visual: &SpriteVisual) {
-    if let Ok(p) = visual.Parent() {
-        _ = p.Children().and_then(|c| c.Remove(visual));
+        crate::let_go(&self.visual);
     }
 }
 

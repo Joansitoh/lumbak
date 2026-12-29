@@ -46,9 +46,9 @@ impl Stand {
         self.foot.SetOffset(Vector3 { X: x.round(), Y: y.round(), Z: 0.0 })
     }
 
-    /// Stand in that glass, in the middle of it whatever its width; and no more in the one it was in, if in any.
+    /// Stand in that glass, in the middle of it whatever its width; and no more in the one it was in, if in any. (That one may be
+    /// gone by now: `crate::let_go`.)
     pub fn on(&self, glass: &Glass) -> Result<()> {
-        // (That one may be gone by now, and then so has what tied them.)
         if let Ok(last) = self.foot.Parent().and_then(|p| p.Children()) {
             _ = last.Remove(&self.foot);
         }
@@ -135,9 +135,7 @@ impl Stand {
 
 impl Drop for Stand {
     fn drop(&mut self) {
-        if let Ok(p) = self.foot.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.foot));
-        }
+        crate::let_go(&self.foot);
     }
 }
 
@@ -363,9 +361,7 @@ impl Pin {
 
 impl Drop for Pin {
     fn drop(&mut self) {
-        if let Ok(p) = self.holder.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.holder));
-        }
+        crate::let_go(&self.holder);
     }
 }
 

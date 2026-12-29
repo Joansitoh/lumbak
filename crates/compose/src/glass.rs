@@ -898,5 +898,8 @@ impl Drop for Glass {
                 _ = all.Remove(shade);
             }
         }
+        if let Ok(all) = self.rim.Parent() {
+            crate::empty(&all); // (what it held may be somebody's still)
+        }
     }
 }

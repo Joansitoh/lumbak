@@ -163,9 +163,7 @@ pub(crate) fn show(comp: &Compositor, what: &Visual, from: Option<f32>, opacity:
 
 impl Drop for Flight {
     fn drop(&mut self) {
-        if let Ok(p) = self.visual.Parent() {
-            _ = p.Children().and_then(|c| c.Remove(&self.visual));
-        }
+        crate::let_go(&self.visual);
     }
 }
 
