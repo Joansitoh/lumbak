@@ -477,6 +477,28 @@ mod tests {
         Ok(())
     }
 
+    /// For somebody to look at (`LUMBAK_SHOTS`): the panel with two accounts of Claude's, and two of another's.
+    #[test]
+    fn how_several_accounts_look() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() { return Ok(()) }
+        for (language, tongue, name) in [(Language::En, "en", "Work"), (Language::Es, "es", "Trabajo")] {
+            crate::lang::choose(language);
+            for scale in [1.0, 1.5] {
+                let all = ["claude_cli", "claude_cli:2", "openrouter", "openrouter:2"].map(|id| Ai::of(id).unwrap());
+                let mut chosen = lumbak_core::settings::Settings { widgets: vec![Widget::Ai], ai_providers: all.to_vec(), ..Default::default() };
+                chosen.ai_call(all[1], name);
+                let mut t = super::super::seen::Seen::with(chosen, scale)?;
+                let account = |ai: Ai| if ai.is_claude() { ("somebody@example.com", "Max") } else { ("…1a2b", "") };
+                let plans = all.map(|ai| (ai, Usage { account: told_of::Account { name: account(ai).0.into(), plan: account(ai).1.into() }, limits: vec![limit(40.0, Some(HOUR))], fail: None }));
+                t.bar.plans(&t.painter, &plans, &[], Some(NOW), NOW)?;
+                t.bar.limits(&t.painter, &plans, Some(NOW), NOW)?;
+                t.bar.open(Some(Panel::Widget(Widget::Ai)))?;
+                t.seen(&format!("plans-several-{tongue}-{}", scale * 100.0))?;
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn a_limit_says_when_it_starts_anew_and_whether_it_ends_before() -> Result<()> {
         in_each(|language| {

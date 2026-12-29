@@ -269,7 +269,7 @@ pub fn tail(key: &str) -> String {
 }
 
 /// As long as the name the user gives an account may be.
-const CALLED: usize = 24;
+pub const CALLED: usize = 24;
 
 /// The name the user gives an account, as it is kept: a line, and a short one. None: there is nothing in it.
 pub fn called(text: &str) -> Option<String> {

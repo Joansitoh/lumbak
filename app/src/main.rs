@@ -2855,7 +2855,8 @@ fn run() -> Result<()> {
                     }
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_AI {
-                ais.came(m.wParam.0, &mut chosen, &mut bars, sheet.as_mut(), &painter)?;
+                // (True: somebody has signed in to another account.)
+                if ais.came(m.wParam.0, &mut chosen, &mut bars, sheet.as_mut(), &painter)? { mails_kept(&chosen, keep, sheet.as_mut(), &painter)?; }
             } else if m.hwnd.is_invalid() && m.message == WM_MAIL {
                 if mails.came(m.wParam.0, &mut chosen) {
                     mails_kept(&chosen, keep, sheet.as_mut(), &painter)?;

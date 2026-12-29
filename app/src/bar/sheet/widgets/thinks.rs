@@ -47,7 +47,7 @@ impl Doing {
     pub fn unmind(&mut self, chosen: &Settings) -> Settings {
         self.offer(None);
         self.filter.clear();
-        if let Some(maker) = Maker::of(&chosen.lumbi_ai) { thinks::forget(maker, chosen.ai_providers.iter().any(|ai| ai.source().id == maker.id)); }
+        if let Some(maker) = Maker::of(&chosen.lumbi_ai) { thinks::forget(maker, chosen.ai_providers.iter().any(|ai| ai.id() == maker.id)); }
         Settings { lumbi_ai: String::new(), lumbi_model: String::new(), lumbi_effort: String::new(), lumbi_sees: false, ..chosen.clone() }
     }
 }
@@ -126,8 +126,8 @@ impl<'a> Plan<'a> {
         for (name, kind) in kinds {
             let mut of: Vec<&'static Maker> = MAKERS.iter().filter(|m| (if m.program() { 0 } else if m.local() { 2 } else { 1 }) == kind && m.name().to_lowercase().contains(&filter)).collect();
             if of.is_empty() { continue }
-            // (Those among the user's accounts come first.)
-            of.sort_by_key(|maker| !chosen.ai_providers.iter().any(|ai| ai.source().id == maker.id));
+            // (Those among the user's accounts come first: Lumbi goes by the first account of each.)
+            of.sort_by_key(|maker| !chosen.ai_providers.iter().any(|ai| ai.id() == maker.id));
             self.under(parts, name, |plan| {
                 plan.word(if on { Pen::Small } else { Pen::FaintDim }, name, plan.px(18.0), plan.px(16.0), f32::MAX)?;
                 Ok(plan.px(30.0))
@@ -170,7 +170,7 @@ impl<'a> Plan<'a> {
             self.word(Pen::Dim, line, x, y, inner)?;
         }
         y += self.px(18.0);
-        if maker.page().is_some() { y = self.paste(x, y, inner, key)?; }
+        if maker.page().is_some() { y = self.paste(x, y, inner, key, None)?; }
         let mid = y + self.px(15.0);
         let left = self.button(say("Use it", "Usarla"), doing.minded().map(|_| Act::Mind(Mind::Use)), x + inner, mid)?;
         self.button(say("Cancel", "Cancelar"), Some(Act::Mind(Mind::Open(None))), left - self.px(8.0), mid)?;
@@ -223,6 +223,17 @@ mod tests {
                 assert!(open.unmind(&to) == none);
             }
         }
+        Ok(())
+    }
+
+    /// Lumbi goes by the first account of each: with only the second of one, nobody comes before the others.
+    #[test]
+    fn who_thinks_goes_by_the_first_account() -> Result<()> {
+        let first = |ids: &[&str]| {
+            let chosen = Settings { widgets: vec![Widget::Lumbi], ai_providers: ids.iter().filter_map(|id| Ai::of(id)).collect(), ..Settings::default() };
+            card_of(Of::Mind, &chosen, &doing(|_| ())).map(|card| card.1)
+        };
+        assert!(first(&["openrouter"])? != first(&[])? && first(&["openrouter:2"])? == first(&[])?);
         Ok(())
     }
 

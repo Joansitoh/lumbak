@@ -1082,6 +1082,63 @@ Usa a sessão do {app} neste PC
 Paste your {name} key
 Cole a sua chave de {name}
 
+Another {name} account: paste its key
+Outra conta do {name}: cole a sua chave
+
+Name (optional), such as Work
+Nome (opcional), por exemplo Trabalho
+
+Its session on this PC is closed.
+A sua sessão neste PC é encerrada.
+
+The one on this PC: {who}
+A deste PC: {who}
+
+Claude's app
+O app do Claude
+
+What it last wrote down on this PC, with no reset times.
+O último que anotou neste PC, sem a hora de reinício.
+
+Another account
+Outra conta
+
+Another Claude account
+Outra conta do Claude
+
+Sign in
+Entrar
+
+You sign in to it in your browser.
+Você entra nela pelo navegador.
+
+Finish in your browser. This updates by itself.
+Termine no navegador. Aqui se atualiza sozinho.
+
+Nobody signed in. You can try again.
+Ninguém entrou. Você pode tentar de novo.
+
+Claude Code couldn't start the sign-in. You can try again.
+O Claude Code não conseguiu começar. Você pode tentar de novo.
+
+Five minutes went by with nobody signed in. You can try again.
+Passaram cinco minutos sem ninguém entrar. Você pode tentar de novo.
+
+Claude Code is needed for it.
+É preciso o Claude Code.
+
+Get Claude Code
+Instalar o Claude Code
+
+Update Claude Code to use it.
+Atualize o Claude Code para usá-la.
+
+Update Claude Code to use it (you have {v})
+Atualize o Claude Code para usá-la (você tem a {v})
+
+Claude Code is asked: lumbak never sees your password or sign-in.
+O Claude Code responde: o lumbak nunca vê a sua senha nem a sessão.
+
 Windows keeps it in its Credential Manager. Only its end is shown again.
 O Windows a guarda no Gerenciador de Credenciais. Depois só se vê o seu final.
 

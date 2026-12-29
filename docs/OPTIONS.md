@@ -196,7 +196,6 @@ The chosen result told beside what is found has no option of its own: it is ther
 ## Not decided here
 
 - Widgets: which others there will be. (The load, AI usage, the peripherals and the calls are the first.)
-- Another account for an AI program, chosen from its panel, and a second key for one provider. The widget only reads now.
 - Notifications: the panel is Windows' own, or lumbak's. (That one app's go together isn't an option, nor which are unfolded kept. An app
   is turned off in Windows' own settings, from the menu of one of its notifications: lumbak has no list of its own.) The pill tells of one that comes (`pill_notifications`), and can
   take the place of Windows' banners (`quiet_banners`, off by default; without the first it does nothing). (Start is lumbak's

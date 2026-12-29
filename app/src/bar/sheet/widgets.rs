@@ -73,10 +73,14 @@ pub(in crate::bar) struct Doing {
     pub(super) found: Vec<seek::Found>,
     /// What narrows the list of providers.
     filter: Field,
-    /// The provider whose box is open, to be added; the key given for it; and whether Windows didn't keep it.
+    /// The account whose box is open, to be added; the key given for it; and whether Windows didn't keep it.
     adding: Option<Ai>,
     key: Field,
     lost: bool,
+    /// What the user calls that account, or the one of theirs whose name is being changed; and whether what is typed in the box goes there.
+    name: Field,
+    on_name: bool,
+    naming: Option<Ai>,
     /// The one that leaves if the user says so again: its key goes with it.
     leaving: Option<Ai>,
     /// Who may think for Lumbi, whose box is open; and whether what it needs is there already.
@@ -85,7 +89,7 @@ pub(in crate::bar) struct Doing {
 
 impl Doing {
     pub fn new() -> Doing {
-        Doing { unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::long(told_of::KEY), lost: false, leaving: None, mind: None }
+        Doing { unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::long(told_of::KEY), lost: false, name: Field::long(told_of::CALLED), on_name: false, naming: None, leaving: None, mind: None }
     }
 
     /// That card is unfolded from now on, or none, with nothing begun in it.
@@ -111,17 +115,23 @@ impl Doing {
 
     /// The box of that one opens, or the one that was open shuts.
     pub fn offer(&mut self, ai: Option<Ai>) {
-        (self.adding, self.key, self.lost, self.leaving, self.mind) = (ai, Field::long(told_of::KEY), false, None, None);
+        if self.adding.is_some_and(Ai::is_claude) { crate::ai::over(); }
+        let Doing { unfolded, found, filter, .. } = std::mem::replace(self, Doing::new());
+        *self = Doing { unfolded, found, filter, adding: ai, ..Doing::new() };
     }
 
     /// Esc: the last thing begun is as if it hadn't been. False if there was none.
     pub fn undo(&mut self) -> bool {
-        let begun = self.adding.is_some() || self.leaving.is_some() || self.mind.is_some();
+        if self.adding.is_some_and(accounts::waits) {
+            crate::ai::cancel();
+            return true;
+        }
+        let begun = self.adding.is_some() || self.naming.is_some() || self.leaving.is_some() || self.mind.is_some();
         self.offer(None);
         begun || self.filter.clear()
     }
 
-    /// Where what is typed goes, if anything takes it: the key's box, or else what narrows the list.
+    /// Where what is typed goes, if anything takes it: a line of the box, a name that is being changed, or else what narrows the list.
     pub fn line(&mut self, chosen: &Settings) -> Option<&mut Field> {
         if self.unfolded == Some(Of::Mind) && chosen.has(Widget::Lumbi) {
             return match self.mind {
@@ -135,7 +145,9 @@ impl Doing {
         }
         match self.adding {
             _ if self.unfolded != Some(Of::Connect) => None,
+            None if self.naming.is_some() => Some(&mut self.name),
             None => Some(&mut self.filter),
+            Some(ai) if self.names(ai, chosen) => Some(&mut self.name),
             Some(ai) if ai.by_key() => {
                 self.lost = false;
                 Some(&mut self.key)
@@ -144,24 +156,31 @@ impl Doing {
         }
     }
 
-    /// The box has all it needs: a key, given now or kept from before.
-    fn ready(&self, ai: Ai) -> bool {
+    /// The box has all it needs: a key, given now or kept from before. (Of Claude, it is of Claude Code's own account.)
+    fn ready(&self, ai: Ai, chosen: &Settings) -> bool {
+        if ai.is_claude() { return accounts::here(chosen) && !accounts::waits(ai) }
         !ai.by_key() || told_of::pasted(self.key.text()).is_some() || self.key.text().is_empty() && crate::ai::known(ai).is_some_and(|k| k.fail.is_none())
     }
 
-    /// Whose box is open.
-    pub fn adding(&self) -> Option<&'static str> {
-        self.adding.map(|ai| ai.source().id).or(self.mind.map(|m| m.0.id))
+    /// Whose box is open, or whose name is being changed; and whether it is a name that is typed.
+    pub(super) fn adding(&self) -> Line {
+        let of = self.adding.or(self.naming).map(|ai| (ai.id(), self.on_name || self.naming.is_some()));
+        of.or(self.mind.map(|m| (m.0.id.to_string(), false)))
     }
 
     /// What Enter does with it.
-    pub(super) fn enter(&self) -> Act {
-        if self.mind.is_some() { Act::Mind(Mind::Use) } else { Act::Ai(Ask::Add) }
+    pub(super) fn enter(&self, chosen: &Settings) -> Act {
+        match self.adding {
+            _ if self.mind.is_some() => Act::Mind(Mind::Use),
+            _ if self.naming.is_some() => Act::Ai(Ask::Call),
+            Some(ai) if self.names(ai, chosen) && ai.is_claude() => Act::Ai(Ask::SignIn),
+            _ => Act::Ai(Ask::Add),
+        }
     }
 
-    /// The settings without that one. Nothing yet, of one that has a key the user gave: the row asks first.
+    /// The settings without that one. Nothing yet, of one with a key the user gave or signed in from here: the row asks first.
     pub fn remove(&mut self, ai: Ai, chosen: &Settings) -> Option<Settings> {
-        if ai.by_key() && self.leaving != Some(ai) {
+        if (ai.by_key() || ai.number() > 1) && self.leaving != Some(ai) {
             self.offer(None);
             self.leaving = Some(ai);
             return None;
@@ -173,9 +192,10 @@ impl Doing {
         Some(to)
     }
 
-    /// The settings with the one whose box is open added, and its key kept, if it can be.
+    /// The settings with the one whose box is open added, and its key kept, if it can be. (Of Claude, Claude Code's own: another is
+    /// added once somebody is in, by [`crate::ai::Ais::came`].)
     pub fn add(&mut self, chosen: &Settings) -> Option<Settings> {
-        let ai = self.adding.filter(|ai| self.ready(*ai))?;
+        let ai = self.adding.filter(|ai| self.ready(*ai, chosen)).map(|ai| if ai.is_claude() { Ai::CLAUDE } else { ai })?;
         if let Some(key) = told_of::pasted(self.key.text())
             && ai.by_key()
             && !crate::ai::keep(ai, key)
@@ -185,6 +205,7 @@ impl Doing {
         }
         let mut to = chosen.clone();
         to.ai_add(ai);
+        if ai.by_key() { to.ai_call(ai, self.name.text()); }
         self.offer(None);
         self.filter.clear();
         Some(to)
@@ -199,11 +220,19 @@ pub(super) enum Ask {
     /// The box to add that one; or none.
     Offer(Option<Ai>),
     Add,
-    /// The page where its key is made.
+    /// In the box of one of Claude's: the user signs in to it in their browser; or no longer.
+    SignIn,
+    Cancel,
+    /// What is typed goes to the name, or to the key.
+    Line(bool),
+    /// The page where its key is made, or where its program is.
     Page(&'static str),
-    /// It isn't one of the user's any more. If the user gave a key, first it asks.
+    /// It isn't one of the user's any more. If the user gave a key or signed in from here, first it asks.
     Remove(Ai),
     Stay,
+    /// The name of that one is being changed; and it is called as was typed.
+    Rename(Ai),
+    Call,
 }
 
 /// A widget's glyph, its name, and what it is.
@@ -596,7 +625,7 @@ impl<'a> Plan<'a> {
         let (say, on, all) = (crate::say::<&'static str>, chosen.has(Widget::Ai), &chosen.ai_providers);
         self.under(parts, "accounts", |plan| {
             let what = if all.is_empty() { connect() } else { say("Manage", "Gestionar") };
-            let names = plan.names(all, w - plan.wide(Pen::Face, what)? - plan.px(2.0 * 18.0 + 2.0 * 14.0 + 14.0))?;
+            let names = plan.names(chosen, w - plan.wide(Pen::Face, what)? - plan.px(2.0 * 18.0 + 2.0 * 14.0 + 14.0))?;
             // (Awake with the widget off too: they aren't only its own.)
             let end = plan.lines(0.0, 0.0, w, &[(say("Accounts", "Cuentas"), &names, Control::Button(what, Some(Act::Ai(Ask::Accounts))), true)], true)?;
             // (Who searches for them is taken to their page, not to the way there.)
@@ -620,7 +649,7 @@ impl<'a> Plan<'a> {
                     let (lit, mut to) = (pill.contains(ai), chosen.clone());
                     // (With the pill full, only one that leaves it makes room: until then a click changes nothing.)
                     to.ai_turn(*ai);
-                    Tile { emblem: Emblem::Brand(*ai), name: ai.source().name.into(), lit, quiet: !lit, act: Act::Become(to), bar: None }
+                    Tile { emblem: Emblem::Brand(*ai), name: chosen.ai_told(*ai).into(), lit, quiet: !lit, act: Act::Become(to), bar: None }
                 });
                 self.under(parts, format!("pill {n}"), |plan| plan.tiles(tiles, w, on))?;
             }
@@ -661,12 +690,13 @@ impl Plan<'_> {
         Ok(at.x)
     }
 
-    /// The names of those, as many as fit in `room`, and how many more there are.
-    fn names(&self, all: &[Ai], room: f32) -> Result<String> {
+    /// The names of the user's accounts, as many as fit in `room`, and how many more there are.
+    fn names(&self, chosen: &Settings, room: f32) -> Result<String> {
+        let all = &chosen.ai_providers;
         if all.is_empty() { return Ok(crate::say("None yet.", "Aún no hay ninguna.").into()) }
         let mut said = String::new();
         for many in (1..=all.len()).rev() {
-            let (names, more) = (all[..many].iter().map(|ai| ai.source().name).collect::<Vec<_>>().join(", "), all.len() - many);
+            let (names, more) = (all[..many].iter().map(|ai| chosen.ai_told(*ai)).collect::<Vec<_>>().join(", "), all.len() - many);
             said = if more == 0 { names } else { crate::say(format!("{names} and {more} more"), format!("{names} y {more} más")) };
             if self.wide(Pen::Dim, &said)? <= room { break }
         }
@@ -760,19 +790,28 @@ impl Plan<'_> {
         Ok(high + gap)
     }
 
-    /// Where a key is pasted, seen as dots. Where it ends.
-    fn paste(&mut self, x: f32, y: f32, inner: f32, key: &str) -> Result<f32> {
+    /// Where a key is pasted, seen as dots. (`takes`: it is one of two lines, and whether what is typed goes there.) Where it ends.
+    fn paste(&mut self, x: f32, y: f32, inner: f32, key: &str, takes: Option<bool>) -> Result<f32> {
         let at = Shape { x, y, w: inner, h: self.px(PASTED), r: self.px(10.0) };
-        self.fill(at, Color { A: 90, R: 0, G: 0, B: 0 });
-        let (mid, start, dots) = (y + at.h / 2.0, x + self.px(12.0), "•".repeat(key.chars().count().min(DOTS)));
-        if dots.is_empty() {
-            self.word(Pen::Dim, "Ctrl + V", start + self.px(5.0), mid, inner)?;
-        } else {
-            self.word(Pen::Face, &dots, start, mid, inner - self.px(24.0))?;
-        }
-        let end = if dots.is_empty() { 0.0 } else { self.wide(Pen::Face, &dots)?.min(inner - self.px(24.0)) };
-        self.caret(start + end + 1.0, mid);
+        self.entry(at, &"•".repeat(key.chars().count().min(DOTS)), "Ctrl + V", takes.unwrap_or(true))?;
+        if takes.is_some() { self.spots.push((at, Act::Ai(Ask::Line(false)))); }
         Ok(y + at.h + self.px(12.0))
+    }
+
+    /// A line that is typed in, with a hint while there is nothing, and the caret if it `takes` what is typed.
+    fn entry(&mut self, at: Shape, text: &str, hint: &str, takes: bool) -> Result<()> {
+        self.fill(at, Color { A: 90, R: 0, G: 0, B: 0 });
+        let (mid, start, room) = (at.y + at.h / 2.0, at.x + self.px(12.0), at.w - self.px(24.0));
+        if text.is_empty() {
+            self.word(Pen::Dim, hint, start + self.px(5.0), mid, room - self.px(5.0))?;
+        } else {
+            self.word(Pen::Face, text, start, mid, room)?;
+        }
+        if takes {
+            let end = if text.is_empty() { 0.0 } else { self.wide(Pen::Face, text)?.min(room) };
+            self.caret(start + end + 1.0, mid);
+        }
+        Ok(())
     }
 
     /// Its cards, for whoever looks for something in them: each's head and parts, by the parts' names.
@@ -850,7 +889,7 @@ impl Plan<'_> {
             left = self.switch(chosen.has(widget), Some(Act::Become(to)), left, mid, true)?;
         }
         if of == Of::Connect {
-            let (typed, takes) = self.doing.map_or(("", true), |doing| (doing.filter.text(), doing.adding.is_none()));
+            let (typed, takes) = self.doing.map_or(("", true), |doing| (doing.filter.text(), doing.adding.or(doing.naming).is_none()));
             left = self.filter(typed, takes, true, left, mid)?;
         }
         // (After the switch, which is over it: the first that holds the pointer takes the click.)

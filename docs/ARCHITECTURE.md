@@ -622,7 +622,7 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
   (`brain::find`), and run with no window, below normal priority, in an empty folder, without the user's settings, hooks or servers and without what another
   Claude Code left in the environment, in a job that ends with all it started; for 10 s, or 60 for the usage, and up to 1 MB of answer. One at a time.
 - *Claude's first account is Claude Code's own*, never signed in nor out from here. The others, 2 to 9, are signed in from lumbak by the program's `auth login`
-  (`crate::ai::sign_in`, `signing`, `cancel`: one at a time, five minutes), each with a folder of its own, `<data>\claude\<n>` (`CLAUDE_CONFIG_DIR`). What ends a
+  (`crate::ai::sign_in`, `signing`, `cancel`, `over`: one at a time, five minutes), each with a folder of its own, `<data>\claude\<n>` (`CLAUDE_CONFIG_DIR`). What ends a
   sign-in ends Claude Code and not the browser it opened. One that is taken away is signed out by the program and its folder deleted, following no link.
 - *Without Claude Code*, the first account's figures are the last that Claude's desktop app wrote down (`plan-usage-history.json`, the only file of it that is read):
   no reset times, and one older than its window is 0.
@@ -865,9 +865,14 @@ Another widget is another value of `settings::Widget`: the compiler then asks fo
 **The AI accounts** (`app/src/bar/sheet/widgets/accounts.rs`, `Sheet::ACCOUNTS`) are set up in a page of their own, made of the same cards, always open and never
 asleep: the bar's widget, the quick settings' tile and Lumbi use the same ones (`ai_providers`), and none has to be on. A row for each the user has: whose the sign-in
 is or how its key ends, or why it can't be asked (`crate::ai::known`, looked at off the loop when the page comes: nobody is asked), an arrow that takes it one place
-up, and a cross. Then those there are to connect, as tiles in two groups (`offered` is the one place that says which). What is typed narrows them, with no click: the
+up, a cross, and, where there may be several of a provider (`Ai::several`), a pencil that turns its words into a line for the user's own name (Enter keeps it, Esc
+leaves it). One with a key, or a Claude signed in to from here, asks before it goes. Then those there are to connect, as tiles in two groups (`offered` is the one
+place that says which: of each provider the next account there may be, so one that may have several stays, and one that can't leaves once it is the user's). What is typed narrows them, with no click: the
 card's head takes the window's letters (`core::field`, the Start search's). A click on a tile opens a box under its row: which app has to be signed in and whether it
-is, or a line to paste a key in, with the page where one is made. What is being done there, which no setting says, is `widgets::Doing`; Esc undoes it a step at a
+is, or a line to paste a key in, with the page where one is made, and in that of another account of the same provider a line for its name (Tab goes from one to the
+other). *Claude's box* (`offer_claude`) has two ways: the account Claude Code has on this PC, which is what Enter adds, or another, signed in to in the browser; or
+what is missing for it (`crate::ai::program`). That sign-in is `crate::ai`'s and not the page's: `Ais::came` adds the account when somebody is in, with the window
+open or not (`signed_in`, with the name that was given), and says so for the loop to save it. The page, opened again, shows the one that goes on or why the last ended. What is being done there, which no setting says, is `widgets::Doing`; Esc undoes it a step at a
 time before it closes the window. The clipboard is read on a thread and comes back as `WM_PASTED`, into the box it was asked for or nowhere. Last, the switch of the
 bar's widget, which is the one in its card. The way there from elsewhere is `Ask::Accounts` in the settings and `Spot::Connect` in the quick settings: the AI's subview
 has that button while there is nobody to tell of. (The widget's own panel needs none: then there is no pill to open it from.)

@@ -7,6 +7,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
+- You can have more than one account of each AI, each with a name of your own, such as Work. Claude's is the one Claude Code has on this PC, or another you sign in to in your browser. They have a page of their own in the settings, AI accounts, there with the AI usage widget off too, for the quick settings and Lumbi to use them.
 - Any button of the quick settings can have a keyboard shortcut that works from any program, such as Ctrl+Alt+M for the mail: right-click the button, or click it while you edit the panel, and press the keys.
 - The pinned apps of the Start menu can be put in order by dragging them.
 - Eleven more templates for the Start menu, and each brings its own width: from a narrow column to one as wide as the screen lets it.
@@ -29,7 +30,6 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
-- Your AI accounts have a page of their own in the settings, AI accounts: connect one there also with the AI usage widget off, for the quick settings and Lumbi to use it.
 - Claude's usage is now asked of Claude Code itself: lumbak no longer reads its sign-in. It needs Claude Code 2.1.169 or newer, or Claude's desktop app.
 - The wheel over the main pill turns the volume of the app that plays what it says, and the pill stays as long as it was.
 - A right click between the pills of the taskbar opens the taskbar's menu, not the desktop's.

@@ -83,7 +83,6 @@ fn learn(ai: Ai, account: Account, fail: Option<Fail>) {
 }
 
 /// Claude Code, as [`look`] last found it, asked about one of Claude's accounts. Nothing: nobody has looked yet.
-#[allow(dead_code, reason = "the settings' page, which asks for it, comes after")]
 pub fn program() -> Option<Program> {
     held(&PROGRAM).clone()
 }
@@ -185,6 +184,8 @@ pub enum Signing {
 
 struct Sign {
     ai: Ai,
+    /// What the user calls it, if anything.
+    name: String,
     how: Signing,
     stop: Arc<Stop>,
 }
@@ -194,22 +195,25 @@ fn going() -> Option<(Ai, Arc<Stop>)> {
     held(&SIGN).as_ref().filter(|sign| sign.how == Signing::Open).map(|sign| (sign.ai, sign.stop.clone()))
 }
 
-/// The sign-in that is going on, or how the last one ended, until [`cancel`].
-#[allow(dead_code, reason = "the settings' page, which asks for it, comes after")]
+/// The sign-in that is going on, or how the last one ended, until [`signed_in`] or [`over`].
 pub fn signing() -> Option<(Ai, Signing)> {
     held(&SIGN).as_ref().map(|sign| (sign.ai, sign.how))
 }
 
+/// What the user calls the account of that sign-in.
+pub fn signs_as() -> String {
+    held(&SIGN).as_ref().map_or_else(String::new, |sign| sign.name.clone())
+}
+
 /// The user signs in to that account, from the second on, in their browser: `tell` is called when it is over. False: another is
-/// going on, or that one isn't for lumbak to sign in to.
-#[allow(dead_code, reason = "the settings' page, which asks for it, comes after")]
-pub fn sign_in(ai: Ai, tell: fn()) -> bool {
+/// going on or isn't added yet, or that one isn't for lumbak to sign in to.
+pub fn sign_in(ai: Ai, name: &str, tell: fn()) -> bool {
     let mut sign = held(&SIGN);
-    if !ai.is_claude() || ai.number() == 1 || sign.as_ref().is_some_and(|sign| sign.how == Signing::Open) {
+    if !ai.is_claude() || ai.number() == 1 || sign.as_ref().is_some_and(|sign| !matches!(sign.how, Signing::Not(_))) {
         return false;
     }
     let Some(stop) = Stop::new().map(Arc::new) else { return false };
-    *sign = Some(Sign { ai, how: Signing::Open, stop: stop.clone() });
+    *sign = Some(Sign { ai, name: name.to_string(), how: Signing::Open, stop: stop.clone() });
     drop(sign);
     std::thread::spawn(move || {
         // (The one that had that number is still leaving.)
@@ -233,13 +237,24 @@ pub fn sign_in(ai: Ai, tell: fn()) -> bool {
     true
 }
 
-/// The sign-in that is going on ends, which is told as any other end; or how the last one ended is forgotten.
-#[allow(dead_code, reason = "the settings' page, which asks for it, comes after")]
+/// The sign-in that is going on ends, which is told as any other end.
 pub fn cancel() {
-    match going() {
-        Some((_, stop)) => stop.stop(),
-        None => *held(&SIGN) = None,
+    if let Some((_, stop)) = going() {
+        stop.stop();
     }
+}
+
+/// The user knows why the last one didn't go well. (One that did waits for [`signed_in`].)
+pub fn over() {
+    held(&SIGN).take_if(|sign| matches!(sign.how, Signing::Not(_)));
+}
+
+/// The account somebody has just signed in to is one of the user's from now on, by the name they gave it. False: there is none.
+fn signed_in(chosen: &mut Settings) -> bool {
+    let Some(sign) = held(&SIGN).take_if(|sign| sign.how == Signing::In) else { return false };
+    chosen.ai_add(sign.ai);
+    chosen.ai_call(sign.ai, &sign.name);
+    true
 }
 
 /// Where nobody is asked somebody is in after a moment.
@@ -477,14 +492,18 @@ impl Ais {
         self.on.iter().filter_map(|ai| Some((*ai, self.said(*ai)?.clone()))).collect()
     }
 
-    /// The loop was told: a provider answered, or the settings are others. Every bar shows it, and the settings' page.
-    pub fn came(&mut self, step: usize, chosen: &mut Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter) -> Result<()> {
+    /// The loop was told: a provider answered, or the settings are others. Every bar shows it, and the settings' page. True: there
+    /// is an account more, which is to be saved. (Here, and not in the page: the user may have shut it to sign in.)
+    pub fn came(&mut self, step: usize, chosen: &mut Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter) -> Result<bool> {
         self.take();
         self.begin_anew();
         let step = step.checked_sub(1).and_then(|n| RUN.get(n)).map(|step| &step.0);
         let others = OTHERS.swap(false, Relaxed);
+        let more = signed_in(chosen);
         if let Some(does) = step {
             self.play(does, chosen);
+        }
+        if more || step.is_some() {
             bars.iter_mut().try_for_each(|bar| bar.set(chosen))?;
             self.want(chosen);
         }
@@ -497,7 +516,7 @@ impl Ais {
                 _ => open.tell(painter, chosen)?,
             }
         }
-        let Some((does, bar)) = step.zip(bars.first_mut()) else { return Ok(()) };
+        let Some((does, bar)) = step.zip(bars.first_mut()) else { return Ok(more) };
         // By messages to our own window, on the pill and nowhere else.
         let (h, (x, y)) = (bar.screen.input(), bar.widget_foot(Widget::Ai));
         let post = |message, w: usize, l: isize| unsafe { _ = PostMessageW(Some(h), message, WPARAM(w), LPARAM(l)) };
@@ -508,7 +527,7 @@ impl Ais {
             Does::Again => self.again(bar, painter)?,
             _ => {}
         }
-        Ok(())
+        Ok(more)
     }
 
     /// What a step of the trial does to the numbers and to the settings.
@@ -725,7 +744,17 @@ pub fn alone() -> MutexGuard<'static, ()> {
     static ALONE: Mutex<()> = Mutex::new(());
     let alone = held(&ALONE);
     held(&KNOWN).clear();
+    (*held(&PROGRAM), *held(&SIGN)) = (None, None);
     alone
+}
+
+/// For the tests of what goes by it: Claude Code is so on this PC, that sign-in is so, and those are signed in.
+#[cfg(test)]
+pub fn suppose(program: Option<Program>, sign: Option<(Ai, Signing)>, who: &[Ai]) {
+    held(&KNOWN).clear();
+    who.iter().for_each(|ai| learn(*ai, someone(*ai), None));
+    *held(&PROGRAM) = program;
+    *held(&SIGN) = sign.and_then(|(ai, how)| Some(Sign { ai, name: "Work".into(), how, stop: Arc::new(Stop::new()?) }));
 }
 
 #[cfg(test)]
@@ -855,28 +884,33 @@ mod tests {
         let _alone = alone();
         REAL.store(false, Relaxed);
         let (two, three) = (Ai::of("claude_cli:2").unwrap(), Ai::of("claude_cli:3").unwrap());
-        let over = || {
+        let ends = || {
             while going().is_some() {
                 std::thread::sleep(Duration::from_millis(5));
             }
             signing().unwrap()
         };
-        assert!(!sign_in(Ai::CLAUDE, || {}) && !sign_in(Ai::CODEX, || {}) && signing().is_none());
-        assert!(sign_in(two, || {}) && !sign_in(three, || {}));
+        assert!(!sign_in(Ai::CLAUDE, "", || {}) && !sign_in(Ai::CODEX, "", || {}) && signing().is_none());
+        assert!(sign_in(two, " Work ", || {}) && !sign_in(three, "", || {}));
         assert_eq!(signing(), Some((two, Signing::Open)));
-        assert_eq!(over(), (two, Signing::In));
+        assert_eq!(ends(), (two, Signing::In));
         assert!(known(two).unwrap().account == someone(two) && std::mem::take(&mut *held(&ANEW)) == [two]);
-        assert!(sign_in(three, || {}));
+        // It is the user's, called as they said, once; and until it is it isn't forgotten, nor does another begin.
+        let mut chosen = Settings { ai_providers: vec![Ai::CODEX], ..Settings::default() };
+        over();
+        assert!(!sign_in(three, "", || {}) && signed_in(&mut chosen) && !signed_in(&mut chosen) && signing().is_none());
+        assert!(chosen.ai_providers == [Ai::CODEX, two] && chosen.ai_told(two) == "Claude Work");
+        assert!(sign_in(three, "", || {}));
         cancel();
-        assert_eq!(over(), (three, Signing::Not(Ended::Cancelled)));
-        assert!(known(three).is_none());
-        cancel();
+        assert_eq!(ends(), (three, Signing::Not(Ended::Cancelled)));
+        assert!(known(three).is_none() && !signed_in(&mut chosen));
+        over();
         assert!(signing().is_none());
         // One that is taken away while it signs in.
-        assert!(sign_in(two, || {}));
+        assert!(sign_in(two, "", || {}));
         forget(two);
-        assert!(over() == (two, Signing::Not(Ended::Cancelled)) && known(two).is_none());
-        cancel();
+        assert!(ends() == (two, Signing::Not(Ended::Cancelled)) && known(two).is_none());
+        over();
     }
 
     #[test]

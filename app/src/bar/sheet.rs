@@ -2203,8 +2203,10 @@ const ESC: usize = 0x1B;
 /// No key: the window is told to close, whatever is over its page.
 const CLOSE: usize = usize::MAX;
 
-/// What was copied, read off the loop, and the provider whose box was open when it was asked for.
-static PASTED: Mutex<Option<(Option<&'static str>, String)>> = Mutex::new(None);
+/// Whose line is typed in, by the account's id, and whether it is its name (`Doing::adding`).
+type Line = Option<(String, bool)>;
+/// What was copied, read off the loop, and the line it was asked for.
+static PASTED: Mutex<Option<(Line, String)>> = Mutex::new(None);
 
 /// The window's name, for its button and Alt+Tab.
 fn title() -> &'static str {
@@ -2458,7 +2460,8 @@ impl Sheet {
     pub fn offer(&mut self, painter: &Painter, chosen: &Settings, ai: Option<Ai>) -> Result<()> {
         self.doing.offer(ai);
         if let Some(ai) = ai {
-            crate::ai::look(vec![ai], || crate::post(crate::WM_AI));
+            // (Of Claude it is Claude Code's own that is looked for: there is nobody in another yet.)
+            crate::ai::look(vec![if ai.is_claude() { Ai::CLAUDE } else { ai }], || crate::post(crate::WM_AI));
         }
         self.tell(painter, chosen)?;
         let place = self.body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX));
@@ -2533,8 +2536,15 @@ impl Sheet {
                 Some(to) => return Ok(Said::Chosen(to, true)),
                 None => self.tell(painter, chosen)?,
             },
-            Ask::Stay => {
-                self.doing.offer(None);
+            Ask::Call => return Ok(self.doing.call(chosen).map_or(Said::Nothing, |to| Said::Chosen(to, true))),
+            Ask::Stay | Ask::SignIn | Ask::Cancel | Ask::Line(_) | Ask::Rename(_) => {
+                match ask {
+                    Ask::SignIn => self.doing.sign_in(),
+                    Ask::Cancel => crate::ai::cancel(), // (its end is heard as any other)
+                    Ask::Line(name) => self.doing.go_to(name),
+                    Ask::Rename(ai) => self.doing.rename(ai, chosen),
+                    _ => self.doing.offer(None),
+                }
                 self.tell(painter, chosen)?;
             }
             Ask::Remove(ai) => match self.doing.remove(ai, chosen) {
@@ -2592,7 +2602,9 @@ impl Sheet {
     /// The settings are these now: what shows a choice goes to its place. If the words are others (a row
     /// that has a say again, or no longer), the page comes through itself.
     pub fn tell(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
-        let held = self.sliding();
+        self.doing.settle(chosen);
+        let (held, high_box) = (self.sliding(), |body: &Body| body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX)));
+        let was = high_box(&self.body).map(|(top, end)| end - top);
         let body = &mut self.body;
         let mut plan = Plan { picked: self.picked.clone(), doing: Some(&self.doing), free: self.picker.as_ref().map(|picker| picker.of), ..Plan::new(&body.texts, body.scale) };
         let high = body.size.1 - (HEAD * body.scale).round();
@@ -2626,6 +2638,8 @@ impl Sheet {
             self.bin(gone);
         }
         self.dress(painter)?;
+        // (And so is a box that has grown by itself: what it waited to know has come.)
+        let one = one.or(high_box(&self.body).filter(|(top, end)| was.is_some_and(|was| end - top > was)));
         if let Some(one) = one {
             self.bring_in_sight(one)?;
         }
@@ -2932,7 +2946,9 @@ impl Sheet {
             0x20 if self.seek.on => return Ok(Said::Nothing),
             0x20 if self.doing.line(chosen).is_some_and(|line| !line.text().is_empty()) => return Ok(Said::Nothing),
             // With a box open and nothing else lit by the keys, it is what the box is for.
-            0x0D if self.typing() && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter() { Act::Mind(ask) => self.mind(painter, chosen, ask), _ => self.ai(painter, chosen, widgets::Ask::Add) },
+            0x0D if self.typing() && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter(chosen) { Act::Mind(ask) => self.mind(painter, chosen, ask), Act::Ai(ask) => self.ai(painter, chosen, ask), _ => Ok(Said::Nothing) },
+            // With two lines in the box, Tab goes from the first to the second, and back with Shift; after them, on to the buttons.
+            0x09 if self.typing() && !self.keyed() && self.doing.next_line(shifted(), chosen) => return self.tell(painter, chosen).map(|_| Said::Nothing),
             // The first of what was found, if the keys lit no other.
             0x0D if self.tab == Self::FOUND && !self.keyed() => return self.press(painter, chosen, Place::Page(0)),
             0x0D | 0x20 => return self.hot.map_or(Ok(Said::Nothing), |place| self.press(painter, chosen, place)),
