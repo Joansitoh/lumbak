@@ -20,7 +20,8 @@ pub struct Mini {
     on: HWND,
     visual: ContainerVisual,
     size: (f32, f32),
-    prints: RefCell<Vec<Print>>,
+    /// Each with its window.
+    prints: RefCell<Vec<(HWND, Print)>>,
 }
 
 /// ms a picture takes to come.
@@ -59,7 +60,7 @@ impl Mini {
         let whole = RECT { left: 0, top: 0, right: self.size.0 as i32, bottom: self.size.1 as i32 };
         unsafe { DwmUpdateThumbnailProperties(print.id, &DWM_THUMBNAIL_PROPERTIES { rcDestination: whole, ..wall(&screen.rect) })? };
         self.visual.Children()?.InsertAtBottom(&print.holder)?;
-        self.keep(print)
+        self.keep(desktop, print)
     }
 
     /// The window `of`, over all there is in it. Fails where Windows has no picture of it.
@@ -73,12 +74,17 @@ impl Mini {
             print.holder.SetClip(&self.comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, at.w, at.h, r, r, r, r)?)?;
         }
         self.visual.Children()?.InsertAtTop(&print.holder)?;
-        self.keep(print)
+        self.keep(of, print)
     }
 
-    fn keep(&self, print: Print) -> Result<()> {
+    /// The window `of` is not there any more: its picture goes out, and nothing else changes.
+    pub fn without(&self, of: isize) -> Result<()> {
+        self.prints.borrow().iter().filter(|(window, _)| window.0 as isize == of).try_for_each(|(_, print)| show(&self.comp, &print.holder.cast()?, None, 0.0, 0, COMES))
+    }
+
+    fn keep(&self, of: HWND, print: Print) -> Result<()> {
         show(&self.comp, &print.holder.cast()?, Some(0.0), 1.0, 0, COMES)?;
-        self.prints.borrow_mut().push(print);
+        self.prints.borrow_mut().push((of, print));
         Ok(())
     }
 }

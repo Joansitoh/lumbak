@@ -20,13 +20,20 @@ use lumbak_core::edge::Edge;
 use lumbak_core::task_view::{self as plan, Errand, Id, Seat as Place, Step};
 use lumbak_platform::desks::{self, Desks, Found, Key};
 use std::collections::HashMap;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use strip::{Chip, Little, Strip};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, SetForegroundWindow};
 
 /// How the pictures travel.
 const TRAVEL: (f32, f32) = (0.92, 0.055);
+/// A window in the hand, after the pointer.
+const HELD: (f32, f32) = (1.0, 0.026);
+/// How far the pointer goes with the button down before it takes the window, logical px; and how wide the window is then, for a desktop's small screen.
+const PULL: f32 = 6.0;
+const IN_HAND: f32 = 1.7;
+/// ms it has to go into a card, before Windows is asked to take it: hidden, there is no picture of it.
+const LANDS: u32 = 240;
 /// And the mark, from one to another.
 const STEP: (f32, f32) = (0.92, 0.038);
 /// ms from its opening to the titles, and from these to where all stands still.
@@ -148,6 +155,22 @@ struct Label {
     _corner: Surface,
 }
 
+/// A window in the user's hand, on its way to another desktop.
+struct Hand {
+    window: isize,
+    /// Where the pointer has it, in parts of its picture.
+    grip: (f32, f32),
+    goes: Goes,
+}
+
+enum Goes {
+    /// Where the pointer goes.
+    Held,
+    /// Into the card of that desktop, or of a new one; and then there: what will say whether it went.
+    Lands(Option<Id>),
+    To(Option<Id>, Option<Receiver<bool>>),
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Phase {
     /// Only the pictures are there; then the rest; then nothing moves.
@@ -186,7 +209,9 @@ struct Open {
     still: Option<(f32, f32)>,
     /// It is on a bar, which hears of it.
     on_bar: bool,
-    pressed: Option<Spot>,
+    /// What the button went down on, and where on the desktop.
+    pressed: Option<(Spot, (f32, f32))>,
+    hand: Option<Hand>,
 }
 
 pub struct TaskView {
@@ -205,10 +230,11 @@ pub struct Door {
     pub desks: fn() -> Desks,
     pub look: fn(&Desks, isize, u32) -> Option<Receiver<Found>>,
     pub press: fn(Key),
+    pub carry: fn(isize, Option<Id>) -> Option<Receiver<bool>>,
     pub windows: fn() -> Vec<Win>,
 }
 
-const WINDOWS: Door = Door { desks: desks::read, look: desks::look, press: desks::press, windows: || wins::list_windows(&mut HashMap::new()).windows };
+const WINDOWS: Door = Door { desks: desks::read, look: desks::look, press: desks::press, carry: desks::carry, windows: || wins::list_windows(&mut HashMap::new()).windows };
 
 // What is live; or in the tests something painted: their windows are never shown and have no pictures, and they have nothing to do with the
 // desktop there is.
@@ -352,6 +378,21 @@ impl TaskView {
         if open.errand.is_some() {
             return self.run(room);
         }
+        if let Some(Hand { window, goes: goes @ Goes::Lands(_), .. }) = &mut open.hand {
+            let to = if let Goes::Lands(to) = goes { *to } else { None };
+            *goes = Goes::To(to, (self.door.carry)(*window, to));
+            self.wait(ASKING);
+            return Ok(());
+        }
+        if let Some(Hand { window, goes: Goes::To(to, told), .. }) = &open.hand {
+            let went = told.as_ref().map_or(Err(TryRecvError::Disconnected), Receiver::try_recv);
+            if went == Err(TryRecvError::Empty) {
+                self.wait(ASKING);
+                return Ok(());
+            }
+            let (window, to) = (*window, *to);
+            return self.went(window, to, went == Ok(true), room);
+        }
         if std::mem::take(&mut open.lands) {
             open.depart(room)?;
             self.wait(HOME);
@@ -417,9 +458,13 @@ impl TaskView {
     /// The open windows changed. One that closed leaves it, one that opened comes into it, and the rest make room.
     pub fn heard(&mut self, apps: &[Button], room: &mut Room) -> Result<()> {
         // (While something is done with the desktops they are now of one and now of another.)
-        let Some(open) = self.open.as_mut().filter(|o| o.phase != Phase::Going && o.errand.is_none() && !o.lands) else { return Ok(()) };
+        let Some(open) = self.open.as_mut().filter(|o| o.phase != Phase::Going && !o.busy()) else { return Ok(()) };
         let all = apps.iter().flat_map(|b| b.windows.iter().cloned()).filter(|w| !self.trial || wins::ours(w.hwnd)).collect();
-        if open.has(all, room)? { self.changed(room) } else { Ok(()) }
+        if !open.has(all, room)? {
+            return Ok(());
+        }
+        open.put_down(room)?;
+        self.changed(room)
     }
 
     /// Others show, or in other places.
@@ -452,6 +497,10 @@ impl TaskView {
         let Some(open) = self.open.as_mut().filter(|o| o.phase != Phase::Going) else { return Ok(()) };
         if open.busy() && ask != Ask::Cancel {
             return Ok(());
+        }
+        if open.hand.as_ref().is_some_and(|hand| matches!(hand.goes, Goes::Held)) {
+            // Esc puts it back, and nothing else is heard.
+            return if ask == Ask::Cancel { self.let_go(None, room) } else { Ok(()) };
         }
         let way = match ask {
             Ask::Next | Ask::Back => {
@@ -530,6 +579,48 @@ impl TaskView {
         self.run(room)
     }
 
+    /// The button came up with a window in the hand: over that card, or elsewhere. It goes there, or back to its place.
+    fn let_go(&mut self, chip: Option<Chip>, room: &mut Room) -> Result<()> {
+        let Some(open) = &mut self.open else { return Ok(()) };
+        let into = open.aimed(chip).and_then(|chip| Some((chip, open.strip.as_ref()?.desks().clone())));
+        let (Some((chip, desks)), Some(hand)) = (into, &mut open.hand) else {
+            open.put_down(room)?;
+            return self.changed(room);
+        };
+        let to = if let Chip::Desk(n) = chip { Some(desks.all[n].id) } else { None };
+        let window = hand.window;
+        hand.goes = Goes::Lands(to);
+        open.drop_into(chip)?;
+        if let Some(to) = to {
+            open.hands(window, to, room)?;
+        }
+        unsafe { _ = ReleaseCapture() };
+        self.wait(LANDS);
+        Ok(())
+    }
+
+    /// That window is on that desktop now, or on a new one, and this is as it is without it; or Windows didn't let it go, and it is back in its place.
+    fn went(&mut self, window: isize, to: Option<Id>, went: bool, room: &mut Room) -> Result<()> {
+        let Some(open) = &mut self.open else { return Ok(()) };
+        let now = (self.door.desks)();
+        let to = to.or(now.all.last().map(|desk| desk.id));
+        // (Or it is in a card where it isn't.)
+        if !went || open.strip.as_ref().is_some_and(|strip| strip.desks().all.len() != now.all.len()) {
+            open.turn(now, &self.door, room)?;
+        }
+        if let Some(to) = to.filter(|_| went) {
+            open.hands(window, to, room)?;
+            open.forget(window);
+        }
+        let windows = (self.door.windows)().into_iter().filter(|w| (!self.trial || wins::ours(w.hwnd)) && !(went && w.hwnd == window)).collect();
+        open.has(windows, room)?;
+        open.put_down(room)?;
+        if !self.trial {
+            open.listen();
+        }
+        self.changed(room)
+    }
+
     /// What was asked of the desktops goes on: the next key is typed once Windows has written down what the last one did. Done, or given up,
     /// it shows what there is.
     fn run(&mut self, room: &mut Room) -> Result<()> {
@@ -603,6 +694,11 @@ impl TaskView {
                 open.light(h, None, room)?;
                 return Ok(false);
             }
+            // The pointer is somebody else's before the button came up.
+            Event::Lost(_) if matches!(open.hand, Some(Hand { goes: Goes::Held, .. })) => {
+                self.let_go(None, room)?;
+                return Ok(true);
+            }
             _ => {}
         }
         let (Event::Move(h, x, y) | Event::Press(h, x, y) | Event::Click(h, x, y) | Event::Middle(h, x, y) | Event::Menu(h, x, y)) = *e else {
@@ -610,6 +706,21 @@ impl TaskView {
             return Ok(matches!(*e, Event::Wheel(h, ..) | Event::Sideways(h, ..) if open.tables.iter().any(|t| t.on == h)));
         };
         let Some(t) = open.tables.iter().position(|t| t.on == h) else { return Ok(false) };
+        let on_desktop = (x + open.tables[t].corner.0, y + open.tables[t].corner.1);
+        if open.hand.is_some() {
+            // (Wherever the pointer is, also on another monitor. In a trial the clicks are posted: Windows knows of no button down.)
+            let up = matches!(e, Event::Move(..)) && !self.trial && unsafe { GetKeyState(VK_LBUTTON.0.into()) } >= 0;
+            let held = matches!(open.hand, Some(Hand { goes: Goes::Held, .. }));
+            match *e {
+                Event::Move(..) if held && !up => open.haul(on_desktop, room)?,
+                Event::Move(..) | Event::Click(..) if held => {
+                    let chip = open.card_at(on_desktop, room);
+                    self.let_go(chip, room)?;
+                }
+                _ => {}
+            }
+            return Ok(true);
+        }
         if !within(open.tables[t].free, x, y) {
             if matches!(e, Event::Press(..) | Event::Menu(..)) {
                 self.close(room)?;
@@ -631,6 +742,17 @@ impl TaskView {
                     return Ok(true);
                 }
                 open.still = Some((f32::MIN, f32::MIN));
+                if let Some((Spot::Window(window), from)) = open.pressed {
+                    let far = room.on(h).map_or(0.0, |kit| kit.px(PULL));
+                    if (on_desktop.0 - from.0).hypot(on_desktop.1 - from.1) >= far && open.lift(window, from, room)? {
+                        // The pointer is ours until the button comes up, wherever it goes.
+                        if !self.trial {
+                            unsafe { SetCapture(h) };
+                        }
+                        open.haul(on_desktop, room)?;
+                    }
+                    return Ok(true);
+                }
                 open.light(h, if let Spot::Chip(chip) = spot { Some(chip) } else { None }, room)?;
                 if let Spot::Window(window) | Spot::Cross(window) = spot
                     && open.list.chosen().is_none_or(|card| card.window != window)
@@ -639,8 +761,8 @@ impl TaskView {
                     open.mark(STEP, room)?;
                 }
             }
-            Event::Press(..) => open.pressed = Some(spot),
-            Event::Click(..) if open.pressed.take() == Some(spot) => match spot {
+            Event::Press(..) => open.pressed = Some((spot, on_desktop)),
+            Event::Click(..) if open.pressed.take().is_some_and(|(on, _)| on == spot) => match spot {
                 Spot::Cross(window) => self.shut(window),
                 Spot::Window(window) => {
                     open.choose(window);
@@ -726,6 +848,25 @@ impl Window {
     fn fade(&self, opacity: f32) -> Result<()> {
         self.face.as_ref().map_or(Ok(()), |face| face.show(None, opacity, 120))?;
         self.label.as_ref().map_or(Ok(()), |label| label.way.show(None, opacity, 120))
+    }
+
+    /// What there is of it in the hand: its picture; or, with none, its plate and its name.
+    fn flight(&self) -> Option<&Flight> {
+        self.face.as_ref().or(self.label.as_ref().map(|label| &label.way))
+    }
+
+    /// Its picture goes to `at`.
+    fn fly(&self, at: Shape, kit: &Kit, swing: (f32, f32)) -> Result<()> {
+        let swing = Swing::like(swing);
+        match (&self.face, &self.label, self.place) {
+            (Some(face), ..) => face.go(at, swing),
+            // (Its name goes with it, as small.)
+            (None, Some(label), Some(place)) => {
+                let (from, by) = (plate_at(place, kit), at.w / place.picture.w);
+                label.way.go(Shape { x: at.x - from.x * by, y: at.y - from.y * by, w: by, h: by, r: 0.0 }, swing)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Its icon and title, with the plate if it is to have one, in its cell.
@@ -946,7 +1087,7 @@ impl Open {
                 loose.push(face);
             }
         }
-        let mut open = Open { list: List::open(Ask::Next, cards, None, false), windows: made, tables, main: first, strip: None, search: None, none: None, loose, phase: Phase::Coming, fine: false, front, keyboard: (!trial).then_some((on, before)), desks, errand: None, lands: false, gone: false, still: None, on_bar: false, pressed: None };
+        let mut open = Open { list: List::open(Ask::Next, cards, None, false), windows: made, tables, main: first, strip: None, search: None, none: None, loose, phase: Phase::Coming, fine: false, front, keyboard: (!trial).then_some((on, before)), desks, errand: None, lands: false, gone: false, still: None, on_bar: false, pressed: None, hand: None };
         if let Some(front) = front {
             open.choose(front);
         }
@@ -1146,7 +1287,111 @@ impl Open {
 
     /// Something is being done with the desktops: until it is done nothing else is.
     fn busy(&self) -> bool {
-        self.errand.is_some() || self.lands
+        self.errand.is_some() || self.lands || self.hand.as_ref().is_some_and(|hand| !matches!(hand.goes, Goes::Held))
+    }
+
+    // ---- A window in the hand
+
+    /// The user takes that window, by that point of the desktop: over all there is, with no name. False if it is on its way somewhere.
+    fn lift(&mut self, window: isize, from: (f32, f32), room: &mut Room) -> Result<bool> {
+        self.dress(room)?;
+        self.pressed = None;
+        let Some(w) = self.of(window) else { return Ok(false) };
+        let (table, Some(place), Some(flight)) = (&self.tables[w.on], w.place, w.flight()) else { return Ok(false) };
+        let Some(kit) = room.on(table.on) else { return Ok(false) };
+        let (p, at) = (place.picture, (from.0 - table.corner.0, from.1 - table.corner.1));
+        let grip = (((at.0 - p.x) / p.w).clamp(0.0, 1.0), ((at.1 - p.y) / p.h).clamp(0.0, 1.0));
+        flight.visual().Parent()?.Children()?.Remove(flight.visual())?;
+        kit.bar.screen.over(flight.visual())?;
+        if let (Some(_), Some(label)) = (&w.face, &w.label) {
+            label.way.show(None, 0.0, 120)?;
+        }
+        table.mark.show(0.0, 100)?;
+        table.cross.fade(0.0)?;
+        self.hand = Some(Hand { window, grip, goes: Goes::Held });
+        Ok(true)
+    }
+
+    /// What is in the hand is under the pointer: small, and over a desktop's card as small as it would be there.
+    fn haul(&mut self, (x, y): (f32, f32), room: &mut Room) -> Result<()> {
+        let chip = self.aimed(self.card_at((x, y), room));
+        if let (Some(strip), Some(kit)) = (&mut self.strip, room.on(self.tables[self.main].on)) {
+            strip.aim(chip, &kit)?;
+        }
+        let Some((w, grip)) = self.hand.as_ref().and_then(|hand| Some((self.of(hand.window)?, hand.grip))) else { return Ok(()) };
+        let (table, Some(place), Some(strip)) = (&self.tables[w.on], w.place, &self.strip) else { return Ok(()) };
+        let Some(kit) = room.on(table.on) else { return Ok(()) };
+        let p = place.picture;
+        let wide = match chip {
+            Some(chip) => strip.inside(chip, w.home).w,
+            None => (strip.picture().w * IN_HAND).min(p.w),
+        };
+        let (wide, high) = (wide, p.h * wide / p.w);
+        w.fly(Shape { x: x - table.corner.0 - grip.0 * wide, y: y - table.corner.1 - grip.1 * high, w: wide, h: high, r: 0.0 }, &kit, HELD)
+    }
+
+    /// The card at that point of the desktop.
+    fn card_at(&self, (x, y): (f32, f32), room: &mut Room) -> Option<Chip> {
+        let table = &self.tables[self.main];
+        let kit = room.on(table.on)?;
+        self.strip.as_ref()?.spot(x - table.corner.0, y - table.corner.1, &kit)?
+    }
+
+    /// The same if a window can go there: not to the desktop it is on.
+    fn aimed(&self, chip: Option<Chip>) -> Option<Chip> {
+        let now = self.strip.as_ref()?.desks().now;
+        match chip? {
+            Chip::Desk(n) | Chip::Close(n) => (n != now).then_some(Chip::Desk(n)),
+            Chip::New => Some(Chip::New),
+        }
+    }
+
+    /// What was in the hand goes to its place in that card, and into it.
+    fn drop_into(&self, chip: Chip) -> Result<()> {
+        let Some(w) = self.hand.as_ref().and_then(|hand| self.of(hand.window)) else { return Ok(()) };
+        let (Some(strip), Some(flight)) = (&self.strip, w.flight()) else { return Ok(()) };
+        let ((x, y), main) = (self.tables[w.on].corner, self.tables[self.main].corner);
+        let at = strip.inside(chip, w.home);
+        flight.show(None, 0.0, LANDS.into())?;
+        if w.face.is_none() {
+            return Ok(()); // (a minimised one has no place there)
+        }
+        flight.go(Shape { x: at.x + main.0 - x, y: at.y + main.1 - y, ..at }, Swing::like(TRAVEL))
+    }
+
+    /// That window is of another desktop now: nothing goes back to it here, or one would be taken there.
+    fn forget(&mut self, window: isize) {
+        if let Some((_, before)) = self.keyboard.as_mut().filter(|(_, before)| before.0 as isize == window) {
+            *before = unsafe { GetShellWindow() };
+        }
+        self.front = self.front.filter(|front| *front != window);
+    }
+
+    /// That window is in that desktop's card.
+    fn hands(&mut self, window: isize, to: Id, room: &mut Room) -> Result<()> {
+        let app = self.list.card(window).map(|card| card.app.clone());
+        let Some(w) = self.windows.iter().find(|w| w.window == window && w.on == self.main && !w.minimized) else { return Ok(()) };
+        if let (Some(strip), Some(app), Some(mut kit)) = (&mut self.strip, app, room.on(self.tables[self.main].on)) {
+            let at = strip.small(w.home);
+            strip.take(to, Little { window, app, at }, &mut kit)?;
+        }
+        Ok(())
+    }
+
+    /// Nothing is in the hand: what was is among the others again, wherever it is now.
+    fn put_down(&mut self, room: &mut Room) -> Result<()> {
+        let Some(hand) = self.hand.take() else { return Ok(()) };
+        unsafe { _ = ReleaseCapture() };
+        if let (Some(strip), Some(kit)) = (&mut self.strip, room.on(self.tables[self.main].on)) {
+            strip.aim(None, &kit)?;
+        }
+        let Some(w) = self.of(hand.window) else { return Ok(()) };
+        let (table, Some(flight)) = (&self.tables[w.on], w.flight()) else { return Ok(()) };
+        flight.visual().Parent()?.Children()?.Remove(flight.visual())?;
+        let layer = if w.face.is_some() { &table.faces } else { &table.words };
+        layer.visual().Children()?.InsertAtTop(flight.visual())?;
+        flight.show(None, 1.0, 160)?;
+        w.label.as_ref().map_or(Ok(()), |label| label.way.show(None, 1.0, 160))
     }
 
     /// The light is under that desktop's card, or under none, if it is that monitor that has them.
@@ -1159,6 +1404,7 @@ impl Open {
 
     /// It fades where it is, for these windows are of a desktop that is left.
     fn depart(&mut self, room: &mut Room) -> Result<()> {
+        self.put_down(room)?;
         self.unlock(room)?;
         (self.phase, self.gone) = (Phase::Going, true);
         self.windows.iter_mut().try_for_each(|w| w.fade(0.0).map(|_| w.place = None))?;
@@ -1284,6 +1530,7 @@ impl Open {
 
     /// Every picture goes back over its window, `to` on top, and then what hides these clears.
     fn leave(&mut self, to: Option<isize>, room: &mut Room) -> Result<()> {
+        self.put_down(room)?;
         (self.phase, self.errand, self.lands) = (Phase::Going, None, false);
         self.unlock(room)?;
         self.bare(room)?;
@@ -1765,6 +2012,59 @@ mod tests {
         assert!(!desk.view.shows() && desk.now().gone);
         desk.tick()?;
         assert!(desk.view.open.is_none());
+        Ok(())
+    }
+
+    /// A window is taken by its picture to another desktop's card, or to that of a new one, and one stays where one was. Anywhere else, on the
+    /// desktop in use or with Esc, it goes back to its place.
+    #[test]
+    fn a_window_is_dragged_to_another_desktop() -> Result<()> {
+        for (card, many) in [(0, 3), (2, 3), (3, 4), (1, 3)] {
+            let mut desk = Desk::new(4, (1920, 1080), 1.0, three, &Settings::default())?;
+            desk.open()?;
+            let (on, home) = (desk.bars[0].screen.input(), (DOOR.desks)().all[1].id);
+            let (taken, from) = desk.now().windows.iter().find(|w| w.face.is_some()).map(|w| (w.window, shape(w.place.unwrap().picture, 0.0))).unwrap();
+            let left: Vec<Win> = desk.windows.iter().filter(|w| card == 1 || w.hwnd != taken).cloned().collect();
+            THERE.set(left.clone());
+            let ((x, y), to) = (middle(from), middle(desk.cards().0[card]));
+            desk.event(Event::Press(on, x, y))?;
+            desk.event(Event::Move(on, x + 2.0, y))?;
+            assert!(desk.now().hand.is_none(), "not yet");
+            desk.event(Event::Move(on, x + 40.0, y + 40.0))?;
+            assert!(desk.now().hand.is_some());
+            desk.event(Event::Move(on, to.0, to.1))?;
+            let small = desk.now().of(taken).unwrap().face.as_ref().unwrap().to();
+            assert!(within(small, to.0, to.1) && small.w < from.w, "under the pointer: {small:?}");
+            desk.event(Event::Click(on, to.0, to.1))?;
+            desk.rest()?;
+            let desks = (DOOR.desks)();
+            assert!(desk.view.shows() && desk.now().hand.is_none() && !desk.now().busy(), "{card}");
+            assert_eq!((desks.all.len(), desks.all[desks.now].id, desk.now().windows.len()), (many, home, left.len()), "{card}");
+            assert!(desk.now().strip.as_ref().unwrap().has(card, taken), "{card}");
+            desk.holds("after a window was dragged");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn esc_puts_back_what_is_in_the_hand() -> Result<()> {
+        let mut desk = Desk::plain(3)?;
+        desk.open()?;
+        let on = desk.bars[0].screen.input();
+        for w in 0..3 {
+            let (window, from) = (desk.now().windows[w].window, desk.now().windows[w].place.unwrap().picture);
+            let (x, y) = middle(shape(from, 0.0));
+            desk.over((x, y))?;
+            desk.event(Event::Press(on, x, y))?;
+            desk.event(Event::Move(on, x + 90.0, y + 90.0))?;
+            assert_eq!(desk.now().hand.as_ref().map(|hand| hand.window), Some(window));
+            desk.ask(Ask::Cancel)?;
+            assert!(desk.view.shows() && desk.now().hand.is_none());
+            // (Nor is it a click when the button comes up.)
+            desk.event(Event::Click(on, x, y))?;
+            assert!(desk.view.shows());
+            desk.rest()?;
+        }
         Ok(())
     }
 

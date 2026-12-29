@@ -1514,7 +1514,11 @@ what is typed, on top, and the desktops, at the foot. Both are there from the st
 - *Virtual desktops* (`platform::desks`): their order, names, wallpapers and which is in use are read from the registry, bounded and checked, and never written.
   To go to one, make one or close one, Windows' own keys are typed (Win+Ctrl and an arrow, D or F4), only from a click. That key closes only the one in use: to close another it is gone to, closed, and
   one goes back (`core::task_view::next`), each key typed once the registry says that the last one did its part, and 1.5 s at the most. All that under the view, which stays; a new one is seen come and then gone to.
-  A window can't be taken to another desktop from here: `MoveWindowToDesktop` only takes the windows of the program that asks. Nor is a desktop renamed or moved: there is no documented door to either.
+  A desktop is neither renamed nor moved: there is no documented door to either.
+- *A window to another desktop.* Dragged by its picture, which goes on springs after the pointer, over everything, and over a card is as small as it will be in it. Let go there it goes into it; anywhere else, or with Esc, back
+  to its place. `MoveWindowToDesktop` only takes the windows of the program that asks, but a window that is shown is of the desktop in use, whatever it was of before it was hidden: `desks::carry` hides it, types Windows' keys to go
+  there (or to make one more), shows it and goes back, some 0.9 s on a thread of its own and all of it under the view. It never becomes ours: should lumbak end halfway the program goes on. An administrator's window can't be hidden so, and the
+  shell doesn't forget the frame of a Store app of the old kind (Calculator): nobody goes anywhere then, and the picture comes back to its place.
 - `--fake-task-view` plays it over windows it makes itself, and `--timing` says how long it took to open and how many pictures, never whose.
 
 **The Start menu** is a glass that grows out of its tile and goes back into it (`app/src/bar/start.rs`). On top, the

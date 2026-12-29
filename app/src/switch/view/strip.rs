@@ -66,8 +66,9 @@ struct Small {
     walled: bool,
     windows: Vec<Little>,
     plates: Option<Surface>,
-    /// What else there is of ours in it.
+    /// What else there is of ours in it; and whether one was taken there from another, with a plate of its own.
     painted: Vec<Surface>,
+    given: bool,
 }
 
 pub struct Strip {
@@ -137,7 +138,7 @@ impl Strip {
         card.visual().Children()?.InsertAtTop(words.visual())?;
         let mini = Mini::new(kit.engine, &kit.bar.screen, shape(p, r))?;
         card.visual().Children()?.InsertAtTop(mini.visual())?;
-        let mut card = Small { id: self.desks.all[n].id, card, said: Default::default(), words, mini, walled: false, windows: Vec::new(), plates: None, painted: Vec::new() };
+        let mut card = Small { id: self.desks.all[n].id, card, said: Default::default(), words, mini, walled: false, windows: Vec::new(), plates: None, painted: Vec::new(), given: false };
         self.say(&mut card, n, kit)?;
         self.wall(&card, n);
         Ok(card)
@@ -167,10 +168,22 @@ impl Strip {
         }
     }
 
-    /// Those are the windows of that desktop now, the front-most first. If it had others all of its picture is made anew, over the one it had.
+    /// Those are the windows of that desktop now, the front-most first. If it only has some less those go out; and if it had others all of its picture
+    /// is made anew, over the one it had. (One past the live ones stays as its icon.)
     pub fn fill(&mut self, id: Id, windows: Vec<Little>, kit: &mut Kit) -> Result<()> {
         let Some(n) = self.cards.iter().position(|c| c.id == id).filter(|n| self.cards[*n].windows != windows) else { return Ok(()) };
-        if self.cards[n].plates.is_some() {
+        let card = &mut self.cards[n];
+        if let Some(plates) = &card.plates
+            && !card.given
+            && card.windows.iter().filter(|w| windows.contains(w)).eq(&windows)
+        {
+            let gone = |w: &&Little| !windows.contains(w);
+            card.windows.iter().filter(gone).try_for_each(|w| card.mini.without(w.window))?;
+            self.chores.retain(|chore| !matches!(chore, Chore::Window(of, window, _) if *of == id && card.windows.iter().filter(gone).any(|w| w.window == *window)));
+            card.windows = windows;
+            return plate(plates, &card.windows, kit);
+        }
+        if card.plates.is_some() {
             self.anew(n, kit)?;
         }
         let card = &mut self.cards[n];
@@ -191,7 +204,7 @@ impl Strip {
         card.card.visual().Children()?.InsertAtTop(mini.visual())?;
         let gone = (std::mem::replace(&mut card.mini, mini), card.plates.take(), std::mem::take(&mut card.painted));
         kit.bar.bin(gone);
-        (card.walled, card.windows) = (false, Vec::new());
+        (card.walled, card.given, card.windows) = (false, false, Vec::new());
         let id = card.id;
         self.chores.retain(|chore| !matches!(chore, Chore::Wall(of) | Chore::Window(of, ..) if *of == id));
         if self.desks.as_now(n) {
@@ -311,6 +324,41 @@ impl Strip {
         }
     }
 
+    /// What is in the hand would go into that card: it is lit, with no X on it.
+    pub fn aim(&mut self, on: Option<Chip>, kit: &Kit) -> Result<()> {
+        if self.over == on {
+            return Ok(());
+        }
+        self.light(on, kit)?;
+        self.cross.fade(0.0)
+    }
+
+    /// Where a window that is at `home` on the monitor is in a card, on the monitor too. (In that of a new one, that has no picture yet, as well.)
+    pub fn inside(&self, chip: Chip, home: Shape) -> Shape {
+        let n = if let Chip::Desk(n) | Chip::Close(n) = chip { n } else { self.cards.len() };
+        let (at, card, p, small) = (self.glass.to(), self.plan.cards[n], self.plan.picture, self.small(home));
+        Shape { x: at.x + card.x + p.x + small.x, y: at.y + card.y + p.y + small.y, w: small.w, h: small.h, r: 0.0 }
+    }
+
+    /// How big a card's picture is.
+    pub fn picture(&self) -> Cell {
+        self.plan.picture
+    }
+
+    /// That window is of that desktop from now on, over those it had: its app's icon comes at once, and its picture when it is there.
+    pub fn take(&mut self, id: Id, window: Little, kit: &mut Kit) -> Result<()> {
+        let Some(card) = self.cards.iter_mut().find(|card| card.id == id && !card.windows.iter().any(|w| w.window == window.window)) else { return Ok(()) };
+        let on = Surface::new(kit.painter, self.plan.picture.w as u32, self.plan.picture.h as u32)?;
+        plate(&on, std::slice::from_ref(&window), kit)?;
+        card.mini.hold(on.visual())?;
+        on.enter(0.0, 0.0)?;
+        card.painted.push(on);
+        card.given = true;
+        self.chores.push_back(Chore::Window(id, window.window, window.at));
+        card.windows.insert(0, window);
+        Ok(())
+    }
+
     // ---- What changes
 
     /// The mark goes to that one: it is gone to.
@@ -387,6 +435,11 @@ impl Strip {
         let on = |s: Shape| Shape { x: s.x + at.x, y: s.y + at.y, ..s };
         let cross = if let Some(Chip::Desk(n) | Chip::Close(n)) = self.over.filter(|_| self.cards.len() > 1) { Some(on(self.cross_at(n, kit))) } else { None };
         (self.plan.cards.iter().map(|cell| on(shape(*cell, 0.0))).collect(), cross)
+    }
+
+    #[cfg(test)]
+    pub fn has(&self, n: usize, window: isize) -> bool {
+        self.cards[n].windows.iter().any(|w| w.window == window)
     }
 
     #[cfg(test)]

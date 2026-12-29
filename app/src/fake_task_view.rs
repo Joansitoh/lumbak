@@ -2,12 +2,14 @@
 //! opens, is gone about with the keys and with a made-up pointer, searches, has a window close, turns round halfway, and
 //! chooses one. What is asked of it comes by messages to our own loop and to the bar's own window: no real key nor pointer,
 //! and no window but these is shown, brought nor closed. When each step was goes to stderr (`pace <what> <from> <to>`, ms of
-//! the clock on the wall, to be put beside when each frame was shown). Some 15 s, and it ends by itself.
+//! the clock on the wall, to be put beside when each frame was shown). Some 20 s, and it ends by itself.
 use super::*;
 use fake_windows::{pause, window};
 use lumbak_core::switch::Ask;
+use lumbak_core::task_view::Id;
 use lumbak_platform::desks::{Desk, Desks, Key};
 use std::cell::RefCell;
+use std::sync::mpsc::{Receiver, channel};
 use switch::view::Door;
 
 /// Each window's size, in parts of a monitor's hundred, and whether it is minimised.
@@ -20,11 +22,23 @@ thread_local! {
 }
 
 /// In place of Windows: its keys do to those what Windows' own would to the real ones.
-pub const DOOR: Door = Door { desks: || DESKS.with_borrow(Desks::clone), look: |_, _, _| None, press, windows: || wins::list_windows(&mut HashMap::new()).windows };
+pub const DOOR: Door = Door { desks: || DESKS.with_borrow(Desks::clone), look: |_, _, _| None, press, carry, windows: || wins::list_windows(&mut HashMap::new()).windows };
 
 /// So many, with those names.
 pub fn made(names: &[Option<&str>], now: usize) -> Desks {
     Desks { all: names.iter().enumerate().map(|(n, name)| Desk { id: [n as u8 + 1; 16], name: name.map(Into::into), wall: None }).collect(), now }
+}
+
+fn carry(window: isize, to: Option<Id>) -> Option<Receiver<bool>> {
+    eprintln!("would take: window {window:#x} to {}", if to.is_some() { "another desktop" } else { "a new one" });
+    if to.is_none() {
+        let now = DESKS.with_borrow(|desks| desks.now);
+        press(Key::New);
+        DESKS.with_borrow_mut(|desks| desks.now = now);
+    }
+    let (tell, told) = channel();
+    tell.send(true).ok()?;
+    Some(told)
 }
 
 fn press(key: Key) {
@@ -96,6 +110,20 @@ pub fn begin(bars: Vec<(isize, RECT)>) {
                 pause(8);
             }
         });
+        // One to the second desktop's card, in the middle of the strip, and another to that of a new one, beside it.
+        for (x, y, to) in [(w * 30 / 100, h * 30 / 100, w / 2), (w * 60 / 100, h * 30 / 100, w / 2 + w / 10)] {
+            step("drag", 2200, &|| {
+                pointer(WM_MOUSEMOVE, x - 1, y);
+                pointer(WM_MOUSEMOVE, x, y);
+                pointer(WM_LBUTTONDOWN, x, y);
+                for n in 0..=70 {
+                    pointer(WM_MOUSEMOVE, x + (to - x) * n / 70, y + (h * 79 / 100 - y) * n / 70);
+                    pause(8);
+                }
+                pause(200);
+                pointer(WM_LBUTTONUP, to, h * 79 / 100);
+            });
+        }
         for letter in "up 1".chars() {
             step("type", 330, &|| asks(Ask::Type(letter)));
         }

@@ -1,16 +1,18 @@
 //! Windows' virtual desktops. Which there are, how they are called and which is in use is read from where Windows keeps
 //! it, and never written there; to go to another, make one or close one, its own keys are typed (Win+Ctrl and an arrow, D or
-//! F4), for there is no documented door to any of it.
+//! F4), for there is no documented door to any of it. So does a window to another ([`carry`]).
 use crate::icons::{self, Icon};
 use crate::keys::send;
 use crate::wins;
 use lumbak_core::task_view::{self, DESKS, Id, NAMED};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::UI::Shell::{IVirtualDesktopManager, VirtualDesktopManager};
-use windows::core::{HSTRING, PCWSTR, h, w};
+use windows::Win32::UI::WindowsAndMessaging::{GetLastActivePopup, IsHungAppWindow, IsWindowVisible, SW_HIDE, SW_SHOWNA, ShowWindow};
+use windows::core::{GUID, HSTRING, PCWSTR, h, w};
 
 const KEY: &HSTRING = h!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops");
 
@@ -102,13 +104,13 @@ pub fn look(desks: &Desks, monitor: isize, px: u32) -> Option<Receiver<Found>> {
 }
 
 fn find(desks: &Desks, monitor: isize, px: u32, tell: &Sender<Found>) {
+    let all: Vec<Id> = desks.all.iter().map(|desk| desk.id).collect();
     let others = |id: &Id| desks.all.iter().enumerate().any(|(n, desk)| n != desks.now && desk.id == *id);
-    // (Documented: it says which desktop any window is on. It only moves those of the program that asks.)
+    // (Documented: it says which desktop any window is on. It only moves those of the program that asks: see `carry`.)
     if let Ok(shell) = unsafe { CoCreateInstance::<_, IVirtualDesktopManager>(&VirtualDesktopManager, None, CLSCTX_INPROC_SERVER) } {
         let on = |h: HWND| {
             let id = unsafe { shell.GetWindowDesktopId(h) }.ok()?;
-            let [a, b] = [id.data2, id.data3].map(u16::to_le_bytes);
-            <Id>::try_from([&id.data1.to_le_bytes()[..], &a, &b, &id.data4].concat()).ok().filter(others)
+            all.iter().find(|one| guid(one) == id).copied().filter(others)
         };
         let far = |h: HWND| {
             let window = h.0 as isize;
@@ -127,6 +129,74 @@ fn find(desks: &Desks, monitor: isize, px: u32, tell: &Sender<Found>) {
         {
             return;
         }
+    }
+}
+
+// ---- A window to another
+
+/// The most the shell is waited for, to forget a window or to know of it; and to change desktops.
+const HEARS: Duration = Duration::from_millis(500);
+const TURNS: Duration = Duration::from_millis(1500);
+
+/// That window goes to that desktop, or to one more that is made for it, and the user ends where they were. Whether it went, once it is
+/// known: on a thread of its own, some 0.9 s. Windows only lets a program move its own windows; but one that is shown is of the desktop in
+/// use, whatever it was of before it was hidden. So: hidden, there, shown, and back.
+/// ponytail: an administrator's window doesn't let itself be hidden, and the shell doesn't forget a Store app's frame: those stay, and nobody goes anywhere.
+pub fn carry(window: isize, to: Option<Id>) -> Option<Receiver<bool>> {
+    let (tell, told) = channel();
+    std::thread::Builder::new().spawn(move || unsafe {
+        let up = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        _ = tell.send(taken(HWND(window as _), to).unwrap_or(false));
+        if up {
+            CoUninitialize();
+        }
+    }).ok()?;
+    Some(told)
+}
+
+fn guid(id: &Id) -> GUID {
+    let [a, b, c, d, e, f, g, h, rest @ ..] = *id;
+    GUID { data1: u32::from_le_bytes([a, b, c, d]), data2: u16::from_le_bytes([e, f]), data3: u16::from_le_bytes([g, h]), data4: rest }
+}
+
+fn taken(window: HWND, to: Option<Id>) -> windows::core::Result<bool> {
+    unsafe {
+        let shell: IVirtualDesktopManager = CoCreateInstance(&VirtualDesktopManager, None, CLSCTX_INPROC_SERVER)?;
+        let on = || shell.GetWindowDesktopId(window).ok().filter(|id| *id != GUID::zeroed());
+        // (One of ours.)
+        if to.is_some_and(|to| shell.MoveWindowToDesktop(window, &guid(&to)).is_ok()) {
+            return Ok(true);
+        }
+        let desks = read();
+        let there = to.map_or(Some(desks.all.len()), |to| desks.all.iter().position(|desk| desk.id == to));
+        let Some(there) = there.filter(|there| *there != desks.now && !IsHungAppWindow(window).as_bool()) else { return Ok(false) };
+        // (With the dialog it waits for, if any.)
+        let all = [Some(window), Some(GetLastActivePopup(window)).filter(|dialog| *dialog != window && IsWindowVisible(*dialog).as_bool())];
+        all.iter().rev().flatten().for_each(|h| _ = ShowWindow(*h, SW_HIDE));
+        let went = until(HEARS, || on().is_none()) && {
+            press(if to.is_some() { Key::Go(there as i32 - desks.now as i32) } else { Key::New });
+            until(TURNS, || read().now == there)
+        };
+        // Whatever came of it, it is shown again.
+        all.iter().flatten().for_each(|h| _ = ShowWindow(*h, SW_SHOWNA));
+        let Some(to) = Some(read()).filter(|_| went).map(|now| guid(&now.all[now.now].id)) else { return Ok(false) };
+        let done = until(HEARS, || on() == Some(to));
+        press(Key::Go(desks.now as i32 - there as i32));
+        until(TURNS, || read().now == desks.now);
+        Ok(done)
+    }
+}
+
+fn until(most: Duration, done: impl Fn() -> bool) -> bool {
+    let started = Instant::now();
+    loop {
+        if done() {
+            return true;
+        }
+        if started.elapsed() > most {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -162,4 +232,30 @@ fn chord(vk: u32, times: usize) {
     (0..times.min(DESKS)).for_each(|_| keys.extend([(vk, false), (vk, true)]));
     keys.extend([(CTRL, true), (WIN, true)]);
     send(keys);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On the real desktops, so only by hand: the first of those windows (`LUMBAK_CARRY`, numbers with commas) goes to one that is made for it, the others there after it, and it closes, which brings them back.
+    #[test]
+    #[ignore = "it types Windows' own keys"]
+    fn windows_of_others_go_to_another_desktop() {
+        let windows: Vec<isize> = std::env::var("LUMBAK_CARRY").expect("the windows").split(',').map(|n| n.parse().expect("a number")).collect();
+        let (were, mut to) = (read(), None);
+        for window in windows {
+            let started = Instant::now();
+            let went = carry(window, to).expect("a thread").recv();
+            let now = read();
+            println!("{went:?} in {:?}: {} desktops, back {}", started.elapsed(), now.all.len(), now.now == were.now);
+            to = now.all.get(were.all.len()).map(|desk| desk.id);
+        }
+        if to.is_some() {
+            press(Key::Go((were.all.len() - were.now) as i32));
+            assert!(until(TURNS, || read().now == were.all.len()));
+            press(Key::Close);
+            assert!(until(TURNS, || read().all.len() == were.all.len()));
+        }
+    }
 }
