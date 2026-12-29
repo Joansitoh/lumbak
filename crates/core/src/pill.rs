@@ -356,6 +356,11 @@ pub fn face(state: &State, now: Instant) -> Face {
     state.notified(now).map_or_else(|| behind(state, now), |n| Face::Notification(n.clone()))
 }
 
+/// The app that plays what the pill tells of, while it does or once the volume that is over it goes.
+pub fn plays(state: &State, now: Instant) -> Option<String> {
+    if let Face::Media(track) = under(state, now) { Some(track.app) } else { None }
+}
+
 /// What it says besides a notification, which may be on a card of its own.
 pub fn behind(state: &State, now: Instant) -> Face {
     if let Some((volume, until)) = state.volume
@@ -363,6 +368,11 @@ pub fn behind(state: &State, now: Instant) -> Face {
     {
         return if state.of.is_empty() { Face::Volume(volume) } else { Face::App(state.of.clone(), volume) };
     }
+    under(state, now)
+}
+
+/// And besides a volume that is being turned.
+fn under(state: &State, now: Instant) -> Face {
     // (Over a timer: it is asked once, and soon goes.)
     if let Some((resume, until)) = &state.resume
         && now < *until
@@ -506,6 +516,17 @@ mod tests {
         assert_ne!(identity(&app("a", 1, false)), identity(&app("a", 1, true)));
         assert_ne!(identity(&app("a", 1, false)), identity(&app("b", 1, false)));
         assert_ne!(identity(&app("a", 1, false)), identity(&Face::Volume(vol(1))));
+    }
+
+    /// The wheel over the pill is of who plays what it says, also while it says how loud that is; and of nobody over a timer.
+    #[test]
+    fn who_plays_is_known_under_the_volume() {
+        let (mut s, now) = (State { media: Some(track("song", true)), ..State::default() }, Instant::now());
+        let app = s.media.as_ref().map(|t| t.app.clone());
+        s.app_changed("player", vol(40), now);
+        assert_eq!((face(&s, now), plays(&s, now)), (Face::App("player".into(), vol(40)), app));
+        s.hide_media = true;
+        assert_eq!(plays(&s, now), None);
     }
 
     /// Everything at once, at `now`: a minute's timer, music, a notification and the volume.

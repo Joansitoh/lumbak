@@ -1447,14 +1447,18 @@ impl Bar {
             tiles.push(tile);
         }
         // Those that are no more go: into the folder that has them now, or where they are.
-        for (_, app, tile) in before.into_iter().filter(|b| !b.1.is_empty()) {
+        for (was, app, tile) in before.into_iter().filter(|b| !b.1.is_empty()) {
             match now.iter().position(|(key, _)| folding::is(key) && folding::kin(key, &app)) {
                 Some(n) if !folding::is(&app) => {
                     let (x, y) = self.tile_to(n);
                     tile.sink(x, y)?
                 }
                 Some(_) => {} // (the same folder: its new face is fading in over it)
-                None => tile.leave()?,
+                // (It is squeezed out by those that close the gap.)
+                None => {
+                    let (x, y) = self.tile_to(was);
+                    tile.sink(x, y)?
+                }
             }
             gone.push(tile);
         }

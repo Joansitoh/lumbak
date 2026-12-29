@@ -235,19 +235,36 @@ impl Bar {
         if self.away.auto { 0 } else { self.px(self.lift + self.high() + self.margin()) as i32 }
     }
 
-    /// Hiding by itself, what takes the pointer besides the pills (`row`, in their place): the line at
-    /// the edge of the screen and, with the bar in, the ground from the pills to it, so that it doesn't
-    /// go from under a pointer that has just called it.
-    pub(super) fn edge(&self, row: &Row) -> [RECT; 2] {
-        if !self.away.edge {
-            return [RECT::default(); 2];
+    /// The strip the pills are on, if they are apart from each other and no window goes there.
+    fn strip(&self) -> Shape {
+        if self.flat() || self.away.auto || self.out() {
+            return Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
         }
+        let y = self.screen.deep() - self.px(self.lift + self.high() + self.margin());
+        self.screen.turn(Shape { x: 0.0, y, w: self.screen.long(), h: self.px(self.high() + 2.0 * self.margin()), r: 0.0 })
+    }
+
+    /// Nothing of the bar's is there but the air between its pills.
+    pub fn in_air(&self, x: f32, y: f32) -> bool {
+        let on = |s: &Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
+        on(&self.strip()) && self.beneath(x, y).is_none() && !self.on_menu(x, y) && !self.shapes().iter().any(on)
+    }
+
+    /// What takes the pointer besides the pills (`row`, in their place). Hiding by itself, the line at
+    /// the edge of the screen and, with the bar in, the ground from the pills to it, so that it doesn't
+    /// go from under a pointer that has just called it. Else, with the strip its own, the air between the pills: a right click
+    /// there is on the taskbar, and not on the desktop.
+    pub(super) fn edge(&self, row: &Row) -> [RECT; 2] {
         // (Worked out for the bottom edge, as `shapes`, and turned to the bar's.)
         let (row, high) = (row.map(|s| self.screen.lay(s)), self.screen.deep() as i32);
         let turned = |r: RECT| {
             let s = self.screen.turn(Shape { x: r.left as f32, y: r.top as f32, w: (r.right - r.left) as f32, h: (r.bottom - r.top) as f32, r: 0.0 });
             RECT { left: s.x as i32, top: s.y as i32, right: (s.x + s.w) as i32, bottom: (s.y + s.h) as i32 }
         };
+        if !self.away.edge {
+            let air = self.strip();
+            return [RECT { left: air.x as i32, top: air.y as i32, right: (air.x + air.w) as i32, bottom: (air.y + air.h) as i32 }, RECT::default()];
+        }
         // As far under the pills as the edge is when the bar is the taskbar: a trial that floats
         // higher (`--lift`) has its line there too, off whatever taskbar is at the real one.
         let bottom = high - self.px(self.lift - self.margin()) as i32;
@@ -320,6 +337,24 @@ mod tests {
 
     fn apart(a: Shape, b: Shape) -> bool {
         a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+    }
+
+    /// Between the pills it is the taskbar all the same, as deep as the strip no window goes to; hiding by itself, or in the looks of
+    /// Windows, there is no such air.
+    #[test]
+    fn the_air_between_the_pills_is_the_taskbars() -> Result<()> {
+        for (look, position, scale) in CASES {
+            let mut t = Seen::with(Settings { look, position, ..Settings::default() }, scale)?;
+            let air = t.bar.strip();
+            assert_eq!(t.bar.pair((air.w, air.h)), (t.bar.screen.long(), t.bar.thickness() as f32), "{look:?} {position:?}");
+            // (Its corner is, and no pill nor what is on one.)
+            assert!(t.bar.in_air(air.x + 1.0, air.y + 1.0));
+            let row = t.bar.shapes();
+            assert!(row.iter().filter(|s| s.w > 0.0).all(|s| !t.bar.in_air(s.x + s.w / 2.0, s.y + s.h / 2.0)));
+            t.bar.hides(true);
+            assert!(!t.bar.in_air(air.x + 1.0, air.y + 1.0));
+        }
+        Ok(())
     }
 
     /// Over a full-screen app only the card is there, in the middle of the edge; nothing else is on the screen or takes the

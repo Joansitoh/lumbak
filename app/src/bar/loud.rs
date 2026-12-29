@@ -2,8 +2,8 @@
 //! as it is loud, and the number. The sign is the face's; the line and the number are the pill's own, one for both, so that
 //! from a notch to the next the line runs to its new place and nothing is painted. In a pill that stands the line does too.
 //!
-//! With the pointer on the bar the pill stays as long as it was, and the line takes what room there is: nothing moves away from
-//! under the pointer, which may be turning that very volume over an app.
+//! The pill is never shorter than it was, and the line takes what room there is; with the pointer on the bar it is no longer
+//! either: nothing moves away from under the pointer, which may be turning that very volume over an app.
 use super::*;
 use lumbak_compose::{Digits, Pin, Rail};
 use lumbak_core::pill::Volume;
@@ -89,11 +89,12 @@ impl Bar {
         let (short, gap) = if stands { (2.0 * self.px(HEAD) + rest.1 + self.px(NEXT) + gh, self.px(NEXT)) } else { (2.0 * self.px(PAD) + gw + self.px(GAP) + rest.0, self.px(GAP)) };
         if new {
             let was = self.pair(self.faces[1].size()).0 as f32;
-            self.loud.line = if self.under_pointer() { was - short - gap } else { self.px(if stands { TALL } else { LINE }) };
+            let (room, own) = (was - short - gap, self.px(if stands { TALL } else { LINE }));
+            self.loud.line = if self.pointer.is_some() { room } else { room.max(own) };
             if self.loud.line < self.px(LEAST) {
                 self.loud.line = 0.0;
             }
-            self.loud.held = self.under_pointer().then_some(was);
+            self.loud.held = Some(was);
             self.loud.rail.visual().SetIsVisible(self.loud.line > 0.0)?;
             self.loud.rail.resize(self.loud.line)?;
             let (all, line) = self.loud.long(stands, gap);
@@ -128,12 +129,6 @@ impl Bar {
         })?;
         self.loud.sign = sign;
         Ok(())
-    }
-
-    /// The pointer is on the bar, and not on the pill.
-    fn under_pointer(&self) -> bool {
-        let pill = self.shapes()[1];
-        self.pointer.is_some_and(|(x, y)| !(x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h))
     }
 
     /// The line and the number come and go with that face, in the pill as it is told to be now, and are as loud as it says.
@@ -201,8 +196,8 @@ mod tests {
         Ok(())
     }
 
-    /// With the pointer over an app the pill is as long as it was, whatever it said, so that the app stays under it; and as long as
-    /// it wants with the pointer nowhere.
+    /// With the pointer over an app, or on the pill itself, the pill is as long as it was, whatever it said; and with the pointer
+    /// nowhere it is no shorter.
     #[test]
     fn nothing_moves_from_under_the_pointer() -> Result<()> {
         for (n, (look, position, scale)) in [(Look::Islands, Edge::Bottom, 1.0), (Look::Base, Edge::Top, 1.5), (Look::Islands, Edge::Left, 1.25)].into_iter().enumerate() {
@@ -212,9 +207,8 @@ mod tests {
                 t.bar.point(None)?;
                 t.bar.say(&idle, &mut t.icons, None)?;
                 let row = t.bar.shapes();
-                let apps = row[2];
-                t.bar.point(Some((apps.x + apps.w / 2.0, apps.y + apps.h / 2.0)))?;
-                for (app, level, muted) in [(1, 40, false), (1, 100, false), (2, 7, false), (2, 7, true)] {
+                for (app, level, muted, on) in [(1, 40, false, 2), (1, 100, false, 2), (2, 7, false, 1), (2, 7, true, 1)] {
+                    t.bar.point(Some((row[on].x + row[on].w / 2.0, row[on].y + row[on].h / 2.0)))?;
                     t.bar.say(&of(app, level, muted), &mut t.icons, None)?;
                     // (A standing pill may have only a dot or a cover, and no room for a sign and a number: it is as long as those.)
                     let grows = t.bar.stands() && t.bar.loud.line == 0.0;
@@ -226,7 +220,8 @@ mod tests {
                 t.bar.say(&idle, &mut t.icons, None)?;
                 t.bar.point(None)?;
                 t.bar.say(&of(1, 40, false), &mut t.icons, None)?;
-                assert!(t.bar.loud.held.is_none() && t.bar.loud.line == t.bar.px(if t.bar.stands() { TALL } else { LINE }));
+                let long = |s: Shape| t.bar.pair((s.w, s.h)).0;
+                assert!(long(t.bar.shapes()[1]) >= long(row[1]) && t.bar.loud.line >= t.bar.px(if t.bar.stands() { TALL } else { LINE }));
             }
         }
         Ok(())

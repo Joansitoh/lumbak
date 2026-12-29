@@ -4141,6 +4141,17 @@ fn run() -> Result<()> {
                             bars[i].roll_lyrics(&painter, notches)?;
                             continue;
                         }
+                        // Over the pill while it tells of what an app plays: that app's.
+                        if bars[i].opened().is_none()
+                            && matches!(bars[i].hit(at.0, at.1), Some(Hit::Pill | Hit::Home(_)))
+                            && let Some(app) = pill::plays(&mind.state, Instant::now()).and_then(|key| apps.all.iter().find(|b| wins::same_key(&b.app, &key) && !b.windows.is_empty())).filter(|b| !turned.is_silent(&b.app))
+                        {
+                            if let Some(volume) = turned.wheel(app, notches) {
+                                mind.state.app_changed(&app.app, volume, Instant::now());
+                                mind.speak(&painter, &mut bars, &mut icons)?;
+                            }
+                            continue;
+                        }
                         if let (Some(Hit::Pill | Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout), Some(s)) = (bars[i].hit(at.0, at.1).map(|hit| if hit == Hit::Notes && bars[i].joined() && bars[i].opened().is_none() { Hit::System } else { bars[i].meant(hit) }), heard) {
                             let to = (s.volume + notches * 0.02).clamp(0.0, 1.0);
                             heard = Some(status::Sound { volume: to, ..s });
@@ -4367,6 +4378,13 @@ fn run() -> Result<()> {
                         let hit = bars[i].hit(x, y).map(|hit| if matches!(hit, Hit::Sign(_)) && bars[i].flyout_of(hit).is_none() { Hit::System } else { bars[i].meant(hit) });
                         let hit = opener.click(h, (x, y), bars[i].screen.scale, hit, bars[i].opened());
                         let flyout = hit.and_then(|hit| bars[i].flyout_of(hit));
+                        // (On the desktop, which this looks like, the panel would hear of it by losing the keyboard.)
+                        if hit.is_none() && bars[i].in_air(x, y) {
+                            if let Some(open) = opened.and_then(|(of, _)| bars.iter().position(|b| b.screen.input() == of)) {
+                                start_away(&mut bars, open, &mut opened, true)?;
+                            }
+                            continue;
+                        }
                         // A click on a live picture brings that window; any click puts them away.
                         if let (Some(Hit::Peek(n)), Some((_, windows))) = (hit, bars[i].peeked()) {
                             let window = windows[n];

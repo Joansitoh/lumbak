@@ -38,6 +38,8 @@ pub struct Turned {
     app: String,
     heard: Option<(isize, Heard)>,
     follow: Option<Follow>,
+    /// The last that had no sound of its own.
+    silent: String,
     /// Turned before that was known.
     notches: f32,
     last: Instant,
@@ -57,13 +59,18 @@ fn shown(heard: Heard) -> Volume {
 
 impl Turned {
     pub fn new(trial: bool) -> Self {
-        Turned { app: String::new(), heard: None, follow: None, notches: 0.0, last: Instant::now(), timer: 0, spun: Spun::default(), trial }
+        Turned { app: String::new(), heard: None, follow: None, silent: String::new(), notches: 0.0, last: Instant::now(), timer: 0, spun: Spun::default(), trial }
     }
 
     /// The app the wheel goes on with, now that it turned there.
     pub fn goes_on(&mut self, at: (f32, f32)) -> Option<&str> {
         let on = self.spun.goes_on(at, self.follow.is_some());
         on.then_some(&self.app[..])
+    }
+
+    /// It is known that the app has no sound of its own.
+    pub fn is_silent(&self, app: &str) -> bool {
+        self.silent == app
     }
 
     /// The wheel turned over that app. How loud it is now, if that is known already.
@@ -105,6 +112,7 @@ impl Turned {
         match sounds.into_iter().next() {
             // It has none, or no more: nothing is followed until the wheel turns again.
             None => {
+                self.silent = self.app.clone();
                 self.end();
                 None
             }
