@@ -4,7 +4,7 @@
 //!
 //! The button's right end stays where it is whatever it says: it grows to its left, from under the pointer.
 use super::*;
-use crate::update::{Stage, Told};
+use crate::program::update::{Stage, Told};
 use lumbak_compose::{Level, Ring};
 
 const HIGH: f32 = 84.0;
@@ -56,7 +56,7 @@ fn sign(stage: Stage) -> &'static str {
 impl Plan<'_> {
     /// The card, from `y` down. Where it ends.
     pub(super) fn update_card(&mut self, x: f32, y: f32, w: f32) -> Result<f32> {
-        let told = crate::update::told();
+        let told = crate::program::update::told();
         let (at, high) = (Shape { x, y, w, h: self.px(HIGH), r: self.px(16.0) }, self.px(KEY));
         let button = |plan: &Self, what: &str, right: f32| -> Result<Shape> {
             let wide = plan.wide(Pen::Face, what)?.ceil() + 2.0 * plan.px(AIR);
@@ -290,7 +290,7 @@ fn written(painter: &Painter, pen: &Text, what: &str, at: Shape) -> Result<Surfa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::update::{Said, says};
+    use crate::program::update::{Said, says};
     use lumbak_compose::Engine;
 
     const STAGES: [Said; 9] = [Said::Newest, Said::Looking, Said::Loading(None), Said::Loading(Some(60)), Said::Ready, Said::Placing, Said::Wrong, Said::Nightly, Said::Newest];
@@ -302,7 +302,7 @@ mod tests {
         let (texts, title) = (pens(&painter, 1.0, 19.0)?, Text::new(&painter, TITLE, 600, WHITE)?);
         for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
-            for told in crate::update::all_told() {
+            for told in crate::program::update::all_told() {
                 let key = texts[Pen::Face as usize].measure(&told.button)?.0.ceil() + 2.0 * AIR;
                 let notes = if told.stage == Stage::Ready { texts[Pen::Face as usize].measure(notes_said())?.0.ceil() + 2.0 * AIR + BETWEEN } else { 0.0 };
                 let room = SIZE.0 - SIDE - 2.0 * EDGE - PAD - key - notes - 14.0 - (PAD + CIRCLE + 14.0);

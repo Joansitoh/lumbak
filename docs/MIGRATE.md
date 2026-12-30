@@ -3,8 +3,8 @@
 Two things: what the old one (v1, 0.5.0) had, brought here; and how the old one takes this one as an update of itself. Both are
 built and neither was ever tried for real.
 
-What goes over is decided in `crates/core/src/migrate.rs` (only text in, nothing opened); the files are read and written by
-`crates/platform/src/migrate.rs`; `app/src/migrate.rs` is the flag:
+What goes over is decided in `crates/core/src/program/migrate.rs` (only text in, nothing opened); the files are read and written by
+`crates/platform/src/program/migrate.rs`; `app/src/program/migrate.rs` is the flag:
 
 | Start | What it does |
 |---|---|

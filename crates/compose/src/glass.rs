@@ -1,6 +1,22 @@
 //! A sheet of glass: what is behind it blurred, a tint, a rim of light, and (later) content.
 //! Every part is tied by expressions to five numbers in one property set, so the parts cannot
 //! drift apart while the shape changes: none of them has a size of its own.
+pub mod behind;
+pub mod bend;
+pub mod cloth;
+pub mod cloud;
+pub mod coat;
+pub mod ground;
+pub mod halo;
+pub mod lens;
+pub mod lit;
+pub mod plate;
+pub mod stem;
+pub mod tint;
+pub mod under;
+pub mod veil;
+pub mod water;
+
 use crate::cloth::Cloth;
 use crate::coat::{Coat, Shade, Sheet, pour};
 use crate::bend::{Bend, Of};

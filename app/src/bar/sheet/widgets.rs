@@ -16,7 +16,7 @@
 //!
 //! Another widget is another of `settings::Widget`, what it is called (`told`) and its rows (`options`).
 use super::*;
-use crate::bar::devices::sign;
+use crate::bar::widget::devices::sign;
 use lumbak_core::ai::{self as told_of, Ai, Fail, Sign};
 use lumbak_core::devices::{self, Kind};
 use lumbak_core::field::Field;
@@ -119,7 +119,7 @@ impl Doing {
 
     /// The box of that one opens, or the one that was open shuts.
     pub fn offer(&mut self, ai: Option<Ai>) {
-        if self.adding.is_some_and(Ai::signs_in) { crate::ai::over(); }
+        if self.adding.is_some_and(Ai::signs_in) { crate::feeds::ai::over(); }
         let Doing { unfolded, found, filter, .. } = std::mem::replace(self, Doing::new());
         *self = Doing { unfolded, found, filter, adding: ai, ..Doing::new() };
     }
@@ -127,7 +127,7 @@ impl Doing {
     /// Esc: the last thing begun is as if it hadn't been. False if there was none.
     pub fn undo(&mut self) -> bool {
         if self.adding.is_some_and(accounts::waits) {
-            crate::ai::cancel();
+            crate::feeds::ai::cancel();
             return true;
         }
         let begun = self.adding.is_some() || self.naming.is_some() || self.leaving.is_some() || self.mind.is_some();
@@ -165,7 +165,7 @@ impl Doing {
     /// own account.)
     fn ready(&self, ai: Ai, chosen: &Settings) -> bool {
         if ai.signs_in() { return accounts::here(ai, chosen) && !accounts::waits(ai) }
-        !ai.by_key() || told_of::pasted(self.key.text()).is_some() || self.key.text().is_empty() && crate::ai::known(ai).is_some_and(|k| k.fail.is_none())
+        !ai.by_key() || told_of::pasted(self.key.text()).is_some() || self.key.text().is_empty() && crate::feeds::ai::known(ai).is_some_and(|k| k.fail.is_none())
     }
 
     /// Whose box is open, or whose name is being changed; and whether it is a name that is typed.
@@ -193,7 +193,7 @@ impl Doing {
             return None;
         }
         self.leaving = None;
-        crate::ai::forget(ai);
+        crate::feeds::ai::forget(ai);
         let mut to = chosen.clone();
         to.ai_remove(ai);
         Some(to)
@@ -205,7 +205,7 @@ impl Doing {
         let ai = self.adding.filter(|ai| self.ready(*ai, chosen)).map(|ai| if ai.signs_in() { ai.first() } else { ai })?;
         if let Some(key) = told_of::pasted(self.key.text())
             && ai.by_key()
-            && !crate::ai::keep(ai, key)
+            && !crate::feeds::ai::keep(ai, key)
         {
             self.lost = true;
             return None;
@@ -269,13 +269,13 @@ pub(in crate::bar) fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) 
         Widget::Devices if chosen.devices_kinds.is_empty() => Some(crate::say("Nothing to show: turn on one of its kinds.", "Nada que mostrar: activa alguno de sus tipos.")),
         // (It says of itself that it is only there during a call.)
         Widget::Talk | Widget::Notes | Widget::Lumbi => None,
-        Widget::Devices => crate::devices::none().then(|| crate::say("Nothing to show: no device was found.", "Nada que mostrar: no se ha encontrado ninguno.")),
+        Widget::Devices => crate::feeds::devices::none().then(|| crate::say("Nothing to show: no device was found.", "Nada que mostrar: no se ha encontrado ninguno.")),
     }
 }
 
 /// That provider has no sign-in nor key on this PC, as far as is known.
 pub(in crate::bar) fn out(ai: Ai) -> bool {
-    crate::ai::known(ai).is_some_and(|k| k.fail == Some(Fail::SignedOut))
+    crate::feeds::ai::known(ai).is_some_and(|k| k.fail == Some(Fail::SignedOut))
 }
 
 /// Whose card is unfolded after a click on the head of `on`'s: one at a time, and none after a click on that one's.

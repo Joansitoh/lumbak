@@ -1,7 +1,7 @@
 //! What can be done with an entry, in the program's own menu: by the right button on its row or anywhere on its page, and by the keyboard's
 //! menu key. Only what that entry has; and one that asks for the master password again asks for it here too.
 use super::*;
-use crate::bar::menu::{self, About, Of, Offer};
+use crate::bar::apps::menu::{self, About, Of, Offer};
 
 /// The most of an entry's own fields and websites that are offered: past that, its page has them all.
 const FIELDS: usize = 4;

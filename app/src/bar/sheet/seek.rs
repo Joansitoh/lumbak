@@ -435,7 +435,7 @@ mod tests {
             }
         }
         // A configuration that came, with the way back from it.
-        crate::carry::tells(crate::carry::Told::Brought, Some(""));
+        crate::program::carry::tells(crate::program::carry::Told::Brought, Some(""));
         let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
         let _body = Body::new(&painter, &window, (Sheet::SYSTEM, None, &Doing::new()), &Settings::default())?;
         lumbak_compose::shot_of(&window, 700)?.keep("page-brought").map_err(windows::core::Error::from)?;

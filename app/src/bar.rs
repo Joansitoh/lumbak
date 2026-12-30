@@ -1,8 +1,8 @@
 //! One monitor's bar, in the Islands look: the pill that says what is going on, a pill with the
 //! apps, one with the tray's icons and the network, sound and battery, and one with the clock. It
 //! says where things go and paints what changed; the compositor moves them. (In Windows 10's look it is
-//! one flat bar, with these parts on it: `flat` is what `bar/flat.rs` has of it, and what it changes. In our look Base the
-//! pills are on one glass, `base`: `bar/base.rs`.)
+//! one flat bar, with these parts on it: `flat` is what `bar/looks/flat.rs` has of it, and what it changes. In our look Base the
+//! pills are on one glass, `base`: `bar/looks/base.rs`.)
 use crate::accent;
 use lumbak_compose::{Accent, Context, Digits, Engine, Glass, Look, Painter, Plate, Result, Screen, Shape, Slide, Sound, Surface, Text, Thumb, Tint, arrive, arrive_still, fill, leave, logo, picture};
 use lumbak_core::edge::Edge;
@@ -27,63 +27,27 @@ use windows::Win32::Foundation::RECT;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::SetTimer;
 
-mod aero;
-pub mod afloat;
-mod arrange;
-mod away;
-mod base;
-mod calls;
-mod center;
-mod carousel;
-mod cover;
-mod devices;
-mod dock;
-mod drawer;
-mod far;
-mod fit;
-pub mod flat;
+mod apps;
+use apps::{calls, folders, menu, packs, peek_controls, pull, starting};
+pub use apps::own_icons;
+mod looks;
+use looks::{aero, base, mac, marks, marks81, rows, skin};
+pub use looks::{flat, titles, words};
+mod main_pill;
+pub use main_pill::{afloat, reply};
+use main_pill::{center, home, loud, music, notice, resume};
+pub(crate) use main_pill::sources;
+mod row;
+use row::{arrange, away, dock, drawer, far, fit, hint, hooked, standing, stem, zones};
+pub use row::joined;
+mod widget;
+use widget::plans;
 pub mod flyout;
-mod folders;
-mod home;
-mod hint;
-mod hooked;
-mod hud;
-pub mod joined;
-mod load;
-mod loud;
-mod mac;
-mod marks;
-mod marks81;
-mod menu;
-mod music;
-mod notice;
-pub mod own_icons;
-mod packs;
-mod plans;
-mod peek_controls;
-mod pull;
 mod quick;
-mod resume;
-mod rows;
-pub mod reply;
-#[cfg(test)]
-mod post_marks;
 #[cfg(test)]
 pub(crate) mod seen;
 mod sheet;
-mod skin;
-mod song;
-pub(crate) mod sources;
-mod stacks;
-mod standing;
 mod start;
-mod starting;
-mod stem;
-mod tips;
-pub mod titles;
-mod widget;
-pub mod words;
-mod zones;
 #[cfg(test)]
 pub use fit::tests::Trial;
 use skin::Kind;
@@ -397,7 +361,7 @@ pub struct Bar {
     home: home::Pieces,
     /// While the big player shows, it is in the place of `home`'s pieces.
     player: Option<Box<player::Player>>,
-    /// It is free on the screen, and this bar has nothing else (`bar/afloat.rs`).
+    /// It is free on the screen, and this bar has nothing else (`bar/main_pill/afloat.rs`).
     afloat: Option<afloat::Afloat>,
     /// The clock's panel.
     dates: home::Pieces,
@@ -427,9 +391,9 @@ pub struct Bar {
     talk: talk::Talk,
     lumbi: Option<widget::lumbi::Face>,
     news: widget::notes::Notes,
-    /// What there is with the clock in the status pill (`bar/joined.rs`).
+    /// What there is with the clock in the status pill (`bar/row/joined.rs`).
     joint: joined::Joint,
-    /// What is hooked to another edge of the screen, and what is in the hand on its way there (`bar/hooked.rs`).
+    /// What is hooked to another edge of the screen, and what is in the hand on its way there (`bar/row/hooked.rs`).
     hooks: hooked::Hooks,
     /// The button of the load's panel, while it is open.
     button: Option<widget::Button>,
@@ -455,7 +419,7 @@ pub struct Bar {
     shown: Vec<(String, Marks)>,
     /// Those marks, app by app (`mark`).
     marks: Vec<Vec<Plate>>,
-    /// And what each app says on its button (`bar/calls.rs`).
+    /// And what each app says on its button (`bar/apps/calls.rs`).
     worn: Vec<calls::Worn>,
     /// Some tile was painted without its icon, which is still being read.
     waits: bool,
@@ -473,24 +437,24 @@ pub struct Bar {
     hot: Option<usize>,
     /// The apps a click has started, until they show it.
     begun: Vec<starting::Begun>,
-    /// The marks of the bar's two ends and its middle, while a pill is taken from one to another (`bar/zones.rs`).
+    /// The marks of the bar's two ends and its middle, while a pill is taken from one to another (`bar/row/zones.rs`).
     zones: Option<[zones::Zone; 3]>,
     /// What the pills are made of.
     pub look: Look,
     /// The window switcher is on this monitor ([`Bar::lend`]).
     lent: bool,
-    /// And came out of this bar, which stays while it is there (`bar/dock.rs`).
+    /// And came out of this bar, which stays while it is there (`bar/row/dock.rs`).
     docked: bool,
     /// The pill the button went down on: it gives a little until the button comes up.
     pressed: Option<usize>,
     /// From the edge of the screen to the pills' foot, logical px.
     lift: f32,
     away: away::Away,
-    /// What a bar at a side writes with, besides the rest (`bar/standing.rs`).
+    /// What a bar at a side writes with, besides the rest (`bar/row/standing.rs`).
     pens: Option<standing::Pens>,
     /// All that a flat bar has more than this. (Its pill is never seen, nor painted.)
     flat: Option<flat::Flat>,
-    /// Which of the two of macOS' look it is, and what that one has (`bar/mac.rs`).
+    /// Which of the two of macOS' look it is, and what that one has (`bar/looks/mac.rs`).
     mac: Option<mac::Mac>,
     /// The one glass of our look Base.
     base: Option<base::Base>,
@@ -502,7 +466,7 @@ pub struct Bar {
     hand: Option<arrange::Hand>,
     starts: start::Held,
     grips: Vec<arrange::Grip>,
-    /// What the row's parts give up for it to fit (`bar/fit.rs`).
+    /// What the row's parts give up for it to fit (`bar/row/fit.rs`).
     fit: fit::Given,
     /// What the pills are in, to go along with a row wider than the screen; none on a flat bar. How far along it was
     /// left; the app that was in front when it was last looked at; and whether the pills are masked at the edges.
@@ -1062,7 +1026,7 @@ impl Bar {
         self.tray.follow(&self.status, self.before_tray() - self.status_long() / 2.0, (self.signs_width(), self.px(self.cell()) * self.tray.before() as f32), self.system_width())?;
         self.part_line()?;
         if self.has_here(Part::Status) {
-            crate::signs::placed(self.screen.input(), || self.tray_places());
+            crate::acts::signs::placed(self.screen.input(), || self.tray_places());
         }
         Ok(())
     }

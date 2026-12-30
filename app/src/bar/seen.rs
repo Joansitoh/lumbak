@@ -183,7 +183,7 @@ fn nothing_is_used_once_what_held_it_is_gone() {
             let mut start = super::start::Start::of_nobody();
             let (mut loads, mut plans) = (Vec::new(), Vec::new());
             for (load, _) in lumbak_core::settings::Load::ALL { widget::go(&mut loads, &t.painter, lumbak_core::load::Thing { load, drive: None }, 0.4).unwrap(); }
-            for (ai, _) in crate::ai::made_up_plans() { widget::go(&mut plans, &t.painter, ai, 0.6).unwrap(); }
+            for (ai, _) in crate::feeds::ai::made_up_plans() { widget::go(&mut plans, &t.painter, ai, 0.6).unwrap(); }
             let mut free: Option<Bar> = None;
             let one = Track { title: "A made-up song".into(), artist: "Nobody".into(), app: Seen::app(1), playing: true };
             let day = Home { among: None, greeting: "Hello", date: "Today", time: "12:34", today: lumbak_core::month::Date { year: 2026, month: 12, day: 26 }, shown: (2026, 12), month: "December 2026", days: ["M"; 7], track: Some(&one), cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
@@ -287,18 +287,18 @@ fn nothing_is_used_once_what_held_it_is_gone() {
                         let widget = [Widget::Load, Widget::Load, Widget::Ai, Widget::Devices, Widget::Notes][dice(5)];
                         let opens = dice(3) > 0;
                         let told = match widget {
-                            Widget::Load => { let mut h = crate::load::Loads::made_up(|_| {}).history; if dice(2) == 0 { h.heats.clear(); } t.bar.busy(&t.painter, &h, &loads).and_then(|()| t.bar.history(&t.painter, &h)) }
-                            Widget::Ai => { let p = crate::ai::made_up_plans(); let n = dice(p.len() + 1); t.bar.plans(&t.painter, &p[..n], &plans, None, 0).and_then(|()| t.bar.limits(&t.painter, &p[..n], None, 0)) }
-                            Widget::Devices => { let d = crate::devices::made_up(); t.bar.batteries(&t.painter, &d[..dice(d.len() + 1)]) }
+                            Widget::Load => { let mut h = crate::feeds::load::Loads::made_up(|_| {}).history; if dice(2) == 0 { h.heats.clear(); } t.bar.busy(&t.painter, &h, &loads).and_then(|()| t.bar.history(&t.painter, &h)) }
+                            Widget::Ai => { let p = crate::feeds::ai::made_up_plans(); let n = dice(p.len() + 1); t.bar.plans(&t.painter, &p[..n], &plans, None, 0).and_then(|()| t.bar.limits(&t.painter, &p[..n], None, 0)) }
+                            Widget::Devices => { let d = crate::feeds::devices::made_up(); t.bar.batteries(&t.painter, &d[..dice(d.len() + 1)]) }
                             _ => Ok(()),
                         };
                         (format!("widget {widget:?} {opens}"), told.and_then(|()| if opens { t.bar.open(Some(Panel::Widget(widget))) } else { Ok(()) }))
                     }
                     43 => ("spin".into(), { let on = dice(2) == 0; t.bar.spin_button(Widget::Ai, on).and_then(|()| t.bar.nod_button()) }),
                     // (What was asked for as its panel opened comes when another may be open.)
-                    44 => ("devices late".into(), { let d = crate::devices::made_up(); t.bar.devices(&t.painter, &d[..dice(d.len() + 1)]) }),
+                    44 => ("devices late".into(), { let d = crate::feeds::devices::made_up(); t.bar.devices(&t.painter, &d[..dice(d.len() + 1)]) }),
                     45 => {
-                        let h = crate::load::Loads::made_up(|_| {}).history;
+                        let h = crate::feeds::load::Loads::made_up(|_| {}).history;
                         ("busy".into(), t.bar.busy(&t.painter, &h, &loads))
                     }
                     46 => ("button".into(), { let at = t.bar.head_button().map(|(_, s)| (s.x + 3.0, s.y + 3.0)); t.bar.point(at) }),
@@ -308,7 +308,7 @@ fn nothing_is_used_once_what_held_it_is_gone() {
                             t.bar.quick.view = [None, Some(Tile::Load), Some(Tile::Ai), Some(Tile::Devices), Some(Tile::Theme), Some(Tile::Sound), Some(Tile::Network), Some(Tile::Notes), Some(Tile::Agenda), Some(Tile::Calc)][dice(10)];
                         }
                         let state = State { sound: true, wifi: Some(true), quiet: Some(dice(2) == 0), ..State::default() };
-                        let app = |id: usize| crate::mixer::Playing { id: id as _, app: Arc::new(lumbak_platform::sessions::App { app: format!("a{id}"), name: format!("App {id}"), icon: None }), sound: lumbak_core::sounds::Sound { level: (id % 5) as f32 / 5.0, muted: id % 3 == 0 } };
+                        let app = |id: usize| crate::feeds::mixer::Playing { id: id as _, app: Arc::new(lumbak_platform::sessions::App { app: format!("a{id}"), name: format!("App {id}"), icon: None }), sound: lumbak_core::sounds::Sound { level: (id % 5) as f32 / 5.0, muted: id % 3 == 0 } };
                         let apps: Vec<_> = (0..dice(6)).map(|_| dice(9)).collect::<std::collections::BTreeSet<_>>().into_iter().map(app).collect();
                         let q = Quick { sound: Some(('\u{E767}', dice(100) as u8)), outputs: &[("a", "Speakers", true), ("b", "Headphones", false)][..1 + dice(2)], apps: (dice(4) > 0).then_some(&apps[..]), screens: &[("0", "Screen", 70)], state, network: &network, devices: &[], battery: None, known: true, leaving: false };
                         let opens = dice(2) == 0;

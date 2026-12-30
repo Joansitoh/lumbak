@@ -19,7 +19,7 @@
 //! that go fade. The strip they are on ([`Roll`]) is rolled by the compositor, and only what is near what
 //! shows is on it. The light under the chosen one and the caret are [`Plate`]s.
 use super::*;
-use super::dock::{COMES, GOES};
+use super::row::dock::{COMES, GOES};
 use lumbak_compose::{Piece, Roll, Stand, Swing, View};
 use lumbak_core::blocks::{self, Laid};
 use lumbak_core::buttons;
@@ -40,35 +40,26 @@ use std::time::Instant;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
 
 /// Windows 10's, over all that is here: under this module, so that nothing of it has to be shown to the rest.
-#[path = "start10.rs"]
-mod start10;
-pub(super) use start10::{Light, Ten, start7::Seven};
-#[path = "start81.rs"]
-mod start81;
-pub(super) use start81::Eight;
-#[path = "start_pad.rs"]
+mod ten;
+pub(super) use ten::{Light, Ten, seven::Seven};
+mod eight;
+pub(super) use eight::Eight;
 mod pad;
 pub(super) use pad::Pad;
 /// What a right click on a thing of it does.
-#[path = "start_item.rs"]
 mod item;
 pub(super) use item::told;
 pub use item::{asks, file, keep, pretend, tell};
 /// What is typed finds.
-#[path = "start_found.rs"]
 mod found;
 /// The one chosen of what is found, told beside the list.
-#[path = "start_side.rs"]
 mod side;
 /// Its pins are put in order by hand.
-#[path = "start_order.rs"]
 mod pins;
 /// And in folders.
-#[path = "start_folder.rs"]
 mod folder;
 pub(super) use folder::Held;
 /// In blocks, as the user arranged it.
-#[path = "start_blocks.rs"]
 mod grid;
 use grid::Grid;
 pub(super) use grid::ago;
@@ -127,11 +118,11 @@ pub enum Pick {
     /// Something to do with what is chosen, beside what is found.
     Do(offers::Do),
     /// Something of Windows 10's menu.
-    Ten(start10::Spot),
+    Ten(ten::Spot),
     /// Of Windows 8.1's.
-    Eight(start81::Spot),
+    Eight(eight::Spot),
     /// Of Windows 7's.
-    Seven(start10::start7::Spot),
+    Seven(ten::seven::Spot),
     /// Of macOS'.
     Pad(pad::Spot),
     /// Of the open folder's card: an app, by its place; its name; and anywhere out of it.
@@ -619,7 +610,7 @@ struct Thing {
     icon: Option<Surface>,
     face: Surface,
     /// What its icon is on, and takes its colour, in Windows 8.1's; and in all, what an app of a folder has apart from its icon.
-    ground: Option<start81::Ground>,
+    ground: Option<eight::Ground>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

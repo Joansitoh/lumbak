@@ -1,6 +1,6 @@
 //! The passwords off their bar: a card of their own, free on the screen for as long as the user wants it there. It is the same view and not
 //! another like it: what it knows ([`Desk`]) goes from one bar to the other, and is in only one of them. What holds it is a bar that has nothing
-//! else, as the big player's (`bar/afloat.rs`); when it goes and what drags it is the loop's (`crate::pinned`).
+//! else, as the big player's (`bar/main_pill/afloat.rs`); when it goes and what drags it is the loop's (`crate::pinned`).
 //!
 //! All that keeps it safe goes with it: its window is in no capture from before it is seen; it locks as the vaults do, and then it asks for the
 //! password there; and that it is there is no use of it, so it keeps no vault open.

@@ -97,7 +97,7 @@ in the way. These rules come from that:
   on a worker thread and leave word for the loop with a message.
 - **Keep changes small and focused.** Fix the cause, not the symptom. Prefer what the standard
   library, Windows or an existing dependency already provides.
-- **One source for each setting**: `crates/core/src/settings.rs`. An option has to earn its place
+- **One source for each setting**: `crates/core/src/program/settings.rs`. An option has to earn its place
   ([docs/OPTIONS.md](docs/OPTIONS.md)).
   Keep it that way.
 - **Every string in English and Spanish.** Both strings sit side by side and the `lang` setting

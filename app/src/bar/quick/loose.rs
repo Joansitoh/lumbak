@@ -1,6 +1,6 @@
 //! The panel where it is loose, as the control centre of macOS: there is no panel to be seen, and each thing in it has a glass of its own,
 //! which is a piece under the one it is of and goes where that goes. And what is playing, which only this one has.
-use super::super::cover::Art;
+use super::super::main_pill::cover::Art;
 use super::*;
 use lumbak_core::pill::Track;
 use lumbak_platform::icons::Icon;

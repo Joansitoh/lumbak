@@ -19,7 +19,7 @@ pub mod view;
 
 use crate::accent;
 use crate::bar::{Bar, COMES, GOES, Icons, WHITE};
-use crate::{Event, fake_switch};
+use crate::{Event, trial::switch as fake_switch};
 use carousel::Carousel;
 use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Swing, Text, Thumb, Tint, fill, leave, picture};
 use lumbak_core::choose::{self, Card, List};

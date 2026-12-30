@@ -327,7 +327,7 @@ fn badge(side: f32, kit: &Kit) -> Result<Surface> {
 
 impl TaskView {
     pub fn new(trial: bool, timing: bool) -> Self {
-        TaskView { open: None, timer: 0, trial, timing, door: if trial { crate::fake_task_view::DOOR } else { WINDOWS } }
+        TaskView { open: None, timer: 0, trial, timing, door: if trial { crate::trial::task_view::DOOR } else { WINDOWS } }
     }
 
     /// It is there, and not on its way out.
@@ -1069,7 +1069,7 @@ impl Open {
     fn new(windows: Vec<Win>, desks: Desks, trial: bool, room: &mut Room) -> Result<Option<Open>> {
         // (Not for what is hooked: its monitor has a whole bar.)
         // (Nor for the Dock of macOS' look, which stays as it is under the menu bar's: one for each monitor.)
-        let hosts: Vec<usize> = (0..crate::hooks::whole(room.bars)).filter(|n| !room.bars[*n].is_dock()).collect();
+        let hosts: Vec<usize> = (0..crate::acts::hooks::whole(room.bars)).filter(|n| !room.bars[*n].is_dock()).collect();
         let monitors: Vec<isize> = hosts.iter().map(|n| wins::monitor(room.bars[*n].screen.input().0 as isize)).collect();
         // (And its minimised windows are in the Dock.)
         let windows: Vec<Win> = windows.into_iter().filter(|w| !(w.minimized && room.bars.iter().any(Bar::is_menu))).collect();
@@ -1612,7 +1612,7 @@ impl Open {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake_task_view::{DOOR, made, put};
+    use crate::trial::task_view::{DOOR, made, put};
     use lumbak_compose::{Screen, Shot, Sound, ball, shaded, shot, shots};
     use lumbak_core::settings::Look;
     use lumbak_platform::desks::Far;

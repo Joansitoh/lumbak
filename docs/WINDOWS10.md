@@ -100,7 +100,7 @@ look that has none.
 | Names over the icons | none | a name for an app without windows; previews for one with them (K) | see 3 |
 | More than fit | cut | further rows of the same list, one in sight; two small arrows, one over the other, at the list's right end, before the tray; an arrow or the wheel over the list goes a row up or down, at once. Nothing else of the bar moves or shrinks (K) | the same, rolling there in 200 ms; the arrows 17 wide, a scroll bar's width, glyphs 8 (P), the one with nowhere to go dim |
 | Asking for attention | the whole button `#f7630c` α 0.7 (hover 0.85) | orange, flashes, then stays (K) | the whole button v1's orange but its line: three pulses, then α 0.7 until it is looked at. The same under the pointer |
-| Progress | 4 px bar over the icon's foot | green filling the button from the left (K) | the same, over the line: green, yellow if it is paused, red if it failed; with no end known, a stretch that runs along (`bar/calls.rs`) |
+| Progress | 4 px bar over the icon's foot | green filling the button from the left (K) | the same, over the line: green, yellow if it is paused, red if it failed; with no end known, a stretch that runs along (`bar/apps/calls.rs`) |
 | Badge | red `#d13438`, top right | the app's own small picture at the icon's bottom right (K) | the same, 16 wide; with no picture the number in red, or a dot |
 
 Clicks, wheel, dragging and pins do as in v2's other looks.
@@ -261,7 +261,7 @@ both off in this look. `Plate`'s spring (damping 0.92) is near enough for the li
 | Part | In this look |
 |---|---|
 | Load pill | **Stays**, if its widget is on: a flat block of the bar's height just before the arrow, no glass of its own, same numbers, hover as an app's. Its island: square, on the bar |
-| Main pill | **Goes**: Windows 10 has no such thing and no place for it. Its month goes to the calendar; what plays could go to the volume's flyout (not built); the timer has no place here (say so in the settings). New notifications: a box of 364 over the corner by the clock that comes from the side (`TOAST10` in `app/src/bar/notice.rs`), with Windows' own banners turned off while it does; `quiet_banners` isn't asked |
+| Main pill | **Goes**: Windows 10 has no such thing and no place for it. Its month goes to the calendar; what plays could go to the volume's flyout (not built); the timer has no place here (say so in the settings). New notifications: a box of 364 over the corner by the clock that comes from the side (`TOAST10` in `app/src/bar/main_pill/notice.rs`), with Windows' own banners turned off while it does; `quiet_banners` isn't asked |
 | Status panel | Opens, squared, from the network's and the battery's signs. Its volume and outputs feed the volume flyout too |
 | Start menu | Same programs, field, search, keys and reading of icons (`app/src/bar/start.rs`); another layout, and it doesn't pour out of its tile. Of `start_menu` only `windows` counts here: that one stays Windows' own |
 | Previews | Same live pictures (`Thumb`), another box |
@@ -281,14 +281,14 @@ Which of today's settings count here (the others are asleep in the settings wind
 | v2 lacks | Where |
 |---|---|
 | One bar instead of islands: `shapes()` centres five glasses in a row, and `lay`, `middle`, `beneath`, `tray_box`, `show`, `sign`, `peek`, `press` and `shine` count on it | `app/src/bar.rs` |
-| A bar on the edge itself: `thickness()` is `lift + HEIGHT + MARGIN` (6 + 40 + 6 with `--take`; here just 40, so both are 0) | `bar/away.rs`, `main.rs` |
+| A bar on the edge itself: `thickness()` is `lift + HEIGHT + MARGIN` (6 + 40 + 6 with `--take`; here just 40, so both are 0) | `bar/row/away.rs`, `main.rs` |
 | A glass with no rim, no swing and its own saturation: the white rim (α 46 of 255), blur 30 and saturation 1.5 are fixed | `crates/compose/src/glass.rs` |
 | Segoe UI and MDL2 by name: `Text::new` takes Segoe UI Variable first, `Text::glyphs` Segoe Fluent Icons | `crates/compose/src/paint.rs` |
-| Windows' accent and modes | the accent done: `app/src/accent.rs`, `crates/platform/src/colours.rs` |
+| Windows' accent and modes | the accent done: `app/src/accent.rs`, `crates/platform/src/shell/colours.rs` |
 | The desktop shown and brought back; three signs apart; the notifications button; the clock by the locale | `crates/platform`, `bar.rs`, `main.rs` |
-| Tiles, a lettered list | done: `app/src/bar/start10.rs` |
+| Tiles, a lettered list | done: `app/src/bar/start/ten.rs` |
 | Folders of programs | `platform::programs`; not built |
-| Attention, progress, badges | done: `app/src/bar/calls.rs`, `crates/platform/src/calls.rs` |
+| Attention, progress, badges | done: `app/src/bar/apps/calls.rs`, `crates/platform/src/shell/calls.rs` |
 | Language, jump lists | nothing yet in any look |
 
 ## 6. The plan
@@ -297,11 +297,11 @@ Every step can be seen on the screen by itself. The look could be chosen in the 
 
 | # | On screen | Work |
 |---|---|---|
-| 1 | One flat black bar, 40 high, edge to edge, with today's apps at the left and the rest at the right | **Done** (`crates/core/src/flat.rs`, `app/src/bar/flat.rs`). A flat `Glass`; `lift`, `MARGIN` and radius 0; where each part goes, as a pure function in `crates/core` with tests. The pill's glass is not made |
+| 1 | One flat black bar, 40 high, edge to edge, with today's apps at the left and the rest at the right | **Done** (`crates/core/src/layout/flat.rs`, `app/src/bar/looks/flat.rs`). A flat `Glass`; `lift`, `MARGIN` and radius 0; where each part goes, as a pure function in `crates/core` with tests. The pill's glass is not made |
 | 2 | Start, the apps and their lines as Windows' | **Done.** Flat glyph, 48 every 49, fills, the line (40, 48, cut for several), accent read. All plates: nothing is painted when the front changes |
 | 3 | The right side as Windows' | **Done.** Clock in two lines, signs apart, notifications button, desktop strip, load block, no tray on the other monitors |
 | 4 | Previews, names, menus and hidden icons square, on the bar | **Done**, and v2's own panels too, squared: the signs' come up in the right corner. All the cards are as high as a window of 16 to 9 asks, and have no cross. Offsets, radius and colours over what there is. **The look can be offered from here**, with v2's Start, square, at the left edge |
-| 5 | Windows 10's Start: rail, lettered list, search, power | **Done** (`app/src/bar/start10.rs`): new layout in its own file, over the same `Start` data. How deep it stands is one function, `Bar::ten_foot` |
+| 5 | Windows 10's Start: rail, lettered list, search, power | **Done** (`app/src/bar/start/ten.rs`): new layout in its own file, over the same `Start` data. How deep it stands is one function, `Bar::ten_foot` |
 | 6 | Its tiles | **Done**: from the pins; `Roll` for what doesn't fit |
 | 7 | Volume flyout, then calendar, then notifications panel | **Done** (`app/src/bar/flyout.rs` and its three). Left out: what plays, in the volume's; some tiles, in the notifications' (section 3) |
 | 8 | Light mode and accent on the bar; names on the buttons; attention, progress, badges (**done**); language; widening rail; Win+X | Each when asked. Light mode needs captures first |

@@ -157,62 +157,21 @@
 //!                           itself; see `fake_joined`). With `--slow <times>` the two pills join and part so many times slower
 #![windows_subsystem = "windows"]
 
+mod acts;
+use acts::{bar_pins, blocks, cards, drops, float, folders, hand, hooks, opener, pinned, pull, quick, shortcuts, signs, silence, turned};
+mod feeds;
+use feeds::{ai, desk, devices, load, lyrics, mail, mixer, plan, resume, sources, talk, vaults};
+mod program;
+use program::{admin, carry, install, migrate, own, proof, update};
+mod trial;
+use trial::{overflow, songs};
 mod accent;
-mod admin;
-mod carry;
-mod ai;
 mod bar;
-mod bar_pins;
-mod fake_switch;
-mod cards;
-mod desk;
-mod devices;
-mod drops;
-mod fake_calls;
-mod fake_full;
-mod fake_joined;
-mod fake_float;
-mod fake_messages;
-mod fake_player;
-mod fake_pill;
-mod fake_stacks;
-mod fake_task_view;
-mod fake_windows;
-mod float;
-mod folders;
-mod hand;
-mod hooks;
-mod install;
 mod lang;
-mod load;
 mod lumbi;
 mod thinks;
-mod lyrics;
-mod mail;
-mod fake_vault;
-mod migrate;
-mod mixer;
-mod overflow;
 mod pad;
-mod pinned;
-mod plan;
-mod blocks;
-mod proof;
-mod opener;
-mod own;
-mod quick;
-mod pull;
-mod resume;
-mod shortcuts;
-mod signs;
-mod silence;
-mod songs;
-mod sources;
 mod switch;
-mod talk;
-mod turned;
-mod update;
-mod vaults;
 
 use lumbak_core::line_up::LineUp;
 use lang::say;
@@ -1659,7 +1618,7 @@ struct Apps {
     all: Vec<wins::Button>,
     /// Something is being dragged onto a bar: it has a place among them, as [`state::COMING`].
     coming: bool,
-    /// Those a click has just started, until the bars show it (`bar/starting.rs`).
+    /// Those a click has just started, until the bars show it (`bar/apps/starting.rs`).
     begun: Vec<String>,
     /// (While the keyboard is with one of our bars, for something open on it, the one that had it before.)
     front: isize,
@@ -1735,7 +1694,7 @@ impl Apps {
         self.list = folding::fold(&names, &pins.folders).into_iter().map(of).collect();
         self.share(pins);
         overflow::fill(self);
-        fake_calls::fill(self);
+        trial::calls::fill(self);
         if self.each.is_empty() {
             self.split();
         }
@@ -1752,7 +1711,7 @@ impl Apps {
         self.split();
     }
 
-    /// And in a look with a button for each window, its windows apart (`bar/titles.rs`).
+    /// And in a look with a button for each window, its windows apart (`bar/looks/titles.rs`).
     fn split(&mut self) {
         let split: Vec<_> = self.bars.iter().enumerate().map(|(i, bar)| bar::titles::split(*bar, self.on(i))).collect();
         if split.iter().any(Option::is_some) {
@@ -1765,11 +1724,11 @@ impl Apps {
         if self.stack.is_empty() {
             return;
         }
-        let monitors = fake_windows::with_made_up(self.bars.iter().map(|b| wins::monitor(*b)).collect());
+        let monitors = trial::windows::with_made_up(self.bars.iter().map(|b| wins::monitor(*b)).collect());
         if monitors.len() < 2 {
             return;
         }
-        let places: Vec<(isize, isize)> = self.stack.iter().map(|w| (*w, fake_windows::monitor(*w))).collect();
+        let places: Vec<(isize, isize)> = self.stack.iter().map(|w| (*w, trial::windows::monitor(*w))).collect();
         let on = |b: &wins::Button, monitor| {
             if folding::is(&b.app) {
                 return Some(b.clone());
@@ -2440,13 +2399,13 @@ fn run() -> Result<()> {
         overflow::begin(&mut chosen, side);
     }
     if fake!("--fake-calls") {
-        fake_calls::begin();
+        trial::calls::begin();
     }
     // (A trial with no folder of its own draws and writes nothing.)
     bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), (!trial || has("--data")).then_some(&*data), fake!("--fake-icons"));
     start.look_in(&chosen.search);
     let fake_switch = fake!("--fake-switch");
-    let fake_run = [("--fake-switch-docked", fake_switch::Run::Docked), ("--fake-switch-carousel", fake_switch::Run::Carousel), ("--fake-switch-pace", fake_switch::Run::Pace), ("--fake-switch-options", fake_switch::Run::Options)].into_iter().find(|(flag, _)| has(flag)).map(|(_, run)| run);
+    let fake_run = [("--fake-switch-docked", trial::switch::Run::Docked), ("--fake-switch-carousel", trial::switch::Run::Carousel), ("--fake-switch-pace", trial::switch::Run::Pace), ("--fake-switch-options", trial::switch::Run::Options)].into_iter().find(|(flag, _)| has(flag)).map(|(_, run)| run);
     if (fake_switch || fake_run.is_some()) && chosen.alt_tab == settings::AltTab::Windows {
         chosen.alt_tab = settings::AltTab::Pictures;
     }
@@ -2515,7 +2474,7 @@ fn run() -> Result<()> {
     resume::saw(&apps.all);
     again.begin();
     _ = lyrics::KEPT.set(data.join("lyrics"));
-    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays || fake!("--fake-panels") { || {} } else if messages_play { fake_messages::begin } else if stacks_play { fake_stacks::begin } else if fake!("--fake-fullscreen-notice") { fake_full::begin } else if fake!("--fake-note-pace") { fake_pill::pace } else if pill_play { fake_pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if fake!("--fake-float") { fake_float::pretend } else if player_plays { fake_player::pretend } else if fake || previews || too_wide || blocks_play || fake!("--fake-panels") { || {} } else { read_media }));
+    let (mut system, mut noted, mut playing) = (Source::new(if made_up { || {} } else { read_status }), Source::new(if songs || flyouts_play || side || blocks_play || player_plays || fake!("--fake-panels") { || {} } else if messages_play { trial::messages::begin } else if stacks_play { trial::stacks::begin } else if fake!("--fake-fullscreen-notice") { trial::full::begin } else if fake!("--fake-note-pace") { trial::pill::pace } else if pill_play { trial::pill::begin } else if resume_play { resume::pretend } else if admin_play { admin::pretend } else if fake { pretend } else { read_notes }), Source::new(if songs { songs::pretend } else if fake!("--fake-float") { trial::float::pretend } else if player_plays { trial::player::pretend } else if fake || previews || too_wide || blocks_play || fake!("--fake-panels") { || {} } else { read_media }));
     let mut cards = cards::Cards::new(trial, fake, previews, has("--timing"));
     let mut shortcuts = shortcuts::Shortcuts::new(real);
     let mut turned = turned::Turned::new(trial);
@@ -2533,7 +2492,7 @@ fn run() -> Result<()> {
         mails.remembers(&pins.mail_marks);
     }
     let mut mail_seen = mail_view::Seen::default();
-    let mut vaults: Box<dyn vault_view::Holds> = if fake!("--fake-vault") { Box::new(fake_vault::Fake::begin(faked!("--fake-vault").map_or("", |how| how))) } else { Box::new(vaults::Vaults::watch(Real::of(&args), &data, chosen.vault_lock, || post(WM_VAULT))) };
+    let mut vaults: Box<dyn vault_view::Holds> = if fake!("--fake-vault") { Box::new(trial::vault::Fake::begin(faked!("--fake-vault").map_or("", |how| how))) } else { Box::new(vaults::Vaults::watch(Real::of(&args), &data, chosen.vault_lock, || post(WM_VAULT))) };
     let mut vault_seen = vault_view::Seen::new(&pins.vault_make);
     let mut devices = devices::Devices::watch(&mut chosen, own_plans, fake!("--fake-devices"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_DEVICES, WPARAM(step), LPARAM(0)) });
     let mut talks = talk::Talks::watch(&mut chosen, &pins, own_plans, fake!("--fake-talk"), |step| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_TALK, WPARAM(step), LPARAM(0)) });
@@ -2689,7 +2648,7 @@ fn run() -> Result<()> {
             home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
         }
         if joined_play {
-            fake_joined::begin();
+            trial::joined::begin();
         }
         if let (true, Some(bar)) = (flyouts_play, bars.first()) {
             bar::flyout::pretend(bar.screen.input(), || post(WM_PLACES), bar.flat(), bar.aero());
@@ -2702,25 +2661,25 @@ fn run() -> Result<()> {
             quick::pretend();
         }
         if fake_switch {
-            fake_switch::pretend(Takes::new(&chosen), switch_asked, has("--fake-switch-pace"));
+            trial::switch::pretend(Takes::new(&chosen), switch_asked, has("--fake-switch-pace"));
         }
         if let Some(run) = fake_run.filter(|_| !fake_switch) {
-            fake_switch::options(chosen.clone(), bars.iter().map(|b| b.screen.rect).collect(), run, switch_asked);
+            trial::switch::options(chosen.clone(), bars.iter().map(|b| b.screen.rect).collect(), run, switch_asked);
         }
         if fake!("--fake-task-view") && trial && !bars.is_empty() {
-            fake_task_view::begin(bars.iter().map(|b| (b.screen.input().0 as isize, b.screen.rect)).collect());
+            trial::task_view::begin(bars.iter().map(|b| (b.screen.input().0 as isize, b.screen.rect)).collect());
         }
         if let (true, Some(bar)) = (fake!("--fake-charms") && trial, bars.first()) {
-            fake_task_view::charms(bar.screen.input().0 as isize, bar.screen.rect);
+            trial::task_view::charms(bar.screen.input().0 as isize, bar.screen.rect);
         }
         if let (true, Some(bar)) = (fake!("--fake-windows"), bars.first()) {
-            fake_windows::play(bar.screen.input());
+            trial::windows::play(bar.screen.input());
         }
         if let (true, Some(bar)) = (previews, bars.first()) {
-            fake_windows::previews(bar.screen.input());
+            trial::windows::previews(bar.screen.input());
         }
         if let (true, Some(bar)) = (fake!("--fake-monitors"), bars.first()) {
-            fake_windows::monitors(bar.screen.input());
+            trial::windows::monitors(bar.screen.input());
         }
         if start_play && !bars.is_empty() {
             let i = bar::with_apps(&bars, |_| true);
@@ -3317,13 +3276,13 @@ fn run() -> Result<()> {
                 bars.first().into_iter().for_each(blocks::tell);
             } else if m.hwnd.is_invalid() && m.message == WM_PLAYER {
                 match (m.wParam.0, bars.first_mut()) {
-                    (fake_player::OPEN, Some(bar)) => home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?,
-                    (fake_player::SHUT, Some(bar)) => bar.open(None)?,
-                    (fake_player::DROP, _) => _ = let_go(&mut bars, 0, &painter, &mut mind, &mut icons, true, true)?,
-                    (at @ fake_player::CARD.., Some(bar)) => bar.card_hold(fake_player::CARD as f32 / 100.0 + 1.0 - at as f32 / 100.0)?,
-                    (at @ fake_player::HOLD.., Some(bar)) => bar.song_hold((at - fake_player::HOLD) as f32 / 100.0)?,
+                    (trial::player::OPEN, Some(bar)) => home(bar, &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?,
+                    (trial::player::SHUT, Some(bar)) => bar.open(None)?,
+                    (trial::player::DROP, _) => _ = let_go(&mut bars, 0, &painter, &mut mind, &mut icons, true, true)?,
+                    (at @ trial::player::CARD.., Some(bar)) => bar.card_hold(trial::player::CARD as f32 / 100.0 + 1.0 - at as f32 / 100.0)?,
+                    (at @ trial::player::HOLD.., Some(bar)) => bar.song_hold((at - trial::player::HOLD) as f32 / 100.0)?,
                     (n, Some(bar)) => {
-                        if let Some((x, y)) = bar.middle_of(fake_player::SPOTS[n - fake_player::CLICKS]) {
+                        if let Some((x, y)) = bar.middle_of(trial::player::SPOTS[n - trial::player::CLICKS]) {
                             EVENTS.with_borrow_mut(|events| events.push(Event::Click(bar.screen.input(), x, y)));
                         }
                     }
@@ -3367,7 +3326,7 @@ fn run() -> Result<()> {
                 }
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_WINDOWS {
-                if fake_windows::answer(m.wParam.0, &bars, &apps, &mut chosen, &mut pins) {
+                if trial::windows::answer(m.wParam.0, &bars, &apps, &mut chosen, &mut pins) {
                     bars.iter_mut().try_for_each(|bar| bar.set(&chosen))?;
                     wins_changed();
                 }
@@ -3539,7 +3498,7 @@ fn run() -> Result<()> {
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_PILL {
                 if let Some(bar) = bars.first_mut() {
-                    fake_pill::play(m.wParam.0, bar, &painter, &mut mind)?;
+                    trial::pill::play(m.wParam.0, bar, &painter, &mut mind)?;
                     mind.speak(&painter, &mut bars, &mut icons)?;
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_RESUME {
@@ -3567,13 +3526,13 @@ fn run() -> Result<()> {
                     post(WM_ADMIN);
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_MESSAGES {
-                fake_messages::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
+                trial::messages::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_STACKS {
-                fake_stacks::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
+                trial::stacks::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, &mut icons)?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_FULL {
-                fake_full::play(m.wParam.0, &mut bars, &mut mind)?;
+                trial::full::play(m.wParam.0, &mut bars, &mut mind)?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_FAKE_JOINED {
                 if m.wParam.0 == 0
@@ -3581,7 +3540,7 @@ fn run() -> Result<()> {
                 {
                     quick::play(0, quick::Stage { bar, tuned: &mut tuned, leaving: &mut leaving, chosen: &mut chosen })?; // (a made-up laptop)
                 }
-                fake_joined::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, (heard, &tuned))?;
+                trial::joined::play(m.wParam.0, &mut chosen, &mut bars, &painter, &mut start, &mut mind, (heard, &tuned))?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
             } else if m.hwnd.is_invalid() && m.message == WM_COPIED {
                 bars.iter_mut().for_each(|bar| bar.copied(m.lParam.0 as u32));

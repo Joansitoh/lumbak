@@ -550,7 +550,7 @@ impl Lumbi {
     /// That, which the person has said, is the order from now on, in place of whatever was going on.
     fn orders(&mut self, said: &str, apps: &Apps) {
         // (What was last done was in a window of theirs: "unmute" may be of that. Who did it knows.)
-        let order = parse(said).filter(|order| !(order.vague() && self.chosen.is_some() && self.chats.all.lately(crate::desk::now())));
+        let order = parse(said).filter(|order| !(order.vague() && self.chosen.is_some() && self.chats.all.lately(crate::feeds::desk::now())));
         // (Whatever it is, but a stop: it asked, and that is the answer.)
         if self.question() && !matches!(order, Some(Action::Stop | Action::Listen)) {
             if let Some(mind) = &mut self.mind { mind.hears(said); }

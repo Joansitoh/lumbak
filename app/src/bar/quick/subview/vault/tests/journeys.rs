@@ -3,8 +3,8 @@
 use super::*;
 use crate::bar::quick::subview::vault::edit::Put;
 use crate::bar::quick::subview::vault::order::Noted;
-use crate::vaults::tests::writes::whole::{CARD, LOGIN, Net, PAPER, PERSON};
-use crate::vaults::tests::{Played, WHO};
+use crate::feeds::vaults::tests::writes::whole::{CARD, LOGIN, Net, PAPER, PERSON};
+use crate::feeds::vaults::tests::{Played, WHO};
 use lumbak_core::vault::draft::{CODE, Clash, NAME, NOTES, PASSWORD as PASS, Sort as Is, USER};
 use std::rc::Rc;
 

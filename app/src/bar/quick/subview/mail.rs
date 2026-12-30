@@ -10,8 +10,8 @@
 //! one of the fixed ones of `core::mail::PROVIDERS`.
 use super::*;
 use super::form::{CORNER, HUES, IN, WARNS};
-use crate::mail::{Kept, Lock, Mail, Sees, Turn};
-use crate::bar::menu::{self, About, Of, Offer};
+use crate::feeds::mail::{Kept, Lock, Mail, Sees, Turn};
+use crate::bar::apps::menu::{self, About, Of, Offer};
 use lumbak_core::field::{Field, Way};
 use lumbak_core::mail::body::Body as Says;
 use lumbak_core::mail::marks;
@@ -230,7 +230,7 @@ impl Message {
     fn of(of: &Mailbox, m: &lumbak_core::mail::Message, today: Date, short: Option<&str>) -> Message {
         let at = m.at.map(crate::lang::local);
         let (day, time) = at.map_or_else(|| (crate::say("No date", "Sin fecha").into(), String::new()), |at| (called(&at, today), crate::lang::time(Some(&at), false)));
-        let subject = crate::mail::subject_of(m);
+        let subject = crate::feeds::mail::subject_of(m);
         let (which, when) = (format!("{}\n{}\n", of.address(), m.id), at.as_ref().map_or_else(String::new, whole));
         let key = [&*which, &m.from, &subject, &time, if m.unread { "1" } else { "" }, short.unwrap_or_default()].join("\n");
         Message { key, which, to: of.address().into(), owner: short.map(|short| (marks::key(of.provider()), short.into())), id: m.id, web: of.provider(), address: m.address.clone(), when, letter: letter(&m.from), hue: hue(&m.address, &m.from, HUES.len()), from: m.from.clone(), subject, day, time, unread: m.unread }

@@ -113,9 +113,9 @@ Left out:
 
 Built, and chosen in Settings > Style. Never seen on a screen: only in the pictures of its tests.
 
-The buttons with titles and Quick Launch are `app/src/bar/titles.rs`, and what decides how wide they are and which go together
-`crates/core/src/titles.rs`; its skin is `Skin::VISTA`; the rest are parameters of what Windows 7's look has (`start7::VISTA`, `calendar::VISTA`,
-`skin::VISTA_FRAME`), and `How::band` of Alt+Tab (`crates/core/src/switch.rs`).
+The buttons with titles and Quick Launch are `app/src/bar/looks/titles.rs`, and what decides how wide they are and which go together
+`crates/core/src/apps/titles.rs`; its skin is `Skin::VISTA`; the rest are parameters of what Windows 7's look has (`start7::VISTA`, `calendar::VISTA`,
+`skin::VISTA_FRAME`), and `How::band` of Alt+Tab (`crates/core/src/switcher/switch.rs`).
 
 To see it: `--trial --data <folder> --fake-flat` with `look = "windowsvista"` in the folder's settings, and with it `--fake-flyouts`,
 `--fake-start` and the others, as Windows 7's; the pictures, with `LUMBAK_SHOTS=<folder>` and

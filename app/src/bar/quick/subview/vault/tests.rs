@@ -1,7 +1,7 @@
 use super::super::tests::{has, open, tell};
 use super::*;
 use crate::bar::seen::{Seen as Shot, looked_at};
-use crate::fake_vault::Fake;
+use crate::trial::vault::Fake;
 use lumbak_compose::{Shot as Frame, shots};
 use lumbak_core::settings::{Language, Look, Settings};
 
@@ -446,7 +446,7 @@ fn the_code_is_seen_on_a_pill_that_lies_and_on_one_that_stands() {
 
 #[test]
 fn without_a_manager_it_says_so_and_there_is_no_connection() -> Result<()> {
-    let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(crate::vaults::Vaults::watch(None, std::path::Path::new("nowhere"), Default::default(), || {})), "")?;
+    let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(crate::feeds::vaults::Vaults::watch(None, std::path::Path::new("nowhere"), Default::default(), || {})), "")?;
     assert_eq!(p.page(), Page::Choose);
     p.does(Act::Manager)?;
     p.types("vera@example.com")?;
@@ -531,7 +531,7 @@ fn its_tile_opens_it() -> Result<()> {
 }
 
 /// Those who really hold them, that the test keeps by the other end.
-struct Shared(std::rc::Rc<RefCell<crate::vaults::tests::Played>>);
+struct Shared(std::rc::Rc<RefCell<crate::feeds::vaults::tests::Played>>);
 
 impl Holds for Shared {
     fn told(&self) -> Vec<Vault> { self.0.borrow().told() }
@@ -544,7 +544,7 @@ impl Holds for Shared {
 /// ends the session and wants less of the password, signed in again from its own page, once the user says that it was them.
 #[test]
 fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
-    use crate::vaults::tests::{Played, WHO};
+    use crate::feeds::vaults::tests::{Played, WHO};
     let holder = std::rc::Rc::new(RefCell::new(Played::new("page")));
     let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(Shared(holder.clone())), "")?;
     let fills = |p: &mut Trial, all: &[&str]| -> Result<()> {
@@ -632,7 +632,7 @@ fn with_the_real_holder_it_connects_locks_and_signs_in_again() -> Result<()> {
 /// Its code was already on its way when the user went back: nobody is waited for, and the vault that was open stays so.
 #[test]
 fn a_second_step_that_is_left_changes_nothing() -> Result<()> {
-    use crate::vaults::tests::{Played, WHO};
+    use crate::feeds::vaults::tests::{Played, WHO};
     let mut played = Played::new("left");
     let ask = Ask::Connect { server: Server::Com, email: WHO.0.into(), password: Secret::new(WHO.1.into()) };
     played.asks(0, ask, None);

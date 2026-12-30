@@ -1,5 +1,5 @@
 //! How a message is told in a list: the letter and the colour of who it is from, and which day it is under.
-use super::super::month::{Date, days};
+use super::super::panels::month::{Date, days};
 
 /// The letter of a sender: the first there is in the name, in capitals. With none, what `@` stands for.
 pub fn letter(from: &str) -> String {

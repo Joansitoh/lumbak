@@ -11,9 +11,9 @@ them in folders, and in the bin and out of it. It is a client of its own, **not 
 | `crates/core/src/vault/lock.rs` | When a vault locks by itself, and that a trial copy has none |
 | `crates/core/src/vault/make.rs` | New passwords, phrases of words and usernames: how one is made (`Recipe`), and how strong that is |
 | `crates/core/src/vault/find.rs` | Search: every name, user, host, folder and name of a field, folded, in one text that is wiped as it goes; which entry is which across a sync (`tag`); and what of an address may be opened |
-| `crates/platform/src/clipboard.rs` | `copy_secret`: out of Windows' history and of other PCs, and cleared after 30 s |
-| `crates/platform/src/hello.rs` | A vault opened with Windows Hello |
-| `crates/platform/src/vault_file.rs` | The copy of a vault on this PC |
+| `crates/platform/src/input/clipboard.rs` | `copy_secret`: out of Windows' history and of other PCs, and cleared after 30 s |
+| `crates/platform/src/net/hello.rs` | A vault opened with Windows Hello |
+| `crates/platform/src/net/vault_file.rs` | The copy of a vault on this PC |
 | `crates/core/src/vault/argon.rs` | Argon2id and its BLAKE2b, that Windows hasn't |
 | `crates/core/src/vault/ciphers.rs` | What is asked of the system's cryptography, and the bytes that are wiped when let go of |
 | `crates/core/src/vault/cbor.rs` | The least of CBOR and COSE |
@@ -23,7 +23,7 @@ them in folders, and in the bin and out of it. It is a client of its own, **not 
 | `crates/core/src/vault/write.rs` | What can be changed (`Write`), the body that is sent for it, and what the answer makes of the copy |
 | `crates/core/src/vault/totp.rs` | Codes |
 | `crates/core/src/vault/company.rs` | Signing in through the user's company: the page's address, what comes back from it, and what a server says of an email |
-| `crates/platform/src/cng.rs` | What Windows has of cryptography, as `ciphers.rs` asks for it |
+| `crates/platform/src/net/cng.rs` | What Windows has of cryptography, as `ciphers.rs` asks for it |
 | `app/src/bar/quick/subview/vault.rs` | The page in the quick settings: its state, its keys, what each press does, and `Holds`, by which it is told of the vaults and asks for things |
 | `app/src/bar/quick/subview/vault/page.rs` | How it is laid and painted |
 | `app/src/bar/quick/subview/vault/company.rs` | The pages of signing in: with the master password or through the company, while the browser has it, and the master password after it |
@@ -34,11 +34,11 @@ them in folders, and in the bin and out of it. It is a client of its own, **not 
 | `app/src/bar/quick/subview/vault/order.rs` | What is done with a whole entry, or with a folder: a new one, a favourite, another folder, the bin and "Undo" |
 | `app/src/bar/quick/subview/vault/menu.rs` | The menu of an entry, and that of a line being written |
 | `app/src/bar/quick/subview/vault/wide.rs` | The page seen bigger: its columns, and what is in the first |
-| `app/src/fake_vault.rs` | `--fake-vault`: made-up managers. `fake_vault/changed.rs` is how they are once something is changed in them |
+| `app/src/trial/vault.rs` | `--fake-vault`: made-up managers. `fake_vault/changed.rs` is how they are once something is changed in them |
 | `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
-| `crates/core/src/back.rs`, `crates/platform/src/back.rs` | What a browser brings back, and the port of this PC it comes to. The mailboxes' signing in has it too |
-| `crates/platform/src/vaults.rs` | It carries that, opens the company's page, and nothing else |
-| `app/src/vaults.rs` | Who holds the vaults: how each is, what is asked of it, and locking. What takes a while is in `vaults/work.rs` |
+| `crates/core/src/base/back.rs`, `crates/platform/src/net/back.rs` | What a browser brings back, and the port of this PC it comes to. The mailboxes' signing in has it too |
+| `crates/platform/src/net/vaults.rs` | It carries that, opens the company's page, and nothing else |
+| `app/src/feeds/vaults.rs` | Who holds the vaults: how each is, what is asked of it, and locking. What takes a while is in `vaults/work.rs` |
 
 ## What is sent, and to where
 
@@ -214,7 +214,7 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 - *One press, one thing*: a favourite, another folder, to the bin and back, a new folder and another name for one. "Undo" is at the foot for some seconds after the bin, and asks for it back. Nothing is deleted for good here, nor the bin emptied: the page of what is in it says where that is done. A folder isn't
   deleted here either (the engine could: `DropFolder`).
 - *The menu of a line* has cut, copy, paste and select all; of a master password or a key of the account only paste, and select all. What is copied of a hidden one goes as a password does.
-- *The menu of an entry* (the right button on its row or on its page, or the menu key) is the bar's own (`bar/menu.rs`), with only what that entry has. What it carries is which entry and which field,
+- *The menu of an entry* (the right button on its row or on its page, or the menu key) is the bar's own (`bar/apps/menu.rs`), with only what that entry has. What it carries is which entry and which field,
   never what is in it; its words are wiped as it goes, and it goes when the vault locks. An entry that asks for the master password again has only its user copied before it, and the names of its own fields aren't told.
 - *What is made* comes only from Windows' own generator, with the draws that would favour some characters thrown away; the test counts them. Each kind of character asked for is there, and as many digits and
   symbols as were asked for, in places that are chosen at random too. With nothing random from Windows there is nothing made. A phrase is of the EFF's long list, 7,776 words, which are front-coded in the

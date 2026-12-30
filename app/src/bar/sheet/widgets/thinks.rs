@@ -288,10 +288,10 @@ mod tests {
 
     /// Everybody is signed in, and nobody has a key.
     fn connected() -> std::sync::MutexGuard<'static, ()> {
-        let alone = crate::ai::alone();
+        let alone = crate::feeds::ai::alone();
         // (What another test had one say of its models goes.)
         thinks::forget(Maker::of("claude_cli").unwrap(), true);
-        crate::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
+        crate::feeds::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
         alone
     }
 
@@ -323,9 +323,9 @@ mod tests {
             assert!(lacks.contains(&Act::Ai(Ask::Connect(Ai::ANTIGRAVITY))) && !lacks.contains(&Act::Mind(Mind::Use)) && doing(|d| d.consider(Some("antigravity"))).mind(&own).is_none());
             assert!(acts(&chosen, "antigravity")?.contains(&Act::Mind(Mind::Use)));
             // Until its program has answered it can't be used, and isn't said to be out.
-            crate::ai::forget(Ai::CODEX);
+            crate::feeds::ai::forget(Ai::CODEX);
             assert!(!acts(&chosen, "codex_local")?.contains(&Act::Mind(Mind::Use)) && who(&chosen)?.1 == 10);
-            crate::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
+            crate::feeds::ai::suppose(None, None, &[Ai::CLAUDE, Ai::CODEX, Ai::of("grok").unwrap(), Ai::of("antigravity:2").unwrap()]);
         }
         Ok(())
     }

@@ -24,11 +24,11 @@ pub use subview::notes::beam;
 
 pub(super) use subview::daily::{Daily, Days};
 pub use subview::{daily::What as Planned, keys, mail::{self, Act}, themes, vault};
-use super::home::{along, chip, sign};
+use super::main_pill::home::{along, chip, sign};
 use super::*;
-use crate::mixer::{ICON, Playing};
-use crate::desk::Does as OnDesk;
-use crate::plan::Does as OnPlan;
+use crate::feeds::mixer::{ICON, Playing};
+use crate::feeds::desk::Does as OnDesk;
+use crate::feeds::plan::Does as OnPlan;
 use super::start::{Pick, Touch};
 use lumbak_compose::{Cloud, Level, Piece, Reveal, Ring, Stand, Swing, leave_in};
 use lumbak_core::blocks::Kind;
@@ -468,7 +468,7 @@ impl Pieces {
     /// The panel is going: nothing in it is held or under the pointer any more, and it will open as it is.
     pub fn let_all_go(&mut self) -> Result<()> {
         if self.view == Some(Tile::Notes) {
-            crate::desk::leave();
+            crate::feeds::desk::leave();
         }
         (self.held, self.view, self.page, self.shown) = (None, None, 0, 0);
         (self.editing, self.shelf, self.racked, self.taken) = (false, 0, 0, None);
@@ -1064,7 +1064,7 @@ impl Bar {
         let sliders: Vec<bool> = q.sound.iter().map(|_| false).chain(q.screens.iter().map(|_| named)).collect();
         let room = self.quick.low.map_or(f32::MAX, px).min(self.tallest());
         // (Not while the tiles are edited: then it is about them.)
-        let offer = crate::update::row().filter(|_| !editing);
+        let offer = crate::program::update::row().filter(|_| !editing);
         let asked = Asked {
             sections: &sections,
             offer: offer.is_some(),
@@ -1963,7 +1963,7 @@ pub(super) mod tests {
     /// once it is being put in place there is nothing more to press; and with none all is as it was.
     #[test]
     fn a_new_version_that_waits_has_a_row_and_a_dot() -> Result<()> {
-        use crate::update::{Said, says};
+        use crate::program::update::{Said, says};
         let own = |key: &Key| matches!(key, Key::Offer(..));
         told(&Settings::default(), |bar, tell| {
             let (high, had) = (bar.quick.size.1, bar.quick.spots.len());
@@ -1977,7 +1977,7 @@ pub(super) mod tests {
             assert!(bar.quick.parts.iter().all(|p| p.new == own(&p.key)));
             // The button is over the row, which leads elsewhere.
             let (x, y) = middle(bar, Spot::Update);
-            assert!(matches!(bar.hit(x, y), Some(Hit::Quick(Spot::Update, _))) && !crate::quick::closes(Spot::Update) && crate::quick::closes(Spot::Updates));
+            assert!(matches!(bar.hit(x, y), Some(Hit::Quick(Spot::Update, _))) && !crate::acts::quick::closes(Spot::Update) && crate::acts::quick::closes(Spot::Updates));
             tell(bar)?;
             assert!(bar.quick.parts.iter().all(|p| !p.new));
             says(Said::Placing);
@@ -1993,7 +1993,7 @@ pub(super) mod tests {
     /// The same, to look at (`LUMBAK_SHOTS`): in each theme, in both languages, and with a light accent. All its words have their room.
     #[test]
     fn the_row_of_a_new_version_can_be_seen() -> Result<()> {
-        use crate::update::{Said, says};
+        use crate::program::update::{Said, says};
         use lumbak_core::accent::Accent;
         for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
@@ -2007,7 +2007,7 @@ pub(super) mod tests {
                         let t = open(chosen.clone(), 1.0, (1400, 1100))?;
                         crate::accent::tell(&t.painter, &chosen, true)?;
                         t.bar.quick_is_sound("with a new version");
-                        let (row, key) = (crate::update::row().unwrap(), t.bar.quick.spots.iter().find(|(_, spot)| *spot == Spot::Update));
+                        let (row, key) = (crate::program::update::row().unwrap(), t.bar.quick.spots.iter().find(|(_, spot)| *spot == Spot::Update));
                         let face = &t.bar.quick.style.name;
                         let room = WIDE - 2.0 * EDGE - 14.0 - 8.0 - key.map_or(0.0, |(at, _)| at.w + 7.0);
                         assert!(crate::lang::fits(&row.0, face.measure(&row.0)?.0, room), "{}: {} in {room}", theme.id, row.0);
@@ -2357,8 +2357,8 @@ pub(super) mod tests {
         history.tell(Duration::ZERO, [Some(12); VALUES]);
         for again in [false, true] {
             t.bar.busy(&t.painter, &history, &[])?;
-            t.bar.plans(&t.painter, &crate::ai::made_up_plans(), &[], None, 0)?;
-            t.bar.devices(&t.painter, &crate::devices::made_up())?;
+            t.bar.plans(&t.painter, &crate::feeds::ai::made_up_plans(), &[], None, 0)?;
+            t.bar.devices(&t.painter, &crate::feeds::devices::made_up())?;
             assert_eq!(t.bar.brief_due(), !again);
         }
         tell(&mut t, 1)?;
@@ -2402,7 +2402,7 @@ pub(super) mod tests {
     #[test]
     fn a_press_finds_the_tile_and_the_way_into_its_subview() -> Result<()> {
         told(&Settings::default(), |bar, _| {
-            let of = |x: f32, y: f32| super::super::home::spot_at(&bar.quick.spots, x, y).map(|(spot, _)| spot);
+            let of = |x: f32, y: f32| super::super::main_pill::home::spot_at(&bar.quick.spots, x, y).map(|(spot, _)| spot);
             let at = |spot: Spot| bar.quick.spots.iter().find(|(_, s)| *s == spot).map(|(at, _)| *at).unwrap();
             let network = at(Spot::Tile(Tile::Network));
             assert_eq!([network.x + 10.0, network.x + network.w - 20.0].map(|x| of(x, network.y + 28.0)), [Some(Spot::Tile(Tile::Network)), Some(Spot::View(Tile::Network))]);
@@ -2542,7 +2542,7 @@ pub(super) mod tests {
                     }
                 }
                 let room = half - ENDS;
-                let days = [60, 26 * 3600, 100 * 24 * 3600].map(|on| crate::desk::now() + on).map(subview::notes::moment);
+                let days = [60, 26 * 3600, 100 * 24 * 3600].map(|on| crate::feeds::desk::now() + on).map(subview::notes::moment);
                 for state in Mode::ALL.map(mode).into_iter().chain([crate::say("Off", "Desactivado"), crate::say("On", "Activado"), crate::say("Offline", "Sin conexión"), &crate::say("99+ unread".to_string(), "99+ sin leer".to_string())]).chain(days.iter().map(String::as_str)) {
                     fits(&bar.dim, state, room)?;
                 }

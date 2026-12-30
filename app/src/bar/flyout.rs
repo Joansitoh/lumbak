@@ -391,7 +391,7 @@ pub fn pretend(bar: windows::Win32::Foundation::HWND, ask: fn(), flat: bool, sev
     };
     if seven {
         let network = status::Network { kind: status::NetworkKind::Wifi { bars: 3 }, internet: true, name: "A made-up network".into() };
-        crate::quick::around(network, Some(status::Battery { percent: 82, charging: false, plugged: false }));
+        crate::acts::quick::around(network, Some(status::Battery { percent: 82, charging: false, plugged: false }));
     }
     hear(0.30, false);
     outputs(3);

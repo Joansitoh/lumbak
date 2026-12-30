@@ -68,7 +68,7 @@ With more apps than fit they come closer (down to 52 each), and then they scroll
 
 With no window in front it says "Desktop".
 
-**The menus** (`bar/words.rs`) open as the button goes down; the pointer or the arrows go from one to the next. The mark's is of the PC: about it, its
+**The menus** (`bar/looks/words.rs`) open as the button goes down; the pointer or the arrows go from one to the next. The mark's is of the PC: about it, its
 settings, sleep, restart (which is asked first). The name's is of the app: hide it, hide the others, quit. Windows has no way to ask a program
 for its own menus, so the rest have what nearly all programs share, and an item types its shortcut in the window that was in front (P). It says which one
 it is. An app that has no such shortcut does nothing with it.
@@ -89,11 +89,11 @@ They hang from the menu bar, each under what it is of, but for two that are in t
 | | macOS | Mark | Here |
 |---|---|---|---|
 | Control Center | 338 wide, 18 from the bar and from the side; modules of 74 with 14 between, round, or capsules of 162 with a circle of 42 in them; bars of 9 px | M~ [CC] | the quick settings, in the corner: with lumbak's own theme, capsules of 64 with a circle of 42 in them, circles of 74 with their name under, and white bars. It has no other theme. What is behind them is blurred once for all (`Cloud`): a blur for each made it stutter as it opened. While it is edited there is one panel under it, with two rows of what can be added |
-| Notification Center | from the clock, at the right: notifications over the widgets | S [NC] | a column of 344 in the corner (`bar/center.rs`): each notification on its own glass, and under them the widgets, squares of 164 with 16 between, dark and solid: the day, the month, a clock, a timer, the system's load, the peripherals' batteries, the AIs' plans, and what there is to do, as wide as two. "Edit widgets" and a cross that clears the notifications are at its foot |
+| Notification Center | from the clock, at the right: notifications over the widgets | S [NC] | a column of 344 in the corner (`bar/main_pill/center.rs`): each notification on its own glass, and under them the widgets, squares of 164 with 16 between, dark and solid: the day, the month, a clock, a timer, the system's load, the peripherals' batteries, the AIs' plans, and what there is to do, as wide as two. "Edit widgets" and a cross that clears the notifications are at its foot |
 | A notification that comes | a card in the top right corner, from the side | S [NC] | the same, always, and never a line in the menu bar; and it goes back to the side. Windows' own are hidden. "Now", or how many more there are, at the end of its title, and a cross at its corner while the pointer is on it |
 | Menus | rows of 24, 5 from the sides, corners of 8 in one of 13; the accent under the pointer | M~ | rows of 24, 5 and 8, the accent. The icons at the left of each row are there since macOS 26 |
 | Apps | over the Dock, some 640 × 547: the search on top, five across every 122, icons of 64 with the name under | M~ [APPS] | Start: 638 wide, the same five and the same icons; the pinned ones first, then the most used if they are asked for, and all the rest. What is found is in rows, with what can be done with it beside |
-| Volume and brightness | a small one under the signs since 26 | M~ | the volume, the PC's or an app's: a card of 290 × 66 in the corner, with a line between two signs (`bar/hud.rs`). With the control centre open there is none, for it has the same line |
+| Volume and brightness | a small one under the signs since 26 | M~ | the volume, the PC's or an app's: a card of 290 × 66 in the corner, with a line between two signs (`bar/looks/hud.rs`). With the control centre open there is none, for it has the same line |
 | Command and Tab | the icons of the apps in a row, a grey plate under the one chosen and its name under it | M~ | the style "Icons" of our Alt+Tab, with a white plate in place of the accent's. With the windows' pictures, and not only icons, for one to be told from another: "Pictures" is what there is unless the user chose the carousel or the list |
 
 **The menu of an app of the Dock** (`menu.rs`, `docked`) has a Mac's order: its windows, a new one, keep it in the Dock or take it out, hide it and quit; Force
@@ -131,9 +131,9 @@ Dock is added to what takes the pointer. Each icon has another picture twice as 
 
 | Where | What |
 |---|---|
-| `crates/core/src/mac.rs` | The options of each of the two, the order after a drag, and the curve (`Growth`), with tests |
-| `crates/compose/src/swell.rs` | `Swell`: what grows, is carried along and hops |
-| `app/src/bar/mac.rs` | Measures, the mark and the name, the dots, the line, Start's icon, the control centre's sign |
+| `crates/core/src/looks/mac.rs` | The options of each of the two, the order after a drag, and the curve (`Growth`), with tests |
+| `crates/compose/src/moves/swell.rs` | `Swell`: what grows, is carried along and hops |
+| `app/src/bar/looks/mac.rs` | Measures, the mark and the name, the dots, the line, Start's icon, the control centre's sign |
 | `app/src/bar/{words,center,start_pad,hud}.rs` | The menus, the Notification Center, the apps with the search, the volume's card |
 
 To see it: `--trial --data <folder> --fake-dock` with `look = "macos"` in the folder's settings: the pointer goes along the Dock, and what was painted is said

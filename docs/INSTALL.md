@@ -2,8 +2,8 @@
 
 There is no installer: the program puts itself in its place. One file is downloaded and opened. All of it is for the user
 who opens it, never as administrator, and with no network. The names (folder, file, what Windows shows) are in
-`crates/core/src/names.rs`; what is done and in which order, in `crates/core/src/install.rs`; who does it,
-`crates/platform/src/install.rs`; what is asked, `app/src/install.rs`.
+`crates/core/src/program/names.rs`; what is done and in which order, in `crates/core/src/program/install.rs`; who does it,
+`crates/platform/src/program/install.rs`; what is asked, `app/src/program/install.rs`.
 
 | Start | What it does |
 |---|---|

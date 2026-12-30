@@ -4,6 +4,12 @@
 //!
 //! The device is WARP, Windows' software rasteriser: a hardware one loads the card's driver into the
 //! process (tens of MB, a dozen threads) to draw pictures this small and this rare.
+pub mod chart;
+pub mod flag;
+pub mod unpack;
+pub mod waves;
+pub mod words;
+
 use crate::cloth::Cloth;
 use crate::{Engine, Shape, Swing, tint};
 use lumbak_core::mail::marks::Layer;

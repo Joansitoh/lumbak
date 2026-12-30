@@ -9,4 +9,4 @@ lumbak's mark is a little character: a bar with two eyes and a line under it. Th
 
 The program's icon is drawn from `app/static.svg` by `scripts/icon.ps1`. The welcome tour makes the gestures with the
 compositor, reading them from `transparent/` (`wake`, `notify`, `click`, `success` and `idle` go inside the program): a change to
-one of those files is seen there after a build. The shapes themselves are in `crates/compose/src/puppet.rs`.
+one of those files is seen there after a build. The shapes themselves are in `crates/compose/src/moves/puppet.rs`.

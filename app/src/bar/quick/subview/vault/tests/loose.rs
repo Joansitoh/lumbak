@@ -46,7 +46,7 @@ fn off(p: &mut Trial) -> Result<Bar> {
 }
 
 fn comes(p: &mut Trial, docked: &Bar) -> Result<()> {
-    let at = crate::float::within(docked, p.t.bar.small_at());
+    let at = crate::acts::float::within(docked, p.t.bar.small_at());
     p.t.bar.unmoors(docked.sea(), at)?;
     p.t.bar.vaults(&*p.vaults);
     tell(&mut p.t, 3)?;

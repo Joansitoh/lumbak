@@ -1,51 +1,12 @@
-//! The compositor: the windows of each monitor and an app's own, glass, surfaces, text, icons, animations.
-//! Knows nothing about taskbars.
-//!
-//! Nothing here runs per frame. A [`Glass`] is told where to be and Windows' compositor takes it
-//! there, on its own thread, at the screen's refresh rate.
-mod beat;
-mod behind;
-mod bend;
-mod chart;
-mod cloth;
-mod cloud;
-mod coat;
-mod deck;
-mod effect;
-mod flag;
-mod flight;
 mod glass;
-mod ground;
-mod halo;
-mod lens;
-mod lit;
-mod mini;
-mod mote;
+use glass::{behind, bend, cloth, cloud, coat, ground, halo, lens, lit, plate, stem, tint, under, veil, water};
+mod moves;
+use moves::{beat, deck, flight, mote, pointer, puppet, rail, rise, roll, sash, slide, stand, swell};
 mod paint;
-mod plate;
-mod pointer;
-mod puppet;
-mod rail;
-mod rise;
-mod roll;
-mod sash;
-mod screen;
-mod shot;
-mod slide;
-mod swell;
-mod stand;
-mod thumbs;
-mod tint;
-mod under;
-mod unpack;
-mod veil;
-mod stem;
-mod water;
-mod waves;
-mod window;
-mod words;
-#[cfg(test)]
-mod pace;
+use paint::{chart, flag, unpack, waves, words};
+mod screens;
+use screens::{mini, screen, shot, thumbs, window};
+mod effect;
 
 pub use chart::{Level, Reveal, Ring, arc, hand, line};
 pub use cloud::Cloud;

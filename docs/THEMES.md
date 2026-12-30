@@ -5,7 +5,7 @@ ground, and chooses which of a few forms its buttons and its sliders have. It is
 else: no code. Which tiles there are, and in what order, is the user's. The accent and how dark the panel is can be changed by the user
 over any theme.
 
-To add one: write the file, add its line to `FILES` in `crates/core/src/theme.rs`, and look at it:
+To add one: write the file, add its line to `FILES` in `crates/core/src/looks/theme.rs`, and look at it:
 
 ```
 cargo test --no-run -p lumbak                                          (once)
@@ -45,4 +45,4 @@ A line for each, `key = value`. What isn't said is as in lumbak's own theme. A c
 | `sliders` | `bar block pillar` | a thick bar; a box that fills; or one that stands and fills up, beside the small tiles (`small` right after `sliders`, and `within` or `icon`) |
 | `sliders_fill`, `sliders_rest` | colour | what is filled (without it, the accent) and what isn't |
 
-How big each of those forms is, is in `Tiles::of` (`crates/core/src/theme.rs`) and is the same for all.
+How big each of those forms is, is in `Tiles::of` (`crates/core/src/looks/theme.rs`) and is the same for all.

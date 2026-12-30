@@ -117,7 +117,7 @@ as what there is to say needs, from 200 to 460 (G), and follows it while it is o
 blue box (G); a title is a link's blue, an app's name `#003399` with a line to the end of its row (G). With something nobody
 has looked at, the flag is filled.
 
-**A new notification is a balloon of ours** (`app/src/bar/notice.rs`, `BALLOON`), here and in Vista's look: 320 wide, its title blue
+**A new notification is a balloon of ours** (`app/src/bar/main_pill/notice.rs`, `BALLOON`), here and in Vista's look: 320 wide, its title blue
 (#003399), its tail down to the signs when the bar is at the bottom. What the notification brings (its buttons, a box to answer in)
 is in it too, which 7 had not. Windows' own banners are turned off while it does (`hush` in `main.rs`), with no option to ask.
 

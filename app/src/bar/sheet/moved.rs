@@ -1149,7 +1149,7 @@ mod tests {
         for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             // (And what may be found of a real one, all of it, a few lines at a time.)
-            let found = crate::migrate::tests::all_lines();
+            let found = crate::program::migrate::tests::all_lines();
             let found = found.chunks(LINES).map(|lines| Some(lines.to_vec()));
             for (lines, n) in [None, many(0), many(1), many(LINES), many(LINES + 1), many(40)].into_iter().chain(found).collect::<Vec<_>>().iter().flat_map(|lines| (0..PARTS).map(move |n| (lines, n))) {
                 let (plan, at) = (plan(n, lines.as_deref(), 61.0, &texts, 1.0, SIZE)?, part_at(n, 1.0, SIZE));

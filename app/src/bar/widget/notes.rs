@@ -488,7 +488,7 @@ impl Bar {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::joined::tests::{day, tell};
+    use super::super::super::row::joined::tests::{day, tell};
     use super::super::super::seen::{SIZE, Seen, looked_at};
     use super::*;
     use lumbak_core::month::Date;
@@ -624,7 +624,7 @@ mod tests {
             // One goes: the panel is lower, and the rest are the same cards.
             hold(&mut t, 2, 0, Some(Panel::Widget(OF)))?;
             assert!(t.bar.panel_at(Panel::Widget(OF)).h < panel.h, "{look:?} {edge:?} {} {}", t.bar.panel_at(Panel::Widget(OF)).h, panel.h);
-            assert!(t.bar.news.pieces.parts.iter().all(|part| !part.new || matches!(part.key, super::super::super::home::Key::Many(_) | super::super::super::home::Key::Whole(..))), "{look:?} {edge:?}");
+            assert!(t.bar.news.pieces.parts.iter().all(|part| !part.new || matches!(part.key, super::super::super::main_pill::home::Key::Many(_) | super::super::super::main_pill::home::Key::Whole(..))), "{look:?} {edge:?}");
             hold(&mut t, 0, 0, None)?;
             assert!(t.bar.opened().is_none() && !t.bar.has(Part::Notes) && t.bar.shapes() == none, "{look:?} {edge:?}");
         }

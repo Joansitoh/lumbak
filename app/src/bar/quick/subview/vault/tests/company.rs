@@ -260,7 +260,7 @@ fn a_no_that_came_meanwhile_is_told() -> Result<()> {
 /// Windows locks, and nothing of who was signing in is left, seen or not. (With those who really hold them, that hear it.)
 #[test]
 fn a_lock_takes_it_away() -> Result<()> {
-    use crate::vaults::tests::{Played, WHO};
+    use crate::feeds::vaults::tests::{Played, WHO};
     for seen in [true, false] {
         let holder = std::rc::Rc::new(RefCell::new(Played::new(if seen { "stays-seen" } else { "stays" })));
         let mut p = Trial::new(Look::Islands, Edge::Bottom, TALL, Box::new(Shared(holder.clone())), "")?;

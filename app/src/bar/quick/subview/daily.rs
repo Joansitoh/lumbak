@@ -3,8 +3,8 @@
 //! what is over that ([`Daily`]): the month stays where it is, and so does what opened it, which puts it away.
 use super::notes::{Rolls, Written};
 use super::*;
-use crate::bar::home::{self, DAYS, Key, MONTH, Part, Spots, Told, spots_of};
-use crate::plan::{self, Does, Item};
+use crate::bar::main_pill::home::{self, DAYS, Key, MONTH, Part, Spots, Told, spots_of};
+use crate::feeds::plan::{self, Does, Item};
 use lumbak_core::month::{self, Date};
 use std::cell::Cell;
 use windows::core::w;
@@ -511,7 +511,7 @@ mod tests {
     impl Trial {
         fn new(chosen: Settings, (size, scale): ((i32, i32), f32), panel: Panel, busy: bool) -> Result<Trial> {
             crate::lang::choose(lumbak_core::settings::Language::En);
-            crate::desk::begin(None);
+            crate::feeds::desk::begin(None);
             plan::begin(None);
             for line in ["Dentist tomorrow 9:30", "Pick up the parcel tomorrow", "Dinner with Maya at the new place by the harbour, if they still have a table tomorrow 20:00", "Water the plants tomorrow", "Call the bank tomorrow 12:15"] {
                 plan::with(|plan| {

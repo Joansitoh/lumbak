@@ -118,7 +118,7 @@ impl Usage {
             digits.place(x, y)?;
         }
         let (lines, drawn) = draw(painter, places.lines, texts, scale, under)?;
-        let before = crate::own::look();
+        let before = crate::program::own::look();
         let mut usage = Usage { places, big, rows, lines, drawn, before, told: false, timer: 0 };
         usage.show(&before)?;
         usage.wake();
@@ -134,7 +134,7 @@ impl Usage {
         let seen = awake::now() && !unsafe { IsIconic(window) }.as_bool();
         if seen && self.timer == 0 {
             // (Count from now: what happened meanwhile is not what it uses now.)
-            self.before = crate::own::look();
+            self.before = crate::program::own::look();
             self.wake();
         } else if !seen {
             self.rest();
@@ -155,14 +155,14 @@ impl Usage {
     /// until now, on their way out.
     pub(super) fn tick(&mut self, painter: &Painter, texts: &[Text; 7], scale: f32, under: &Surface) -> Result<Option<Surface>> {
         self.timer = unsafe { SetTimer(None, self.timer, EVERY, None) };
-        let now = crate::own::look();
-        self.big[1].show(&told::percent(crate::own::share(&now, &self.before)))?;
+        let now = crate::program::own::look();
+        self.big[1].show(&told::percent(crate::program::own::share(&now, &self.before)))?;
         if !std::mem::replace(&mut self.told, true) {
             arrive(self.big[1].visual())?;
         }
         self.show(&now)?;
         self.before = now;
-        if crate::own::history(History::minute) == self.drawn {
+        if crate::program::own::history(History::minute) == self.drawn {
             return Ok(None);
         }
         let (lines, drawn) = draw(painter, self.places.lines, texts, scale, under)?;
@@ -173,7 +173,7 @@ impl Usage {
 
     /// All that one look is enough for.
     fn show(&mut self, now: &Read) -> Result<()> {
-        let (running, average) = crate::own::since_start(now);
+        let (running, average) = crate::program::own::since_start(now);
         self.big[0].show(&told::memory(now.megabytes()))?;
         self.big[2].show(&told::percent(average))?;
         let values = [told::running(running), told::spent(now.used), told::memory(told::megabytes(now.peak)), reads::threads().to_string()];
@@ -202,7 +202,7 @@ const PLACES: usize = 12;
 fn draw(painter: &Painter, at: Shape, texts: &[Text; 7], scale: f32, under: &Surface) -> Result<(Surface, u64)> {
     let lines = Surface::new(painter, at.w as u32, at.h as u32)?;
     lines.place(at.x, at.y)?;
-    let minute = crate::own::history(|history| lines.paint(|dc| paint(dc, history, at.w, &texts[Pen::Dim as usize], scale)).map(|_| history.minute()))?;
+    let minute = crate::program::own::history(|history| lines.paint(|dc| paint(dc, history, at.w, &texts[Pen::Dim as usize], scale)).map(|_| history.minute()))?;
     under.visual().Children()?.InsertAtTop(lines.visual())?;
     Ok((lines, minute))
 }
@@ -243,7 +243,7 @@ mod tests {
     /// The lines come again with each new minute, and not between two: nothing is painted for a number.
     #[test]
     fn the_lines_are_another_picture_only_with_a_new_minute() -> Result<()> {
-        crate::own::begin(true);
+        crate::program::own::begin(true);
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         let (texts, under) = (texts(&painter), Surface::new(&painter, 660, 700)?);

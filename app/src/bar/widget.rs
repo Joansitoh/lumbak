@@ -10,6 +10,9 @@ use lumbak_core::load::RATES;
 use lumbak_core::settings::{ValueLook, Widget};
 use std::borrow::Cow;
 
+pub mod devices;
+pub mod load;
+pub mod plans;
 pub(super) mod notes;
 mod standing;
 pub mod talk;
@@ -904,7 +907,7 @@ mod switching {
         let widgets = vec![Widget::Load, Widget::Devices, Widget::Ai];
         for look in [lumbak_core::settings::Look::Islands, lumbak_core::settings::Look::Base] {
             let mut t = seen::Seen::with(lumbak_core::settings::Settings { look, widgets: widgets.clone(), ..Default::default() }, 1.0)?;
-            let history = crate::load::Loads::made_up(|_| {}).history;
+            let history = crate::feeds::load::Loads::made_up(|_| {}).history;
             for widget in [Widget::Load, Widget::Devices, Widget::Load, Widget::Devices, Widget::Devices] {
                 if widget == Widget::Load { t.bar.history(&t.painter, &history)? } else { t.bar.batteries(&t.painter, &[])? }
                 t.bar.open(Some(Panel::Widget(widget)))?;

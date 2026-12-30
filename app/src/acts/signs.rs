@@ -1,0 +1,348 @@
+//! What the loop does with the tray's icons: which there are, who keeps them where (`lumbak_core::drawer`, in
+//! `state.toml`), what a click on one tells its program, and the drawer's coming and going. How they look and
+//! are dragged is `bar/row/drawer.rs`.
+use crate::*;
+use bar::{Stowed, Sign};
+use lumbak_core::drawer;
+use lumbak_core::quick::Tile;
+use tray::Button;
+
+/// An icon as shown: what tells it from any other, what it says of itself (nothing if its program shows that by
+/// itself), and what it is remembered by.
+pub struct Known {
+    pub key: String,
+    pub tip: String,
+    id: String,
+}
+
+/// What a tile of the quick settings is remembered by, when the user has it among the tray's icons: it is there if one of the three lists names it.
+fn id_of(tile: Tile) -> String {
+    let name = Tile::ALL.iter().find(|one| one.0 == tile).map_or("", |one| one.1);
+    format!("lumbak:{name}")
+}
+
+/// Icon `n` is that tile, and no program's.
+pub fn tile(known: &[Known], n: usize) -> Option<Tile> {
+    let id = &known.get(n)?.id;
+    Tile::ALL.iter().map(|one| one.0).find(|tile| id_of(*tile).eq_ignore_ascii_case(id))
+}
+
+pub fn has(state: &State, tile: Tile) -> bool {
+    drawer::knows(state, &id_of(tile))
+}
+
+/// That tile goes among the tray's icons, next to the system's signs, or off them.
+pub fn pin(state: &mut State, tile: Tile, on: bool, keep: Option<&std::path::Path>) {
+    let id = id_of(tile);
+    if on { drawer::put(state, &id, drawer::Group::Bar, None) } else { drawer::drop(state, &id) }
+    if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| state.save(dir))) {
+        eprintln!("lumbak: the tray's icons weren't saved: {e}");
+    }
+}
+
+/// The tiles the user has there, as icons. (Those only our own panel has aren't on a bar of Windows' looks: a click would open nothing.)
+fn tiles(state: &State, px: u32, flat: bool) -> Vec<tray::Item> {
+    // (The same picture as last time, for it not to be painted again.)
+    static MADE: Mutex<Vec<(Tile, u32, Arc<Icon>)>> = Mutex::new(Vec::new());
+    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut picture = |tile| {
+        if let Some(one) = made.iter().find(|one| (one.0, one.1) == (tile, px)) {
+            return Some(one.2.clone());
+        }
+        let icon = Arc::new(lumbak_platform::icons::sign(bar::tile_told(tile).0.chars().next()?, px)?);
+        made.push((tile, px, icon.clone()));
+        Some(icon)
+    };
+    let mine = Tile::ALL.iter().map(|one| one.0).filter(|tile| has(state, *tile) && !(flat && tile.is_ours()));
+    mine.filter_map(|tile| Some(tray::Item { key: id_of(tile), id: id_of(tile), tip: bar::tile_told(tile).1.into(), own_tip: false, icon: picture(tile)?, hidden: false, hwnd: 0, callback: 0 })).collect()
+}
+
+/// The status pill of every bar: the tray's icons (ours only while we are the taskbar), those kept away, and the
+/// glyphs. It answers the icons in the order `Hit::Tray` counts them. One never seen is given its place.
+pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State) -> Result<Vec<Known>> {
+    let mut known = Vec::new();
+    let flat = bars.first().is_some_and(Bar::flat);
+    for bar in bars {
+        // Each monitor asks for its own size. Those their program hides show nowhere, as in Windows.
+        let mut items: Vec<Option<tray::Item>> = items(bar.small()).into_iter().chain(tiles(state, bar.small(), flat)).filter(|i| !i.hidden).map(Some).collect();
+        let ids: Vec<String> = items.iter().flatten().map(|i| i.id.clone()).collect();
+        // (Not written down yet: that is for when the user moves one. Until then the same rule says the same.)
+        if ids.iter().any(|id| !drawer::knows(state, id)) {
+            let promoted = if faked() { vec!["made-up:1".into(), "made-up:2".into(), "made-up:3".into()] } else { tray::promoted() };
+            ids.iter().for_each(|id| drawer::meet(state, id, promoted.iter().any(|p| p.eq_ignore_ascii_case(id))));
+        }
+        let groups = drawer::sort(state, &ids.iter().map(String::as_str).collect::<Vec<_>>());
+        known.clear();
+        let signs = groups.map(|group| {
+            let mut signs = Vec::new();
+            for item in group.into_iter().filter_map(|n| items[n].take()) {
+                signs.push(Sign { key: item.key.clone(), icon: item.icon });
+                known.push(Known { key: item.key, tip: if item.own_tip { String::new() } else { item.tip }, id: item.id });
+            }
+            signs
+        });
+        bar.sign(painter, signs, system)?;
+    }
+    Ok(known)
+}
+
+/// The user let an icon go somewhere: from now on it is there.
+pub fn moved(state: &mut State, known: &[Known], dropped: &Stowed, data: &std::path::Path) {
+    let id = |key: &str| known.iter().find(|k| k.key == key).map(|k| &k.id[..]);
+    let Some(one) = id(&dropped.key) else { return };
+    drawer::put(state, one, dropped.group, dropped.before.as_deref().and_then(id));
+    if faked() {
+        return eprintln!("  kept: on the bar {:?}, in the drawer {:?}, hidden {:?}", state.tray_shown, state.tray_hidden, state.tray_gone);
+    }
+    _ = std::fs::create_dir_all(data);
+    if let Err(e) = state.save(data) {
+        eprintln!("lumbak: the tray's order wasn't saved: {e}");
+    }
+}
+
+/// The last icon clicked and when, whether its program's menu may be up, and the timer (0: none) of the drawer
+/// that waits after a click in it.
+pub struct Clicks {
+    last: (String, Instant),
+    pub menu: bool,
+    pub waits: usize,
+}
+
+impl Clicks {
+    pub fn new() -> Self {
+        Clicks { last: (String::new(), Instant::now()), menu: false, waits: 0 }
+    }
+
+    /// Icon `n` was clicked, on `bar`: its program hears of it. In a trial it is only said.
+    pub fn click(&mut self, bar: &Bar, known: &[Known], n: usize, right: bool, trial: bool) {
+        let Some(key) = known.get(n).map(|k| k.key.clone()) else { return };
+        let (now, double) = (Instant::now(), Duration::from_millis(unsafe { GetDoubleClickTime() } as u64));
+        let button = match right {
+            true => Button::Right,
+            false if self.last.0 == key && now - self.last.1 < double => Button::Double,
+            false => Button::Left,
+        };
+        self.last = (key.clone(), now);
+        // The program takes the keyboard, which would put the drawer away under the second click of two, and
+        // from under its menu. It stays for as long as a double click may take, and then goes (`lapse`).
+        if bar.in_drawer(n) {
+            self.wait(if button == Button::Double { 1 } else { double.as_millis() as u32 + 50 });
+        }
+        let at = bar.tray_box(n);
+        if trial {
+            return eprintln!("  would click: {button:?} on {key} at {at:?}");
+        }
+        self.menu = true;
+        // It may wait on the program the icon belongs to.
+        std::thread::spawn(move || tray::click(&key, button, Some(at)));
+    }
+
+    fn wait(&mut self, ms: u32) {
+        self.stop();
+        self.waits = unsafe { SetTimer(None, 0, ms, None) };
+    }
+
+    /// The drawer stays, whatever was clicked in it.
+    pub fn stop(&mut self) {
+        if self.waits != 0 {
+            _ = unsafe { KillTimer(None, std::mem::take(&mut self.waits)) };
+        }
+    }
+
+    /// The program's menu, if one may be up, goes: a click on the bar takes no focus, so it wouldn't by itself.
+    pub fn dismiss(&mut self) {
+        if std::mem::take(&mut self.menu) {
+            std::thread::spawn(tray::dismiss_menu);
+        }
+    }
+
+    /// The time for a second click is over, or the window in front is another: the drawer an icon was clicked in
+    /// goes, unless its program's menu is up. (Then it is asked again when that has gone, which changes the
+    /// window in front.)
+    pub fn lapse(&mut self, bars: &mut [Bar], opened: &mut Option<(HWND, HWND)>) -> Result<()> {
+        self.stop();
+        let Some(i) = bars.iter().position(|b| b.opened() == Some(Panel::Drawer)) else { return Ok(()) };
+        if tray::menu_open() { Ok(()) } else { start_away(bars, i, opened, true) }
+    }
+
+    /// Whether the drawer only stays for a menu that may have gone.
+    pub fn lingers(&self, opened: Option<(HWND, HWND)>) -> bool {
+        self.menu && self.waits == 0 && opened.is_some_and(|(of, _)| of != unsafe { GetForegroundWindow() })
+    }
+}
+
+/// The drawer opens on bar `i`, in place of whatever is out on any; or, open there already, goes.
+/// (`WM_KEYBOARD` gives it the keyboard, to know when to go.)
+pub fn open(bars: &mut [Bar], i: usize, engine: &Engine, painter: &Painter, opened: &mut Option<(HWND, HWND)>) -> Result<()> {
+    if bars[i].opened() == Some(Panel::Drawer) {
+        return start_away(bars, i, opened, true);
+    }
+    let before = match opened.take() {
+        Some((of, before)) => {
+            if let Some(bar) = bars.iter_mut().find(|b| b.screen.input() == of) {
+                bar.open(None)?;
+            }
+            before
+        }
+        None => unsafe { GetForegroundWindow() },
+    };
+    *opened = Some((bars[i].screen.input(), before));
+    bars[i].drawer(engine, painter)
+}
+
+// ---- `--fake-tray`
+
+/// Where each thing of the tray is on the trial's bar (its window), for what has to point at it. None: no trial.
+static PLACES: Mutex<Option<(isize, Vec<Spotted>)>> = Mutex::new(None);
+type Spotted = (String, (f32, f32));
+
+pub fn faked() -> bool {
+    PLACES.lock().unwrap().is_some()
+}
+
+/// The things of the tray are at these places of that bar now.
+pub fn placed(bar: HWND, places: impl FnOnce() -> Vec<Spotted>) {
+    if let Some((of, spots)) = &mut *PLACES.lock().unwrap()
+        && *of == bar.0 as isize
+    {
+        *spots = places();
+    }
+}
+
+/// From here on the tray's icons are made up: seven, each a disc of its own colour, three of them on the bar; and `bar` is the one
+/// they are played with on.
+pub fn fake(bar: HWND) {
+    *PLACES.lock().unwrap() = Some((bar.0 as isize, Vec::new()));
+}
+
+/// The tray's icons, or the made-up ones.
+fn items(px: u32) -> Vec<tray::Item> {
+    static MADE: Mutex<Vec<(u32, Vec<Arc<Icon>>)>> = Mutex::new(Vec::new());
+    if !faked() {
+        return tray::items(px);
+    }
+    let mut made = MADE.lock().unwrap();
+    if !made.iter().any(|m| m.0 == px) {
+        let colours: [[u8; 3]; 7] = [[235, 235, 235], [90, 200, 120], [240, 130, 60], [90, 150, 250], [230, 80, 110], [250, 210, 70], [170, 120, 240]];
+        let disc = |c: [u8; 3]| {
+            let half = px as f32 / 2.0;
+            let bgra = (0..px * px).flat_map(|i| {
+                let far = ((i % px) as f32 + 0.5 - half).hypot((i / px) as f32 + 0.5 - half);
+                let a = (half - far).clamp(0.0, 1.0);
+                [c[2], c[1], c[0], 255].map(|v| (v as f32 * a) as u8)
+            });
+            Arc::new(Icon { w: px, h: px, bgra: bgra.collect() })
+        };
+        made.push((px, colours.map(disc).to_vec()));
+    }
+    let icons = made.iter().find(|m| m.0 == px).map(|m| m.1.clone()).unwrap_or_default();
+    icons.into_iter().zip(1..).map(|(icon, n)| tray::Item { key: format!("icon {n}"), id: format!("made-up:{n}"), tip: if n == 2 { "Made-up icon 2, with a longer name\nAnd a second line, as some have".into() } else { format!("Made-up icon {n}") }, own_tip: false, icon, hidden: false, hwnd: 0, callback: 0 }).collect()
+}
+
+/// What the trial does with the pointer, by messages to the bar's own window.
+enum Step {
+    Point(&'static str),
+    Click(&'static str),
+    Right(&'static str),
+    /// From one thing to another, held that much to its right; and let go there.
+    Drag(&'static str, &'static str, f32),
+    /// The same, with Esc on the way.
+    Esc(&'static str, &'static str),
+    /// Over each of those in one go, with no time between: several moves in one frame. A name there is not is away
+    /// from them all.
+    Rush(&'static [&'static str]),
+}
+
+/// A made-up run of the tray (each step is said on stderr, a drag with how much was painted from its first px to its
+/// last): the drawer opened, one of its icons hidden and brought back by a click in its mode, an icon in it pointed at and clicked once, twice and with the other button; one dragged
+/// to the bar and another within it; one dragged from the bar with the drawer closed, which opens by itself; one let go
+/// nowhere; one dropped by Esc; and all but one put on the bar, and that one too.
+pub fn pretend(bar: HWND) {
+    let bar = bar.0 as isize;
+    std::thread::spawn(move || {
+        use Step::*;
+        let steps = [
+            (Click("arrow"), 1100),
+            (Click("pencil"), 1100),
+            (Click("icon 7"), 1100),
+            (Click("icon 7"), 1100),
+            (Click("pencil"), 1100),
+            (Point("icon 5"), 1200),
+            // (The light under the icon has to end under the last one, though it was sent and stopped in one frame.)
+            (Rush(&["icon 6", "away", "icon 4", "icon 7", "away", "icon 6"]), 1200),
+            (Click("icon 5"), 120),
+            (Click("icon 5"), 1000),
+            (Click("arrow"), 1000),
+            (Right("icon 6"), 1200),
+            (Click("arrow"), 900),
+            (Drag("icon 5", "icon 2", 0.0), 900),
+            (Drag("icon 4", "icon 7", 14.0), 900),
+            (Click("arrow"), 1000),
+            (Drag("icon 1", "icon 3", 14.0), 900),
+            (Drag("icon 3", "drawer", 0.0), 1500),
+            (Click("arrow"), 900),
+            (Drag("icon 2", "nowhere", 0.0), 1200),
+            (Esc("icon 2", "drawer"), 1200),
+            (Click("arrow"), 900),
+            (Drag("icon 3", "icon 1", 0.0), 700),
+            (Drag("icon 4", "icon 1", 0.0), 700),
+            (Drag("icon 6", "icon 1", 0.0), 700),
+            (Drag("icon 7", "icon 1", 0.0), 1500),
+            (Drag("icon 7", "drawer", 0.0), 1500),
+        ];
+        let post = |message, (x, y): (f32, f32)| unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(0), LPARAM((x as i32 & 0xFFFF | (y as i32) << 16) as isize)) };
+        let find = |name: &str| PLACES.lock().unwrap().iter().flat_map(|p| &p.1).find(|p| p.0 == name).map(|p| p.1);
+        let nap = |ms| std::thread::sleep(Duration::from_millis(ms));
+        nap(2600);
+        for (n, (step, wait)) in steps.into_iter().enumerate() {
+            let (from, to, more, esc) = match step {
+                Point(at) => (at, None, 0.0, false),
+                Click(at) | Right(at) => (at, None, 0.0, false),
+                Drag(from, to, more) => (from, Some(to), more, false),
+                Esc(from, to) => (from, Some(to), 0.0, true),
+                Rush(over) => (over[0], None, 0.0, false),
+            };
+            let Some(start) = find(from) else {
+                eprintln!("step {n}: there is no {from}");
+                continue;
+            };
+            eprintln!("step {n}: {from}{}{}", if matches!(step, Right(_)) { ", the other button" } else { "" }, to.map(|to| format!(" to {to}")).unwrap_or_default());
+            post(WM_MOUSEMOVE, start);
+            nap(60);
+            match (&step, to) {
+                (Point(_), _) => {}
+                (Rush(over), _) => over.iter().for_each(|at| post(WM_MOUSEMOVE, find(at).unwrap_or((start.0 - 260.0, start.1 - 240.0)))),
+                (Right(_), _) => post(WM_RBUTTONUP, start),
+                (_, None) => {
+                    post(WM_LBUTTONDOWN, start);
+                    nap(60);
+                    post(WM_LBUTTONUP, start);
+                }
+                (_, Some(to)) => {
+                    post(WM_LBUTTONDOWN, start);
+                    post(WM_MOUSEMOVE, (start.0, start.1 - 12.0));
+                    nap(450); // the drawer comes, and the icons there find their places
+                    // Where that is changes on the way, as the others make room: it is asked at each px.
+                    let (mut at, painted, moves) = (start, PAINTS.load(Relaxed), 60);
+                    for k in 1..=moves {
+                        let end = find(to).unwrap_or((start.0 - 260.0, start.1 - 240.0));
+                        let t = k as f32 / moves as f32;
+                        let t = t * t * (3.0 - 2.0 * t);
+                        at = (start.0 + (end.0 + more - start.0) * t, start.1 + (end.1 - start.1) * t);
+                        post(WM_MOUSEMOVE, at);
+                        nap(8);
+                    }
+                    nap(250);
+                    eprintln!("  painted {} in {moves} moves", PAINTS.load(Relaxed) - painted);
+                    if esc {
+                        unsafe { _ = PostMessageW(Some(HWND(bar as _)), WM_KEYDOWN, WPARAM(0x1B), LPARAM(0)) };
+                        nap(300);
+                    }
+                    post(WM_LBUTTONUP, at);
+                }
+            }
+            nap(wait);
+        }
+        eprintln!("done: {} paints in all", PAINTS.load(Relaxed));
+    });
+}

@@ -56,7 +56,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Status | An arrow while the tray has any icon, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
 | Clock | The time. At the end of the status pill, if the user joins them (below) | The pill's panel; or grows into the month, if that is its (below). Joined, the quick settings with the month under them; and from the notifications by the time, if they are there, those alone | Joined, wheel: volume, or turns the month over it |
 
-**A row wider than its monitor** (`app/src/bar/fit.rs`; the option is `overflow`). To *compress*, its parts give up room in
+**A row wider than its monitor** (`app/src/bar/row/fit.rs`; the option is `overflow`). To *compress*, its parts give up room in
 this order, each only as much as is still needed (`lumbak_core::fit::compress`, pure, with tests):
 
 1. The air: between the pills 8 px down to 4, at each end inside of the short ones 22 down to 12.
@@ -84,7 +84,7 @@ not what is behind the window. So each glass has its backdrop, its shade and all
 (`compose/src/slide.rs`), which expressions keep at the edges of the monitor. Painted once; put on when the row stops
 fitting (1 ms) and taken off once it fits again. Nothing runs for it per frame.
 
-*Windows 10's look* has none of it, and the option is asleep there: Windows 10 has no such choice, and we do as it does (`app/src/bar/rows.rs`).
+*Windows 10's look* has none of it, and the option is asleep there: Windows 10 has no such choice, and we do as it does (`app/src/bar/looks/rows.rs`).
 The apps that don't fit go to further rows of the list, one row in sight, and two small arrows come at its end; Start, the widgets, the tray and
 the clock stay as they are. How many go in a row is `lumbak_core::flat::row`'s, with tests: with the arrows there may be one less. The tiles and the marks
 under them are on two strips in one window as high as the bar (`compose::View` and `Roll`, those of the menus' lists): another row is a new target
@@ -104,25 +104,25 @@ same thing again (a second less of a timer) is painted in place; another thing c
 leaves fast and the glass takes its size, swinging a little when it grows and never when it shrinks. One timer waits
 for the moment the face changes by itself; nothing ticks otherwise.
 
-*What opened a panel shuts it from the same spot* (`app/src/opener.rs`). A pill that has grown into its panel may have left a tile or a button under the pointer:
+*What opened a panel shuts it from the same spot* (`app/src/acts/opener.rs`). A pill that has grown into its panel may have left a tile or a button under the pointer:
 until that goes 6 px away, a click there is one more on the pill, and nothing under it lights up.
 
 *The volume keys* are the hook's while the main monitor has the pill to show them (`keys::volume`, told in `settle`): 2 % a press, and
 Windows' own sign doesn't come up over it. With a flat bar, or the bar away, they are Windows' as always.
 
-*A volume* (`app/src/bar/loud.rs`) is its sign (the PC's, or the app's icon), a line and the number. The line and the number are the pill's and
+*A volume* (`app/src/bar/main_pill/loud.rs`) is its sign (the PC's, or the app's icon), a line and the number. The line and the number are the pill's and
 not of a face, one for both (`compose::Rail`, `compose::Digits`): from a notch to the next the line runs to its new place and nothing
 is painted. An app that is muted has the mute sign in the number's place, and says so in words where the line was, if there is room (not in a
 pill that stands). *Ctrl and a click on an app* mutes it or has it heard again (`Turned::mute`), where the pill can say it: on a flat bar, or for
 an app with no window, it is a click as any. *The wheel over an app* turns its volume, 2 % a notch: with its
-previews out it is `cards.rs`', with them closed `app/src/turned.rs`'; the pill shows it, and the card's slider only on a flat bar, which has no
+previews out it is `cards.rs`', with them closed `app/src/acts/turned.rs`'; the pill shows it, and the card's slider only on a flat bar, which has no
 pill. *Nothing moves from under the pointer*: with it on the bar (not on the pill) the pill stays as long as it was and the line takes the room
 there is, or goes if that is under 24 px; and until the wheel is still or the pointer goes 12 px away it is of the app it began on
 (`turned::Spun`), whatever is there now. The wheel over an app's line, in the status panel, the big player or a block of the Start menu, is that app's too. Windows is asked for
 the app's sound (`sessions::Follow`) from the first notch to 1.5 s after the last. What is turned before it answers is done then. An app with no sound
 of its own shows nothing, and where the row is wider than the screen the wheel goes along it, as before.
 
-**A notification that comes** (`app/src/bar/notice.rs`) makes the pill's glass grow into a card, with its foot where it was: the
+**A notification that comes** (`app/src/bar/main_pill/notice.rs`) makes the pill's glass grow into a card, with its foot where it was: the
 sender's icon, its name, the title, two lines of the text, its box to answer in and its buttons (`reply.rs`, below), and a cross with a
 ring that empties in the 6 s it stays. In our look Base the card is a glass of its own that comes out of the pill, and at a side of
 the screen it grows beside the bar, as the panels do. What goes on meanwhile is said behind it (`pill::behind`) and is there when it closes.
@@ -150,8 +150,8 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
 
 `--fake-pill` plays all of it, and the song and an app's volume, made up, in some 18 s.
 
-**The apps of the last session** (`resume_apps`, off to begin with; `core::resume` decides, `platform::resume` asks Windows, `app/src/resume.rs`
-goes between them and `bar/resume.rs` paints). After Windows starts again the pill asks whether to open the apps that were open, with their icons, Yes and
+**The apps of the last session** (`resume_apps`, off to begin with; `core::resume` decides, `platform::resume` asks Windows, `app/src/feeds/resume.rs`
+goes between them and `bar/main_pill/resume.rs` paints). After Windows starts again the pill asks whether to open the apps that were open, with their icons, Yes and
 No; behind a notification or a volume, over a timer, for two minutes and once. Yes opens them as a click on their icon does, up to
 four at a time, with a ring and how many there are; and each window goes where it was as it comes, and once more a second later, for many go to a place
 of their own once they are seen. So do those of the apps that came by themselves; with all of them there already nothing is asked.
@@ -173,10 +173,10 @@ of their own once they are seen. So do those of the apps that came by themselves
 
 `--fake-resume` plays it with made-up apps in some 12 s.
 
-**Music on the pill** (`app/src/bar/music.rs`): one line: the track's picture at the left end, the title, the artist beside it, dimmer,
+**Music on the pill** (`app/src/bar/main_pill/music.rs`): one line: the track's picture at the left end, the title, the artist beside it, dimmer,
 and the waves of what is sounding at the right end, in the picture's main colour made light enough for the glass (the accent, with no picture). The title has all it needs; the artist
 has what is left, cut, and goes when that is less than a few letters (`share`). With no picture, the icon of the app that plays, on a plate of its main colour taken into
-the dark (`core::cover`: the fullest of a dozen hues); with neither, a note on a quiet plate (`bar/cover.rs`, the panel's card too). The picture
+the dark (`core::cover`: the fullest of a dozen hues); with neither, a note on a quiet plate (`bar/main_pill/cover.rs`, the panel's card too). The picture
 and the waves are the pill's and not of a face: from one track to the next the words change over, the picture comes
 through the last one and the waves go on, each at its end of the glass while that changes width (`compose::Pin`, on the
 glass's own swing). Paused, the waves lie down to a row of dots and dim; a word or a picture is painted only when it is another. With the pointer on
@@ -201,7 +201,7 @@ edge exactly, also when a change interrupts another. What is new fades in once i
 out where it was (`Bar::bin` drops it afterwards), and another month slides in from the side it is on. It takes the keyboard to know when to go: Esc, a click on the rest of
 the bar or a click elsewhere; a click on the panel where there is no button does nothing.
 
-**The card of what is playing** (`bar/home.rs`, and `bar/song.rs` for what moves): the cover at the left, or what stands for it; beside it
+**The card of what is playing** (`bar/main_pill/home.rs`, and `bar/main_pill/song.rs` for what moves): the cover at the left, or what stands for it; beside it
 the title, with the app's small icon at the end of its line (not when that icon is the cover already), and the artist; a line with a knob, the time played and the
 length under its ends; and between those the buttons. With no length (a live stream) there is no line, and the buttons are in the middle of
 its room. Each of these is a piece with its own key, so another song crosses only what is another.
@@ -213,10 +213,10 @@ the second changes, while the panel is open and the track goes on; the panel shu
 After "next" goes a button of the player's own, its like, if it puts one under its preview (below) and `core::buttons::PLAYERS` says that it is the one
 beside its three: that table has Spotify alone, by the button's place, as nothing a program says tells which is the like. It has the player's picture and
 words, and another picture comes through the one before. With none nothing is kept for it, and where the length needs the room (an hour or more) it isn't there.
-Its ground has the light of the cover (`bar/sources.rs`, `Glow`): the main colour from the cover's side, fading across, and the next one of its colours past it
+Its ground has the light of the cover (`bar/main_pill/sources.rs`, `Glow`): the main colour from the cover's side, fading across, and the next one of its colours past it
 (`core::cover::main_colours`), each made as dark as white words need (`core::tint::ground`). They are two `Veil`s that change colour, painted once.
 
-**Several with something to play** (`core::sources`, `platform::media`, `app/src/sources.rs`, `bar/sources.rs`). All of Windows' media sessions are followed, each under a number that
+**Several with something to play** (`core::sources`, `platform::media`, `app/src/feeds/sources.rs`, `bar/main_pill/sources.rs`). All of Windows' media sessions are followed, each under a number that
 is its own while it is there; one with neither title nor artist is none. Which one shows is a rule: the one the user went to by hand (with the wheel, a dot, a drag, or
 a button of its card), until it ends, or another begins to play with it paused; else the one that began to play last; with none playing, the last that did. The pill, the
 panel, the big player and the previews all show that one, and what is pressed or sought goes to its session by number, never to whichever is current by then. The
@@ -226,7 +226,7 @@ On the card all that is of one source stands on a face, and the faces side by si
 going to a neighbour paints nothing. The dots and the ground stay; the ground's light crosses. A drag goes on past a third of the card, or thrown (`sources::lands`). With one source
 there is one face and no dots.
 
-**The big player** (`bar/player.rs`): a click on that card grows it into the panel's place, on the same glass: the cover from side to side, melting
+**The big player** (`bar/main_pill/home/player.rs`): a click on that card grows it into the panel's place, on the same glass: the cover from side to side, melting
 into a dark shade of its own colour (`core::tint`) on which all the rest stands: the names, the line with the time gone and the time left, the buttons,
 how loud the app that plays is, and a last row with what the player says it can do (in no order, again), its lyrics (below) and where the sound goes, which is
 the list the quick settings have. The button on the cover goes back to the panel; the cover and the names bring the app that plays. It is told by the same `Bar::head`: while
@@ -235,7 +235,7 @@ are the panel's, and nothing else had to learn of it. The cover is in a box of i
 another song's comes through it while the ground and the gradient go to its colour, and only the names are painted. The volume is the mixer's (`mixer::of`), whose sessions are followed while
 it is open, and its picture is read bigger only then too. The player's own button is after "next" here too. In the flat looks there is none, and the click brings the app. `--fake-player` plays it by itself.
 
-*Its lyrics* (`bar/verses.rs`): the cover goes to a corner, the same one on a spring, with the names beside it, and the lines take its place. The one that
+*Its lyrics* (`bar/main_pill/home/player/verses.rs`): the cover goes to a corner, the same one on a spring, with the names beside it, and the lines take its place. The one that
 is sung is bright and near the top, and the list glides to it; the wheel takes the list for four seconds, a click on a line seeks there, and those with no times
 only scroll. Each line is painted once, when it comes near, and dropped when it is far; where the time of each word is known they are windows on the
 line's own picture that the compositor lights one by one (`compose::Words`). The panel's timer rings when the next line is due, and not at all while it is paused.
@@ -243,7 +243,7 @@ They come from LRCLIB (`core::lyrics` says what is asked and reads the answer, `
 length, and `lumbak/<version>` as who asks: only while the lyrics show, once for each song. The view says so. The answers, that there are none too (for three days), are kept in `lyrics` in the data
 folder, 300 at most, each named by a hash. A trial asks nobody and shows made-up ones.
 
-*Free on the screen* (`bar/afloat.rs`, and `app/float.rs` for the loop's side): the pin at its top right takes the player off its bar. What holds it then is a second
+*Free on the screen* (`bar/main_pill/afloat.rs`, and `app/float.rs` for the loop's side): the pin at its top right takes the player off its bar. What holds it then is a second
 `Bar` with nothing else on it (`Bar::free`, `Bar::floats`), on a pair of windows of its own on the same monitor, always on top and never with the keyboard. The player's
 pieces go from one bar to the other as they are (`take_player`: one compositor, one scale), so there is one player and nothing is painted again but its two signs; what is under the
 pointer, its line and its lyrics are the same code. `Mind::speak` tells it after the bars (`float::tell`), and what a click on the music does is `song_does` for both. It has a `Hide` of its own, so it fades
@@ -263,7 +263,7 @@ its monitor into its own middle; back on its bar it is then that one's panel, wh
 The passwords' card is as big as its page (`Bar::at`), on the glass's own spring, and is laid as what hangs from the top: its foot is what moves. Only its top right corner is kept, and remembered: with no room under it the card goes up
 as far as it needs, and smaller again it is where it was.
 
-**What a notification carries** (`app/src/bar/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
+**What a notification carries** (`app/src/bar/main_pill/reply.rs`, the same in Windows 10's panel): its buttons, up to five, and one box to answer
 in. The buttons and the box's ground are painted with the card; what is typed is on a line of its own, written as in the Start menu's
 field (`start::written`), and only that is painted at each letter. An open box has the keyboard before the Start menu and the panel:
 Enter or its arrow sends, Ctrl+V pastes (read on a worker thread), Esc or a click elsewhere leaves it with what was typed. The box of the card that is open
@@ -272,7 +272,7 @@ written in (`Bar::drafts`), until the panel shuts. Not so in the Start menu, whe
 While the program takes the answer the line dims; taken, the notification goes; not taken, the text stays, with "Not sent". Which parts
 there are is decided in `lumbak_core::toast`, with tests.
 
-**The notifications of one app** go together in the panels of Islands and Base, under the newest (`app/src/bar/stacks.rs`; which go together, who is
+**The notifications of one app** go together in the panels of Islands and Base, under the newest (`app/src/bar/main_pill/stacks.rs`; which go together, who is
 on top and how many fit is `lumbak_core::stacks`, pure, with tests, and Windows 10's panel groups its own with it too). The Start menu's block of
 them stays a plain list.
 - *Folded*, a stack is its newest card, whole, with the edges of two at most peeking out under it and, on the card by the time, a small key: how many more
@@ -293,7 +293,7 @@ them stays a plain list.
 - *The key by the word* turns do-not-disturb on and off: the same state as the quick settings' tile (`Mind::quieted`, `Mind::turn_quiet`), wherever it was
   changed. While it is on, that line is there with no notifications too, for it is where it is turned off; once off, until the panel shuts.
   With their own pill, which goes with the last of them, that line is in the main pill's panel then.
-- *The menu of one* (`app/src/silence.rs`, `menu::Of::Note`): turn off all of its app's, Windows' settings (`ms-settings:notifications`, always that
+- *The menu of one* (`app/src/acts/silence.rs`, `menu::Of::Note`): turn off all of its app's, Windows' settings (`ms-settings:notifications`, always that
   address: none for one app's page is documented), and clear it, or its stack if that is folded.
 - *An app is turned off* with `Enabled` = 0 in the key Windows' settings have for it (`platform::banners::hush`), only by that click. The app's id is
   data: it has to be legal as the name of one key (`core::banners::one_key`: not empty, 255 at most, no backslash, no control characters) and the
@@ -314,7 +314,7 @@ mail how many are unread and the notes when they next remind of something; the r
 subview (Wi-Fi, Bluetooth): small, it has no room for an arrow, so a press opens the subview, which has the switch.
 
 `lumbak_core::quick` is the one table of the tiles: their names in `settings.toml`, whether a PC has each, what a press on it does,
-and where everything goes in the panel (`lay`), with tests. `app/src/quick.rs` does it, for this panel and for the tiles of Windows 10's
+and where everything goes in the panel (`lay`), with tests. `app/src/acts/quick.rs` does it, for this panel and for the tiles of Windows 10's
 notifications alike.
 
 | Tile | A press | How | Shown |
@@ -330,7 +330,7 @@ notifications alike.
 | Night light, energy saver, airplane, hotspot, accessibility, captions, sharing, all settings | Open their page of Windows' settings | `ms-settings:`. No documented way switches them | Saver with a battery; airplane with a radio; hotspot with Wi-Fi |
 | Screenshot, cast, project | Open Windows' own | `ms-screenclip:`; the other two addresses aren't documented, and are Windows 10's own | Always |
 | System, AI usage, peripherals | Their subview: the panel of that widget, also when it isn't on the bar | The widget's own lines (`Bar::in_subview`) | Only once added. Not in the looks of Windows |
-| Mail | Its subview: the last messages of the user's mailboxes. In its corner, how many are unread | `app/src/mail.rs` (see *The mailboxes*) | Only once added. Not in the looks of Windows |
+| Mail | Its subview: the last messages of the user's mailboxes. In its corner, how many are unread | `app/src/feeds/mail.rs` (see *The mailboxes*) | Only once added. Not in the looks of Windows |
 | Passwords | Its subview: what is in the user's password manager, found and copied | `Holds` of `app/src/bar/quick/subview/vault.rs` (see [PASSWORDS](PASSWORDS.md)) | Only once added. Not in the looks of Windows |
 | Calculator, notes, calendar | Their subview | Ours (below) | The same |
 
@@ -374,7 +374,7 @@ It has the keyboard while it is open (`Bar::calculating`): only Esc and the mous
 
 *The notes* are three things. What there is of them is `core::notes`, in `notes.toml`: notebooks, notes and when one reminds of itself. How one is written is `core::page`: a text of several
 lines, its caret, its undo and the rows it takes in a box so wide, all of it pure. A thing to do is a line that starts with a sign of its own, so a note is plain text everywhere, and the sign is never where the caret
-could be before it. `app/src/desk.rs` has them while they are open, one for all the bars and only on the loop's thread, and `app/src/bar/quick/subview/notes.rs` paints them.
+could be before it. `app/src/feeds/desk.rs` has them while they are open, one for all the bars and only on the loop's thread, and `app/src/bar/quick/subview/notes.rs` paints them.
 
 - *Kept.* Read when the subview opens, dropped when it closes. What changes is written 0.7 s later, on a worker, by `store` (beside the old file, then over it), and in any case when the subview closes, when lumbak ends
   and when Windows does. What can't be written (a full disk) stays in memory, says "Not saved", and is tried again each minute and at the end. A file that somebody has open so that it can't be read is never written over: what is
@@ -393,7 +393,7 @@ could be before it. `app/src/desk.rs` has them while they are open, one for all 
 things, and the box to write one in. The month doesn't move, and the plus, turned to a cross, closes it. The things, their rows and the box are the calendar's own.
 
 *The calendar* has the month and the box to write a thing in on one side, and on the other the day that is chosen with, at its foot, what there is to do (`core::todo`, the
-Start menu's). What there is of it is `core::agenda`, in `agenda.toml`, kept and private as the notes; `app/src/plan.rs` has it in memory all the time, for the months have
+Start menu's). What there is of it is `core::agenda`, in `agenda.toml`, kept and private as the notes; `app/src/feeds/plan.rs` has it in memory all the time, for the months have
 its dots, and `app/src/bar/quick/subview/agenda.rs` paints it. The keyboard and the wheel reach it by the notes' own way (`Bar::noting`).
 
 - *What a line says.* `agenda::read` takes the day and the time out of it, in the three languages at once, whichever lumbak speaks. What isn't sure stays in the text ("buy 2
@@ -431,7 +431,7 @@ mail's too (`subview/form.rs`). Of its list only the rows in sight and a screen 
 
 *The volume mixer* is the second half of the sound's subview, under the outputs: a row for each app that holds a session on the default output, with its icon, its
 name, its own slider and a glyph that mutes it, Windows' own sounds after them, and at its end Windows' own mixer, for what this one doesn't do (another
-output for an app). `app/src/mixer.rs` holds what it shows. It is `platform::sessions` again, of everybody instead of some windows: an app is
+output for an app). `app/src/feeds/mixer.rs` holds what it shows. It is `platform::sessions` again, of everybody instead of some windows: an app is
 its key (`wins::key_of`: the program of the first process of its kind), several sounds of one are one row, and its thread lives from the subview's coming to its
 going (`mixer::look`, at the end of each turn of the loop). Another default output is looked at anew. In a trial its apps are made up.
 
@@ -454,7 +454,7 @@ wrong with one that can't be is said in a line. What can be one, how it is writt
 is refused for it, `platform::typing`'s. A tile that is taken out loses its own (`Settings::keys_follow`), as nobody would find them. In the edit mode a tile that has some says so: a wide one
 where it says how it is, a small one in its name's place if they fit there, and with a little keyboard in its corner.
 
-*Asking Windows for them* is `app/src/shortcuts.rs`'s: `RegisterHotKey` on the loop's thread, so nothing runs until one is pressed. Only the bar that is the taskbar asks, never a trial.
+*Asking Windows for them* is `app/src/acts/shortcuts.rs`'s: `RegisterHotKey` on the loop's thread, so nothing runs until one is pressed. Only the bar that is the taskbar asks, never a trial.
 At the end of each turn of the loop (`Shortcuts::look`) it is seen whether they are the ones that should be: other settings, and they are asked for again; while a tile's keys are
 chosen Windows has none of them, for those there are to be pressed too. One that another program has stays in the settings, is asked for again at each of those times, and the
 subview says it. While that one is open the window has every key, those of Windows' menus too (`shortcuts::choosing`), and what is pressed is written nowhere. A press does what a press on
@@ -475,7 +475,7 @@ chosen; one light glides over what the pointer is on. A subview, a page, a scree
 pieces do: another order paints nothing. With them open the pill doesn't say the volume:
 they show it. `--fake-quick` runs them through all of it with made-up things, and nothing done in them reaches Windows.
 
-**The drawer** holds the tray's icons that aren't on the bar (`app/src/bar/drawer.rs`): a glass that grows out of the arrow and
+**The drawer** holds the tray's icons that aren't on the bar (`app/src/bar/row/drawer.rs`): a glass that grows out of the arrow and
 goes back into it, with the icons in rows of four. An icon does there all it does on the bar. Which icons show, which
 are in the drawer and which are hidden, seen nowhere, each in its order, is kept in `state.toml` (`tray_shown`, `tray_hidden`, `tray_gone`), and what each move makes of them is decided in
 `lumbak_core::drawer`, with tests. An icon never seen before shows on the bar only if Windows was told to show it there
@@ -506,7 +506,7 @@ limit of a plan). A widget with nothing to tell waits under the edge and takes n
 `Panel::Widget`, `Hit::Widget` and its place in the order (`Widget::part`); its menu, its card and its box on a flat bar follow from that. Apart are where the
 numbers come from, what is said of them, and what only one has: the load's lines of the last minutes and its button for Task Manager.
 
-**The load's pill** (`app/src/load.rs` reads, `app/src/bar/load.rs` shows) tells what `load_values` says, in that order, but for those in
+**The load's pill** (`app/src/feeds/load.rs` reads, `app/src/bar/widget/load.rs` shows) tells what `load_values` says, in that order, but for those in
 `load_panel`, which only its history has (`Settings::load_pill`: one always stays, for the click that opens the history); one this PC has no number for is not told. It is a widget (`widgets` in the settings): with it off, or with no value chosen, there is no pill, and
 the thread that reads ends; it is started again when there is something to read. Each value is its name, painted once, with `Digits`
 for its number and, with `load_look` at rings, a ring (`compose::Ring`): two circles of the compositor's, the upper one cut at the
@@ -675,7 +675,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   conversation (`Lumbi::act_live`), with no microphone, sound nor network.
 
 **The AI widget** (`"ai"`, off to begin with) tells how much is used of the user's AI plans, and how much is left in their accounts. When to ask is
-`app/src/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/plans.rs`'s. On the pill each provider is
+`app/src/feeds/ai.rs`'s, asking `platform::ai`'s, what the files and the answers mean `core::ai`'s, and what is shown `app/src/bar/widget/plans.rs`'s. On the pill each provider is
 its logo and its tightest limit, a part of 100 or an amount; the panel has a line for whose the plan is and one for each limit, with when it starts anew and,
 if at the pace of its window so far it ends before, when it runs out (v1's rule: nothing in a window's first moments, nor when it is only just). `ai_shows` turns
 every figure, ring and bar to what is left. One that isn't signed in is not told of; with none there is no pill, and its card says why. They are added in a page of the settings ("The AI accounts", below).
@@ -747,14 +747,14 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
 
 **The mailboxes.** (The engine. What shows them is a subview of the quick settings.) `core::mail` knows the providers, what is asked of a
 server and what its answers mean (`imap`), what a message's header says (`header`), what its text is (`body`) and how one is told in a list (`told`); `platform::mail` has the connection and the passwords;
-`app/src/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `sign`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`, `reads`, `text`.
+`app/src/feeds/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `sign`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`, `reads`, `text`.
 - *Locked with Windows Hello* (`platform::mail::lock`), if the user turns it on: all that opens the mailboxes stays in Windows' vault, sealed (AES-256-GCM) with one random key, and that key sealed by Hello. Locked, nothing is
   asked of any server. It keeps them from who reads that vault, the disk or a backup; not from a program that is already running as the user while the mail is open.
 
 - *When it reads*: when the view opens and what is known is older than a minute, when the user asks, and every five minutes on the clock's own minute only
   while something shows how many are unread (`Mail::show`). One thread reads them one after another, leaves word of each (`WM_MAIL`) and ends with the
   last. With no mailbox there is nothing: no thread, no connection, no timer. A password that wasn't taken is tried again only when the user asks.
-- *New mail tells of itself* (`core::mail::imap::ear`, `platform::mail::Live`, `app/src/mail/news.rs`; the option is `mail_notices`). Where the server has IDLE (RFC 2177) a line stays open to
+- *New mail tells of itself* (`core::mail::imap::ear`, `platform::mail::Live`, `app/src/feeds/mail/news.rs`; the option is `mail_notices`). Where the server has IDLE (RFC 2177) a line stays open to
   it, one for each mailbox, and **nobody waits on it**: what comes is asked of Windows ahead (`LoadAsync`), which calls back from its own pool and leaves word (`WM_MAIL`). Only then
   does a thread begin: it says DONE, asks for what came after the last one told and which of those told are still unread, goes back to IDLE, and ends. So at rest there is a socket for each mailbox, and no
   thread nor timer of ours. All that is timed hangs from the clock's own minute (`Mail::tick`): a line is renewed every 10 min (servers may hang up at 30, and some routers forget it before); one that
@@ -808,13 +808,13 @@ server and what its answers mean (`imap`), what a message's header says (`header
 - `--fake-mail` plays all of it with made-up people in some 60 s, a message opened in the subview and new ones that tell of themselves among it, and says on stderr only how many. No trial reads a real mailbox nor looks at a password.
 
 **The passwords.** (The engine. Its page is a subview of the quick settings.) `core::vault` has the keys, the items, what is asked of a server and when one locks; `platform` carries it, and has the copy and
-Windows Hello; `app/src/vaults.rs` holds the vaults. It is asked with `ask`, `used` and `choose`, and says how they are with `told`, after each `came` (`WM_VAULT`, or its timer). The page has it as a `Holds`, in which the one being connected is 0.
+Windows Hello; `app/src/feeds/vaults.rs` holds the vaults. It is asked with `ask`, `used` and `choose`, and says how they are with `told`, after each `came` (`WM_VAULT`, or its timer). The page has it as a `Holds`, in which the one being connected is 0.
 Each thing asked has a thread that ends with it: at rest there is none, nor a timer with every vault locked. What brings a vault and what changes something in it go one after the other (`Turn::line`), and nothing is changed but by the user's own press (`Ask::Write`). What locks them is told to `vaults::hears` from the window's procedure itself.
 What is sent, to where, and the rules it keeps are in `docs/PASSWORDS.md`.
 
 **The peripherals' pill.** `platform::devices` finds what is connected and asks each its battery in the ways v1 found, one after another: Windows' own
-word for what is by Bluetooth, the standard reports, and a file for each maker's own (`devices/brands`). `app/src/devices.rs` says when,
-`core::devices` which go on the pill and in what order, and `app/src/bar/devices.rs` shows them.
+word for what is by Bluetooth, the standard reports, and a file for each maker's own (`devices/brands`). `app/src/feeds/devices.rs` says when,
+`core::devices` which go on the pill and in what order, and `app/src/bar/widget/devices.rs` shows them.
 
 - *When it asks*: every two minutes while a bar is seen (Windows tells of no battery that changes), 0.3 s after something is plugged in or out, and when the
   pointer comes to the pill or its panel opens, if the last answer is older than 5 s. Some makers' devices are asked less than that, each as its file
@@ -827,7 +827,7 @@ word for what is by Bluetooth, the standard reports, and a file for each maker's
 - `--fake-devices` plays it with made-up ones in some 18 s and ends by itself; with `--settings 4` its page follows it. No trial asks a real one.
 
 **The calls' pill** (`talk` in the code: `core::calls` are the apps' calls for attention). `platform::talk` hears of the call, `core::talk`
-decides what one is, `app/src/talk.rs` keeps it and `app/src/bar/widget/talk.rs` shows it.
+decides what one is, `app/src/feeds/talk.rs` keeps it and `app/src/bar/widget/talk.rs` shows it.
 
 - *What a call is*: an app of a list of those people talk with (`core::talk::talks`) that hears a microphone, which Windows' audio service
   tells. No app is asked whether it is in one. So trying the microphone in such an app's settings is a call too, and a browser is never one: one
@@ -966,7 +966,7 @@ has that button while there is nobody to tell of. (The widget's own panel needs 
 **The AI's card**, in Widgets, has only what is of the bar: the names of the accounts with the way to their page, awake with the widget off too; a tile for each,
 if there are several, that puts it on the pill or off it; and how it shows them.
 
-**The Performance page** tells what lumbak itself uses (`platform::own` reads, `core::own` keeps and says, `app/src/own.rs` is
+**The Performance page** tells what lumbak itself uses (`platform::own` reads, `core::own` keeps and says, `app/src/program/own.rs` is
 between them, `app/src/bar/sheet/usage.rs` shows). A reading is two calls into Windows about our own process, its times and its
 memory (private bytes, as `budget.ps1` counts them), and a look at a clock that stands still while the PC sleeps: under a
 microsecond, and nothing allocated. The processor is told as Task Manager does, the share of all of them together.
@@ -1082,7 +1082,7 @@ many pins); nothing of the screen is looked at.
 - *When it comes.* Before the tour, in the installed copy, at every start with no `moved` in `state.toml` and an old lumbak found (`found` in
   `main.rs`). An answer writes `moved` and has the old settings deleted, on a thread of its own (`docs/MIGRATE.md`), and the tour comes after it if it was due. Closed without one nothing is written and no tour comes: it is asked at the
   next start. The System page has the film again, with no offer. The two windows are never there at once.
-- *Bringing them* (`app/src/migrate.rs`) is done by the lumbak that runs, over the settings and the state in its memory. The files are written (the state,
+- *Bringing them* (`app/src/program/migrate.rs`) is done by the lumbak that runs, over the settings and the state in its memory. The files are written (the state,
   then the settings; if these fail the state goes back, nothing is marked and no tour comes: both come at the next start). Then the settings go the way of
   those chosen by hand, `Said::Chosen`, which makes the bars again for another look, edge or language. Of the state, three have a copy and are told
   before: the apps (put in order as at a start, with nothing of the order they had), the icons (`own_icons::anew`) and a Start menu that is open. Folders and
@@ -1090,12 +1090,12 @@ many pins); nothing of the screen is looked at.
 
 `--fake-moved` plays it by itself, with a `--data` folder.
 
-*What is pinned to Windows' taskbar* (Settings > Bar and apps; `app/src/bar_pins.rs`) is only read, off the loop, and only added to the pins: by a button, and by itself
+*What is pinned to Windows' taskbar* (Settings > Bar and apps; `app/src/acts/bar_pins.rs`) is only read, off the loop, and only added to the pins: by a button, and by itself
 as the tour opens for who has nothing pinned here. The order is in the registry (`Taskband\Favorites`), in a form nobody documents: the shell's own lists of items, each after its
 length (`lumbak_core::start_pins::on_taskbar`, which gives none if anything of it isn't so). Then the shortcuts Windows keeps of them are read, by name. Each is made an app's key
 as those of Start are (`platform::start_pins::known`).
 
-*A report of a fault* (Settings > System; `crates/core/src/report.rs`, `carry::report`) is one text file: the version, Windows' build, the
+*A report of a fault* (Settings > System; `crates/core/src/program/report.rs`, `carry::report`) is one text file: the version, Windows' build, the
 cards and monitors, what lumbak has used, every option, `last.log` and `before.log` (where a panic is, for it goes to the log). The
 options with the user's own words or names in them (accounts, mailboxes, vaults, folders, files) only say how many there are, and the
 user's folder is `%USERPROFILE%` wherever it is. What is pinned isn't in it. The user says where it is saved; then its folder and
@@ -1104,13 +1104,13 @@ GitHub's page for a new issue open, and they take it there or not: lumbak sends 
 What is made up for trying the program (`--fake-…`) is only in the builds not made for size (`cfg(trials)`, `app/build.rs`): the one that ships
 leaves it out, 230 KB, and refuses those words.
 
-*Moving lightly* (`light_motion`; `move_lightly` in `crates/compose/src/window.rs`): a `Glass` that changes to another thing (half as
+*Moving lightly* (`light_motion`; `move_lightly` in `crates/compose/src/screens/window.rs`): a `Glass` that changes to another thing (half as
 thick again, or less) is as it will be at once, a third seen already, and comes in in 130 ms from 8 px nearer the bar; what goes fades in 80,
 where it is. So what is behind it is blurred in one size and not in one for each frame. Other springs don't swing and take half; `idles()` is
 what asks whether something may move by itself. At rest the pages in use are given back too (`platform::memory::rest`): Windows keeps them at
 hand for whoever needs them, and they are back in a moment.
 
-*A configuration in a file* (Settings > System; `crates/core/src/carry.rs`, `app/src/carry.rs`) is brought the same way. The file is the settings and what the user
+*A configuration in a file* (Settings > System; `crates/core/src/program/carry.rs`, `app/src/program/carry.rs`) is brought the same way. The file is the settings and what the user
 arranged of the state (its keys begin with `state_`), with the user's folder written as `%USERPROFILE%`. What belongs to an account or to one PC (`mail_`, `vault_`,
 `lumbi_`, the updates) neither goes out nor comes in: a new setting of that sort takes one of those beginnings, or a place in `stays`. A new key of the state that
 is the user's work goes in `arranged`. A file that comes is not trusted: paths into the network, control characters and lists without end are left out. The last import can be undone until lumbak ends.
@@ -1184,7 +1184,7 @@ the words, once. The same glass says what the rest is when the pointer rests on 
 own words (unless the program shows them itself), the network, the volume and the battery over their glyphs, the day
 over the clock.
 
-**What a card can be asked** (`app/src/bar/peek_controls.rs` shows it, `app/src/cards.rs` does it). While the pointer is on a card, a
+**What a card can be asked** (`app/src/bar/apps/peek_controls.rs` shows it, `app/src/acts/cards.rs` does it). While the pointer is on a card, a
 cross at its top right closes that window (asked, as by its own: it may have something to save, and its card goes when it has
 gone), and over the picture's foot a strip has the player's three buttons, if its app is who plays, and the volume of its app,
 if that has a sound: the speaker mutes, the slider follows the pointer until the button comes up, and the wheel anywhere on the
@@ -1221,7 +1221,7 @@ in its bar's window. Let go, the window goes there (`wins::drop_at`), back from 
 bigger than what is free, looking the same size on a monitor of another scale, the point it was taken by under the pointer, but its
 title never above the screen; and the picture grows into it as it fades. Esc, the right button, or letting go over the bar or the previews
 puts the picture back. Our windows have no keyboard, so Esc is asked of Windows (`RegisterHotKey`) only while a picture is
-in the air. All that has to do with the pointer is in one place, `Pull::point` (`app/src/pull.rs`), which sees each event before the rest
+in the air. All that has to do with the pointer is in one place, `Pull::point` (`app/src/acts/pull.rs`), which sees each event before the rest
 of the loop. A click on a picture is still a click. `--fake-windows` runs all of it over windows it makes itself; a trial
 moves or brings no other.
 
@@ -1235,7 +1235,7 @@ one it goes back to. That one went to another monitor is told by the shell hook 
 (`HSHELL_MONITORCHANGED`), which was there already: no hook for every px of a drag, no timer. Off, or with one bar, no
 window is asked for its monitor. `--fake-monitors` plays it, on a PC with one monitor too.
 
-**The menu** is a glass that grows out of the point clicked and goes back into it (`app/src/bar/menu.rs`). On an app, a widget or a
+**The menu** is a glass that grows out of the point clicked and goes back into it (`app/src/bar/apps/menu.rs`). On an app, a widget or a
 tray icon it holds only that thing's own actions (a tray icon's is its program's, not ours; a folder's are Rename, Customize… and Undo folder); Settings and Quit are the
 bar's own menu, with putting the bar in order, on the pill or wherever there is no item. It is painted once, on opening: what the pointer moves is a
 plate, the light, that glides from item to item. While it is up the pointer is for it alone, and a click elsewhere only
@@ -1244,7 +1244,7 @@ turn of the loop after the menu is told (asking Windows for it takes a while) an
 it without risk on a PC in use: it takes no keyboard, and what an item would do is said, except Settings, the pins, a widget's and the
 icons (with made-up pictures), written down only with a `--data` of its own.
 
-**The packs that are ready** (`lumbak_core::icon_packs`: which there are, whose, and where each app's picture is; `app/src/bar/packs.rs` fetches them).
+**The packs that are ready** (`lumbak_core::icon_packs`: which there are, whose, and where each app's picture is; `app/src/bar/apps/packs.rs` fetches them).
 None comes with lumbak. A click on one in Settings > Icons fetches its pictures, from jsDelivr and as they were at one commit, into `icon packs` in
 lumbak's folder, with whose they are and their licence beside them; and that folder is then the `icon_pack`, as the user's own would be. It comes to
 a folder on the side and gets its name whole, so half a pack is never one. Only sets with an open licence are offered: a system's own icons are its
@@ -1253,7 +1253,7 @@ A look that is as a system's was can bring its pack (`look_icons`, one switch fo
 folder is the one in use, over the `icon_pack`, which is there again with another look (`own_icons::in_use`). Choosing a pack by hand turns the switch off.
 They are SVG, which Direct2D draws at the size asked (`lumbak_compose::drawing`), so a pack or an icon of the user's may be too.
 
-**The user's own icons** (`app/src/bar/own_icons.rs`; whose each file is, `lumbak_core::own_icons`, with tests). An app shows
+**The user's own icons** (`app/src/bar/apps/own_icons.rs`; whose each file is, `lumbak_core::own_icons`, with tests). An app shows
 the picture chosen for it (in the settings' Icons page, where "Customize icon…" in its menu goes; `app_icons` in `state.toml`, a line `app|file` for each), else its file in
 the pack (a folder chosen in the settings; `icon_pack` in `settings.toml`), else its own icon. A file that is gone, or that can't be read,
 is passed over without a word. It is the file's path that is kept, not a copy.
@@ -1283,7 +1283,7 @@ Windows' own dialog asks for the file or the folder (`platform::pick`), on a thr
 `--fake-icons` plays it with pictures it draws in its `--data` folder, and then the look, in some 36 s; with `--settings 2` the page is open
 meanwhile and a made-up hand picks a colour on it and drags an app's glow (`own_icons::Hand`, messages to the window itself). In a trial no dialog opens.
 
-**Putting the bar in order** (`app/src/bar/arrange.rs`; what the loop does of it, `app/src/hand.rs`; what decides,
+**Putting the bar in order** (`app/src/bar/row/arrange.rs`; what the loop does of it, `app/src/acts/hand.rs`; what decides,
 `lumbak_core::order`, with tests). One thing at a time is in the hand, from the press that takes it. Past 6 px along the
 row it is a drag and follows the pointer at once; before, the press is the click it always was. What makes room goes on
 springs, and nothing is painted.
@@ -1313,7 +1313,7 @@ Another gives way when the side of the dragged thing that comes at it is past it
 has no longer way to go than a narrow one, and nothing trembles at a border. `--fake-arrange` drags things by itself.
 
 **What is dropped on the bar** from another program is pinned where it is let go, on every look and at every edge
-(`platform::drops`, the OLE side; `app/src/drops.rs`, the loop's; `state::land`, where the pins go; all with tests): a program,
+(`platform::drops`, the OLE side; `app/src/acts/drops.rs`, the loop's; `state::land`, where the pins go; all with tests): a program,
 a shortcut, a document, a folder or an app dragged from Start, up to 16 at once. Anything else (text, a picture of a page) gets Windows' "no drop" pointer.
 
 - *Making room* is the arranging above: an empty place (`state::COMING`) is among the apps while the drag is over the bar,
@@ -1335,8 +1335,8 @@ a shortcut, a document, a folder or an app dragged from Start, up to 16 at once.
   that thread may ask for the multithreaded one.
 - `--fake-drop` plays all of it, by the same words, with a window and a program of its own, in some 14 s.
 
-**Folders** keep pinned apps together in one place among the apps (`app/src/bar/folders.rs`; the loop's side,
-`app/src/folders.rs`; what decides, `lumbak_core::folders`, with tests). `pins` in `state.toml` is still every pin, in order, and
+**Folders** keep pinned apps together in one place among the apps (`app/src/bar/apps/folders.rs`; the loop's side,
+`app/src/acts/folders.rs`; what decides, `lumbak_core::folders`, with tests). `pins` in `state.toml` is still every pin, in order, and
 `folder_1`, `folder_2`... say which go together. The Start menu has them too, and in time its own (below). A folder
 stands where the first of its apps would, and has two at least: left with one, it is that app again. They are the same in every
 look: another one is another way to paint them.
@@ -1382,7 +1382,7 @@ comes under its icon, on a flat bar its button is orange: three pulses, key fram
 
 **What an app says on its button** (`ITaskbarList3`): a badge, and how far something is. `core::calls` decides, with tests (a value
 alone is a normal one, paused and failed stay; an app has the first badge and the first progress of its windows; a folder has its apps'
-numbers together, or a dot); `platform::calls` hears; `bar/calls.rs` draws.
+numbers together, or a dot); `platform::calls` hears; `bar/apps/calls.rs` draws.
 - *How it comes.* Windows' code for it runs in the program and sends messages to the window that the property `TaskbandHWND` of the first
   `Shell_TrayWnd` names. The first one is our tray's, so it names a window of ours, on the tray's thread. We keep what we draw and every
   message goes on to Explorer's own window, whose answer the program gets. Nothing of ours is in another program.
@@ -1439,7 +1439,7 @@ added) are read when it opens. Which windows there are to choose, and the one ch
 - **Which windows**: minimised ones or not (`alt_tab_minimized`), only the pointer's monitor's (`alt_tab_here`), one for
   each app, its last used, with how many it has (`alt_tab_apps`). With none left, Alt+Tab does nothing.
 - **Behind it** (`alt_tab_behind`): a dark plate over its monitor, under the bar, that fades in and out with it.
-- **Docked to the bar** (`alt_tab_docked`, off by default; `app/src/bar/dock.rs`), whatever its kind: one more of the
+- **Docked to the bar** (`alt_tab_docked`, off by default; `app/src/bar/row/dock.rs`), whatever its kind: one more of the
   bar's islands. Its glass is born as the apps' pill, on it, and goes on the same springs to rest beside the bar with the
   gap of the others, in the middle of the row; put away, it goes back into the pill. On a flat bar it comes up from the
   bar's edge as its panels do, and is as square. Whatever is out of that bar goes first, and gives the keyboard back; the
@@ -1499,7 +1499,7 @@ and with one of ours chosen. The cases, most of them v1's bugs:
 | A bar out of the way | Its window is shown for the while (`Bar::lend`), its pills are not |
 | The pointer rests where it comes up | It chooses nothing until it moves |
 
-**What is hooked to another edge** (`app/src/bar/hooked.rs`, `app/src/hooks.rs`, `lumbak_core::hook`) is a bar of its own for each edge with those parts, no lift and no strip kept from the windows, so their panels,
+**What is hooked to another edge** (`app/src/bar/row/hooked.rs`, `app/src/acts/hooks.rs`, `lumbak_core::hook`) is a bar of its own for each edge with those parts, no lift and no strip kept from the windows, so their panels,
 its menu and its going out of the way of a full-screen app are those of any bar. Those come after the whole bars in the one list (`hooks::whole` says how many are whole). At the end of each turn of the loop
 `hooks::settle` makes and removes them by the settings. The bar it came from keeps the pill, told and out of sight under the tab, and that pill is what is in the hand from the moment it is 52 px off
 its row, or the tab is pulled. Nothing is drawn around the screen for it. Off the row it is small and goes with the pointer; within 110 px of an edge it sticks to it: `hooks_wanted` has it too then, so what is
@@ -1509,9 +1509,9 @@ ours all over the screen (`gripped`): the bar is never the window in front, and 
 any of them, while the others wait shut in it. The rest keep apart whatever each is long (`hook::pack`: those that would be over each other give way as much on one side as on the other). What is in the
 hand knows where they are (`Bar::told_near`), itself among them once it has stuck, so that joining moves nothing from under the pointer and it doesn't swing between in and out.
 At the edge that faces the bar's, if that lies, they may be on a bar from end to end (`far_bar`): the same tab, whole. It is Base's one ground, or loose pills in Islands, its strip is kept from the windows
-as any bar's (`strips`), and its first and last sections are at its very ends. `bar/far.rs` is the button that comes out beside them to make it; the menu takes it back. Without anything hooked there, there is none.
+as any bar's (`strips`), and its first and last sections are at its very ends. `bar/row/far.rs` is the button that comes out beside them to make it; the menu takes it back. Without anything hooked there, there is none.
 Any part but the apps can go (`hook::PARTS`, `Bar::can_leave`): what is for one of them is told to, or opened on, the bar that has it (`Bar::has_here`, `hooks::of`). In the looks of Windows the parts keep their
-order, so one is taken only by going off the bar, and its tab is a glass with that look's corners. `bar/hint.rs` lights the edges it can go to each time one is taken, and the first two times
+order, so one is taken only by going off the bar, and its tab is a glass with that look's corners. `bar/row/hint.rs` lights the edges it can go to each time one is taken, and the first two times
 a card says so too.
 
 **The charms** (`app/src/switch/charms.rs`) come with Win+C where `charms` is on: a glass at the right edge of the pointer's monitor (in the looks of an older Windows a black strip
@@ -1533,7 +1533,7 @@ Over an administrator's window no key can be typed by us, so Esc there may leave
 
 One doubt can't be settled: a taken key whose release was missed, pressed again within 1.5 s, looks like its repeat. That
 one press is lost; nothing stays stuck. `--fake-switch` plays a made-up run of keys through the same machine
-(`app/src/fake_switch.rs`): it moves over the real windows and only says which one it would bring.
+(`app/src/trial/switch.rs`): it moves over the real windows and only says which one it would bring.
 `--fake-switch-options` shows the options one after another over eight windows it makes itself, under all the others.
 
 **The task view** (`app/src/switch/view.rs`) is what Win+Tab brings up, unless `win_tab = "windows"` leaves Windows its own. Every
@@ -1606,7 +1606,7 @@ seen on screen:
   much lower; the pill's keeps its foot, for the button of all the apps.
 - **Where** (`start_place`): over its tile, or in the middle of the screen. It comes out of the tile either way. In the main pill, where that is,
   grown in its row; or in the middle (`Bar::centred`), and then the pill stays as it is, with what it says, and the menu is a glass of
-  its own (`bar/stem.rs`, in the place of that panel's in `Bar::boards`), under it: it begins as nothing along the pill's top, goes up ahead of
+  its own (`bar/row/stem.rs`, in the place of that panel's in `Bar::boards`), under it: it begins as nothing along the pill's top, goes up ahead of
   out, and back the other way. While it is there the two are one piece (`compose::Stem`): both lend what they are made of (`Glass::lend`) to one
   glass cut to the outline of both (`core::stem`), told from where their own springs say they will be, so nothing drifts. A pill that is not
   under the menu is not joined to it: the menu comes from behind it. Nothing on the bar moves, and a click on the pill puts the menu away. The day
@@ -1680,7 +1680,7 @@ with the keys of the first two (Enter; Ctrl+Shift+Enter, told as Shift+Enter whe
   bring them, and nothing is read of a file for it.
 
 *A right click on one of its things*, or the menu key and Shift+F10 on the one chosen, opens the bar's own menu over the
-Start menu, which stays (`menu::Of::Thing`; which thing, and what each entry says, `app/src/bar/start_item.rs`). What it
+Start menu, which stays (`menu::Of::Thing`; which thing, and what each entry says, `app/src/bar/start/item.rs`). What it
 offers is `lumbak_core::offers::groups`, pure and tested, in Windows' order:
 
 | | Open | Run as administrator | Open file location | Pin to, or unpin from, Start and the taskbar | Uninstall |
@@ -1705,7 +1705,7 @@ Start's pins are the bar's until one is changed from this menu; from then on it 
 changes the other.
 
 *Windows' own pins* come after those (`start_windows`; `State::start_pins` puts them together for every look, each app once). Windows 11 keeps them in
-`start2.bin`, whose form is not documented, so Windows is asked (`crates/platform/src/start_pins.rs`): with the COM object behind its `Export-StartLayout`
+`start2.bin`, whose form is not documented, so Windows is asked (`crates/platform/src/shell/start_pins.rs`): with the COM object behind its `Export-StartLayout`
 command, `StartTileData.dll`, in our process. That object asks Windows' Start and writes the documented JSON to a file of ours in the temporary folder, read
 and deleted at once: about 15 ms, and some 300 ms to find each pin among the shell's apps. It is done on the menu's worker, after the apps, the first time the
 menu opens and then only if the file's date changed; what was read last is in `state.toml` (`windows_start`), so the menu opens with it, and what changed slides
@@ -1721,7 +1721,7 @@ read waits for them, but not one as administrator. No trial and no test gets the
 another like it goes with the pointer from then on (`Bar::hold_start`); on the flat bar what any panel came out of is lit already (`Flat::out`), and Start's panes keep
 the accent too.
 
-**Folders among its pins** (`app/src/bar/start_folder.rs`; `start_order.rs` for the hand), in lumbak's own menus, among Windows 10's tiles and among Windows 8.1's.
+**Folders among its pins** (`app/src/bar/start/folder.rs`; `start_order.rs` for the hand), in lumbak's own menus, among Windows 10's tiles and among Windows 8.1's.
 - *Whose they are*: the bar's, as the pins, until something is changed there; from then on its own, `start_folder_1`, `start_folder_2`... and `start_folders` in
   `state.toml`, written as the bar's are. The rules are the bar's too: `state::on_start` runs them on what Start has as if it were a bar.
 - *Open*, it is a card over the menu, one for all four of them (`Card`): a scrim on all the menu, and beside its folder, as a menu of its own, a glass (`Glass::within`; `beside`: under it, over it or at a side, wherever there is room) with
@@ -1742,7 +1742,7 @@ the accent too.
 `--fake-start` runs the kind chosen through all of this with this PC's real apps, a folder made, opened and closed too: it takes no keyboard, starts nothing and writes nothing but the pins, in a `--data` folder.
 `--fake-start-options` changes each of its options after another in that same menu, with made-up apps as the most used.
 
-**The Start menu in blocks** (`app/src/bar/start_blocks.rs`; where each goes, `lumbak_core::blocks`, with tests; what the loop does of it, `app/src/blocks.rs`).
+**The Start menu in blocks** (`app/src/bar/start/grid.rs`; where each goes, `lumbak_core::blocks`, with tests; what the loop does of it, `app/src/acts/blocks.rs`).
 As it comes the menu has no blocks and is the one above, drawn by the same code: `start_blocks` is empty. The first use of the pencil in its foot
 makes them, where what it had was (`blocks::first`), and from then on the field and the foot have a grid between them, of twelve columns (or as many as the user gives it) by rows of 50 px. It
 is one arrangement for the menu's own glass and for the main pill's (`StartMenu::Pill`), opened with the Windows key or a click on the pill; Win+N and a
@@ -1755,7 +1755,7 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
   keeps its own arrangement (`"columns 18"` before its blocks); in any other the last one flows (`Laid::flow`): with more columns each stays or rises
   into the new ones, and a list that ended at the edge goes on up to it; with fewer, what no longer fits goes down to the first place that has room. So
   narrower and back is as it was. A monitor with less room shows what fits, and what is kept doesn't change.
-- *The templates* (`blocks::Style`), each as wide as it was made for (`Style::columns`, 7 to 23) and with its blocks in small, are a carousel (`bar/carousel.rs`, the quick settings' themes' too) that takes the shelf's place with a button in the foot
+- *The templates* (`blocks::Style`), each as wide as it was made for (`Style::columns`, 7 to 23) and with its blocks in small, are a carousel (`bar/apps/carousel.rs`, the quick settings' themes' too) that takes the shelf's place with a button in the foot
   while the blocks are arranged: the one in the middle is the menu's at once, and "Undo" is of all the turns together. What the
   user made by hand is kept apart (`start_own`, `Settings::arrange`), to come back to as "Mine".
 - *What a block says* is painted by who paints it elsewhere, on pieces of the block's own: the main pill's panel's (`Bar::home_block`), the widgets'
@@ -1794,7 +1794,7 @@ month then, and a click on the clock has it grow into one of its own, with nothi
 (`Bar::flyout_of`), but told first, for a pill grows to what it holds. The time stands on the row of its pill (a `Pin`), so it goes out and comes
 back where it is and not with the glass's corner.
 
-**The clock in the status pill** (`clock_in_status`, off to begin with; `app/src/bar/joined.rs`). One pill has the tray, the signs, a quiet line and
+**The clock in the status pill** (`clock_in_status`, off to begin with; `app/src/bar/row/joined.rs`). One pill has the tray, the signs, a quiet line and
 the time, and a click anywhere on it but the tray's icons, their arrow and the notifications by the time opens the quick settings, with the month under them. On Base, where there
 are no pills, it means the same: one light under both, one click, one part when the bar is arranged.
 - *The row.* The clock is no part of it meanwhile (`Bar::has`): what the user chose for its place waits in `order`, and it goes back there. Its glass
@@ -1846,7 +1846,7 @@ grows on that pill stays, and so does a block of them the user put in the Start 
 
 `--fake-messages` plays the last two, made up, in some 15 s, and `--fake-stacks` has them at the end of the main pill.
 
-**Base** (`look = "base"`; `app/src/bar/base.rs`) is the islands' program on one bar as long as its edge and flush against it, at any of the
+**Base** (`look = "base"`; `app/src/bar/looks/base.rs`) is the islands' program on one bar as long as its edge and flush against it, at any of the
 four. All of it is the islands' code; what changes:
 - *One glass*, the ground (`Base::ground`), blurred or liquid. The pills are boxes over it that only hold (`Glass::bare`), so there is one blur, or one
   bend, in place of six. It goes 24 px past the screen's edge and its two ends, so its line and the curve of the liquid look are only seen on
@@ -1860,7 +1860,7 @@ four. All of it is the islands' code; what changes:
   part's box, it grows out of it to stand over the bar, and goes back into it. The part stays and goes on telling. The main pill's comes out of
   the clock if that was clicked, which may be at the other end of the screen (`Bar::comes_from`); the clock's own month, always.
 
-**Windows 10's look** (`look = "windows10"`; `app/src/bar/flat.rs`, with the measures of [WINDOWS10.md](WINDOWS10.md)) is
+**Windows 10's look** (`look = "windows10"`; `app/src/bar/looks/flat.rs`, with the measures of [WINDOWS10.md](WINDOWS10.md)) is
 the same bar with other clothes. There is one sheet of glass, the ground, from side to side on the screen's edge; the boxes
 that were pills go over it and are nothing by themselves (`Glass::bare`), so all that hangs from them, tiles, tray,
 clock and load, is the code of the islands. Where each goes is `lumbak_core::flat::row`, a pure function with tests: Start and
@@ -1879,7 +1879,7 @@ way as when a monitor comes or goes. The other monitors have no tray, signs nor 
 desktop's strip is Windows' own: Win+D. `--fake-flat` has a made-up pointer go over all of the bar and open
 what comes out of it, and says how much was painted.
 
-**A look of Windows' is a table.** `Look::flat` says which looks are flat, and `app/src/bar/skin.rs` has a `Skin` for each of the three: its
+**A look of Windows' is a table.** `Look::flat` says which looks are flat, and `app/src/bar/looks/skin.rs` has a `Skin` for each of the three: its
 sizes along the bar (`lumbak_core::flat::Measures`), what each sheet that comes out of it is made of and what is written on it (a `Stuff` for each
 `Kind`), Start's mark, the arrow's and the notifications' signs (`Drawing`), what is under an open app (`Under`) and how strong a light is. A bar
 has one skin for life. What only one look has is in files of its own. So a fourth flat look is an entry in `Skin` and in
@@ -1905,9 +1905,9 @@ wheel, the arrows and the turn of a page only move strips. The user's picture is
 Start has for it (`start7::read_face`). Of the previews and the menus it has only paint: a card's plate, its red cross and how high an item is (`marks81.rs`).
 
 **Windows 7's look** (`look = "windows7"`, with the measures of [WINDOWS7.md](WINDOWS7.md)).
-What only 7 has is in `app/src/bar/aero.rs`: the orb, the frame of an app in its five states, the light under
+What only 7 has is in `app/src/bar/looks/aero.rs`: the orb, the frame of an app in its five states, the light under
 the pointer, the flag and the strip at the end. Its glass is the same blur under a gradient of the compositor's, a `Coat`
-(`crates/compose/src/coat.rs`), and its shadow a nine-grid: a surface of any size with nothing painted for it. The orb (three
+(`crates/compose/src/glass/coat.rs`), and its shadow a nine-grid: a surface of any size with nothing painted for it. The orb (three
 pictures) and the flag are painted once. The light (`Glow`) is one gradient cut by the frame that the compositor slides to the
 pointer with a spring (250 ms) and fades (100 ms in, 250 out); its colour is that of the app's icon, worked out from its small
 picture when the pointer comes to it (`lumbak_core::aero::dominant`). At rest nothing runs, and going over the bar paints nothing.
@@ -1936,19 +1936,19 @@ plain one, `skin::JUMP` and `skin::SHEET`), with the words over the light. As th
 It is two `Bar`s on each monitor, each by options of its own that `lumbak_core::mac::dress` makes of the user's: the Dock is an island with only the apps, the
 menu bar the look Base at the top with the rest. `Settings::strip` marks those options and is never written; `Bar::set` dresses whatever it is given. `build` makes the
 menu bars first, then the Docks, and what is hooked comes after: so `bars[0]`, the one that tells of what is new and the first bar on a monitor are the ones with the
-panels, and what wants the apps asks for `bar::with_apps`. What is only of this look is in `app/src/bar/mac.rs`, and the rest asks `Bar::is_dock` or `Bar::is_menu`.
+panels, and what wants the apps asks for `bar::with_apps`. What is only of this look is in `app/src/bar/looks/mac.rs`, and the rest asks `Bar::is_dock` or `Bar::is_menu`.
 The Dock's magnification is `compose::Swell`: expressions over one property set, with the curve in `lumbak_core::mac::Growth`, which says it both as a number and as an
 expression so that the two can't differ. A move of the pointer sets a number and paints nothing.
 
 **Windows Vista's look** (`look = "windowsvista"`, with the measures of [VISTA.md](VISTA.md)).
 It is Windows 7's with other numbers and coats: `Skin::VISTA`, `start7::VISTA` (a `Cut`), `calendar::VISTA`, `VISTA_FRAMES` (`Bar::glazed`); a bar's height is its
 skin's (`Measures::high`), no longer always 40. What only it has is a button with a title for each window (`Measures::titles`, `Bar::titled`).
-`crates/core/src/titles.rs` decides: how wide the buttons are for the room there is (`Lane`), and which apps have all their windows in one
-when they don't fit (`together`). `app/src/bar/titles.rs` has the rest. Each such bar says how much room it has (`titles::room`), and the loop's
+`crates/core/src/apps/titles.rs` decides: how wide the buttons are for the room there is (`Lane`), and which apps have all their windows in one
+when they don't fit (`together`). `app/src/bar/looks/titles.rs` has the rest. Each such bar says how much room it has (`titles::room`), and the loop's
 list of apps is split for it (`titles::split`, called where the apps are given to the bars: `Apps::on`): one entry for each window, the pins
 with none before, as small icons. So clicks, menus and pictures work on what is there, without knowing of titles. The title is a surface that goes
 about with its button, painted when it says something else or has another room; the frames are plates that fade. The list of a button
-with several windows is a menu (`Of::Windows`), and Alt+Tab's band is `How::band` in `crates/core/src/switch.rs`: the same room for all, under the title.
+with several windows is a menu (`Of::Windows`), and Alt+Tab's band is `How::band` in `crates/core/src/switcher/switch.rs`: the same room for all, under the title.
 
 **Windows 10's flyouts** (`app/src/bar/flyout.rs`, and one file for each under `flyout/`) are what the sound's sign, the clock and the
 notifications button open in this look. Each is another layout over what v2's own panels show and do: a click in one is the same `Spot`,
@@ -1976,7 +1976,7 @@ answered by the same code. They stand in the right corner, on the bar's top, one
 list); the process goes from 9.2 MB to 9.3 with the first two, and to 11.0 once a full list of notifications has been seen, and stays there after
 twelve rounds of the three (11.0 to 11.3). At rest with the calendar open, 1.2 Mcycles/s and no paint; closed, 0.3 to 1.0, as before.
 
-**Windows 10's Start** (`app/src/bar/start10.rs`) is what opens with `look = "windows10"`, whatever `start_menu` says: the look has no options of its own.
+**Windows 10's Start** (`app/src/bar/start/ten.rs`) is what opens with `look = "windows10"`, whatever `start_menu` says: the look has no options of its own.
 It is another layout over the same `Start`: the same apps, search, icons, `started.toml` and keys. A rail at the left (user,
 documents, pictures, settings, power; their names as tips), all the apps under their letters, and the pins as square tiles, which roll when
 they don't fit. The field shows only once something is typed. The user's button and power's open a small box of choices,
@@ -1996,7 +1996,7 @@ back, `Screen::long` and `deep` its size. What is inside a box is not turned: a 
   that doesn't move. A `Stand` has to be told how high its glass will be (`Stand::tall`), on the glass's own swing, for its
   pieces to stay where they are; at the bottom that does nothing. A `Rise` comes from its edge, down or sideways, and is cut there.
 - Nothing else asks which edge it is, only whether the bar stands (`Bar::stands`), and mostly not even that: `run` is the stretch of the
-  bar a box takes, `pair` swaps what is along and across, `on_foot` and `beside` say where what comes out of the bar goes. All in `app/src/bar/standing.rs`.
+  bar a box takes, `pair` swaps what is along and across, `on_foot` and `beside` say where what comes out of the bar goes. All in `app/src/bar/row/standing.rs`.
 - The boxes turned: the row (`Bar::shapes`), the drawer, folders, the Start menus, Windows 10's flyouts, the menus, the docked
   switcher and what calls a hidden bar. Names, previews and a flat bar's panels go beside theirs (`Bar::beside`).
 - At the top three insides change, because they are next to the bar: the volume flyout has its slider beside it and the outputs
@@ -2349,7 +2349,7 @@ it refuses for a while what it always does. It fails ten times in a minute, late
 
 **The updater** (`docs/UPDATES.md`; asleep until there is somewhere to ask) has no thread nor timer at rest: it hangs from the
 clock's minute, and a worker asks. What it decides is `core::update`, what it trusts and how the files change `platform::update`,
-when and what it says `app/src/update.rs`. The new version takes its place through a third process of the same exe
+when and what it says `app/src/program/update.rs`. The new version takes its place through a third process of the same exe
 (`--update-swap`), which runs before the main one ends, waits for it, and puts the old file back if the new one ends at
 once. It is not the guard that does it: whoever ends itself has to know first that somebody is there to start it again, and
 the guard may have been killed. What it says in the settings is a card of its own on the page (`sheet/updates.rs`), always as
@@ -2357,7 +2357,7 @@ high: a change paints its words and its button, and the compositor crosses and m
 has a sign of it: the dots, the row of the quick settings, the bar's menu.
 
 **Installing and removing** (`docs/INSTALL.md`): the exe does it itself, before anything of the bar. `core::install` plans, `platform::install` does it
-in the places it is given, `app/src/install.rs` asks. A bare start from outside its place is the only one that asks.
+in the places it is given, `app/src/program/install.rs` asks. A bare start from outside its place is the only one that asks.
 
 ## Budgets
 
@@ -2454,11 +2454,11 @@ Another user, a web page's process and a Store app can't open the pipe at all. A
 protection* the helper runs as another, hidden, account: that is why the user's number is told to it and not looked up (reasoned, not tried).
 
 Where it is offered: Settings > System; and once each time the bar runs, when something of the user's comes to nothing for this, on the main pill, or in a dialog of
-Windows' where that is not there or stands (`app/src/admin.rs`). "Don't ask again" is kept in `state.toml` (`admin_told`). None of it has been run for real yet: the
+Windows' where that is not there or stands (`app/src/program/admin.rs`). "Don't ask again" is kept in `state.toml` (`admin_told`). None of it has been run for real yet: the
 tests copy to a folder of their own, and never have Windows ask.
 
 ## Starting with Windows
-`crates/platform/src/autostart.rs`: a task "at log on" for this user (`lumbak (<user>)`), which starts the file with
+`crates/platform/src/program/autostart.rs`: a task "at log on" for this user (`lumbak (<user>)`), which starts the file with
 `--take`. Not a value under Run: Explorer starts those ten to thirty seconds after the desktop, with Windows' taskbar
 there meanwhile. Made through the Task Scheduler's interface (never schtasks.exe, which antivirus flags), on a thread
 that ends at once, at start and when the option changes, and only by the copy in place as the taskbar (`placed` in

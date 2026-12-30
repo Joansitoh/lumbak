@@ -108,7 +108,7 @@ impl Style {
         // (Every theme is written as the rest of lumbak.)
         let written = |size: f32, weight: u16, colour: Color| if of.flat { Text::named(painter, "Segoe UI", size, weight, colour) } else { Text::new(painter, size, weight, colour) };
         let (names, rest) = (600, 400);
-        let icons = |size: f32, colour: Color| if of.flat { Text::named(painter, super::super::flat::ICONS, size, 400, colour) } else { Text::glyphs(painter, size, colour) };
+        let icons = |size: f32, colour: Color| if of.flat { Text::named(painter, super::super::looks::flat::ICONS, size, 400, colour) } else { Text::glyphs(painter, size, colour) };
         let (ink, dim) = (tone(theme.ink), tone(theme.dim));
         let fainter = |part: f32| Color { A: (f32::from(ink.A) * part) as u8, ..ink };
         let floor = Self::floor(painter, &of, size, scale)?;

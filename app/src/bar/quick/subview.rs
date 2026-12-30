@@ -315,7 +315,7 @@ impl Bar {
         }
         // (The calendar opens on today.)
         if tile == Tile::Agenda && self.quick.view != Some(tile) {
-            crate::plan::with(|plan| plan.does(crate::plan::Does::Today));
+            crate::feeds::plan::with(|plan| plan.does(crate::feeds::plan::Does::Today));
         }
         (self.quick.view, self.quick.editing) = (Some(tile), false);
         self.quick.mail.opens();
@@ -944,7 +944,7 @@ pub(in crate::bar) mod tests {
 
     /// Each widget with something to say, as its reader's loop tells it.
     fn told_widgets(t: &mut Seen) -> Result<()> {
-        let loads = crate::load::Loads::made_up(|_| {});
+        let loads = crate::feeds::load::Loads::made_up(|_| {});
         t.bar.busy(&t.painter, &loads.history, &[])?;
         let device = |name: &str, kind, battery, charging| Device { name: name.into(), kind, battery: Some(battery), charging, approx: false };
         t.bar.devices(&t.painter, &[device("Made-up mouse", DeviceKind::Mouse, 12, false), device("Made-up keyboard", DeviceKind::Keyboard, 64, false), device("Made-up headphones", DeviceKind::Audio, 90, true)])
@@ -1027,7 +1027,7 @@ pub(in crate::bar) mod tests {
             assert_eq!((t.bar.subview_due(), t.bar.subview_due()), (Some(widget), None));
             let low = t.bar.quick.size.1;
             told_widgets(&mut t)?;
-            let usage = crate::ai::made_up_plans();
+            let usage = crate::feeds::ai::made_up_plans();
             t.bar.plans(&t.painter, &usage, &[], None, 0)?;
             assert!(t.bar.quick.size.1 > low, "{tile:?}");
             looked_at(&t, &format!("sub-widget-{tile:?}"))?;
@@ -1051,7 +1051,7 @@ pub(in crate::bar) mod tests {
     fn with_nothing_to_tell_it_says_why() -> Result<()> {
         crate::lang::choose(lumbak_core::settings::Language::En);
         // With no AI, or none signed in, there is a button too, to the settings' page.
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let mut t = open(Settings { ai_providers: Vec::new(), ..chosen(Look::Islands, Edge::Bottom) }, 1.0, (1000, 700))?;
@@ -1059,10 +1059,10 @@ pub(in crate::bar) mod tests {
             tell(&mut t, 3)?;
             t.bar.plans(&t.painter, &[], &[], None, 0)?;
             let (x, y) = at(&t.bar, Spot::Connect).unwrap();
-            assert!(matches!(t.bar.hit(x, y), Some(Hit::Quick(Spot::Connect, _))) && crate::quick::closes(Spot::Connect));
+            assert!(matches!(t.bar.hit(x, y), Some(Hit::Quick(Spot::Connect, _))) && crate::acts::quick::closes(Spot::Connect));
             looked_at(&t, &format!("sub-no-ai-{language:?}"))?;
             // One that tells of itself takes its place.
-            t.bar.plans(&t.painter, &crate::ai::made_up_plans(), &[], None, 0)?;
+            t.bar.plans(&t.painter, &crate::feeds::ai::made_up_plans(), &[], None, 0)?;
             assert!(!has(&t.bar, Spot::Connect));
         }
         crate::lang::choose(lumbak_core::settings::Language::En);
@@ -1086,7 +1086,7 @@ pub(in crate::bar) mod tests {
             for position in [Edge::Bottom, Edge::Top, Edge::Right] {
                 let mut t = Seen::on(Settings { clock_in_status: true, calendar_on_clock: true, ..chosen(look, position) }, 1.0, (1000, 1000))?;
                 t.bar.say(&Face::Idle(pill::Greeting::Morning), &mut t.icons, None)?;
-                t.bar.days(&crate::bar::joined::tests::day(12))?;
+                t.bar.days(&crate::bar::row::joined::tests::day(12))?;
                 tell(&mut t, 3)?;
                 t.bar.open(Some(Panel::Quick))?;
                 tell(&mut t, 3)?;

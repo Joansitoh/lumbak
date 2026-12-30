@@ -1,6 +1,6 @@
 //! What is in both shapes of a change goes from one to the other, seen frame by frame.
 use super::*;
-use crate::fake_vault::{Kept, entries};
+use crate::trial::vault::{Kept, entries};
 use lumbak_core::mail::told::hue;
 use std::sync::Arc;
 

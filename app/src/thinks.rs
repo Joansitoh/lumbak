@@ -36,7 +36,7 @@ fn heard_by() -> MutexGuard<'static, (Option<Ears>, bool)> { lumbak_core::held(&
 /// (Where nobody is asked every program is there, and no key but those that are given.)
 fn there() -> MutexGuard<'static, (Option<Vec<&'static str>>, bool)> {
     let mut there = lumbak_core::held(&THERE);
-    if !crate::ai::real() { there.0.get_or_insert_with(|| MAKERS.iter().filter(|m| m.program()).map(|m| m.id).collect()); }
+    if !crate::feeds::ai::real() { there.0.get_or_insert_with(|| MAKERS.iter().filter(|m| m.program()).map(|m| m.id).collect()); }
     there
 }
 
@@ -58,7 +58,7 @@ pub fn stands(maker: &Maker, chosen: &Settings) -> Stands {
         (None, _) => Stands::Looking,
         (Some(false), _) => Stands::Lacks(if maker.program() { Trouble::NoProgram } else { Trouble::NoKey }),
         (_, None) => Stands::Ready,
-        (_, Some(of)) => match account(of, chosen).map(crate::ai::known) {
+        (_, Some(of)) => match account(of, chosen).map(crate::feeds::ai::known) {
             None => Stands::Lacks(Trouble::SignedOut),
             Some(None) => Stands::Looking,
             // (Of any other failure it can be asked again, and most renew their sign-in by themselves.)
@@ -84,8 +84,8 @@ pub fn unknown() -> bool { there().0.is_none() }
 
 /// See which are connected, off this thread. `tell` is told when that is known.
 pub fn look_around(chosen: &Settings, tell: fn()) {
-    crate::ai::look(MAKERS.iter().filter_map(Maker::signs).filter_map(|of| account(of, chosen)).collect(), || crate::post(crate::WM_AI));
-    if !crate::ai::real() { return }
+    crate::feeds::ai::look(MAKERS.iter().filter_map(Maker::signs).filter_map(|of| account(of, chosen)).collect(), || crate::post(crate::WM_AI));
+    if !crate::feeds::ai::real() { return }
     _ = std::thread::Builder::new().spawn(move || {
         let now = MAKERS.iter().filter(|maker| match maker.way {
             _ if maker.local() => false,
@@ -102,7 +102,7 @@ pub fn look_around(chosen: &Settings, tell: fn()) {
 
 /// Its key is kept in Windows' vault. False if it wouldn't.
 pub fn keep(maker: &Maker, key: &str) -> bool {
-    let kept = !crate::ai::real() || vault::keep(maker.id, key).is_ok();
+    let kept = !crate::feeds::ai::real() || vault::keep(maker.id, key).is_ok();
     if kept && let Some(all) = there().0.as_mut().filter(|all| !all.contains(&maker.id)) { all.push(maker.id); }
     kept
 }
@@ -111,7 +111,7 @@ pub fn keep(maker: &Maker, key: &str) -> bool {
 pub fn forget(maker: &Maker, shared: bool) {
     *found() = None;
     if shared || maker.page().is_none() { return }
-    if crate::ai::real() { _ = vault::forget(maker.id); }
+    if crate::feeds::ai::real() { _ = vault::forget(maker.id); }
     if let Some(all) = there().0.as_mut() { all.retain(|id| *id != maker.id); }
 }
 
@@ -121,7 +121,7 @@ pub fn look(maker: &'static Maker, model: &str, tell: fn()) {
     if all.as_ref().is_some_and(|f| f.maker == maker.id && f.model == model && (f.asking.is_some() || matches!(f.models, Some(Ok(_))))) { return }
     let named = |all: &[&str]| all.iter().map(|m| ((*m).into(), (*m).into())).collect::<Vec<Named>>();
     let known = |models, levels| Found { maker: maker.id, model: model.into(), asking: None, models: Some(models), levels };
-    *all = Some(if !crate::ai::real() {
+    *all = Some(if !crate::feeds::ai::real() {
         known(Ok(named(&["fast", "clever"])), named(&["low", "medium", "high"]))
     } else if matches!(maker.way, Way::Program(Speaks::Claude | Speaks::Codex, ..)) {
         // (Codex doesn't say which it has but in a talk of its own: one is written by hand, or it is the one it is set to.)
@@ -143,7 +143,7 @@ pub fn follow(maker: &'static Maker, model: &str, tell: fn()) {
 
 /// Look which microphones there are, and who can hear by them, on a thread of its own; `again` only if it was done before. `tell` as above.
 pub fn listen_for_microphones(again: bool, tell: fn()) {
-    if !crate::ai::real() || again && heard_by().0.is_none() { return }
+    if !crate::feeds::ai::real() || again && heard_by().0.is_none() { return }
     _ = std::thread::Builder::new().spawn(move || {
         let now = Ears {
             microphones: outputs::microphones().into_iter().map(|m| (m.id, m.name)).collect(),
@@ -159,13 +159,13 @@ pub fn listen_for_microphones(again: bool, tell: fn()) {
 
 /// By id and name. None: it isn't known yet.
 pub fn microphones() -> Option<Vec<Named>> {
-    if !crate::ai::real() { return Some([("{a}", "Microphone (Webcam)"), ("{b}", "Headset (Made up)")].map(|m| (m.0.into(), m.1.into())).to_vec()) }
+    if !crate::feeds::ai::real() { return Some([("{a}", "Microphone (Webcam)"), ("{b}", "Headset (Made up)")].map(|m| (m.0.into(), m.1.into())).to_vec()) }
     heard_by().0.as_ref().map(|ears| ears.microphones.clone())
 }
 
 /// Whose keys there are among who writes down what is heard. None: it isn't known yet.
 pub fn hearers() -> Option<Vec<&'static str>> {
-    if !crate::ai::real() { return Some(vec!["openai", "venice"]) }
+    if !crate::feeds::ai::real() { return Some(vec!["openai", "venice"]) }
     heard_by().0.as_ref().map(|ears| ears.keys.clone())
 }
 
@@ -178,13 +178,13 @@ fn brought() {
 }
 
 /// How what hears on this PC is.
-pub fn here() -> State { if crate::ai::real() { here::state() } else { State::Missing } }
+pub fn here() -> State { if crate::feeds::ai::real() { here::state() } else { State::Missing } }
 
-pub fn bring_here() { if crate::ai::real() { here::bring(brought); } }
+pub fn bring_here() { if crate::feeds::ai::real() { here::bring(brought); } }
 
 /// It stops coming, or goes. (On a thread of its own: its program may be ending still.)
 pub fn forget_here() {
-    if !crate::ai::real() { return }
+    if !crate::feeds::ai::real() { return }
     _ = std::thread::Builder::new().spawn(|| { here::forget(); brought(); });
 }
 

@@ -5,10 +5,10 @@ of pairs in `lang/`, by the English line. There are seventeen: English, Spanish,
 
 1. `lang/da.txt`: copy `lang/fr.txt` and write each second line in Danish. What is missing is said in English. The build packs every
    file there is.
-2. `crates/core/src/settings.rs`: `Da` in `Language`, and in `Language::ALL` (and its count) `(Language::Da, "da", 0x0406)`,
+2. `crates/core/src/program/settings.rs`: `Da` in `Language`, and in `Language::ALL` (and its count) `(Language::Da, "da", 0x0406)`,
    with its number in Windows (a `LANGID`).
 3. `app/src/lang.rs`, `tongue`: its name in Danish and in the other two, and Windows' name for its dates (`da-DK`).
-4. `crates/compose/src/flag.rs`: its flag, if it isn't there. Without one it has a globe.
+4. `crates/compose/src/paint/flag.rs`: its flag, if it isn't there. Without one it has a globe.
 5. `cargo test -p lumbak translated -- --nocapture` says how much is translated and what is missing, and fails for a line
    that nobody says any more. `cargo test -p lumbak` with `LUMBAK_LANGUAGES=da` measures that it fits (without it, only a few languages are gone through).
 

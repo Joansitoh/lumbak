@@ -6,9 +6,9 @@
 use super::daily::{BOX, NAME, ROUND_IT, Things, What, named};
 use super::notes::{Rolls, SHIFT, Written, held};
 use super::*;
-use crate::bar::home::{self, DAYS, DO, Days, Key, MONTH, Told, spots_of};
+use crate::bar::main_pill::home::{self, DAYS, DO, Days, Key, MONTH, Told, spots_of};
 use crate::bar::start::letter;
-use crate::plan::{self, Does};
+use crate::feeds::plan::{self, Does};
 use crate::{desk, pad};
 use lumbak_core::agenda::LONG;
 use lumbak_core::field::Way;

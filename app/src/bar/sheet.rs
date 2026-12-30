@@ -21,7 +21,7 @@
 //!
 //! Over the pages' names there is a box to look for any of what they have (`seek`).
 use super::*;
-use crate::admin::Stand;
+use crate::program::admin::Stand;
 use crate::{Event, TRIAL, WM_MOUSELEAVE, carry};
 use lumbak_compose::{Context, Roll, View, Window, flag};
 use lumbak_core::files::{self, Search};
@@ -1277,7 +1277,7 @@ impl Plan<'_> {
             (
                 "lumbak",
                 say("A taskbar for Windows.", "Una barra de tareas para Windows."),
-                Control::Said(&crate::update::said_version()),
+                Control::Said(&crate::program::update::said_version()),
                 true,
             ),
             (
@@ -1477,7 +1477,7 @@ impl Plan<'_> {
                     ),
                 ])?;
                 let top = self.part("\u{E71D}", "Apps", x, end + between, inner, false)?;
-                let pinned = crate::bar_pins::hint();
+                let pinned = crate::acts::bar_pins::hint();
                 let end = self.rows(x, top, inner, &[
                     (
                         say("Apps pinned to Windows' taskbar", "Apps ancladas en la barra de Windows"),
@@ -1735,10 +1735,10 @@ impl Plan<'_> {
                     Control::Language(chosen.language),
                     true,
                 )];
-                let stand = crate::admin::stand();
+                let stand = crate::program::admin::stand();
                 if stand != Stand::Hidden {
                     let row = say("Control administrator windows too", "Controlar también las ventanas de administrador");
-                    rows.push((row, crate::admin::hint(stand), Control::Admin(matches!(stand, Stand::On | Stand::Asking(true))), true));
+                    rows.push((row, crate::program::admin::hint(stand), Control::Admin(matches!(stand, Stand::On | Stand::Asking(true))), true));
                 }
                 let end = self.rows(x, top, inner, &rows)?;
                 let top = self.part("\u{E74E}", say("Copy of your configuration", "Copia de tu configuración"), x, end + between, inner, false)?;
@@ -2230,7 +2230,7 @@ impl Body {
             if tab == Sheet::FOUND { mark.visual().SetOpacity(0.0)?; }
         }
         let waits = Plate::new(painter, sign_of_new(scale, mac), accent::LIVE)?.hidden()?;
-        waits.show(if crate::update::waits().is_some() { 1.0 } else { 0.0 }, 1)?;
+        waits.show(if crate::program::update::waits().is_some() { 1.0 } else { 0.0 }, 1)?;
         side_there.visual().Children()?.InsertAtTop(waits.visual())?;
         let seek = seek::Line::new(painter, &side_there, scale, mac)?;
 
@@ -2535,7 +2535,7 @@ impl Sheet {
     pub fn open(open: &mut Option<Sheet>, engine: &Engine, painter: &Painter, chosen: &Settings, monitor: RECT, tab: usize) -> Result<()> {
         if open.is_none() {
             carry::fresh();
-            crate::bar_pins::fresh();
+            crate::acts::bar_pins::fresh();
             let window = Window::new(engine, Some(heard), title(), monitor, PANE)?;
             let mut doing = Doing::new();
             doing.begin(tab, chosen);
@@ -2730,7 +2730,7 @@ impl Sheet {
     fn unfold(&mut self, painter: &Painter, chosen: &Settings, of: Of) -> Result<()> {
         self.doing.unfold(Some(of));
         if of == Of::Widget(Widget::Ai) {
-            crate::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI)); // who is signed in may be others
+            crate::feeds::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI)); // who is signed in may be others
         }
         let tab = if of == Of::Quick { Self::CLOCK } else { Self::WIDGETS };
         if self.tab == tab { self.tell(painter, chosen)? } else { self.turn(painter, chosen, tab)? }
@@ -2763,7 +2763,7 @@ impl Sheet {
         self.doing.offer(ai);
         if let Some(ai) = ai {
             // (Of one that is signed in to from here it is its program's own that is looked for: there is nobody in another yet.)
-            crate::ai::look(vec![if ai.signs_in() { ai.first() } else { ai }], || crate::post(crate::WM_AI));
+            crate::feeds::ai::look(vec![if ai.signs_in() { ai.first() } else { ai }], || crate::post(crate::WM_AI));
         }
         self.shows_box(painter, chosen)
     }
@@ -2861,7 +2861,7 @@ impl Sheet {
                 match ask {
                     Ask::SignIn => self.doing.sign_in(),
                     Ask::Give => self.doing.give(),
-                    Ask::Cancel => crate::ai::cancel(), // (its end is heard as any other)
+                    Ask::Cancel => crate::feeds::ai::cancel(), // (its end is heard as any other)
                     Ask::Line(name) => self.doing.go_to(name),
                     Ask::Rename(ai) => self.doing.rename(ai, chosen),
                     _ => self.doing.offer(None),
@@ -2927,7 +2927,7 @@ impl Sheet {
         if self.body.mac != (chosen.look == settings::Look::Macos) {
             return self.recast(painter, chosen);
         }
-        self.body.waits.show(if crate::update::waits().is_some() { 1.0 } else { 0.0 }, 260)?;
+        self.body.waits.show(if crate::program::update::waits().is_some() { 1.0 } else { 0.0 }, 260)?;
         let (held, high_box) = (self.sliding(), |body: &Body| body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX)));
         let was = high_box(&self.body).map(|(top, end)| end - top);
         let body = &mut self.body;
@@ -3112,13 +3112,13 @@ impl Sheet {
                     return self.mind(painter, chosen, *ask);
                 }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Update) {
-                    crate::update::press();
+                    crate::program::update::press();
                 }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Notes) {
-                    crate::update::read_notes();
+                    crate::program::update::read_notes();
                 }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Restart) {
-                    crate::update::restart();
+                    crate::program::update::restart();
                 }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Themes) {
                     return Ok(Said::Themes);
@@ -3127,7 +3127,7 @@ impl Sheet {
                     return Ok(Said::Latest);
                 }
                 if self.body.page.leaf.spots.get(n).is_some_and(|(_, act)| *act == Act::Admin) {
-                    crate::admin::press();
+                    crate::program::admin::press();
                 }
                 if let Some((_, Act::Become(to))) = self.body.page.leaf.spots.get(n).filter(|(_, act)| *act != Act::Become(chosen.clone())) {
                     if self.tab == Self::LUMBI && to.has(Widget::Lumbi) && !chosen.has(Widget::Lumbi) { crate::lumbi::models(to); }
@@ -3738,12 +3738,12 @@ mod tests {
         let painter = Painter::new(&engine)?;
         let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
         for stand in [Stand::Hidden, Stand::Off, Stand::On, Stand::Asking(true), Stand::Asking(false), Stand::Old, Stand::Stale, Stand::Failed] {
-            crate::admin::stands(stand);
+            crate::program::admin::stands(stand);
             let mut plan = Plan::new(&texts, 1.0);
             plan.page(Tab::System, &Settings::default(), 660.0)?;
             assert_eq!(plan.spots.iter().filter(|(_, act)| *act == Act::Admin).count(), (stand != Stand::Hidden) as usize, "{stand:?}");
         }
-        crate::admin::stands(Stand::Hidden);
+        crate::program::admin::stands(Stand::Hidden);
         Ok(())
     }
 
@@ -3783,8 +3783,8 @@ mod tests {
                         plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
                     }
                 }
-                for told in [crate::bar_pins::Told::Brought(0), crate::bar_pins::Told::Brought(1), crate::bar_pins::Told::Brought(88), crate::bar_pins::Told::NotRead].into_iter().filter(|_| entry.tab == Tab::Content) {
-                    crate::bar_pins::tells(told);
+                for told in [crate::acts::bar_pins::Told::Brought(0), crate::acts::bar_pins::Told::Brought(1), crate::acts::bar_pins::Told::Brought(88), crate::acts::bar_pins::Told::NotRead].into_iter().filter(|_| entry.tab == Tab::Content) {
+                    crate::acts::bar_pins::tells(told);
                     plan.page(entry.tab, &Settings { look, ..Settings::default() }, SIZE.0 - SIDE)?;
                 }
                 for (pen, what, _, _, room) in &plan.words {

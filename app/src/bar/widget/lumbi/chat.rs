@@ -71,7 +71,7 @@ fn up(was: f32, grew: f32, anew: bool, folds: bool) -> f32 {
 
 /// When that was: the time if it is of today, or the day.
 fn when(at: i64) -> String {
-    let (then, now) = (crate::lang::local(at), crate::lang::local(crate::desk::now()));
+    let (then, now) = (crate::lang::local(at), crate::lang::local(crate::feeds::desk::now()));
     if (then.wYear, then.wMonth, then.wDay) == (now.wYear, now.wMonth, now.wDay) { crate::lang::time(Some(&then), false) } else { crate::lang::date(&then, windows::core::w!("d MMM")) }
 }
 

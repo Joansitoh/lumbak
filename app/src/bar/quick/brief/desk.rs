@@ -7,8 +7,8 @@ pub(super) fn says(bar: &Bar, tile: Tile) -> Vec<String> {
     match tile {
         Tile::Mail if bar.quick.mail.is_shut() => vec![crate::say("Locked", "Bloqueado").into()],
         Tile::Mail => mail(!bar.chosen.mail_boxes.is_empty(), bar.quick.mail.count(), bar.quick.mail.newest()),
-        Tile::Notes => notes(crate::desk::about()),
-        Tile::Agenda => agenda(crate::plan::next().map(|(day, item)| (day, item.minute, item.text))),
+        Tile::Notes => notes(crate::feeds::desk::about()),
+        Tile::Agenda => agenda(crate::feeds::plan::next().map(|(day, item)| (day, item.minute, item.text))),
         Tile::Vault => bar.quick.vault.lock.map(|lock| lock.says().into()).into_iter().collect(),
         Tile::Calc => calc(&bar.quick.calc, &crate::lang::numbers()),
         // (The PC's name, of 15 letters at most, which Windows gave lumbak as it began.)
@@ -32,7 +32,7 @@ fn mail(any: bool, unread: Option<String>, from: Option<&str>) -> Vec<String> {
     }
 }
 
-fn notes(about: crate::desk::About) -> Vec<String> {
+fn notes(about: crate::feeds::desk::About) -> Vec<String> {
     match (about.next, about.many) {
         (Some((at, title)), _) => with_name(&title, subview::notes::moment(at), ""),
         (None, 0) => vec![crate::say("New note", "Nota nueva").into()],
@@ -44,11 +44,11 @@ fn notes(about: crate::desk::About) -> Vec<String> {
 /// The next thing of today or tomorrow. (A long time may not fit after its day: then only the day.)
 fn agenda(next: Option<(Date, Option<u16>, String)>) -> Vec<String> {
     let Some((day, minute, text)) = next else { return vec![crate::say("Nothing today", "Nada para hoy").into()] };
-    let today = day == crate::plan::now().0;
-    let when = crate::plan::when((!today || minute.is_none()).then_some(day), minute);
+    let today = day == crate::feeds::plan::now().0;
+    let when = crate::feeds::plan::when((!today || minute.is_none()).then_some(day), minute);
     let mut says = with_name(&text, when, "");
     if !today && minute.is_some() {
-        says.push(crate::plan::when(Some(day), None));
+        says.push(crate::feeds::plan::when(Some(day), None));
     }
     says
 }
@@ -76,8 +76,8 @@ mod tests {
         "12*3.5=".chars().filter_map(Key::typed).for_each(|key| _ = sum.press(key));
         for language in crate::lang::measured().into_iter().map(|l| l.0) {
             crate::lang::choose(language);
-            let today = crate::plan::now().0;
-            let about = |many, next| crate::desk::About { many, last: "Shopping".into(), next, all: Vec::new() };
+            let today = crate::feeds::plan::now().0;
+            let about = |many, next| crate::feeds::desk::About { many, last: "Shopping".into(), next, all: Vec::new() };
             for says in [
                 mail(false, None, None),
                 mail(true, None, Some("")),
@@ -85,7 +85,7 @@ mod tests {
                 notes(about(0, None)),
                 notes(about(1, None)),
                 notes(about(2000, None)),
-                notes(about(2, Some((crate::desk::now() + 90_000 * 40, "Call ACME".into())))),
+                notes(about(2, Some((crate::feeds::desk::now() + 90_000 * 40, "Call ACME".into())))),
                 calc(&sum, &way),
                 agenda(None),
                 agenda(Some((today, Some(900), "Call ACME".into()))),

@@ -1,7 +1,7 @@
 //! The page of the AI accounts: the ones the user has, the ones there are to connect, and where they are seen. Whoever uses
 //! them (the widget, the quick settings, Lumbi) only chooses among these, so nothing here sleeps, whatever is on.
 use super::*;
-use crate::ai::Signing;
+use crate::feeds::ai::Signing;
 use lumbak_platform::claude::{Ended, Program};
 
 /// Where Claude Code is got from, and Antigravity's command line.
@@ -13,7 +13,7 @@ pub(super) fn setup(ai: Ai) -> Option<&'static str> { ai.signs_in().then_some(if
 
 /// The provider's state, for its row and for its box: whose the sign-in is or how its key ends, or why it can't be asked.
 fn state(ai: Ai) -> String {
-    let Some(known) = crate::ai::known(ai) else {
+    let Some(known) = crate::feeds::ai::known(ai) else {
         return crate::say("Looking for its sign-in…", "Buscando su sesión…").to_string();
     };
     if let Some(fail) = known.fail {
@@ -67,8 +67,8 @@ fn another(ai: Ai, chosen: &Settings) -> bool { chosen.ai_providers.iter().any(|
 
 /// The program's own account can be added: it isn't the user's yet, and something on this PC gives its numbers.
 pub(super) fn here(ai: Ai, chosen: &Settings) -> bool {
-    let (own, known) = (ai.first(), crate::ai::known(ai.first()));
-    !chosen.ai_providers.contains(&own) && match crate::ai::program(own) {
+    let (own, known) = (ai.first(), crate::feeds::ai::known(ai.first()));
+    !chosen.ai_providers.contains(&own) && match crate::feeds::ai::program(own) {
         // (It is read as its program or its app left it: one that is over gives none, and another is signed in to in its place.)
         _ if !own.is_claude() => known.is_some_and(|k| !matches!(k.fail, Some(Fail::SignedOut | Fail::Expired))),
         Some(Program::Ready(_)) => true,
@@ -78,18 +78,18 @@ pub(super) fn here(ai: Ai, chosen: &Settings) -> bool {
 }
 
 /// The user is signing in to that one. (Also for the moment from when somebody is in until it is added.)
-pub(super) fn waits(ai: Ai) -> bool { matches!(crate::ai::signing(), Some((of, how)) if of == ai && (how.goes() || how == Signing::In)) }
+pub(super) fn waits(ai: Ai) -> bool { matches!(crate::feeds::ai::signing(), Some((of, how)) if of == ai && (how.goes() || how == Signing::In)) }
 
 /// And the code its page gives is waited for.
-pub(super) fn codes(ai: Ai) -> bool { crate::ai::signing() == Some((ai, Signing::Code)) }
+pub(super) fn codes(ai: Ai) -> bool { crate::feeds::ai::signing() == Some((ai, Signing::Code)) }
 
 /// They could.
-fn signs(ai: Ai) -> bool { ai.ours() && matches!(crate::ai::program(ai), Some(Program::Ready(_))) && !waits(ai) }
+fn signs(ai: Ai) -> bool { ai.ours() && matches!(crate::feeds::ai::program(ai), Some(Program::Ready(_))) && !waits(ai) }
 
 /// Why the last sign-in to that one didn't go well. Nothing, if it was the user who left it.
 fn ended(ai: Ai) -> Option<String> {
     let say = crate::say::<&'static str>;
-    let how = match crate::ai::signing() {
+    let how = match crate::feeds::ai::signing() {
         Some((of, Signing::Not(how))) if of == ai => how,
         _ => return None,
     };
@@ -110,12 +110,12 @@ impl Doing {
     /// nobody is asked.) A sign-in that goes on, or that didn't go well with nobody looking, has its box open.
     pub fn accounts(&mut self, chosen: &Settings) {
         self.unfold(Some(Of::Connect));
-        if let Some((ai, _)) = crate::ai::signing().filter(|(ai, _)| self.adding.is_none() && (waits(*ai) || ended(*ai).is_some())) {
+        if let Some((ai, _)) = crate::feeds::ai::signing().filter(|(ai, _)| self.adding.is_none() && (waits(*ai) || ended(*ai).is_some())) {
             self.offer(None);
             self.adding = Some(ai);
-            self.name.paste(&crate::ai::signs_as());
+            self.name.paste(&crate::feeds::ai::signs_as());
         }
-        crate::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI));
+        crate::feeds::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI));
     }
 
     /// The settings are these: the box of an account that is the user's by now shuts, and there is no name to change of one that isn't.
@@ -147,16 +147,16 @@ impl Doing {
     pub fn sign_in(&mut self) {
         if let Some(ai) = self.adding.filter(|ai| signs(*ai)) {
             self.key.clear();
-            crate::ai::sign_in(ai, self.name.text(), || crate::post(crate::WM_AI));
+            crate::feeds::ai::sign_in(ai, self.name.text(), || crate::post(crate::WM_AI));
         }
     }
 
     /// The same, of who comes for Lumbi, where it goes only by an account of lumbak's: it begins at once, by Lumbi's name. False: it doesn't.
     pub fn sign_in_for_lumbi(&mut self) -> bool {
-        let begins = self.adding.is_some_and(|ai| ai.first() == Ai::ANTIGRAVITY && crate::ai::sign_in(ai, "Lumbi", || crate::post(crate::WM_AI)));
+        let begins = self.adding.is_some_and(|ai| ai.first() == Ai::ANTIGRAVITY && crate::feeds::ai::sign_in(ai, "Lumbi", || crate::post(crate::WM_AI)));
         if begins {
             self.name.paste("Lumbi");
-            crate::ai::for_lumbi();
+            crate::feeds::ai::for_lumbi();
         }
         begins
     }
@@ -164,7 +164,7 @@ impl Doing {
     /// The code that was pasted goes to the sign-in that waits for it, and stays nowhere.
     pub fn give(&mut self) {
         if self.adding.is_some_and(codes) && let Some(code) = told_of::pasted(self.key.text()) {
-            crate::ai::give(code);
+            crate::feeds::ai::give(code);
             self.key.clear();
         }
     }
@@ -297,7 +297,7 @@ impl Plan<'_> {
             true if chosen.lumbi_ai == ai.id() => say("Its key is deleted from this PC, and Lumbi uses it.", "Su clave se borra de este PC, y Lumbi la usa.").to_string(),
             true => say("Its key is deleted from this PC too.", "Su clave también se borra de este PC.").to_string(),
             // (Another may be signed in to from here: it is seen which one was there already.)
-            false if ai.signs_in() && !ai.ours() && crate::ai::known(ai).is_some_and(|k| k.fail.is_none()) => format!("{} · {}", state(ai), say("the one on this PC", "la de este PC")),
+            false if ai.signs_in() && !ai.ours() && crate::feeds::ai::known(ai).is_some_and(|k| k.fail.is_none()) => format!("{} · {}", state(ai), say("the one on this PC", "la de este PC")),
             false => state(ai),
         };
         self.name(name, "", 0.0, high);
@@ -323,7 +323,7 @@ impl Plan<'_> {
             Sign::App { app, .. } => (crate::say(format!("It goes by the sign-in of {app} on this PC"), format!("Usa la sesión de {app} en este PC")), vec![state(ai)]),
             Sign::Key { .. } => {
                 let safe = say("Windows keeps it in its Credential Manager. Only its end is shown again.", "La guarda Windows en su Administrador de credenciales. Solo se vuelve a ver su final.");
-                let had = crate::ai::known(ai).filter(|k| key.is_empty() && k.fail.is_none());
+                let had = crate::feeds::ai::known(ai).filter(|k| key.is_empty() && k.fail.is_none());
                 let line = match had {
                     _ if doing.lost => say("Windows didn't keep it: try again.", "Windows no la ha guardado: vuelve a intentarlo.").to_string(),
                     _ if !key.is_empty() && told_of::pasted(key).is_none() => say("That doesn't look like a key.", "Eso no parece una clave.").to_string(),
@@ -386,14 +386,14 @@ impl Plan<'_> {
 
     /// Claude's box, and Antigravity's: the account its program has on this PC, or another, signed in to in the browser by that program.
     fn offer_signed(&mut self, ai: Ai, w: f32, chosen: &Settings, doing: &Doing) -> Result<f32> {
-        let (say, pad, program, claude, name) = (crate::say::<&'static str>, self.px(18.0), crate::ai::program(ai), ai.is_claude(), ai.source().name);
-        let lumbi = crate::ai::is_for_lumbi(ai);
+        let (say, pad, program, claude, name) = (crate::say::<&'static str>, self.px(18.0), crate::feeds::ai::program(ai), ai.is_claude(), ai.source().name);
+        let lumbi = crate::feeds::ai::is_for_lumbi(ai);
         let (x, inner, here, waits, mut y) = (2.0 * pad, w - 4.0 * pad, here(ai, chosen) && !lumbi, waits(ai), 0.0);
         let (own, own_name) = (state(ai.first()), if claude { "Claude Code" } else { name });
         if here {
             let (title, line) = match &program {
                 Some(Program::Missing) if claude => (say("Claude's app", "La app de Claude"), say("What it last wrote down on this PC, with no reset times.", "Lo último que apuntó en este PC, sin la hora de reinicio.").to_string()),
-                _ if crate::ai::known(ai.first()).is_some_and(|k| k.fail.is_none()) => (own_name, crate::say(format!("The one on this PC: {own}"), format!("La de este PC: {own}"))),
+                _ if crate::feeds::ai::known(ai.first()).is_some_and(|k| k.fail.is_none()) => (own_name, crate::say(format!("The one on this PC: {own}"), format!("La de este PC: {own}"))),
                 _ => (own_name, own),
             };
             y = self.way((title, &line), Some((say("Add", "Añadir"), doing.ready(ai, chosen).then_some(Ask::Add))), (x, y, inner))?;
@@ -405,7 +405,7 @@ impl Plan<'_> {
             let sign_in = if claude { say("Sign in", "Iniciar sesión") } else { say("Sign in with Google", "Iniciar sesión con Google") };
             let (line, button) = match &program {
                 _ if waits && !claude => {
-                    let line = match crate::ai::signing() {
+                    let line = match crate::feeds::ai::signing() {
                         Some((_, Signing::Open)) => say("Opening Google's page…", "Abriendo la página de Google…"),
                         Some((_, Signing::Code)) => say("Sign in in your browser, and paste here the code it gives you.", "Inicia sesión en el navegador y pega aquí el código que te dé."),
                         _ => say("Checking the code…", "Comprobando el código…"),
@@ -446,7 +446,7 @@ fn hint_name() -> &'static str { crate::say("Name (optional), such as Work", "No
 mod tests {
     use super::super::tests::{card_of, with};
     use super::*;
-    use crate::ai::suppose;
+    use crate::feeds::ai::suppose;
     use crate::bar::sheet::{Body, Sheet, seek};
 
     fn doing(change: impl FnOnce(&mut Doing)) -> Doing {
@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn every_provider_is_the_users_or_can_be_added_and_its_box_fits() -> Result<()> {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
             let chosen = off(&["claude_cli", "openrouter", "codex_local"]);
@@ -514,7 +514,7 @@ mod tests {
 
     #[test]
     fn a_key_is_shown_as_dots_and_kept_when_it_is_added() -> Result<()> {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         let (chosen, ai) = (off(&["claude_cli"]), Ai::of("venice").unwrap());
         let mut doing = doing(|d| d.offer(Some(ai)));
         assert!(doing.add(&chosen).is_none());
@@ -533,7 +533,7 @@ mod tests {
             }
         }
         assert_eq!(doing.remove(ai, &to).unwrap(), chosen);
-        assert!(crate::ai::known(ai).is_none());
+        assert!(crate::feeds::ai::known(ai).is_none());
         assert_eq!(doing.remove(Ai::CLAUDE, &chosen).unwrap().ai_providers, []);
         Ok(())
     }
@@ -543,7 +543,7 @@ mod tests {
     /// Both ways, or the one there is, by what this PC has; and nothing to press until that is known.
     #[test]
     fn claudes_box_has_the_ways_there_are() -> Result<()> {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         let two = Ai::of("claude_cli:2").unwrap();
         let (ready, old) = (Program::Ready("2.1.355".into()), Program::Old("2.1.90".into()));
         // What there is, who is signed in, the user's; and: Claude Code's own, to sign in, its page.
@@ -578,7 +578,7 @@ mod tests {
     /// Enter is the first way, and the other once a name is being typed for it or it is the only one.
     #[test]
     fn claude_codes_own_is_the_first_way() {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         suppose(Some(Program::Ready("2.1.355".into())), None, &[Ai::CLAUDE]);
         let (none, own) = (off(&[]), off(&["claude_cli"]));
         let mut doing = doing(|d| d.offer(next(Ai::CLAUDE, &off(&[]))));
@@ -596,7 +596,7 @@ mod tests {
     /// there, seen as dots, given once and kept nowhere.
     #[test]
     fn antigravitys_box_signs_in_with_google() -> Result<()> {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         let (two, ready) = (Ai::of("antigravity:2").unwrap(), Some(Program::Ready(String::new())));
         for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
@@ -624,7 +624,7 @@ mod tests {
             assert!(asks(&acts, Ask::Give) && asks(&acts, Ask::Cancel) && words.contains(&"•".repeat(14)) && !words.iter().any(|w| w.contains("made-up")));
             assert!(goes.enter(&none) == Act::Ai(Ask::Give));
             goes.give();
-            assert!(goes.key.text().is_empty() && crate::ai::signing() == Some((two, Signing::Checks)));
+            assert!(goes.key.text().is_empty() && crate::feeds::ai::signing() == Some((two, Signing::Checks)));
             let (_, acts, _) = page(&none, &goes)?;
             assert!(!asks(&acts, Ask::Give) && asks(&acts, Ask::Cancel) && goes.line(&none).is_none());
             for how in [Ended::Closed, Ended::Failed, Ended::Code, Ended::Late] {
@@ -638,10 +638,10 @@ mod tests {
         let mut mine = Settings { lumbi_ai: "codex_local".into(), ..off(&["antigravity"]) };
         let mut goes = doing(|d| d.offer(Some(two)));
         assert!(goes.sign_in_for_lumbi() && !goes.sign_in_for_lumbi() && page(&mine, &goes)?.2.iter().any(|w| w.contains("Antigravity") && w.contains("Lumbi")));
-        while crate::ai::signing() != Some((two, Signing::Code)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
-        crate::ai::give("made-up");
-        while crate::ai::signing() != Some((two, Signing::In)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
-        assert!(crate::ai::signed_in(&mut mine) && mine.lumbi_ai == "antigravity" && mine.ai_providers == [Ai::ANTIGRAVITY, two] && mine.ai_pill() == [Ai::ANTIGRAVITY] && mine.ai_told(two) == "Antigravity Lumbi");
+        while crate::feeds::ai::signing() != Some((two, Signing::Code)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
+        crate::feeds::ai::give("made-up");
+        while crate::feeds::ai::signing() != Some((two, Signing::In)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
+        assert!(crate::feeds::ai::signed_in(&mut mine) && mine.lumbi_ai == "antigravity" && mine.ai_providers == [Ai::ANTIGRAVITY, two] && mine.ai_pill() == [Ai::ANTIGRAVITY] && mine.ai_told(two) == "Antigravity Lumbi");
         // Who comes for Lumbi is led to the one it goes by, whether or not the program's own is among theirs.
         assert_eq!([&[][..], &["antigravity"], &["codex_local"]].map(|ids| [Ai::ANTIGRAVITY, Ai::CODEX].map(|ai| to_connect(ai, &off(ids)))), [[Some(two), Some(Ai::CODEX)], [Some(two), Some(Ai::CODEX)], [Some(two), None]]);
         Ok(())
@@ -669,7 +669,7 @@ mod tests {
     /// While it goes on only that can be left; each end says why, but the user's own; and the box shuts once it is theirs.
     #[test]
     fn a_sign_in_waits_and_says_how_it_ended() -> Result<()> {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         let (two, ready) = (Ai::of("claude_cli:2").unwrap(), Some(Program::Ready("2.1.355".into())));
         for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
@@ -690,7 +690,7 @@ mod tests {
                 let (_, acts, words) = page(&off(&[]), &doing)?;
                 assert!(asks(&acts, Ask::SignIn) && ended(two).is_none_or(|why| words.contains(&why)));
                 // The box shut, it isn't said again.
-                assert!(doing.undo() && crate::ai::signing().is_none());
+                assert!(doing.undo() && crate::feeds::ai::signing().is_none());
             }
             goes.settle(&off(&["claude_cli"]));
             assert!(goes.adding == Some(two));
@@ -703,7 +703,7 @@ mod tests {
     /// It has a number of its own, a key of its own, and the name the user gave it, which can be another or none.
     #[test]
     fn another_account_of_a_provider_is_added_and_called() -> Result<()> {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         let (chosen, two) = (off(&["zai"]), Ai::of("zai:2").unwrap());
         for (language, ..) in crate::lang::measured() {
             crate::lang::choose(language);
@@ -716,7 +716,7 @@ mod tests {
             assert!(asks(&acts, Ask::Line(false)) && asks(&acts, Ask::Line(true)) && words.contains(&"Work".into()) && !words.iter().any(|w| w.contains("9z8y")));
             let mut to = doing.add(&chosen).unwrap();
             assert!(to.ai_providers == [chosen.ai_providers[0], two] && to.ai_told(two).ends_with(" Work"));
-            assert!(crate::ai::known(two).is_some() && crate::ai::known(chosen.ai_providers[0]).is_none());
+            assert!(crate::feeds::ai::known(two).is_some() && crate::feeds::ai::known(chosen.ai_providers[0]).is_none());
             // A row each; the name is changed in its own.
             let (parts, acts, words) = page(&to, &doing)?;
             assert!(parts[..2] == ["zai", "zai:2"] && asks(&acts, Ask::Rename(two)) && words.contains(&to.ai_told(two)));
@@ -727,7 +727,7 @@ mod tests {
             doing.line(&to).unwrap().clear();
             to = doing.call(&to).unwrap();
             assert!(to.ai_names.is_empty() && doing.naming.is_none() && doing.call(&to).is_none());
-            crate::ai::forget(two);
+            crate::feeds::ai::forget(two);
         }
         Ok(())
     }
@@ -735,7 +735,7 @@ mod tests {
     /// One signed in to from here is signed out if it is taken away, so it asks first; Claude Code's own goes at once.
     #[test]
     fn a_claude_signed_in_from_here_asks_before_it_goes() -> Result<()> {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         let (chosen, two) = (off(&["claude_cli", "claude_cli:2"]), Ai::of("claude_cli:2").unwrap());
         let mut doing = doing(|_| {});
         assert!(doing.remove(two, &chosen).is_none());
@@ -785,7 +785,7 @@ mod tests {
     /// With the widget off: from its card to the page, and there one is found by typing and connected; and the search leads there.
     #[test]
     fn one_is_connected_with_the_widget_off() -> Result<()> {
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         crate::lang::choose(Language::En);
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
@@ -843,7 +843,7 @@ mod tests {
     #[test]
     fn how_it_looks() -> Result<()> {
         if std::env::var_os("LUMBAK_SHOTS").is_none() { return Ok(()) }
-        let _alone = crate::ai::alone();
+        let _alone = crate::feeds::ai::alone();
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         accent::tell(&painter, &Settings::default(), true)?;
@@ -864,8 +864,8 @@ mod tests {
             crate::lang::choose(language);
             // (What is known of the made-up ones.)
             let (many, none) = (off(&MANY), off(&[]));
-            for id in ["openrouter", "deepseek", "elevenlabs"] { crate::ai::keep(Ai::of(id).unwrap(), "made-up-key-of-nobody-9z8y"); }
-            crate::ai::look(many.ai_providers.clone(), || ());
+            for id in ["openrouter", "deepseek", "elevenlabs"] { crate::feeds::ai::keep(Ai::of(id).unwrap(), "made-up-key-of-nobody-9z8y"); }
+            crate::feeds::ai::look(many.ai_providers.clone(), || ());
             std::thread::sleep(std::time::Duration::from_millis(200));
             for scale in [1.0, 1.5] {
                 let at = |name: &str| format!("{name}-{tongue}");
@@ -911,7 +911,7 @@ mod tests {
                 shot(&at("renaming-empty"), (Sheet::ACCOUNTS, &doing(|d| d.rename(other, &named))), &named, scale, &[0.0])?;
                 shot(&at("leaving-claude"), (Sheet::ACCOUNTS, &doing(|d| d.leaving = two)), &named, scale, &[0.0])?;
                 shot(&at("another-key"), (Sheet::ACCOUNTS, &doing(|d| { d.offer(Ai::of("openrouter:3")); d.key.paste("made-up-key-of-nobody-9z8y"); d.go_to(true); d.name.paste("Work"); })), &named, scale, &[500.0, 900.0])?;
-                crate::ai::look(many.ai_providers.clone(), || ());
+                crate::feeds::ai::look(many.ai_providers.clone(), || ());
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 shot(&at("key"), (Sheet::ACCOUNTS, &doing(|d| d.offer(Ai::of("zai")))), &with(&["claude_cli"]), scale, &[120.0])?;
                 let mut typed = doing(|_| {});

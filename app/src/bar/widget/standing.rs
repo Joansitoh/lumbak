@@ -54,7 +54,7 @@ impl Bar {
             }
         };
         let between = if stands { BETWEEN } else { super::BETWEEN }[first.look as usize];
-        items.iter().map(long).sum::<f32>() + self.px(between) * (items.len() - 1) as f32 + 2.0 * self.px(crate::bar::standing::air(stands))
+        items.iter().map(long).sum::<f32>() + self.px(between) * (items.len() - 1) as f32 + 2.0 * self.px(crate::bar::row::standing::air(stands))
     }
 
     /// `Bar::item`, in lines.
@@ -155,7 +155,7 @@ impl Bar {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::fit::tests::Trial;
+    use super::super::super::row::fit::tests::Trial;
     use super::*;
     use lumbak_core::settings::Settings;
 

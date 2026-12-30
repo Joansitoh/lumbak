@@ -4,7 +4,7 @@ The program asks for a newer version of itself, checks it, and changes places wi
 (`placed`): at each start, and every six hours after the last answer.
 
 **Where it asks: GitHub's list of the releases of its repository**, as the old lumbak did (`BASE` and `FROM`, at the top
-of `app/src/update.rs`). It takes the newest release its channel may have that has a file whose address is under that
+of `app/src/program/update.rs`). It takes the newest release its channel may have that has a file whose address is under that
 repository's downloads and ends in `-setup.exe`, with the SHA-256 GitHub tells of it. A draft is none; a pre-release is
 only for Nightly. The file has to have that hash and to say that version itself (`lumbak-version:1.2.3;`). There is no
 signature: GitHub over https is who is believed, and whoever can publish a release there can update everyone.
@@ -46,7 +46,7 @@ $k = [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedC
 $how = [Security.Cryptography.PbeParameters]::new('Aes256Cbc', 'SHA256', 600000)
 $k.ExportEncryptedPkcs8PrivateKeyPem((Read-Host 'Password' -MaskInput), $how) | Set-Content $file
 $q = $k.ExportParameters($false).Q
-[Convert]::ToHexString($q.X + $q.Y).ToLower()   # this is KEY, in app/src/update.rs
+[Convert]::ToHexString($q.X + $q.Y).ToLower()   # this is KEY, in app/src/program/update.rs
 ```
 
 ## A release: each time

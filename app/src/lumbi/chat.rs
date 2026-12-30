@@ -61,7 +61,7 @@ impl Lumbi {
 
     /// The person said that, typed or aloud: as it was understood.
     pub fn says(&mut self, said: &str) {
-        let now = crate::desk::now();
+        let now = crate::feeds::desk::now();
         self.tells();
         // (What this takes the place of is told as stopped before it.)
         let phase = self.task.phase();
@@ -87,7 +87,7 @@ impl Lumbi {
     pub(super) fn answers_before(&mut self, text: String, more: usize) {
         if text.is_empty() { return }
         let before = self.chats.all.turns().iter().rev().filter(|t| t.you).nth(more.saturating_sub(1)).map(|t| t.id);
-        self.puts(Turn { id: 0, you: false, text, when: crate::desk::now(), steps: Vec::new(), end: None }, before);
+        self.puts(Turn { id: 0, you: false, text, when: crate::feeds::desk::now(), steps: Vec::new(), end: None }, before);
     }
 
     /// What is told now is whole: not a question, nor what isn't all there yet.
@@ -107,7 +107,7 @@ impl Lumbi {
         let spoke = !text.is_empty();
         if spoke { self.told.clone_from(&text); }
         let (steps, end) = job.map_or((Vec::new(), None), |job| (if job.led { job.steps } else { Vec::new() }, job.end));
-        self.puts(Turn { id: 0, you: false, text, when: crate::desk::now(), steps, end }, None);
+        self.puts(Turn { id: 0, you: false, text, when: crate::feeds::desk::now(), steps, end }, None);
         // (What it answers may be known before what it was asked aloud.)
         let last = self.chats.all.turns().last().map(|t| t.id);
         if let Some(live) = self.live.as_mut().filter(|_| spoke) { live.late(last); }

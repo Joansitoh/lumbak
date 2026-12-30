@@ -3,7 +3,7 @@
 //!
 //! What it is written with stays lumbak's own, whatever the theme: nothing but the ground, the pictures and the names changes.
 use super::*;
-use crate::bar::carousel::{Carousel, On, Sizes, Told};
+use crate::bar::apps::carousel::{Carousel, On, Sizes, Told};
 use crate::bar::quick::style::{picture, worn};
 use lumbak_core::icon_look::{Rgb, Tint as Hue};
 use lumbak_core::settings::Settings;

@@ -613,7 +613,7 @@ impl Bar {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::fit::tests::Trial;
+    use super::super::super::row::fit::tests::Trial;
     use super::super::super::seen::{Seen, looked_at};
     use super::*;
     use lumbak_core::settings::{Look, Settings};

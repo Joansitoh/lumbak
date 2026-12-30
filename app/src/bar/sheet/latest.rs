@@ -142,7 +142,7 @@ pub fn edition() -> &'static str {
 
 fn title() -> String {
     if nightly() {
-        let build = crate::update::VERSION.rsplit('.').next().unwrap_or_default();
+        let build = crate::program::update::VERSION.rsplit('.').next().unwrap_or_default();
         return crate::say(format!("What's new in nightly {build}"), format!("Novedades de la nightly {build}"));
     }
     let version = edition();

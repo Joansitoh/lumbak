@@ -554,9 +554,9 @@ fn vista() -> Vec<Thing> {
             let words = [say("Documents", "Documentos"), say("Pictures", "Imágenes"), say("Music", "Música"), say("Computer", "Equipo")];
             words.into_iter().enumerate().try_for_each(|(n, what)| art.left(&art.ink.small, what, 163.0, 68.0 + 30.0 * n as f32, WHITE))
         }).into(),
-        painted([48.0, 250.0, 58.0, 58.0], (0.0, 40.0), 160, |art| crate::bar::aero::orb(art.dc, (29.0 * art.k, 29.0 * art.k, 25.0 * art.k), true, false, false)).into(),
+        painted([48.0, 250.0, 58.0, 58.0], (0.0, 40.0), 160, |art| crate::bar::looks::aero::orb(art.dc, (29.0 * art.k, 29.0 * art.k, 25.0 * art.k), true, false, false)).into(),
         // (Lit while its menu is there.)
-        painted([48.0, 250.0, 58.0, 58.0], (0.0, 0.0), OPENS - 60, |art| crate::bar::aero::orb(art.dc, (29.0 * art.k, 29.0 * art.k, 25.0 * art.k), true, true, false)).into(),
+        painted([48.0, 250.0, 58.0, 58.0], (0.0, 0.0), OPENS - 60, |art| crate::bar::looks::aero::orb(art.dc, (29.0 * art.k, 29.0 * art.k, 25.0 * art.k), true, true, false)).into(),
         pointer((330.0, 200.0), (76.0, 278.0), (OPENS - 900, OPENS - 600, OPENS + 900)),
     ]);
     all

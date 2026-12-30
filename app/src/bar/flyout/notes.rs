@@ -11,7 +11,7 @@ use super::charm::{self, Charm};
 use super::frame7;
 use super::notes7::{self, Flag};
 use super::*;
-use crate::bar::reply::{self, Answer, Rows};
+use crate::bar::main_pill::reply::{self, Answer, Rows};
 use lumbak_compose::{Roll, View};
 use lumbak_core::action_center::{Item, Key, list};
 use lumbak_core::charm::One;

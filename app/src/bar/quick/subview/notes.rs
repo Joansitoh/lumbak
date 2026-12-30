@@ -5,9 +5,9 @@
 //! Each row of the note is a piece of its own, and so is each note of the list: what is typed paints its row again, and those after it
 //! go to their places on a spring. Of a long note, or a long list, there are only the pieces near what shows.
 use super::*;
-use crate::bar::home::Spots;
+use crate::bar::main_pill::home::Spots;
 use crate::bar::start::{letter, written};
-use crate::desk::{self, Desk, Does, On, Word};
+use crate::feeds::desk::{self, Desk, Does, On, Word};
 use crate::pad;
 use lumbak_compose::{Level, Ring, Tint};
 use lumbak_core::field::{Field, Way};

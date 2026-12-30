@@ -59,7 +59,7 @@ jobs:
 
       # The version being worked towards: Cargo.toml's or, once that one is out, the last stable's
       # next patch. A nightly adds the commits so far (they always go up). The program takes it
-      # from LUMBAK_VERSION (app/src/update.rs) and says it in Settings, its entry in Windows and
+      # from LUMBAK_VERSION (app/src/program/update.rs) and says it in Settings, its entry in Windows and
       # the mark an update is checked by; the commit it was built from comes from git (app/build.rs).
       - name: Set version
         id: version

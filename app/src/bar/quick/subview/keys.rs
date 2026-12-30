@@ -3,7 +3,7 @@
 //! at once; and under it, in a line, what that does or why it can't be. What can be one is `lumbak_core::shortcut`'s; Windows is asked for
 //! them, and the keys come here, by `crate::shortcuts`. (What is pressed here is said nowhere but on the screen.)
 use super::*;
-use crate::bar::menu::{self, About, Of, Offer};
+use crate::bar::apps::menu::{self, About, Of, Offer};
 use crate::bar::widget::AMBER;
 use lumbak_core::shortcut::{self, ALT, CTRL, No, SHIFT, Shortcut, WIN};
 
@@ -492,11 +492,11 @@ mod tests {
                 t.bar.open(None)?;
             }
             let all = [Tile::Mail, Tile::Vault, Tile::Ai, Tile::Devices, Tile::Notes, Tile::Calc, Tile::Dark];
-            all.iter().for_each(|tile| crate::signs::pin(&mut state, *tile, true, None));
-            let sign = |t: &mut Seen, state: &mut State| crate::signs::sign(std::slice::from_mut(&mut t.bar), &t.painter, "\u{E839}\u{E767}", state);
+            all.iter().for_each(|tile| crate::acts::signs::pin(&mut state, *tile, true, None));
+            let sign = |t: &mut Seen, state: &mut State| crate::acts::signs::sign(std::slice::from_mut(&mut t.bar), &t.painter, "\u{E839}\u{E767}", state);
             let known = sign(&mut t, &mut state)?;
             // (What only our own panel has is on no bar of Windows' looks.)
-            let there: Vec<Tile> = (0..known.len()).filter_map(|n| crate::signs::tile(&known, n)).collect();
+            let there: Vec<Tile> = (0..known.len()).filter_map(|n| crate::acts::signs::tile(&known, n)).collect();
             assert_eq!(there, if look.flat() { vec![Tile::Dark] } else { all.to_vec() });
             looked_at(&t, &format!("tray-{look:?}-pinned"))?;
             if look.flat() {
@@ -511,9 +511,9 @@ mod tests {
             looked_at(&t, &format!("tray-{look:?}-open"))?;
             // (The panel may stand on the pill's own place: a click there puts it away.)
             assert!(matches!(t.bar.hit(x, y), Some(Hit::Tray(1))) || t.bar.hit(x, y) == Some(Hit::System) && t.bar.on_row((x, y)), "{look:?}");
-            crate::signs::pin(&mut state, Tile::Vault, false, None);
+            crate::acts::signs::pin(&mut state, Tile::Vault, false, None);
             let known = sign(&mut t, &mut state)?;
-            assert!(known.len() == 6 && !crate::signs::has(&state, Tile::Vault));
+            assert!(known.len() == 6 && !crate::acts::signs::has(&state, Tile::Vault));
         }
         Ok(())
     }

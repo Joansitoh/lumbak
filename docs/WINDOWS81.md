@@ -131,7 +131,7 @@ every look, so they are the list over the tiles in that same pane, where 8.1 had
 (Control Panel, Personalization...): the same flat colour, each app's under its name, a cross to put one away.
 The flag, and the network's and the battery's signs, open it.
 
-**The toast** (M, and D): `TOAST81` in `app/src/bar/notice.rs`, taller when it brings buttons or a box to answer in. What 8.1's was: 390 x 90, 20 px from the top, against the right edge; flat, in Start's
+**The toast** (M, and D): `TOAST81` in `app/src/bar/main_pill/notice.rs`, taller when it brings buttons or a box to answer in. What 8.1's was: 390 x 90, 20 px from the top, against the right edge; flat, in Start's
 colour, with a line of 2 px 20 % lighter; the title bold of 15 at 20 px in, two lines under it (three in all: D), the
 app's logo at the left, a small white cross; it comes from the right and goes there after 5 s (7 if it asks for it: D). Windows'
 banners are turned off in this look while new ones are shown (`quiet_banners` isn't read), as in Windows 10's.
@@ -177,12 +177,12 @@ Nothing found has a number. All **G**, and all by the compositor:
 
 | Part | Where |
 |---|---|
-| What is only paint and sizes: colours of the bar, panels, menus, names; how wide a button is; how big an icon | `Skin` (`app/src/bar/skin.rs`), a table with one entry a look: `Skin::WINDOWS10`, `Skin::WINDOWS81` |
+| What is only paint and sizes: colours of the bar, panels, menus, names; how wide a button is; how big an icon | `Skin` (`app/src/bar/looks/skin.rs`), a table with one entry a look: `Skin::WINDOWS10`, `Skin::WINDOWS81` |
 | Where each thing goes along the bar | `lumbak_core::flat::Measures`, one of each look, the same `row` |
 | Start's grid, the apps' columns | `lumbak_core::tiles`, pure, with tests |
 | The colour of a tile, of the pane and of the bar | `lumbak_core::tint`, pure, with tests |
-| The plates under an app | `app/src/bar/marks81.rs` |
-| The volume, the six tiles, Start | `app/src/bar/flyout/volume81.rs`, `flyout/charm.rs`, `app/src/bar/start81.rs` |
+| The plates under an app | `app/src/bar/looks/marks81.rs` |
+| The volume, the six tiles, Start | `app/src/bar/flyout/volume81.rs`, `flyout/charm.rs`, `app/src/bar/start/eight.rs` |
 
 A third flat look is one more entry in each table, and files for what is only its own.
 
@@ -196,7 +196,7 @@ A third flat look is one more entry in each table, and files for what is only it
 | Start (section 4) | built: the tiles, the apps by name, the search, the user's and the power's ways, the right click and run as administrator. Not there: other sizes of tiles, groups and their names, apps by date or use. A tile is dragged to another place, or onto another to make a folder (ours: 8.1 had none), which opens in the columns after it |
 | The windows' previews (section 2) | built. Their items and what is on a card (player, volume) are every look's |
 | Folders of apps on the bar (ours: 8.1 had none) | built: a button with the plates of its windows; open, a flat box of the bar's colour, with a plate around the apps that are open |
-| The toast | `app/src/bar/notice.rs`, the same card as everywhere with this look's place, size and colours |
+| The toast | `app/src/bar/main_pill/notice.rs`, the same card as everywhere with this look's place, size and colours |
 | The charms | built, with Win + C |
 | A list of networks of our own | left out for now |
 
