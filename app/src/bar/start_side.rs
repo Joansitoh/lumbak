@@ -170,6 +170,7 @@ impl Start {
     pub fn on_bar(&mut self, pins: &lumbak_core::state::State) {
         self.on_bar = pins.pins.clone();
         self.folding.all = pins.start_folders().to_vec();
+        self.sizes.clone_from(&pins.tile_sizes);
     }
 }
 

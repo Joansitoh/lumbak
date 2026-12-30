@@ -624,6 +624,7 @@ fn start_keep(bars: &mut [Bar], painter: &Painter, start: &mut Start, (pins, kee
 fn start_ordered(bar: &mut Bar, painter: &Painter, start: &mut Start, pins: &mut State, keep: Option<&std::path::Path>) -> Result<bool> {
     let Some(own) = bar.drop_pin(painter, start)? else { return Ok(false) };
     lumbak_core::state::on_start(pins, |now| (now.pins, now.folders) = (own.pins, own.folders));
+    pins.tile_sizes = own.tile_sizes;
     start.on_bar(pins);
     keep_seen(pins, keep);
     Ok(true)
@@ -4368,7 +4369,7 @@ fn run() -> Result<()> {
                                 quick::dress(spot, part, &mut chosen, &mut bars, sheet.as_mut(), &painter, None)?;
                             }
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
-                        } else if bars[i].take_pin(x, y) || bars[i].notes_press(&painter, x, y)? {
+                        } else if bars[i].take_pin(&start, x, y) || bars[i].notes_press(&painter, x, y)? {
                             SetCapture(h);
                         }
                     }

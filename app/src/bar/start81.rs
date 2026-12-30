@@ -1,5 +1,5 @@
-//! Windows 8.1's Start, for that look (docs/WINDOWS81.md, section 4): all of the screen but the bar in a dark shade of the
-//! accent, the pins as tiles in their icons' colours, and under them, by an arrow, all the apps under their letters. Both
+//! Windows 8.1's Start, for that look (docs/WINDOWS81.md, section 4): all of the screen in a dark shade of the
+//! accent, with the bar out of sight until the pointer gets to its edge (`away.rs`), the pins as tiles in their icons' colours, and under them, by an arrow, all the apps under their letters. Both
 //! go down and then across, and roll sideways. Something typed brings a pane from the right with what it finds.
 //!
 //! As with [Windows 10's](super::start10), only the layout is its own: what it shows, what is found and the icons are
@@ -55,6 +55,8 @@ const BACK: i64 = 167;
 
 const LIT: Color = Color { A: 38, ..WHITE };
 pub(super) const AROUND: Color = Color { A: 110, ..WHITE };
+/// The corner of a tile that it is made bigger by.
+const HOLD: f32 = 26.0;
 const FAINT: Color = Color { A: 168, ..WHITE };
 const LINE: Color = Color { A: 64, ..WHITE };
 const NOBODY: Color = Color { A: 255, R: 0x9A, G: 0xA3, B: 0xAB };
@@ -114,14 +116,20 @@ fn groups<'a>(names: impl Iterator<Item = &'a str>) -> Vec<(usize, usize)> {
     all
 }
 
-/// Where the pins go, `rows` of them down and then across, and how long that is with the same room at both ends.
-fn tiled(px: impl Fn(f32) -> f32, pins: usize, rows: usize) -> (Vec<Place>, f32) {
-    let (side, step, left, frame) = (px(TILE), px(TILE + GAP), px(LEFT), px(FRAME));
-    let place = |i| {
-        let (column, row) = tiles::place(i, rows);
-        Place { key: Key::Pin(i), at: Shape { x: left + step * column as f32, y: frame + step * row as f32, w: side, h: side, r: 0.0 } }
+/// Where the pins go, each as big as that, `rows` of them down and then across; and how long that is with the same room at both ends.
+fn tiled(px: impl Fn(f32) -> f32, pins: &[tiles::Size], rows: usize) -> (Vec<Place>, f32) {
+    let (gap, step, left, frame) = (px(GAP), px(TILE + GAP), px(LEFT), px(FRAME));
+    let (places, columns) = tiles::packed(pins, rows);
+    let long = |cells: usize| step * cells as f32 - gap;
+    let place = |(i, ((column, row), (w, h))): (usize, ((usize, usize), &tiles::Size))| {
+        Place { key: Key::Pin(i), at: Shape { x: left + step * column as f32, y: frame + step * row as f32, w: long((*w).into()), h: long(usize::from(*h).min(rows)), r: 0.0 } }
     };
-    ((0..pins).map(place).collect(), 2.0 * left + step * pins.div_ceil(rows) as f32 - px(GAP))
+    (places.into_iter().zip(pins).enumerate().map(place).collect(), 2.0 * left + long(columns.max(1)))
+}
+
+/// A tile as big as they come: what is on it is big too.
+fn is_big(at: Shape, side: f32) -> bool {
+    at.w > 1.5 * side && at.h > 1.5 * side
 }
 
 /// And the apps, under their letters.
@@ -253,6 +261,8 @@ pub(in crate::bar) struct Eight {
     /// What is lit, which is what Enter is for; and whether the keys took the light there.
     on: Option<Spot>,
     keyed: bool,
+    /// What a tile is made bigger by, in its corner while the pointer is on it.
+    corner: Surface,
     pub(super) pens: Pens,
     /// How many rows of tiles there are, and of apps.
     rows: [usize; 2],
@@ -342,9 +352,14 @@ impl Bar {
     pub(super) fn eight_open(&mut self, painter: &Painter, start: &mut Start, begun: Instant) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let (w, h) = (self.screen.size().0, self.ten_foot());
+        self.start_comes();
+        let (w, h) = (self.screen.size().0, self.screen.deep());
         let at = self.on_foot(h, 0.0, (w, h), 0.0);
         let body = Rise::new(painter, &self.screen, at, self.plain(Kind::Side))?;
+        // (The bar comes over it when it is called.)
+        if let Some(flat) = &self.flat {
+            body.under(&flat.ground)?;
+        }
         let all = View::new(painter, w, h)?;
         body.hold(all.visual())?;
         let (pages, room) = (all.roll()?, h - px(TOP) - px(UNDER));
@@ -430,13 +445,24 @@ impl Bar {
         aside.hold(found.view.visual())?;
         found.at.x = w - wide;
 
+        let side = px(HOLD);
+        let corner = Surface::new(painter, side as u32, side as u32)?;
+        corner.paint(|dc| {
+            // (Two short lines, as the corner of a frame.)
+            let (thick, long) = (px(2.0), px(10.0));
+            let end = side - px(6.0);
+            fill(dc, Shape { x: end - long, y: end - thick, w: long, h: thick, r: 0.0 }, WHITE)?;
+            fill(dc, Shape { x: end - thick, y: end - long, w: thick, h: long, r: 0.0 }, WHITE)
+        })?;
+        corner.visual().SetOpacity(0.0)?;
+        pins.roll.hold(corner.visual())?;
         let doors = [more, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, leaves, seek];
         let mut eight = Eight {
-            at, scale, user: String::new(), field: Field::default(), hurry: false, near: None, on: None, keyed: false, pens, rows, pins, apps, found, below: false, seeks: false, doors, lit,
+            at, scale, user: String::new(), field: Field::default(), hurry: false, near: None, on: None, keyed: false, corner, pens, rows, pins, apps, found, below: false, seeks: false, doors, lit,
             arrow, who: None, line, caret, ways: None, _still: ([sheet, field], still), aside, _pane: pane, pages, over, _all: all, body,
         };
 
-        eight.pins.set(tiled(px, start.pins.len(), rows[0]))?;
+        eight.pins.set(tiled(px, &start.sizes_of(), rows[0]))?;
         self.eight_supply(painter, start, &mut eight.pins, &eight.pens, 0.0, false)?;
         self.eight_who(painter, start, &mut eight)?;
         self.eight_apps(painter, start, &mut eight)?;
@@ -453,6 +479,7 @@ impl Bar {
 
     pub(in crate::bar) fn eight_away(&mut self, to: Option<Panel>) -> Result<()> {
         if let Some(eight) = self.eight.take_if(|_| to != Some(Panel::Start)) {
+            grid::points(grid::Pointer::Usual);
             eight.body.go()?;
             self.bin(eight);
         }
@@ -469,7 +496,7 @@ impl Bar {
 
     /// What of it is at that point of the screen's window.
     pub(in crate::bar) fn hit_eight(&self, x: f32, y: f32) -> Option<Hit> {
-        let eight = self.eight.as_ref().filter(|eight| within(eight.at, x, y))?;
+        let eight = self.eight.as_ref().filter(|eight| within(eight.at, x, y) && !self.over_start((x, y)))?;
         Some(Hit::Found(eight.pick(x - eight.at.x, y - eight.at.y).map(Pick::Eight)))
     }
 
@@ -530,12 +557,53 @@ impl Bar {
         self.eight_choose(&mut eight, None, false)?;
         start.gather(pins, &self.chosen, COLUMNS);
         start.follow(&mut eight.pins.things);
-        eight.pins.set(tiled(|v| self.px(v), start.pins.len(), eight.rows[0]))?;
+        eight.pins.set(tiled(|v| self.px(v), &start.sizes_of(), eight.rows[0]))?;
+        self.eight_resized(painter, start, &mut eight)?;
         self.start_settle(&eight.pins.places, &mut eight.pins.things)?.into_iter().for_each(|thing| self.bin(thing));
         let was = eight.pins.roll.to();
         self.eight_supply(painter, start, &mut eight.pins, &eight.pens, was, true)?;
         self.eight = Some(eight);
         Ok(())
+    }
+
+    /// The tiles that are of another size than they were are made again, and grow, or shrink, out of what they were.
+    fn eight_resized(&mut self, painter: &Painter, start: &mut Start, eight: &mut Eight) -> Result<()> {
+        for place in &eight.pins.places {
+            let Some(n) = eight.pins.things.iter().position(|t| t.key == place.key && (t.at.w, t.at.h) != (place.at.w, place.at.h)) else { continue };
+            let old = eight.pins.things.remove(n);
+            let mut thing = self.eight_thing(painter, start, &eight.pens, place)?;
+            self.eight_dress(painter, start, &mut thing, false)?;
+            if let Some(ground) = &thing.ground {
+                let (was, whole) = (Shape { x: 0.0, y: 0.0, ..old.at }, Shape { x: 0.0, y: 0.0, ..place.at });
+                for plate in [Some(&ground.plate), ground.shine.as_ref()].into_iter().flatten() {
+                    plate.put(was)?;
+                    plate.go(whole)?;
+                }
+                ground.says.iter().chain(&thing.icon).try_for_each(|on| on.enter_after(60, 0.0, 0.0))?;
+            }
+            thing.face.put(old.at.x, old.at.y)?;
+            thing.face.slide(place.at.x, place.at.y)?;
+            eight.pins.roll.hold(thing.face.visual())?;
+            eight.pins.things.push(thing);
+            old.face.leave()?;
+            self.bin(old);
+        }
+        Ok(())
+    }
+
+    /// The tile whose corner is at that point of the screen, and where that is.
+    pub(super) fn eight_corner(&self, (x, y): (f32, f32)) -> Option<(usize, Shape)> {
+        let eight = self.eight.as_ref().filter(|_| !self.over_start((x, y)) && !self.start_card())?;
+        let Some(Spot::Tile(i)) = eight.pick(x - eight.at.x, y - eight.at.y) else { return None };
+        let at = eight.pins.seen(i)?;
+        let at = Shape { x: eight.at.x + at.x, y: eight.at.y + at.y, ..at };
+        (x >= at.x + at.w - self.px(HOLD) && y >= at.y + at.h - self.px(HOLD)).then_some((i, at))
+    }
+
+    /// How many cells a tile with its first corner at `at` takes to reach that point.
+    pub(super) fn eight_cells(&self, at: Shape, (x, y): (f32, f32)) -> tiles::Size {
+        let of = |far: f32| (far / self.px(TILE + GAP)).round().clamp(1.0, f32::from(tiles::MOST)) as u8;
+        (of(x - at.x), of(y - at.y))
     }
 
     /// The light goes about that tile, or out. (start_folder.rs)
@@ -589,10 +657,10 @@ impl Bar {
     }
 
     /// How big the picture of a thing is, and the colour it gives it: the accent's, while it isn't here or has none.
-    fn eight_tint(&self, start: &mut Start, key: Key) -> (f32, Color) {
+    fn eight_tint(&self, start: &mut Start, key: Key, at: Shape) -> (f32, Color) {
         let (app, side) = match key {
             Key::Pin(_) | Key::In(_) => match start.pin(key).filter(|p| !folders::is(&p.0)) {
-                Some(pin) => (pin.0.clone(), self.px(PICTURE)),
+                Some(pin) => (pin.0.clone(), self.px(if is_big(at, self.px(TILE)) { 2.0 * PICTURE } else { PICTURE })),
                 None => return (0.0, self.link()),
             },
             Key::Thing(i) => (super::found::pictured(start.entry(i)), self.px(SMALL)),
@@ -606,7 +674,7 @@ impl Bar {
 
     /// What goes in that place, with its words painted and its ground under where its picture goes.
     pub(super) fn eight_thing(&self, painter: &Painter, start: &mut Start, pens: &Pens, place: &Place) -> Result<Thing> {
-        let (at, tint) = (place.at, self.eight_tint(start, place.key).1);
+        let (at, tint) = (place.at, self.eight_tint(start, place.key, place.at).1);
         let made = |w: f32, h: f32| -> Result<Thing> {
             let face = Surface::new(painter, w as u32, h as u32)?;
             face.place(at.x, at.y)?;
@@ -672,7 +740,7 @@ impl Bar {
             return Ok(());
         }
         let Some(ground) = thing.ground.as_ref().filter(|_| thing.icon.is_none()) else { return Ok(()) };
-        let (side, tint) = self.eight_tint(start, thing.key);
+        let (side, tint) = self.eight_tint(start, thing.key, thing.at);
         let at = ground.plate.to();
         let Some(icon) = self.icon_of(painter, start, thing.key, side)? else { return Ok(()) };
         icon.place(at.x + (at.w - side) / 2.0, at.y + (at.h - side) / 2.0)?;
@@ -692,10 +760,25 @@ impl Bar {
         if was == to {
             return Ok(());
         }
+        self.eight_corners(eight)?;
         if let Some(was) = was.filter(|was| to.is_none_or(|to| std::mem::discriminant(&to) != std::mem::discriminant(was))) {
             eight.light(was, false)?;
         }
         to.map_or(Ok(()), |to| eight.light(to, true))
+    }
+
+    /// The lit tile's corner says that it can be pulled, or none does.
+    fn eight_corners(&self, eight: &Eight) -> Result<()> {
+        let at = match eight.on {
+            Some(Spot::Tile(i)) if !eight.keyed => eight.pins.places.get(i).map(|p| p.at),
+            _ => None,
+        };
+        let Some(at) = at else { return eight.corner.fade_after(0, 0.0) };
+        let all = eight.pins.roll.visual().Children()?;
+        all.Remove(eight.corner.visual())?;
+        all.InsertAtTop(eight.corner.visual())?;
+        eight.corner.put(at.x + at.w - self.px(HOLD), at.y + at.h - self.px(HOLD))?;
+        eight.corner.fade_after(0, 0.8)
     }
 
     /// The ways of that button show, or none do.
@@ -967,9 +1050,11 @@ impl Bar {
     /// The pointer moved, or left. What it is on is lit; on nothing, nothing is, but what the keys chose and the best
     /// that was found.
     pub(super) fn eight_point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
+        let corner = at.is_some_and(|at| self.eight_corner(at).is_some());
         let Some(mut eight) = self.eight.take_if(|eight| eight.near != at) else { return Ok(()) };
+        grid::points(if corner { grid::Pointer::Corner } else { grid::Pointer::Usual });
         eight.near = at;
-        let over = at.filter(|(x, y)| within(eight.at, *x, *y)).and_then(|(x, y)| eight.pick(x - eight.at.x, y - eight.at.y)).filter(|spot| *spot != Spot::Shut);
+        let over = at.filter(|(x, y)| within(eight.at, *x, *y) && !self.over_start((*x, *y))).and_then(|(x, y)| eight.pick(x - eight.at.x, y - eight.at.y)).filter(|spot| *spot != Spot::Shut);
         if over.is_some() {
             self.eight_choose(&mut eight, over, false)?;
         } else if !eight.keyed {
@@ -991,6 +1076,13 @@ impl Bar {
     fn eight_do(&mut self, painter: &Painter, start: &mut Start, eight: &mut Eight, spot: Spot, keyed: bool) -> Result<Option<Ask>> {
         match spot {
             Spot::Tile(_) | Spot::App(_) | Spot::Found(_) => {
+                // (On a big folder's, an app of it is there to be clicked.)
+                if let (Spot::Tile(i), Some((x, y)), false) = (spot, eight.near, keyed)
+                    && let (Some(on), Some(place)) = (eight.pins.seen(i), eight.pins.places.get(i))
+                    && let Some(app) = self.tile_app(start, place.key, on, (x - eight.at.x, y - eight.at.y))
+                {
+                    return Ok(Some(Ask::Start(app)));
+                }
                 return Ok(eight.strip(spot).and_then(|(strip, i, _)| match strip.places.get(i)?.key {
                     key @ (Key::Pin(_) | Key::In(_)) => start.starts(key),
                     Key::Thing(i) => Some(start.opens(i)),
@@ -1148,7 +1240,7 @@ mod tests {
 
     #[test]
     fn tiles_go_down_and_then_across() {
-        let (places, long) = tiled(|v| v, 5, 3);
+        let (places, long) = tiled(|v| v, &[(1, 1); 5], 3);
         assert_eq!([places[2].at, places[3].at].map(|at| (at.x, at.y)), [(120.0, 3.0 + 320.0), (280.0, 3.0)]);
         assert_eq!(long, 120.0 + 310.0 + 120.0);
     }

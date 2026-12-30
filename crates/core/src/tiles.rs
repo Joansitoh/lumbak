@@ -7,9 +7,45 @@ pub fn rows(high: f32, step: f32, gap: f32, most: usize) -> usize {
     (((high + gap) / step).max(1.0) as usize).min(most)
 }
 
-/// The column and the row of number `n`.
-pub fn place(n: usize, rows: usize) -> (usize, usize) {
-    (n / rows, n % rows)
+/// How many columns and rows a tile takes.
+pub type Size = (u8, u8);
+/// The most of either.
+pub const MOST: u8 = 2;
+
+/// The column and the row of the first cell of each, in order: each goes in the first place where it fits, down and then across, so a
+/// small one fills what a big one left. And how many columns that is.
+pub fn packed(sizes: &[Size], rows: usize) -> (Vec<(usize, usize)>, usize) {
+    // (A column each, a flag for each of its rows. None has as many as 32.)
+    let (mut taken, mut first) = (Vec::<u32>::new(), 0);
+    let mut put = |&(w, h): &Size| {
+        let (w, h) = (usize::from(w.max(1)), usize::from(h.max(1)).min(rows));
+        let mask = (1u32 << h) - 1;
+        let free = |taken: &[u32], x: usize, y: usize| (x..x + w).all(|x| taken.get(x).is_none_or(|column| column & (mask << y) == 0));
+        while taken.get(first).is_some_and(|column| *column == (1u32 << rows) - 1) {
+            first += 1;
+        }
+        let (x, y) = (first..).find_map(|x| (0..=rows - h).find(|y| free(&taken, x, *y)).map(|y| (x, y))).unwrap_or_default();
+        taken.resize(taken.len().max(x + w), 0);
+        taken[x..x + w].iter_mut().for_each(|column| *column |= mask << y);
+        (x, y)
+    };
+    let places = sizes.iter().map(&mut put).collect();
+    (places, taken.len())
+}
+
+/// As `state.toml` has them, a line for each that isn't the usual size: "2x1 the app". A line that makes no sense is left out.
+pub fn lines(sizes: &[(String, Size)]) -> Vec<String> {
+    sizes.iter().map(|(app, (w, h))| format!("{w}x{h} {app}")).collect()
+}
+
+pub fn from_lines(lines: &[String]) -> Vec<(String, Size)> {
+    let read = |line: &String| {
+        let (size, app) = line.split_once(' ')?;
+        let (w, h) = size.split_once('x')?;
+        let of = |v: &str| v.parse().ok().filter(|v| (1..=MOST).contains(v));
+        Some((app.to_string(), (of(w)?, of(h)?))).filter(|one| !one.0.is_empty())
+    };
+    lines.iter().filter_map(read).collect()
 }
 
 /// Something of the apps' columns: the letter over a group, by its place among them; or an app, by its place among all.
@@ -55,7 +91,32 @@ mod tests {
 
     #[test]
     fn tiles_go_down_and_then_across() {
-        assert_eq!([0, 2, 3, 7].map(|n| place(n, 3)), [(0, 0), (0, 2), (1, 0), (2, 1)]);
+        let (all, columns) = packed(&[(1, 1); 8], 3);
+        assert_eq!(([0, 2, 3, 7].map(|n| all[n]), columns), ([(0, 0), (0, 2), (1, 0), (2, 1)], 3));
+    }
+
+    #[test]
+    fn a_big_one_takes_its_cells_and_the_small_ones_fill_what_it_leaves() {
+        let (all, columns) = packed(&[(1, 1), (1, 1), (2, 2), (1, 1), (2, 1)], 3);
+        assert_eq!((all, columns), (vec![(0, 0), (0, 1), (1, 0), (0, 2), (1, 2)], 3));
+        // Higher than there are rows, it is as high as they are; and none is over another.
+        assert_eq!(packed(&[(2, 2), (1, 1)], 1), (vec![(0, 0), (2, 0)], 3));
+        let sizes: Vec<Size> = (0..40).map(|n| (1 + n % 2, 1 + (n / 3) % 2)).collect();
+        for rows in 1..7 {
+            let (all, columns) = packed(&sizes, rows);
+            let mut cells: Vec<_> = all.iter().zip(&sizes).flat_map(|(at, size)| (0..usize::from(size.0)).flat_map(move |x| (0..usize::from(size.1).min(rows)).map(move |y| (at.0 + x, at.1 + y)))).collect();
+            let many = cells.len();
+            cells.sort_unstable();
+            cells.dedup();
+            assert!(cells.len() == many && cells.iter().all(|(x, y)| *x < columns && *y < rows));
+        }
+    }
+
+    #[test]
+    fn sizes_are_written_and_read_back() {
+        let sizes = vec![(r"C:\Program Files\a b.exe".to_string(), (2, 1)), ("folder:3".into(), (2, 2))];
+        assert_eq!(from_lines(&lines(&sizes)), sizes);
+        assert!(from_lines(&["", "2x2", "3x1 a", "0x1 a", "x a", "2x2 "].map(String::from)).is_empty());
     }
 
     #[test]

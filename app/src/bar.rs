@@ -1747,7 +1747,9 @@ impl Bar {
 
     /// The pointer is there, or gone: the light goes under that app.
     pub fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
-        self.nears(at);
+        if self.nears(at) {
+            self.lay()?;
+        }
         let moved = std::mem::replace(&mut self.pointer, at) != at;
         self.over_talk(at)?;
         if self.menu.is_some() {

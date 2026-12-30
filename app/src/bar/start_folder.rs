@@ -36,6 +36,7 @@ const TURN: u32 = 160;
 const OURS: f32 = 40.0;
 const TEN: f32 = 56.0;
 const EIGHT: f32 = 88.0;
+const BIGGEST: f32 = 230.0;
 const UP: f32 = 6.0;
 /// When the face is there again, in ms: as the card gets there; and once a pin that goes into a closed one is on it.
 const BACK: u32 = 80;
@@ -66,6 +67,8 @@ pub(super) struct Folding {
 #[derive(Default)]
 pub(in crate::bar) struct Held {
     pub(super) hand: Option<Hand>,
+    /// A tile of Windows 8.1's by its corner.
+    pub(super) sizing: Option<super::pins::Sizing>,
     card: Option<Card>,
 }
 
@@ -308,12 +311,27 @@ impl Bar {
     /// Where a folder's face is on a pin that is there.
     fn folder_face(&self, at: Shape) -> Shape {
         let (side, up) = match () {
-            _ if self.windows81() => (self.px(EIGHT), self.px(UP)),
+            // (On a big tile it is big too, and so are the icons on it: each starts its app.)
+            _ if self.windows81() => (if self.folder_big(at) { self.px(BIGGEST) } else { self.px(EIGHT) }, self.px(UP)),
             _ if self.ten_look() => (self.px(TEN), self.px(UP)),
             _ => (self.px(OURS), at.h / 2.0 - self.px(8.0 + OURS / 2.0)),
         };
         let r = if self.ten_look() { 0.0 } else { side * folder_face::ROUND };
         Shape { x: at.x + ((at.w - side) / 2.0).round(), y: at.y + ((at.h - side) / 2.0 - up).round(), w: side, h: side, r }
+    }
+
+    fn folder_big(&self, at: Shape) -> bool {
+        self.windows81() && at.w.min(at.h) > 1.5 * self.px(start81::TILE)
+    }
+
+    /// The app of that folder whose icon, on its big tile at `at`, is at that point.
+    pub(super) fn tile_app(&self, start: &Start, key: Key, at: Shape, (x, y): (f32, f32)) -> Option<String> {
+        let folder = start.folder(key).filter(|_| self.folder_big(at))?;
+        let on = |n: usize| {
+            let icon = self.folder_mini(at, n);
+            x >= icon.x && x < icon.x + icon.w && y >= icon.y && y < icon.y + icon.h
+        };
+        folders::inside(folder).take(FACE).enumerate().find(|(n, _)| on(*n)).map(|(_, app)| app.to_string())
     }
 
     /// And where on that is the small icon of the `n`th of its apps; past those that show, its middle.
@@ -330,7 +348,7 @@ impl Bar {
             return Ok(true);
         }
         let face = self.folder_face(thing.at);
-        let (side, px, worn) = (face.w as u32, self.pin_side() as u32, self.chosen.icons_in_start);
+        let (side, px, worn) = (face.w as u32, if self.folder_big(thing.at) { self.folder_mini(thing.at, 0).w } else { self.pin_side() } as u32, self.chosen.icons_in_start);
         // (Those its apps have on the card are read too: they go there at once.)
         folders::inside(&folder).for_each(|app| _ = start.icons.ask(app, self.card_side() as u32, worn));
         let apps: Vec<&str> = folders::inside(&folder).take(FACE).collect();
@@ -986,7 +1004,7 @@ mod tests {
         /// That is dragged there, held so long, and let go; `seen`: with it in the hand it is looked at.
         fn drag(&mut self, key: Key, to: (f32, f32), hold: bool, seen: &str) -> Result<()> {
             let from = self.middle(key);
-            assert!(self.seen.bar.take_pin(from.0, from.1), "{}", self.name);
+            assert!(self.seen.bar.take_pin(&self.start, from.0, from.1), "{}", self.name);
             for n in 1..=12 {
                 let on = |a: f32, b: f32| a + (b - a) * n as f32 / 12.0;
                 assert!(self.seen.bar.drag_pin(&self.seen.painter, &mut self.start, (on(from.0, to.0), on(from.1, to.1)))?);
@@ -1194,6 +1212,66 @@ mod tests {
     #[test]
     fn one_among_windows_81s_tiles() -> Result<()> {
         play("81", of(Look::Windows81, StartMenu::Tile))
+    }
+
+    /// A tile of Windows 8.1's is pulled by its corner: it takes two columns, or two of each, and the rest make room; a big folder's icons
+    /// start their apps, and the rest of it opens it. And that Start has all the screen, with the bar there only for the pointer.
+    #[test]
+    fn a_tile_is_made_bigger_by_its_corner() -> Result<()> {
+        let mut t = Tried::new("sizes", of(Look::Windows81, StartMenu::Tile), false, 1.0, WHOLE)?;
+        let (step, all) = (t.pins()[1].at.y - t.pins()[0].at.y, t.seen.bar.start_at().unwrap());
+        assert_eq!((all.w, all.h), WHOLE);
+        let from = |t: &Tried| t.seen.bar.pins_lane().unwrap().from();
+        let mut pull = |t: &mut Tried, key: Key, by: (f32, f32), name: &str| -> Result<Shape> {
+            let (at, (x, y)) = (t.pins().iter().find(|p| p.key == key).unwrap().at, from(t));
+            let corner = (x + at.x + at.w - 6.0, y + at.y + at.h - 6.0);
+            t.seen.bar.point(Some(corner))?;
+            t.look(&format!("{name}-0"))?;
+            assert!(grid::widens() && t.seen.bar.take_pin(&t.start, corner.0, corner.1));
+            for n in 1..=6 {
+                let to = (corner.0 + by.0 * n as f32 / 6.0, corner.1 + by.1 * n as f32 / 6.0);
+                assert!(t.seen.bar.drag_pin(&t.seen.painter, &mut t.start, to)?);
+            }
+            t.half(&format!("{name}-1"))?;
+            let own = t.seen.bar.drop_pin(&t.seen.painter, &mut t.start)?.unwrap();
+            assert_eq!(own.pins, t.pins.pins);
+            t.pins.tile_sizes = own.tile_sizes;
+            t.look(&format!("{name}-2"))?;
+            Ok(t.pins().iter().find(|p| p.key == key).unwrap().at)
+        };
+        let side = t.pins()[0].at.w;
+        let big = pull(&mut t, Key::Pin(1), (step, step), "folder")?;
+        assert_eq!((big.w, big.h), (step + side, step + side));
+        let wide = pull(&mut t, Key::Pin(0), (step, 10.0), "app")?;
+        assert_eq!((wide.w, wide.h), (step + side, side));
+        assert_eq!(t.pins.tile_sizes.len(), 2);
+        let places = t.pins();
+        for (n, a) in places.iter().enumerate() {
+            assert!(places[n + 1..].iter().all(|b| a.at.x + a.at.w <= b.at.x || b.at.x + b.at.w <= a.at.x || a.at.y + a.at.h <= b.at.y || b.at.y + b.at.h <= a.at.y), "none is over another");
+        }
+        // Its second icon is its second app; the rest of it is the folder.
+        let (at, (x, y)) = (places[1].at, from(&t));
+        let icon = t.seen.bar.folder_mini(at, 1);
+        assert_eq!(t.press((x + icon.x + icon.w / 2.0, y + icon.y + icon.h / 2.0))?, Some(Ask::Start(Seen::app(2))));
+        assert!(t.press((x + at.x + 8.0, y + at.y + at.h - 60.0))?.is_none() && t.open() == 5);
+        t.look("open")?;
+        t.key(ESC)?;
+        // Small again, it is forgotten.
+        pull(&mut t, Key::Pin(1), (-step, -step), "small")?;
+        assert_eq!(t.pins.tile_sizes.len(), 1);
+        // The bar is out until the pointer gets to its edge, and while it is on it.
+        let foot = |t: &Tried| t.seen.bar.screen.deep() - t.seen.bar.screen.lay(t.seen.bar.ground()).y;
+        assert!(foot(&t) <= 0.0);
+        t.seen.bar.point(Some((500.0, WHOLE.1 - 1.0)))?;
+        t.look("called")?;
+        assert!(foot(&t) > 0.0 && !matches!(t.seen.bar.hit(500.0, WHOLE.1 - 10.0), Some(Hit::Found(_))));
+        t.seen.bar.point(Some((500.0, WHOLE.1 - 20.0)))?;
+        assert!(foot(&t) > 0.0);
+        t.seen.bar.point(Some((500.0, WHOLE.1 - 90.0)))?;
+        assert!(foot(&t) <= 0.0);
+        t.seen.bar.open(None)?;
+        assert!(foot(&t) > 0.0);
+        Ok(())
     }
 
     /// Windows 7's list has each app by itself, and Vista's.

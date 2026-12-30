@@ -24,6 +24,8 @@ pub struct State {
     pub start: Option<Vec<String>>,
     /// And its own folders, which go with those: while they are the bar's, so are the folders ([`State::start_folders`]).
     pub start_folders: Vec<Folder>,
+    /// How big the tiles of a Start that has them are, those that aren't of the usual size: the app, or the folder whatever it holds.
+    pub tile_sizes: Vec<(String, crate::tiles::Size)>,
     /// Those of Windows' own Start as last read, in its order, which follow them (`crate::start_pins`): each app's key, and
     /// the program it starts, which the bar may know it by; or the key again. None while the option is off.
     pub windows: Vec<(String, String)>,
@@ -129,7 +131,7 @@ impl State {
         let start_folders = folders("start_folder_", "start_folders");
         let folders = folders("folder_", "folders");
         let windows = own_icons::from_lines(t.list("windows_start").unwrap_or_default());
-        let mut s = State { pins: list("pins"), start, start_folders, windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), tray_gone: list("tray_gone"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), calendar_folded: t.flag("calendar_folded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), update_sought: t.int("update_sought").unwrap_or(0), update_told: t.text("update_told").unwrap_or_default().to_string(), news_seen: t.text("news_seen").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false), admin_told: t.flag("admin_told").unwrap_or(false), talk_muted: list("talk_muted"), vault_make: t.text("vault_make").unwrap_or_default().to_string(), float: Float::from_line(t.flag("player_free").unwrap_or(false), t.list("player_at").unwrap_or_default()), vault: Float::from_line(false, t.list("vault_at").unwrap_or_default()), mail_marks: t.list("mail_told").unwrap_or_default().iter().map(|line| mark_from(line)).collect() };
+        let mut s = State { pins: list("pins"), start, start_folders, tile_sizes: crate::tiles::from_lines(t.list("tile_sizes").unwrap_or_default()), windows, windows_off: list("windows_start_off"), folders, tray_shown: list("tray_shown"), tray_hidden: list("tray_hidden"), tray_gone: list("tray_gone"), icons: own_icons::from_lines(t.list("app_icons").unwrap_or_default()), plain: list("plain_icons"), looks: own_icons::looks(t.list("icon_looks").unwrap_or_default()), tiles_unfolded: t.flag("tiles_unfolded").unwrap_or(false), calendar_folded: t.flag("calendar_folded").unwrap_or(false), update_asked: t.int("update_asked").unwrap_or(0), update_tried: t.text("update_tried").unwrap_or_default().to_string(), update_sought: t.int("update_sought").unwrap_or(0), update_told: t.text("update_told").unwrap_or_default().to_string(), news_seen: t.text("news_seen").unwrap_or_default().to_string(), welcomed: t.flag("welcomed").unwrap_or(false), moved: t.flag("moved").unwrap_or(false), admin_told: t.flag("admin_told").unwrap_or(false), talk_muted: list("talk_muted"), vault_make: t.text("vault_make").unwrap_or_default().to_string(), float: Float::from_line(t.flag("player_free").unwrap_or(false), t.list("player_at").unwrap_or_default()), vault: Float::from_line(false, t.list("vault_at").unwrap_or_default()), mail_marks: t.list("mail_told").unwrap_or_default().iter().map(|line| mark_from(line)).collect() };
         s.tidy();
         s
     }
@@ -159,6 +161,9 @@ impl State {
         if !on_start.is_empty() {
             all.extend(on_start.iter().map(String::as_str).zip(self.start_folders.iter().map(|f| list(&f.apps))));
             all.push(("start_folders", Value::List(self.start_folders.iter().map(Folder::line).collect())));
+        }
+        if !self.tile_sizes.is_empty() {
+            all.push(("tile_sizes", Value::List(crate::tiles::lines(&self.tile_sizes))));
         }
         all.extend([("windows_start", Value::List(own_icons::lines(&self.windows))), ("windows_start_off", list(&self.windows_off))]);
         all.extend(names.iter().map(String::as_str).zip(self.folders.iter().map(|f| list(&f.apps))));
@@ -381,7 +386,7 @@ mod tests {
         let dir = store::default_dir().join("state");
         _ = std::fs::remove_dir_all(&dir);
         assert_eq!(State::load(&dir), State::default());
-        let mut s = State { pins: keys(&[r"shell:AppsFolder\Some.App_x!App", r"C:\Año\a.exe"]), tray_shown: keys(&["7820AE73-23E3-4229-82C1-E41CB67D5B9C"]), tray_hidden: keys(&[r"C:\t.exe:3"]), tray_gone: keys(&[r"C:\u.exe:1"]), windows: vec![("Acme.A".into(), r"C:\a.exe".into()), ("x".into(), "x".into())], windows_off: keys(&["x"]), icons: vec![(r"C:\Año\a.exe".into(), r"D:\a.png".into())], plain: keys(&["MSEdge"]), looks: vec![("MSEdge".into(), IconLook { glow: 30, ..IconLook::NONE })], tiles_unfolded: true, calendar_folded: true, update_asked: 1_800_000_000, update_sought: 1_800_000_060, update_tried: "1.2.3".into(), update_told: "1.2.4".into(), welcomed: true, moved: true, talk_muted: keys(&[r"microphone|C:\Año\a.exe"]), mail_marks: vec![Some(Mark { valid: 1_797_868_506, last: 4_294_967_295 }), None, Some(Mark { valid: 1, last: 0 })], ..State::default() };
+        let mut s = State { pins: keys(&[r"shell:AppsFolder\Some.App_x!App", r"C:\Año\a.exe"]), tray_shown: keys(&["7820AE73-23E3-4229-82C1-E41CB67D5B9C"]), tray_hidden: keys(&[r"C:\t.exe:3"]), tray_gone: keys(&[r"C:\u.exe:1"]), tile_sizes: vec![(r"C:\Año\a.exe".into(), (2, 2))], windows: vec![("Acme.A".into(), r"C:\a.exe".into()), ("x".into(), "x".into())], windows_off: keys(&["x"]), icons: vec![(r"C:\Año\a.exe".into(), r"D:\a.png".into())], plain: keys(&["MSEdge"]), looks: vec![("MSEdge".into(), IconLook { glow: 30, ..IconLook::NONE })], tiles_unfolded: true, calendar_folded: true, update_asked: 1_800_000_000, update_sought: 1_800_000_060, update_tried: "1.2.3".into(), update_told: "1.2.4".into(), welcomed: true, moved: true, talk_muted: keys(&[r"microphone|C:\Año\a.exe"]), mail_marks: vec![Some(Mark { valid: 1_797_868_506, last: 4_294_967_295 }), None, Some(Mark { valid: 1, last: 0 })], ..State::default() };
         let area = |left, top, right, bottom| Area { left, top, right, bottom };
         s.float = Float { on: true, at: Some(Place { area: area(-900, 40, -540, 620), monitor: area(-1920, 0, 0, 1080), dpi: 144, ..Place::default() }) };
         s.vault = Float { on: false, ..s.float.clone() };

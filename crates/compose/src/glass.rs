@@ -740,6 +740,11 @@ impl Glass {
         all.InsertBelow(&self.body, over)
     }
 
+    /// All of it, as what it is in has it.
+    pub(crate) fn top(&self) -> &ContainerVisual {
+        &self.body
+    }
+
     /// Over all there is on its screen, with the row it slides in if it is in one.
     pub fn raise(&self) -> Result<()> {
         for one in [Some(&self.body), self.slide.get().map(|s| s.holder())].into_iter().flatten() {

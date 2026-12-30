@@ -35,6 +35,8 @@ pub(super) struct Away {
     read: Option<u32>,
     /// A trial's: who has the monitor, in place of whoever has it.
     made_up: Option<Monitor>,
+    /// Windows 8.1's Start has all of the screen, and the pointer has called the bar, or was on it as that opened.
+    called: bool,
     /// The window that shows is there. (It goes only when the pills have.)
     up: bool,
     /// It goes and doesn't come back: bars of another look or language, or at another edge, come in its place.
@@ -97,12 +99,31 @@ impl Bar {
         self.away.hide.out() || self.away.over
     }
 
-    /// The pointer is there, or gone.
-    pub(super) fn nears(&mut self, at: Option<(f32, f32)>) {
+    /// Start has the bar's place too, as Windows 8.1's does: it is past the edge until the pointer gets there.
+    fn covered(&self) -> bool {
+        self.start_covers() && !self.away.called
+    }
+
+    /// Start, which has all of the screen, is about to open: the bar stays while the pointer is still on it.
+    pub(super) fn start_comes(&mut self) {
+        self.away.called = self.away.near;
+    }
+
+    /// Whether that point is the bar's, with Start all over the screen.
+    pub(super) fn over_start(&self, at: (f32, f32)) -> bool {
+        self.away.called && self.screen.point(at).1 >= self.screen.deep() - self.px(self.lift + self.high())
+    }
+
+    /// The pointer is there, or gone. True: the bar has to come over Start for it, or leave.
+    pub(super) fn nears(&mut self, at: Option<(f32, f32)>) -> bool {
+        let line = if self.away.called { self.px(self.lift + self.high()) } else { LINE as f32 };
+        let called = self.start_covers() && (self.menu.is_some() && self.away.called || at.is_some_and(|at| self.screen.point(at).1 >= self.screen.deep() - line));
+        let turns = std::mem::replace(&mut self.away.called, called) != called && self.start_covers();
         self.away.near = at.is_some();
         if at != self.away.still {
             self.away.still = None;
         }
+        turns
     }
 
     /// The card is being read over a full-screen app: the pointer is on it, or on the bar that came with it.
@@ -229,7 +250,7 @@ impl Bar {
 
     /// How much further towards the edge than their place the pills are.
     pub(super) fn sunk(&self) -> f32 {
-        if self.out() { self.px(self.lift + self.high() + SHADOW) } else { 0.0 }
+        if self.out() || self.covered() { self.px(self.lift + self.high() + SHADOW) } else { 0.0 }
     }
 
     /// How deep the strip is that maximised windows must leave free, in px of the screen. A bar that

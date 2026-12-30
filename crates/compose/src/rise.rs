@@ -59,6 +59,13 @@ impl Rise {
         Ok(Rise { place, clip, body, edge: screen.edge, numbers: None })
     }
 
+    /// Under that glass, which was there before.
+    pub fn under(&self, over: &crate::Glass) -> Result<()> {
+        let all = self.place.Parent()?.Children()?;
+        all.Remove(&self.place)?;
+        all.InsertBelow(&self.place, over.top())
+    }
+
     /// It comes down from the top edge: what is next to the bar is its top.
     pub fn hangs(&self) -> bool {
         self.edge == Edge::Top

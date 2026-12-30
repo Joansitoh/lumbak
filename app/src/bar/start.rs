@@ -202,6 +202,8 @@ pub struct Start {
     /// The bar's pins ([`Start::on_bar`]).
     on_bar: Vec<String>,
     folding: folder::Folding,
+    /// How big the tiles are that aren't of the usual size (`State::tile_sizes`).
+    sizes: Vec<(String, lumbak_core::tiles::Size)>,
     /// Windows 10's tiles are not pins: with none, the usual apps are lent to them.
     pub(super) lent: bool,
     /// The user's folders and last files, for the blocks that have them.
@@ -220,7 +222,7 @@ pub struct Start {
 impl Start {
     pub fn new(data: PathBuf, tell: [fn(); 2], timing: bool) -> Self {
         let started = Started::load(&data);
-        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, on_bar: Vec::new(), folding: Default::default(), lent: false, near: Default::default(), shows: true, icons: Icons::new(), big: 0, hunt: Default::default(), tell, timing }
+        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, on_bar: Vec::new(), folding: Default::default(), sizes: Vec::new(), lent: false, near: Default::default(), shows: true, icons: Icons::new(), big: 0, hunt: Default::default(), tell, timing }
     }
 
     /// For tests: one that knows no app, and never looks for those of the PC.
@@ -1885,6 +1887,11 @@ impl Bar {
     }
 
     /// The pointer moved, with the menu open or not: what it is on is chosen.
+    /// Windows 8.1's is open, which has all of the screen.
+    pub(super) fn start_covers(&self) -> bool {
+        self.eight.is_some()
+    }
+
     pub(super) fn point_start(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         if self.start_card() {
             return self.card_point(at);

@@ -8,6 +8,7 @@ use super::*;
 use lumbak_core::folders::{self, HOLD, Over};
 use lumbak_core::order;
 use lumbak_core::state::State;
+use lumbak_core::tiles;
 
 /// Over what a pin that is held there goes in with.
 const RING: Color = Color { A: 60, ..WHITE };
@@ -27,6 +28,14 @@ pub(super) struct Hand {
     own: State,
     /// Over the middle of which it waits, since when, and the light on that.
     onto: Option<(String, Instant, Plate)>,
+}
+
+/// A tile whose corner is in the hand (`start81.rs`): which, where it was, and where the button went down.
+pub(super) struct Sizing {
+    app: String,
+    at: Shape,
+    from: (f32, f32),
+    moves: bool,
 }
 
 /// What one that is dragged asks for.
@@ -87,6 +96,27 @@ impl Start {
         self.pins[..self.pinned].iter().map(|p| p.0.clone()).collect()
     }
 
+    /// How big each pin's tile is.
+    pub(super) fn sizes_of(&self) -> Vec<tiles::Size> {
+        self.pins.iter().map(|pin| self.sizes.iter().find(|one| one.0.eq_ignore_ascii_case(folders::own(&pin.0))).map_or((1, 1), |one| one.1)).collect()
+    }
+
+    /// That one is to be as big as that. Whether it was of another size.
+    fn sized(&mut self, app: &str, to: tiles::Size) -> bool {
+        let was = self.sizes.iter().position(|one| one.0.eq_ignore_ascii_case(app));
+        if was.map_or((1, 1), |n| self.sizes[n].1) == to {
+            return false;
+        }
+        was.map(|n| self.sizes.remove(n));
+        // (Those that are pinned no more are forgotten with it.)
+        let pins = &self.pins;
+        self.sizes.retain(|one| pins.iter().any(|pin| folders::own(&pin.0).eq_ignore_ascii_case(&one.0)));
+        if to != (1, 1) {
+            self.sizes.push((app.to_string(), to));
+        }
+        true
+    }
+
     /// Where that one is now: one of them, or of the open folder's.
     fn place_of(&self, held: &str) -> Option<Key> {
         let there = |p: &(String, String)| p.0.eq_ignore_ascii_case(held);
@@ -96,11 +126,16 @@ impl Start {
 
 impl Bar {
     /// The button went down there. If that is a pin of the Start menu, it may be about to be dragged. Whether it is.
-    pub fn take_pin(&mut self, x: f32, y: f32) -> bool {
+    pub fn take_pin(&mut self, start: &Start, x: f32, y: f32) -> bool {
         let Some(Hit::Found(pick @ Some(_))) = self.hit(x, y) else { return false };
         let Some((was @ (Key::Pin(_) | Key::In(_)), at)) = self.start_place(pick) else { return false };
         if self.lane().is_none() {
             return false;
+        }
+        // (By its corner it is made bigger. Not one that is lent, nor of the card.)
+        if let (Some((i, at)), Key::Pin(_)) = (self.eight_corner((x, y)).filter(|corner| corner.0 < start.pinned), was) {
+            self.starts.sizing = Some(Sizing { app: folders::own(&start.pins[i].0).to_string(), at, from: (x, y), moves: false });
+            return true;
         }
         self.starts.hand = Some(Hand { was, held: String::new(), from: (x, y), off: (x - at.x, y - at.y), at: (x, y), moves: false, own: State::default(), onto: None });
         true
@@ -109,6 +144,16 @@ impl Bar {
     /// The pointer is there, with a pin in the hand: it goes along, and the others make room. Whether there is one.
     pub fn drag_pin(&mut self, painter: &Painter, start: &mut Start, (x, y): (f32, f32)) -> Result<bool> {
         let far = self.px(order::TRAVEL);
+        if let Some(mut sizing) = self.starts.sizing.take() {
+            sizing.moves |= (x - sizing.from.0).hypot(y - sizing.from.1) >= far;
+            // (By as much as the corner has gone from where it was taken.)
+            let to = (x + sizing.at.x + sizing.at.w - sizing.from.0, y + sizing.at.y + sizing.at.h - sizing.from.1);
+            if sizing.moves && start.sized(&sizing.app, self.eight_cells(sizing.at, to)) {
+                self.start_pinned(painter, start, &start.buttons())?;
+            }
+            self.starts.sizing = Some(sizing);
+            return Ok(true);
+        }
         let Some(mut hand) = self.starts.hand.take() else { return Ok(false) };
         hand.at = (x, y);
         if !hand.moves && (x - hand.from.0).hypot(y - hand.from.1) < far {
@@ -119,7 +164,7 @@ impl Bar {
             // (One of the most used is no pin, nor one that is lent.)
             let Some((held, _)) = start.pin(hand.was).filter(|_| !matches!(hand.was, Key::Pin(i) if i >= start.pinned)) else { return Ok(false) };
             hand.held = held.clone();
-            hand.own = State { pins: folders::unfold(&start.buttons()), folders: start.folding.all.clone(), ..State::default() };
+            hand.own = State { pins: folders::unfold(&start.buttons()), folders: start.folding.all.clone(), tile_sizes: start.sizes.clone(), ..State::default() };
             self.start_unlit()?;
         }
         // (With the list gone, by a key, there is nothing to drag.)
@@ -193,6 +238,10 @@ impl Bar {
     /// The button came up: the pin in the hand goes to its place, or into what it was held over. The pins and the folders there are
     /// then, if one was dragged: else it was a click.
     pub fn drop_pin(&mut self, painter: &Painter, start: &mut Start) -> Result<Option<State>> {
+        if let Some(sizing) = self.starts.sizing.take() {
+            let own = State { pins: folders::unfold(&start.buttons()), folders: start.folding.all.clone(), tile_sizes: start.sizes.clone(), ..State::default() };
+            return Ok(sizing.moves.then_some(own));
+        }
         let Some(mut hand) = self.starts.hand.take().filter(|hand| hand.moves) else { return Ok(None) };
         if let Some(onto) = hand.onto.take() {
             onto.2.fade(0.0)?;

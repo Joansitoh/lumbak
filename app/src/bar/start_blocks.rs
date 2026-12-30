@@ -29,8 +29,8 @@ use crate::bar::{home, quick, widget};
 use crate::mixer::Playing;
 use lumbak_core::blocks::{self, Block, Kind, Laid, Menu, Style};
 use lumbak_core::settings::Widget;
-use std::sync::atomic::{AtomicBool, AtomicU8};
-use windows::Win32::UI::WindowsAndMessaging::{IDC_ARROW, IDC_SIZEWE, LoadCursorW, SetCursor};
+use std::sync::atomic::AtomicU8;
+use windows::Win32::UI::WindowsAndMessaging::{IDC_ARROW, IDC_SIZENWSE, IDC_SIZEWE, LoadCursorW, SetCursor};
 
 /// A column and a row of the grid, with the air after them, and that air.
 const CELLS: (f32, f32) = (60.0, 50.0);
@@ -84,18 +84,34 @@ fn air(kind: Kind) -> (f32, f32) {
 /// The columns there is room for on the monitor that has the most.
 pub static WIDEST: AtomicU8 = AtomicU8::new(blocks::COLUMNS as u8);
 
-/// The pointer is on a side that can be dragged, or has it.
-static ASIDE: AtomicBool = AtomicBool::new(false);
+/// What the pointer is like over Start: its own over a side that can be dragged, and over a tile's corner.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Pointer {
+    Usual,
+    Side,
+    Corner,
+}
+
+static POINTER: AtomicU8 = AtomicU8::new(Pointer::Usual as u8);
 
 /// Whether the pointer says so, for Windows asks at each step what it is like.
 pub fn widens() -> bool {
-    ASIDE.load(Relaxed)
+    POINTER.load(Relaxed) != Pointer::Usual as u8
 }
 
 fn aside(on: bool) {
-    if ASIDE.swap(on, Relaxed) != on {
+    points(if on { Pointer::Side } else { Pointer::Usual });
+}
+
+pub(super) fn points(to: Pointer) {
+    if POINTER.swap(to as u8, Relaxed) != to as u8 {
+        let like = match to {
+            Pointer::Usual => IDC_ARROW,
+            Pointer::Side => IDC_SIZEWE,
+            Pointer::Corner => IDC_SIZENWSE,
+        };
         // (Now too: it may not go another step.)
-        unsafe { SetCursor(LoadCursorW(None, if on { IDC_SIZEWE } else { IDC_ARROW }).ok()) };
+        unsafe { SetCursor(LoadCursorW(None, like).ok()) };
     }
 }
 
@@ -2542,10 +2558,10 @@ mod tests {
             let apps = |tried: &Tried| tried.start.buttons();
             let (was, from, mut to) = (apps(&tried), place(&mut tried, 0), place(&mut tried, 2));
             to.0 += (to.0 - place(&mut tried, 1).0) * 0.4; // (past its middle, where it would wait to be a folder)
-            assert!(tried.seen.bar.take_pin(from.0, from.1));
+            assert!(tried.seen.bar.take_pin(&tried.start, from.0, from.1));
             assert!(tried.seen.bar.drag_pin(&tried.seen.painter, &mut tried.start, (from.0 + 2.0, from.1))?);
             assert!(tried.seen.bar.drop_pin(&tried.seen.painter, &mut tried.start)?.is_none(), "that is a click");
-            assert!(tried.seen.bar.take_pin(from.0, from.1));
+            assert!(tried.seen.bar.take_pin(&tried.start, from.0, from.1));
             for n in 1..=10 {
                 let at = |a: f32, b: f32| a + (b - a) * n as f32 / 10.0;
                 assert!(tried.seen.bar.drag_pin(&tried.seen.painter, &mut tried.start, (at(from.0, to.0), at(from.1, to.1)))?);
