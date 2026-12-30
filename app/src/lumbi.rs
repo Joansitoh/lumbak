@@ -24,6 +24,7 @@ mod keys;
 pub mod live;
 mod mind;
 mod telling;
+pub mod thinks;
 mod trial;
 pub use mind::{MODELS, models};
 
