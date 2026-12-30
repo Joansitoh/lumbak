@@ -93,7 +93,7 @@ impl Bar {
         let was = b.lit.replace(lit);
         if let Some((part, _)) = lit {
             // (In a menu bar, the word of a menu.)
-            let place = self.word_over().filter(|_| part == Part::Apps).unwrap_or(self.shapes()[part as usize]);
+            let place = self.word_over().filter(|_| part == Part::Apps).or_else(|| self.seek_over().filter(|_| part == Part::Status)).unwrap_or(self.shapes()[part as usize]);
             let (at, (x, y)) = (self.lifted(part as usize, place).unwrap_or(place), self.pair((self.px(INSET.0), self.px(INSET.1))));
             let at = Shape { x: at.x - ground.x + x, y: at.y - ground.y + y, w: at.w - 2.0 * x, h: at.h - 2.0 * y, r: self.corner(self.px(16.0)) };
             // (Out, it appears there; in the hand it goes with the pointer.)
@@ -108,7 +108,8 @@ impl Bar {
         let word = at.and_then(|(x, y)| self.word_at(x, y));
         let on = at.and_then(|(x, y)| self.part_at(x, y)).filter(|part| *part != Part::Apps || self.is_menu());
         let on = on.filter(|part| *part != Part::Apps || word.is_some());
-        let other = self.word_lit(word);
+        let seek = at.is_some_and(|(x, y)| self.on_seek(x, y));
+        let other = self.word_lit(word) | self.seek_lit(seek);
         let Some(b) = self.base.as_mut().filter(|b| b.on != on || other) else { return Ok(()) };
         (b.on, b.pressed) = (on, None);
         self.lay_base()

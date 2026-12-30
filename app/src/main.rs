@@ -3015,6 +3015,7 @@ fn run() -> Result<()> {
                         Some(on @ Hit::Home(Spot::Own)) if bar.tells(on) => (mind.own.as_ref().map(|own| own.1.tip.clone()).unwrap_or_default(), None),
                         Some(on @ Hit::Home(spot)) if bar.tells(on) => (bar.said_of(spot).unwrap_or_default().to_string(), None),
                         Some(Hit::Start) => (say("Start", "Inicio").to_string(), None),
+                        Some(Hit::Seek) => (say("Search", "Buscar").to_string(), None),
                         _ => (String::new(), None),
                     };
                     let Some((_, on)) = to.filter(|_| !words.is_empty()) else {
@@ -4306,7 +4307,7 @@ fn run() -> Result<()> {
                             Some(Hit::Peek(_)) => bars[i].peeked().map(|p| (p.0, true)),
                             _ if bars[i].opened() == Some(Panel::Folder) && !matches!(hit, Some(Hit::Inside(_))) => None,
                             Some(at @ (Hit::App(_) | Hit::Inside(_))) => apps.under(&bars[i], i, at).map(|b| (at, !b.windows.is_empty() && !folders::is(&b.app))),
-                            Some(at @ (Hit::Tray(_) | Hit::Choice(_) | Hit::Choose(_) | Hit::Arrow | Hit::System | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_) | Hit::Widget(Widget::Lumbi))) if bars[i].tells(at) => Some((at, false)),
+                            Some(at @ (Hit::Tray(_) | Hit::Choice(_) | Hit::Choose(_) | Hit::Arrow | Hit::System | Hit::Seek | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_) | Hit::Widget(Widget::Lumbi))) if bars[i].tells(at) => Some((at, false)),
                             _ => None,
                         };
                         ask(&mut wanted, &mut waiting, shown(&bars), h, on);
@@ -4733,6 +4734,20 @@ fn run() -> Result<()> {
                                     start_menu(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
                                 }
                                 // In a turn of its own, after the compositor has heard of it.
+                                if !trial {
+                                    post(WM_KEYBOARD);
+                                }
+                                clicks.dismiss();
+                                continue;
+                            }
+                            // The magnifier: the Dock of its monitor has the search. (In the place of the apps, if those are what is open.)
+                            Some(Hit::Seek) => {
+                                let on = bar::with_apps(&bars, |bar| bar.beside_bar(&bars[i]));
+                                let apps = bars[on].starting() && !bars[on].seeking();
+                                if start_asked(&mut bars, on, &mut opened)? || apps && start_asked(&mut bars, on, &mut opened)? {
+                                    bars[on].seeks();
+                                    start_menu(&mut bars[on], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
+                                }
                                 if !trial {
                                     post(WM_KEYBOARD);
                                 }
@@ -5190,7 +5205,7 @@ fn run() -> Result<()> {
                                     post(WM_KEYBOARD);
                                 }
                             }
-                            Some(Hit::Word(_)) => {} // (its menu opened as the button went down)
+                            Some(Hit::Word(_) | Hit::Seek) => {} // (its menu opened as the button went down; and the search is further up)
                             Some(Hit::Pill | Hit::Clock) => {}
                             // The status pill grows into the quick settings, the same way. What they
                             // show is as last read until the new read comes.

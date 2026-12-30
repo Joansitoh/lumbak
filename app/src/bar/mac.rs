@@ -39,6 +39,8 @@ const BESIDE: f32 = 10.0;
 const LONGEST: f32 = 240.0;
 /// What stands for the sign of the control centre among the system's, which no typeface has.
 pub(super) const CONTROLS: char = '\u{1}';
+/// And the magnifier's, before it.
+pub(super) const SEEK: char = '\u{2}';
 /// The Dock's glass: nothing is read on it, so more is seen through it than through ours.
 pub(super) const CLEAR: Color = Color { A: 88, R: 44, G: 48, B: 60 };
 /// Start's icon in the Dock: how round, and its sign.
@@ -75,6 +77,9 @@ pub(super) struct Mac {
     rules: [Plate; 2],
     /// The card of a volume that is being turned (`bar/hud.rs`).
     pub(super) hud: super::hud::Hud,
+    /// The apps' panel opens next as a search alone (`start_pad.rs`). And the pointer is on the magnifier.
+    pub(super) seek: bool,
+    glass_lit: bool,
 }
 
 thread_local! {
@@ -109,7 +114,7 @@ impl Mac {
         let line = || Plate::new(painter, Shape::default(), RULE)?.hidden();
         let swell = if strip == Strip::Dock { Some(Swell::new(painter, edge, Growth::new(px(SLOT)))?) } else { None };
         let big = if swell.is_some() { edge.pair((BIG * px(SLOT), BIG * px(DOCK))) } else { (1.0, 1.0) };
-        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), words: Vec::new(), plain: Text::new(painter, px(13.0), 400, WHITE)?, front: 0, over: None, menu: None, swell, flags: two(big)?, rules: [line()?, line()?], hud: super::hud::Hud::new(painter, scale)? })
+        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), words: Vec::new(), plain: Text::new(painter, px(13.0), 400, WHITE)?, front: 0, over: None, menu: None, swell, flags: two(big)?, rules: [line()?, line()?], hud: super::hud::Hud::new(painter, scale)?, seek: false, glass_lit: false })
     }
 }
 
@@ -346,6 +351,26 @@ impl Bar {
             fill(dc, Shape { x: if right { at.x + long - side - knob } else { at.x + side }, y: at.y + side, w: knob, h: knob, r: knob / 2.0 }, WHITE)?;
         }
         Ok(())
+    }
+
+    /// Where the magnifier is, beside the control centre's sign.
+    pub(super) fn seek_box(&self) -> Option<Shape> {
+        let n = self.system.chars().rev().position(|c| c == SEEK).filter(|_| self.is_menu())?;
+        let (status, one) = (self.shapes()[Part::Status as usize], self.px(self.sign_wide()));
+        Some(Shape { x: status.x + self.before_tray() + self.signs_width() - one * (n + 1) as f32, w: one, ..status })
+    }
+
+    pub(super) fn on_seek(&self, x: f32, y: f32) -> bool {
+        self.seek_box().is_some_and(|at| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h)
+    }
+
+    /// The pointer is on it, or not; and whether that is new. It has a light of its own among the signs.
+    pub(super) fn seek_lit(&mut self, on: bool) -> bool {
+        self.mac.as_mut().is_some_and(|mac| std::mem::replace(&mut mac.glass_lit, on) != on)
+    }
+
+    pub(super) fn seek_over(&self) -> Option<Shape> {
+        self.seek_box().filter(|_| self.mac.as_ref().is_some_and(|mac| mac.glass_lit))
     }
 
     /// Whether that panel is in the corner of the screen, and not under what it is of: the control centre and the notifications.

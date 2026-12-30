@@ -3,6 +3,9 @@
 //! first, as the user has them, the most used, those in no folder of the Start menu, each of its folders, and Windows' own tools. The
 //! button at its corner has them all by name instead.
 //!
+//! The magnifier of the menu bar opens it as a search alone ([`Bar::seeks`]): a capsule high in the middle of the screen with only the field,
+//! that grows downward with a row for each thing found.
+//!
 //! As with [Windows 8.1's](super::start81), only the layout is its own: what it shows, what is found, the icons, the folders and the
 //! order by hand are start.rs's and its children's. Only what is near is painted, and the compositor moves it.
 use super::*;
@@ -33,6 +36,11 @@ const MANY: usize = 2 * COLUMNS;
 const GROUP: usize = 3;
 /// So many of the most used there are.
 pub(super) const USED: usize = 2 * COLUMNS;
+/// As a search alone: how wide, how high the capsule is and a row under it, how many of those are seen, and how far down the screen it is.
+const SEEK: (f32, f32) = (640.0, 58.0);
+const FOUND: f32 = 44.0;
+const SEEN: f32 = 8.0;
+const DOWN: f32 = 0.2;
 /// How big it all is as it comes, and as it goes.
 const SMALLER: f32 = 0.92;
 const TINT: Color = Color { A: 150, R: 30, G: 33, B: 42 };
@@ -68,6 +76,7 @@ pub(super) enum Shelf {
 #[derive(Clone, Copy)]
 struct Cut {
     wide: f32,
+    columns: usize,
     side: f32,
     cell: (f32, f32),
     named: f32,
@@ -79,8 +88,8 @@ struct Cut {
 impl Cut {
     fn rows(&self, all: impl Iterator<Item = Key>, top: f32, places: &mut Vec<Place>) -> f32 {
         let from = places.len();
-        places.extend(all.enumerate().map(|(n, key)| Place { key, at: Shape { x: self.side + self.cell.0 * (n % COLUMNS) as f32, y: top + self.cell.1 * (n / COLUMNS) as f32, w: self.cell.0, h: self.cell.1, r: self.round } }));
-        top + self.cell.1 * (places.len() - from).div_ceil(COLUMNS) as f32
+        places.extend(all.enumerate().map(|(n, key)| Place { key, at: Shape { x: self.side + self.cell.0 * (n % self.columns) as f32, y: top + self.cell.1 * (n / self.columns) as f32, w: self.cell.0, h: self.cell.1, r: self.round } }));
+        top + self.cell.1 * (places.len() - from).div_ceil(self.columns) as f32
     }
 
     /// Those groups one under another, whole if they are among the `open`; and how long all that is.
@@ -142,6 +151,8 @@ pub(in crate::bar) struct Pad {
     shown: f32,
     long: f32,
     field: Field,
+    /// It is a search alone.
+    seek: bool,
     hurry: bool,
     near: Option<(f32, f32)>,
     on: Option<usize>,
@@ -158,7 +169,8 @@ pub(in crate::bar) struct Pad {
     button: Surface,
     roll: Roll,
     view: View,
-    _still: (Plate, Surface),
+    rule: Plate,
+    _sign: Surface,
     /// Holds all but the glass, and is what grows.
     pub(super) body: Surface,
     glass: Glass,
@@ -167,14 +179,14 @@ pub(in crate::bar) struct Pad {
 impl Pad {
     /// Where its pins are, if they show. (start_folder.rs)
     pub(super) fn lane(&self) -> Option<folder::Lane<'_>> {
-        (self.field.text().is_empty() && !self.every).then_some(folder::Lane { places: &self.places, things: &self.things, roll: &self.roll, corner: (self.at.x, self.at.y + self.head), size: (self.at.w, self.shown), aside: false })
+        (self.field.text().is_empty() && !self.every && !self.seek).then_some(folder::Lane { places: &self.places, things: &self.things, roll: &self.roll, corner: (self.at.x, self.at.y + self.head), size: (self.at.w, self.shown), aside: false })
     }
 
     fn pick(&self, x: f32, y: f32) -> Option<Spot> {
         let within = |at: Shape, x: f32, y: f32| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h;
         let (x, y) = (x - self.at.x, y - self.at.y);
         if y < self.head {
-            return (x >= self.at.w - self.head).then_some(Spot::Every);
+            return (!self.seek && x >= self.at.w - self.head).then_some(Spot::Every);
         }
         let down = y - self.head + self.roll.to();
         // (Of a group's name, the end that says there is more.)
@@ -191,7 +203,8 @@ impl Pad {
         let (was, lit) = (std::mem::replace(&mut self.keyed, keyed && to.is_some()), keyed && to.is_some());
         self.on = to;
         if let Some(place) = to.filter(|_| lit).map(|i| self.places[i].at) {
-            let at = Shape { x: place.x + place.w * 0.04, w: place.w * 0.92, ..place };
+            let air = if self.seek { 0.0 } else { place.w * 0.04 };
+            let at = Shape { x: place.x + air, w: place.w - 2.0 * air, ..place };
             if was { self.light.go(at)? } else { self.light.put(at)? }
         }
         if was == lit { Ok(()) } else { self.light.fade(if lit { 1.0 } else { 0.0 }) }
@@ -209,27 +222,52 @@ impl Bar {
         (high * ICON.0).min(self.px(ICON.1)).floor()
     }
 
+    /// The next time it opens it is a search alone.
+    pub fn seeks(&mut self) {
+        self.mac.iter_mut().for_each(|mac| mac.seek = true);
+    }
+
+    /// Whether that is what is open.
+    pub fn seeking(&self) -> bool {
+        self.pad.as_ref().is_some_and(|pad| pad.seek)
+    }
+
     /// It comes, from a little smaller. (`Bar::start`)
     pub(super) fn pad_open(&mut self, engine: &Engine, painter: &Painter, start: &mut Start, begun: Instant) -> Result<()> {
-        let ((w, h), px, dock) = (self.screen.size(), |v: f32| self.px(v), self.shapes()[2]);
+        let ((w, h), dock) = (self.screen.size(), self.shapes()[2]);
+        let seek = self.mac.as_mut().is_some_and(|mac| std::mem::take(&mut mac.seek));
+        let px = |v: f32| self.px(v);
         // (In the middle of what the menu bar and the Dock leave.)
         let (top, foot) = (px(super::super::mac::high(lumbak_core::mac::Strip::Menu) + AROUND), if self.stands() { h } else { dock.y } - px(AROUND));
         let (wide, high) = (px(WIDE).min(w - 2.0 * px(AROUND)), px(HIGH).min(foot - top));
-        let at = Shape { x: ((w - wide) / 2.0).round(), y: (top + (foot - top - high) / 2.0).round(), w: wide, h: high, r: self.round(ROUND) };
+        let mut at = Shape { x: ((w - wide) / 2.0).round(), y: (top + (foot - top - high) / 2.0).round(), w: wide, h: high, r: self.round(ROUND) };
+        let (mut head, mut shown) = (px(HEAD), high - px(HEAD));
+        if seek {
+            (head, shown) = (px(SEEK.1), px(SEEN * FOUND + 16.0).min(foot - (h * DOWN).round() - px(SEEK.1)));
+            let wide = px(SEEK.0).min(w - 2.0 * px(AROUND));
+            at = Shape { x: ((w - wide) / 2.0).round(), y: (h * DOWN).round(), w: wide, h: head, r: self.round(SEEK.1 / 2.0) };
+        }
+        let wide = at.w;
         let glass = Glass::new(engine, &self.screen, at, TINT)?;
         glass.under(&self.apps)?;
-        let (side, head) = (px(SIDE), px(HEAD));
-        let cut = Cut { wide, side, cell: (((wide - 2.0 * side) / COLUMNS as f32).floor(), px(CELL)), named: px(NAMED), into: px(INTO), under: px(UNDER), round: self.round(18.0) };
+        let side = px(if seek { 10.0 } else { SIDE });
+        let (columns, cell, under, round) = if seek { (1, FOUND, 8.0, 12.0) } else { (COLUMNS, CELL, UNDER, 18.0) };
+        let cut = Cut { wide, columns, side, cell: (((wide - 2.0 * side) / columns as f32).floor(), px(cell)), named: px(NAMED), into: px(INTO), under: px(under), round: self.round(round) };
+        let side = px(SIDE);
 
         let body = Surface::new(painter, 1, 1)?;
         glass.hold(body.visual())?;
         let on = body.visual().Children()?;
         let rule = Plate::new(painter, Shape { x: side, y: head - 1.0, w: wide - 2.0 * side, h: 1.0, r: 0.0 }, LINE)?;
+        if seek {
+            rule.visual().SetOpacity(0.0)?; // (till there is something under it)
+        }
+        let what = if seek { "\u{E721}" } else { "\u{E71D}" };
         let (sign, big) = (Surface::new(painter, px(SIGN + 4.0) as u32, head as u32)?, Text::glyphs(painter, px(SIGN), DIM)?);
         sign.place(side - px(2.0), 0.0)?;
         sign.paint(|dc| {
-            let (gw, gh) = big.measure("\u{E71D}")?;
-            big.draw(dc, "\u{E71D}", ((px(SIGN + 4.0) - gw) / 2.0).round(), ((head - gh) / 2.0).round(), f32::MAX)
+            let (gw, gh) = big.measure(what)?;
+            big.draw(dc, what, ((px(SIGN + 4.0) - gw) / 2.0).round(), ((head - gh) / 2.0).round(), f32::MAX)
         })?;
         let left = side + px(SIGN + 14.0);
         let line = Surface::new(painter, (wide - left - head) as u32, head as u32)?;
@@ -239,20 +277,19 @@ impl Bar {
         let button = Surface::new(painter, head as u32, head as u32)?;
         button.place(wide - side - (px(EVERY) + head) / 2.0, 0.0)?;
         on.InsertAtTop(rule.visual())?;
-        for one in [&sign, &line, &button] {
+        for one in [&sign, &line, &button].into_iter().take(if seek { 2 } else { 3 }) {
             on.InsertAtTop(one.visual())?;
         }
 
         // (Its last row goes into the round of its foot, not under it.)
-        let shown = high - head;
         let view = View::new(painter, wide, shown)?;
         view.place(0.0, head)?;
         on.InsertAtTop(view.visual())?;
         let (roll, light) = (view.roll()?, Plate::new(painter, Shape { r: cut.round, ..Shape::default() }, LIGHT)?.hidden()?);
         roll.hold(light.visual())?;
         let mut pad = Pad {
-            at, head, cut, shown, long: 0.0, field: Field::default(), hurry: false, near: None, on: None, keyed: false, open: Vec::new(), every: false, places: Vec::new(), things: Vec::new(), light,
-            pen: Text::new(painter, px(22.0), 400, WHITE)?, line, caret, button, roll, view, _still: (rule, sign), body, glass,
+            at, head, cut, shown, long: 0.0, field: Field::default(), seek, hurry: false, near: None, on: None, keyed: false, open: Vec::new(), every: false, places: Vec::new(), things: Vec::new(), light,
+            pen: Text::new(painter, px(22.0), 400, WHITE)?, line, caret, button, roll, view, rule, _sign: sign, body, glass,
         };
         self.pad_write(&pad)?;
         self.pad_button(&pad)?;
@@ -304,7 +341,7 @@ impl Bar {
     }
 
     fn pad_write(&self, pad: &Pad) -> Result<()> {
-        written(&pad.line, &pad.caret, &pad.pen, &pad.field, crate::say("Applications", "Aplicaciones"), self.screen.scale)?;
+        written(&pad.line, &pad.caret, &pad.pen, &pad.field, if pad.seek { crate::say("Search", "Buscar") } else { crate::say("Applications", "Aplicaciones") }, self.screen.scale)?;
         pad.caret.blink()
     }
 
@@ -359,8 +396,14 @@ impl Bar {
         };
         if !typed.is_empty() {
             let found = start.results(typed, 6 * COLUMNS);
+            if pad.seek {
+                return flat(found.into_iter().map(Key::Thing).collect());
+            }
             let shown = start.ahead()[0].clone();
             return flat(found.into_iter().map(|i| start.pins[shown.clone()].iter().position(|p| p.0.eq_ignore_ascii_case(&start.entry(i).key)).map_or(Key::Thing(i), Key::Pin)).collect());
+        }
+        if pad.seek {
+            return (Vec::new(), 0.0);
         }
         if pad.every {
             return flat((0..start.index.apps().len()).map(Key::Thing).collect());
@@ -375,7 +418,7 @@ impl Bar {
     /// It shows what there is to show now: what stays goes to its place, the rest leaves, and what comes, comes.
     fn pad_tells(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad, seen: bool) -> Result<()> {
         (pad.places, pad.long) = self.pad_laid(start, pad);
-        if pad.places.is_empty() {
+        if pad.places.is_empty() && !(pad.seek && pad.field.text().is_empty()) {
             let key = if start.knows() { Key::Nothing } else { Key::Reading };
             pad.places = vec![Place { key, at: Shape { x: 0.0, y: self.px(8.0), w: pad.at.w, h: pad.cut.cell.1, r: 0.0 } }];
         }
@@ -386,8 +429,24 @@ impl Bar {
             self.bin(old);
         }
         self.start_settle(&pad.places, &mut pad.things)?.into_iter().for_each(|thing| self.bin(thing));
+        if pad.seek {
+            self.seek_grows(pad)?;
+        }
         pad.view.fades(&pad.roll, pad.long, pad.shown, self.px(SOFT))?;
         self.pad_roll(painter, start, pad, pad.roll.to(), seen)
+    }
+
+    /// A search alone is as high as what it found asks for, and with nothing typed it is its field.
+    fn seek_grows(&self, pad: &mut Pad) -> Result<()> {
+        let rows = pad.places.last().map_or(0.0, |last| (last.at.y + last.at.h + pad.cut.under).min(pad.shown));
+        let was = std::mem::replace(&mut pad.at.h, pad.head + rows);
+        if was == pad.at.h {
+            return Ok(());
+        }
+        if (was > pad.head) != (rows > 0.0) {
+            pad.rule.fade(if rows > 0.0 { 1.0 } else { 0.0 })?;
+        }
+        pad.glass.go_as(pad.at, Swing::slow(0.045))
     }
 
     /// So much of it is over the top, and each thing of what shows, and of what passes on the way, is there.
@@ -401,7 +460,7 @@ impl Bar {
             if pad.things.iter().any(|t| t.key == place.key) {
                 continue;
             }
-            let mut thing = self.thing(painter, start, place, false)?;
+            let mut thing = self.thing(painter, start, place, pad.seek)?;
             self.dress(painter, start, &mut thing, false)?;
             pad.roll.hold(thing.face.visual())?;
             if place.key == Key::Reading {
@@ -649,7 +708,7 @@ mod tests {
 
     #[test]
     fn a_group_shows_its_first_ones_till_the_rest_is_asked_for() {
-        let cut = Cut { wide: 590.0, side: 20.0, cell: (110.0, 100.0), named: 34.0, into: 4.0, under: 20.0, round: 0.0 };
+        let cut = Cut { wide: 590.0, columns: COLUMNS, side: 20.0, cell: (110.0, 100.0), named: 34.0, into: 4.0, under: 20.0, round: 0.0 };
         let some = |n: usize| (0..n).map(Key::Thing).collect::<Vec<_>>();
         let shelves = [(Shelf::Pins, some(7)), (Shelf::Rest, some(12)), (Shelf::Tools, some(3))];
         let tops = |open: &[Shelf]| {
@@ -722,6 +781,39 @@ mod tests {
         assert_eq!(t.bar.hit(dock.x + 20.0, dock.y + dock.h / 2.0), Some(Hit::Start));
         t.bar.open(None)?;
         assert!(t.bar.pad.is_none());
+        Ok(())
+    }
+
+    /// From the magnifier: a field alone, that grows with what is found and is itself again without it.
+    #[test]
+    fn a_search_alone_is_as_high_as_what_it_finds() -> Result<()> {
+        let (mut t, mut start) = open()?;
+        t.bar.open(None)?;
+        t.bar.seeks();
+        t.bar.start(&t.engine, &t.painter, &mut start, &[])?;
+        let at = pad(&t).at;
+        assert!(t.bar.seeking() && pad(&t).places.is_empty() && at.h == pad(&t).head);
+        assert_eq!(t.bar.hit(at.x + at.w - 10.0, at.y + 20.0), Some(Hit::Found(None)));
+        looked_at(&t, "seek")?;
+        for unit in "ma".encode_utf16() {
+            t.bar.start_typed(&t.painter, &mut start, unit)?;
+        }
+        let high = pad(&t).at.h;
+        assert!(high > at.h && pad(&t).on == Some(0) && pad(&t).places.iter().all(|p| matches!(p.key, Key::Thing(_))));
+        looked_at(&t, "seek-found")?;
+        assert!(matches!(t.bar.start_key(&t.painter, &mut start, 0x0D)?, Some(Ask::Start(_))));
+        for unit in "zzz".encode_utf16() {
+            t.bar.start_typed(&t.painter, &mut start, unit)?;
+        }
+        assert!(pad(&t).at.h > at.h && pad(&t).at.h < high);
+        looked_at(&t, "seek-none")?;
+        assert_eq!(t.bar.start_key(&t.painter, &mut start, 0x1B)?, None);
+        assert_eq!(pad(&t).at, at);
+        assert_eq!(t.bar.start_key(&t.painter, &mut start, 0x1B)?, Some(Ask::Close));
+        // The next one is the apps' again.
+        t.bar.open(None)?;
+        t.bar.start(&t.engine, &t.painter, &mut start, &[])?;
+        assert!(!t.bar.seeking());
         Ok(())
     }
 

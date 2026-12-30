@@ -36,7 +36,8 @@ lumbak has already, and the pictures the numbers were read in are not in the rep
 Start is an icon there, the first: a light plate with the mark chosen in the settings (macOS has its "Apps" there: S [APPS]).
 
 **The line** goes after the last pinned app when another that is only open follows it: 1 wide and 44 high, in the gap there is. macOS parts the
-apps from the folders and the bin there, and since 10.14 from the recent ones: S [DOCK].
+apps from the folders and the bin there, and since 10.14 from the recent ones: S [DOCK]. Another one is before **the recycle bin**, the last
+of the Dock whatever is pinned: full or empty as Explorer shows it, a click opens it, and its menu can empty it.
 
 **Magnification** ([DOCK]: an option there too, with its size). Under the pointer an icon is 50 % bigger as it comes; the option goes from 20 to
 100 %. The curve is one bell of half a cosine, 2.6 icons to each side (**G**: read by eye in pictures of it grown), and each icon is pushed aside by what
@@ -60,14 +61,22 @@ With more apps than fit they come closer (down to 52 each), and then they scroll
 |---|---|---|---|
 | Height | 30 since macOS 26; 24 before | S [MENU], M | 30 |
 | Glass | none since 26: only what is written is seen | M | a sheet of ours without a line, for what is behind may be a white window |
-| At the left | the system's mark at 20 to 33, the name of the app in front, bold, from 53, and its menus every 20 | M | our mark at 20, and the name at 51. **No menus**: Windows has no bar for those of all programs, and one that did nothing would be a lie |
+| At the left | the system's mark at 20 to 33, the name of the app in front, bold, from 53, and its menus every 20 | M | our mark at 20, and the name at 51. File, Edit, View and Window after it, or Go on the desktop |
 | At the right | the extras one after another with some 20 between, the system's signs, the control centre's, the day and time, ending 20 from the side | M | the widgets, the tray with its arrow, the signs, the day and time. The clock always begins with the day of the week; its date is an option |
 | What is open | a capsule behind it | M | the same, and under the pointer too |
 
-With no window in front it says "Desktop". The mark opens the main panel (P: Apple's opens a menu of the system).
+With no window in front it says "Desktop".
+
+**The menus** (`bar/words.rs`) open as the button goes down; the pointer or the arrows go from one to the next. The mark's is of the PC: about it, its
+settings, sleep, restart (which is asked first). The name's is of the app: hide it, hide the others, quit. Windows has no way to ask a program
+for its own menus, so the rest have what nearly all programs share, and an item types its shortcut in the window that was in front (P). It says which one
+it is. An app that has no such shortcut does nothing with it.
+
+**The magnifier**, before the control centre's sign, opens a search alone (`start_pad.rs`): a capsule of 640 × 58 a fifth down the screen, and
+under what is typed a row of 44 for each thing found, eight in sight (G). It finds what Start does.
 
 **The main pill** has a place there while it has something to say (a song, a timer, a question): the first of those at the right. With
-only the greeting to say it has none: a menu bar says nothing for the sake of it. Its panel opens from it or from the mark.
+only the greeting to say it has none: a menu bar says nothing for the sake of it. Its panel opens from it.
 
 The parts at the right can be dragged into another order. The mark and what the pill says stay where they are, and the order that is
 written down keeps their places for the other looks (`mac::dropped`).
@@ -79,7 +88,7 @@ They hang from the menu bar, each under what it is of, but for two that are in t
 | | macOS | Mark | Here |
 |---|---|---|---|
 | Control Center | 338 wide, 18 from the bar and from the side; modules of 74 with 14 between, round, or capsules of 162 with a circle of 42 in them; bars of 9 px | M~ [CC] | the quick settings, in the corner: with lumbak's own theme, capsules of 64 with a circle of 42 in them, circles of 74 with their name under, and white bars. With a theme of the user's, that one |
-| Notification Center | from the clock, at the right: notifications over the widgets | S [NC] | the month with the notifications over it, in the corner. With the option "On their own" these have their sign |
+| Notification Center | from the clock, at the right: notifications over the widgets | S [NC] | a column of 344 in the corner (`bar/center.rs`): each notification on its own glass, and under them the day, a timer, the month and what there is to do, chosen at its foot |
 | A notification that comes | a card in the top right corner, from the side | S [NC] | the same, and it goes back to the side |
 | Menus | rows of 24, 5 from the sides, corners of 8 in one of 13; the accent under the pointer | M~ | rows of 24, 5 and 8, the accent. The icons at the left of each row are there since macOS 26 |
 | Apps | over the Dock, some 640 × 547: the search on top, five across every 122, icons of 64 with the name under | M~ [APPS] | Start: 638 wide, the same five and the same icons; the pinned ones first, then the most used if they are asked for, and all the rest. What is found is in rows, with what can be done with it beside |
@@ -122,8 +131,9 @@ To see it: `--trial --data <folder> --fake-dock` with `look = "macos"` in the fo
 
 ## 6. Left out
 
-- The menus of the app in front: see above.
-- Minimised windows and the bin in the Dock: Windows' minimised windows stay with their app, and lumbak has no bin on the bar.
+- The menus a program has of its own: see above.
+- Minimised windows in the Dock: Windows' stay with their app.
+- Files dropped on the bin.
 - The window that goes into the Dock as it is minimised: Windows draws that.
 - Light glass with dark words: ours is dark in all our looks, over anything.
 - A number for the badge as sharp as its icon when it has grown: it is made bigger with it.

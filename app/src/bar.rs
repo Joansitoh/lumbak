@@ -293,6 +293,8 @@ pub enum Hit {
     Peek(usize),
     /// What has a menu at the left of the menu bar, in the look of macOS.
     Word(words::Word),
+    /// The magnifier there.
+    Seek,
     /// The Start menu's tile; and something in the menu, or nothing in particular.
     Start,
     Found(Option<Pick>),
@@ -1076,7 +1078,9 @@ impl Bar {
             Hit::Start => half(self.start_tile()),
             Hit::Tray(n) => half(self.tray_cell(n)),
             Hit::Arrow => tray + self.px(self.cell()) * (self.tray.before() as f32 + 0.5),
-            Hit::System => tray + self.signs_width() - self.system_width() / 2.0,
+            // (Of those before the magnifier, where there is one.)
+            Hit::System => tray + self.signs_width() - self.system_width() / 2.0 - self.seek_box().map_or(0.0, |at| at.w),
+            Hit::Seek => half(self.seek_box().unwrap_or(status)),
             Hit::Clock => half(clock),
             Hit::Notes => {
                 let (from, long) = self.day_pile();
@@ -1767,6 +1771,9 @@ impl Bar {
         }
         let along = self.along_at(x, y);
         if within(status) {
+            if self.on_seek(x, y) {
+                return Some(Hit::Seek);
+            }
             return Some(self.hit_tray((along - self.run(status).0, 0.0)).unwrap_or(Hit::System));
         }
         // (The pill's end is the tile's too; where there is no tile, that app's.)

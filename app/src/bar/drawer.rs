@@ -398,7 +398,7 @@ impl Bar {
         }
         let (tray, system) = if self.has_tray() { (tray, system) } else { Default::default() };
         let all;
-        let system = if self.is_menu() && !system.is_empty() { all = format!("{}{}", system.trim_end_matches(mac::CONTROLS), mac::CONTROLS); &all } else { system };
+        let system = if self.is_menu() && !system.is_empty() { all = format!("{}{}{}", system.trim_end_matches([mac::SEEK, mac::CONTROLS]), mac::SEEK, mac::CONTROLS); &all } else { system };
         let same = |a: &[Sign], b: &[Sign]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.key == b.key && Arc::ptr_eq(&a.icon, &b.icon));
         let still = system == self.system;
         if still && self.tray.landing.is_none() && tray.iter().zip(&self.tray.signs).all(|(a, b)| same(a, b)) {
@@ -418,7 +418,7 @@ impl Bar {
                         self.control_sign(dc, (sign * i as f32, 0.0), (sign, h))?;
                         continue;
                     }
-                    let c = &*c.encode_utf8(&mut one);
+                    let c = if c == mac::SEEK { "\u{E721}" } else { &*c.encode_utf8(&mut one) };
                     let (w, gh) = glyph.measure(c)?;
                     let ((x, y), (cw, ch)) = (self.pair((sign * (i / abreast) as f32, across * (i % abreast) as f32)), self.pair((sign, across)));
                     glyph.draw(dc, c, x + ((cw - w) / 2.0).round(), y + ((ch - gh) / 2.0).round(), f32::MAX)?;
