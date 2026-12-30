@@ -78,6 +78,7 @@ pub fn open(path: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
     use std::time::{Duration, Instant};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile};
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
