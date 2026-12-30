@@ -222,6 +222,8 @@ mod tests {
     fn a_folder_is_that_folder() {
         let folder = env::temp_dir().join(format!("lumbak-pinned-folder-{}", process::id())).join("Acme");
         fs::create_dir_all(&folder).unwrap();
+        // (By its long name, which is the one the shell gives.)
+        let folder = PathBuf::from(fs::canonicalize(&folder).unwrap().to_str().unwrap().trim_start_matches(r"\\?\"));
         let (file, folder) = (folder.with_extension("lnk"), folder.to_str().unwrap().to_string());
         unsafe {
             _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
