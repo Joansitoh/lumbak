@@ -5467,3 +5467,21 @@ Icônes assorties
 
 With macOS or Windows, your apps get that system's icons.
 Avec macOS ou Windows, vos applis prennent les icônes de ce système.
+
+Add something
+Ajouter quelque chose
+
+Close the day
+Fermer le jour
+
+What's new in nightly {build}
+Nouveautés de la nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Ceci est une nightly : les nouveautés sont en bêta, et peuvent être inachevées ou changer.
+
+New, in beta
+Nouveau, en bêta
+
+From the nightlies before
+Des nightlies précédentes

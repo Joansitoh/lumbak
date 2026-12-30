@@ -25,7 +25,7 @@ fn main() {
     println!("cargo:rustc-env=LUMBAK_BUILD={build}");
     println!("cargo:rerun-if-changed=lumbak.res");
     // (The program tells only the changes of the newest version, with those of 2.1.0 in 2.1.4: the rest is not carried
-    // in it, nor what is still "Unreleased".)
+    // in it. What is still "Unreleased" is what a nightly tells.)
     println!("cargo:rerun-if-changed=../CHANGELOG.md");
     let notes = std::fs::read_to_string("../CHANGELOG.md").expect("CHANGELOG.md is in the repo");
     let newest = notes.match_indices("\n## ").map(|(at, _)| &notes[at + 1..]).find(|s| !s.starts_with("## Unreleased")).unwrap_or_default();
@@ -34,6 +34,9 @@ fn main() {
     let newest = &newest[..end.unwrap_or(newest.len())];
     std::fs::write(format!("{}/latest.md", std::env::var("OUT_DIR").unwrap_or_default()), newest).expect("the build's own folder can be written");
     println!("cargo:rerun-if-env-changed=LUMBAK_VERSION");
+    let nightly = std::env::var("LUMBAK_VERSION").is_ok_and(|version| version.contains("-nightly"));
+    let coming = notes.split_once("\n## Unreleased").filter(|_| nightly).map_or("", |(_, rest)| rest.split("\n## ").next().unwrap_or_default());
+    std::fs::write(format!("{}/coming.md", std::env::var("OUT_DIR").unwrap_or_default()), coming).expect("the build's own folder can be written");
     let of = |name: &str| std::env::var(name).unwrap_or_default();
     let version = std::env::var("LUMBAK_VERSION").unwrap_or_else(|_| of("CARGO_PKG_VERSION"));
     let mut res = std::fs::read("lumbak.res").expect("lumbak.res is in the repo");

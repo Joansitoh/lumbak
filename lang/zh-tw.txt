@@ -5467,3 +5467,21 @@ Matching icons
 
 With macOS or Windows, your apps get that system's icons.
 使用 macOS 或 Windows 樣式時，應用程式會換上該系統的圖示。
+
+Add something
+新增事項
+
+Close the day
+關閉當天
+
+What's new in nightly {build}
+Nightly {build} 的新內容
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+這是 Nightly 版本：新內容處於測試階段，可能尚未完成或會有變動。
+
+New, in beta
+新增（測試版）
+
+From the nightlies before
+來自先前的 Nightly

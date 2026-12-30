@@ -26,7 +26,8 @@ impl Bar {
         let leaves = |leaving| if leaving { say("Cancel", "Cancelar") } else { say("Power", "Inicio/Apagado") };
         self.sign_at(on)?;
         Some(match on {
-            Hit::Quick(spot, _) => match spot {
+            Hit::Home(Spot::Daily) => if self.daily() { say("Close the day", "Cerrar el día") } else { say("Add something", "Añadir algo") },
+            Hit::Quick(spot, _) | Hit::Home(spot @ Spot::Plan(_)) => match spot {
                 Spot::Edit(true) => say("Edit quick settings", "Editar los ajustes rápidos"),
                 Spot::Settings => say("lumbak settings", "Ajustes de lumbak"),
                 Spot::Lock => say("Lock", "Bloquear"),
@@ -84,6 +85,7 @@ impl Bar {
                 let panel = self.panel_at(Panel::Quick);
                 (self.quick.spots.iter().find(|(_, of)| *of == spot)?.0, (panel.x, panel.y))
             }
+            Hit::Home(spot @ (Spot::Plan(_) | Spot::Daily)) => return self.home_spot(spot),
             Hit::Choose(_) => return self.drawer_box(on),
             Hit::Found(Some(pick)) => {
                 let glass = self.start_at()?;

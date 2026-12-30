@@ -5467,3 +5467,21 @@ Passende Symbole
 
 With macOS or Windows, your apps get that system's icons.
 Mit macOS oder Windows erhalten Ihre Apps die Symbole dieses Systems.
+
+Add something
+Etwas hinzufügen
+
+Close the day
+Tag schließen
+
+What's new in nightly {build}
+Neu in Nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Dies ist eine Nightly: Neues ist in der Beta und kann unfertig sein oder sich ändern.
+
+New, in beta
+Neu, in der Beta
+
+From the nightlies before
+Aus früheren Nightlys

@@ -8,6 +8,7 @@
 //! land on. All else (the way in and back, the height, the rolling, what of the spots shows) is the same for all of them.
 pub mod agenda;
 mod calc;
+pub(in crate::bar) mod daily;
 pub(super) mod form;
 pub mod keys;
 pub mod mail;

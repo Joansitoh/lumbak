@@ -442,7 +442,7 @@ impl Bar {
 
     /// Whether the notes have what is typed, or the calendar.
     pub fn noting(&self) -> bool {
-        self.viewing() && matches!(self.quick.view, Some(Tile::Notes | Tile::Agenda))
+        self.viewing() && matches!(self.quick.view, Some(Tile::Notes | Tile::Agenda)) || self.daily()
     }
 
     /// The notes say how they are, if that is what is open.
@@ -960,6 +960,10 @@ impl Bar {
 
     /// They are told again, if they show.
     pub fn notes_again(&mut self, painter: &Painter) -> Result<()> {
+        if self.daily() {
+            self.day_anew();
+            return Ok(());
+        }
         if !self.noting() {
             return Ok(());
         }
@@ -1072,6 +1076,9 @@ impl Bar {
 
     /// What is on the way back, with the arrow, Esc or the mouse's button. False: only the subview is left.
     pub fn notes_back(&mut self, painter: &Painter) -> Result<bool> {
+        if self.day_back() {
+            return Ok(true);
+        }
         if !self.noting() || self.planning() {
             return Ok(false);
         }
@@ -1086,7 +1093,7 @@ impl Bar {
     /// A key that brings no letter.
     pub fn notes_key(&mut self, painter: &Painter, key: usize) -> Result<()> {
         let (words, keeps) = (held(CONTROL), held(SHIFT));
-        if self.planning() { self.plan_pressed(painter, key, words, keeps) } else { self.notes_pressed(painter, key, words, keeps) }
+        if self.planned() { self.plan_pressed(painter, key, words, keeps) } else { self.notes_pressed(painter, key, words, keeps) }
     }
 
     fn notes_pressed(&mut self, painter: &Painter, key: usize, words: bool, keeps: bool) -> Result<()> {
@@ -1129,7 +1136,7 @@ impl Bar {
 
     /// What `WM_CHAR` brings.
     pub fn notes_typed(&mut self, painter: &Painter, unit: u16) -> Result<()> {
-        if self.planning() {
+        if self.planned() {
             return self.plan_typed(painter, unit);
         }
         let narrow = self.notes_board_of().is_some_and(|board| !board.places.wide);
@@ -1184,7 +1191,7 @@ impl Bar {
 
     /// What the clipboard had, or that it has now what was copied.
     pub fn notes_said(&mut self, painter: &Painter, said: &pad::Said) -> Result<()> {
-        if self.planning() {
+        if self.planned() {
             return self.plan_said(painter, said);
         }
         desk::with(|desk| match said {
@@ -1202,6 +1209,9 @@ impl Bar {
 
     /// The wheel turned there: the list or the note rolls. False if it isn't theirs.
     pub fn notes_rolls(&mut self, painter: &Painter, (x, y): (f32, f32), notches: f32) -> Result<bool> {
+        if self.daily() {
+            return self.day_rolls(painter, (x, y), notches);
+        }
         let panel = self.panel_at(Panel::Quick);
         if !self.noting() || x < panel.x || x >= panel.x + panel.w || y < panel.y || y >= panel.y + panel.h {
             return Ok(false);

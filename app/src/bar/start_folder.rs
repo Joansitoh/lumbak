@@ -964,7 +964,7 @@ mod tests {
         fn turn(&mut self) -> Result<()> {
             let Tried { seen, start, mind, .. } = self;
             _ = seen.bar.blocks_look(&seen.painter, start)?;
-            if seen.bar.untold() { mind.home(|home| seen.bar.head(&seen.painter, home, &mut Icons::new())) } else { Ok(()) }
+            if seen.bar.untold().is_some() { mind.home(|home| seen.bar.head(&seen.painter, home, &mut Icons::new())) } else { Ok(()) }
         }
 
         fn look(&self, what: &str) -> Result<()> {

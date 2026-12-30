@@ -802,7 +802,7 @@ impl Bar {
         match self.open {
             // (A day, what there is on it.)
             _ if let Some(day) = Self::day_of(on) => crate::plan::says(day).is_some(),
-            _ if matches!(on, Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_)) => self.sign_says(on).is_some() || self.mailbox_said(on).is_some(),
+            _ if matches!(on, Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) | Hit::Home(Spot::Plan(_) | Spot::Daily)) => self.sign_says(on).is_some() || self.mailbox_said(on).is_some(),
             None => true,
             Some(Panel::Home | Panel::Month | Panel::Widget(Widget::Notes)) if matches!(on, Hit::Home(Spot::Tile(lumbak_core::quick::Tile::Quiet | lumbak_core::quick::Tile::Mail) | Spot::Clear | Spot::Settings)) => true,
             Some(_) if matches!(on, Hit::Home(spot @ (Spot::Group(_) | Spot::Whole(_))) if self.said_of(spot).is_some()) => true,

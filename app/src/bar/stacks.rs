@@ -83,7 +83,7 @@ impl Bar {
         }
     }
 
-    fn pieces_mut(&mut self, panel: Panel) -> &mut Pieces {
+    pub(super) fn pieces_mut(&mut self, panel: Panel) -> &mut Pieces {
         if panel == Panel::Home { &mut self.home } else { self.aside_of(panel) }
     }
 
@@ -127,17 +127,18 @@ impl Bar {
     }
 
     /// How much of the height of that panel isn't counted to place it beside a bar at a side, and how far up it goes for that: what is
-    /// unfolded of its stacks.
+    /// unfolded of its stacks, and a day over its month or under it.
     pub(super) fn stretched(&self, panel: Panel) -> (f32, f32) {
         if !self.stands() || !matches!(panel, Panel::Home | Panel::Month | Panel::Widget(Widget::Notes)) {
             return (0.0, 0.0);
         }
         let (more, up) = self.pieces(panel).grown;
-        (more, if up { more } else { 0.0 })
+        let (day, over) = self.days.open.filter(|day| day.panel == panel).map_or((0.0, 0.0), |day| day.grown);
+        (more + day, if up { more } else { 0.0 } + over)
     }
 
     /// Whether a panel of that size with all of it folded grows up as something of it unfolds, and how much there is to grow.
-    fn growth(&self, panel: Panel, size: (f32, f32)) -> (bool, f32) {
+    pub(super) fn growth(&self, panel: Panel, size: (f32, f32)) -> (bool, f32) {
         if !self.stands() {
             return (!self.screen.hangs(), if panel == Panel::Home { self.home_tall() } else { self.tallest() } - size.1);
         }
@@ -563,7 +564,8 @@ mod tests {
                     assert!(t.bar.said_of(Spot::Whole(id)).is_some() && t.bar.tells(Hit::Home(Spot::Whole(id))));
                     t.bar.turn_note(id);
                     tell(t, place.1, has(&notes))?;
-                    assert!(t.bar.pieces(place.1).parts.iter().all(|part| !part.new || matches!(part.key, Key::Whole(..))), "{of} {id}");
+                    // (On a low screen, the taller panel may have room for a day over its month.)
+                    assert!(t.bar.pieces(place.1).parts.iter().all(|part| !part.new || matches!(part.key, Key::Whole(..) | Key::Unfold)), "{of} {id}");
                     assert!(whole(t, place.1) && cards(t) == seen, "{of} {id}");
                     Ok(())
                 };

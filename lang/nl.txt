@@ -5467,3 +5467,21 @@ Bijpassende pictogrammen
 
 With macOS or Windows, your apps get that system's icons.
 Met macOS of Windows krijgen je apps de pictogrammen van dat systeem.
+
+Add something
+Iets toevoegen
+
+Close the day
+Dag sluiten
+
+What's new in nightly {build}
+Nieuw in nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Dit is een nightly: wat nieuw is, is in bèta en kan onaf zijn of veranderen.
+
+New, in beta
+Nieuw, in bèta
+
+From the nightlies before
+Uit eerdere nightly's

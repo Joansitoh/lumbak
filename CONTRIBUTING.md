@@ -148,7 +148,8 @@ submit** and must understand it well enough to explain it and change it during r
 - **The next version** is worked out by CI: after `0.5.0` come the `0.5.1` nightlies. To jump to a
   new minor or major, change the version in `Cargo.toml`. Each version has its own section at the top of
   `CHANGELOG.md`, which the *What's new* window shows once after an update, under the highlights
-  in `app/src/bar/sheet/latest.rs`: change those too.
+  in `app/src/bar/sheet/latest.rs`: change those too. A nightly shows there what is under
+  `## Unreleased`, the lines since the nightly each person had first.
 - **How many are kept.** The 7 newest nightlies and the 3 newest stable releases. A new one of
   each kind deletes the oldest of its own kind, never of the other.
 - **Release notes** come from [`CHANGELOG.md`](CHANGELOG.md), in English. A change people will

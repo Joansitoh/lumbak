@@ -5467,3 +5467,21 @@ Matching icons
 
 With macOS or Windows, your apps get that system's icons.
 macOS나 Windows에서는 앱이 그 시스템의 아이콘으로 표시됩니다.
+
+Add something
+할 일 추가
+
+Close the day
+날짜 닫기
+
+What's new in nightly {build}
+Nightly {build}의 새로운 기능
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Nightly 버전입니다. 새 기능은 베타이며, 완성되지 않았거나 바뀔 수 있습니다.
+
+New, in beta
+새 기능(베타)
+
+From the nightlies before
+이전 Nightly에서

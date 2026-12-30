@@ -5467,3 +5467,21 @@ Uyumlu simgeler
 
 With macOS or Windows, your apps get that system's icons.
 macOS veya Windows ile uygulamalarınız o sistemin simgelerini alır.
+
+Add something
+Bir şey ekle
+
+Close the day
+Günü kapat
+
+What's new in nightly {build}
+Nightly {build} yenilikleri
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Bu bir nightly: yenilikler beta aşamasındadır, bitmemiş olabilir ya da değişebilir.
+
+New, in beta
+Yeni, beta
+
+From the nightlies before
+Önceki nightly sürümlerinden

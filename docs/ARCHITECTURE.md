@@ -387,6 +387,9 @@ could be before it. `app/src/desk.rs` has them while they are open, one for all 
 - *The hand.* A press on the text has the pointer until it comes up (`notes_press`, `notes_drag`, `notes_drop`), and there the pointer is a beam (`bar::note_beam`). Esc leaves one thing at a time: the name of a notebook, the times to be reminded
   at, the note where it is alone, the search, and then the subview.
 
+*The day in a panel* (`subview/daily.rs`): a click on a day of the month in the main pill's panel or the clock's, or on the plus beside its arrows, puts that day in the place of what is over the month: its
+things, and the box to write one in. The month doesn't move, and the plus, turned to a cross, closes it. The things, their rows and the box are the calendar's own.
+
 *The calendar* has the month and the box to write a thing in on one side, and on the other the day that is chosen with, at its foot, what there is to do (`core::todo`, the
 Start menu's). What there is of it is `core::agenda`, in `agenda.toml`, kept and private as the notes; `app/src/plan.rs` has it in memory all the time, for the months have
 its dots, and `app/src/bar/quick/subview/agenda.rs` paints it. The keyboard and the wheel reach it by the notes' own way (`Bar::noting`).
@@ -396,7 +399,7 @@ its dots, and `app/src/bar/quick/subview/agenda.rs` paints it. The keyboard and 
 - *Days are of the wall clock.* A thing has a date and a minute of it, not a moment: 9:00 is 9:00 wherever the PC is. One with a reminder and no time reminds at 9:00.
 - *The notes' reminders* are on their day too (`About::all` of `desk.rs`), and a click opens the note: they are read there, never copied.
 - *Reminders* go with the notes': `desk::minute` asks both, and what is due of either is one card.
-- *Every month is a way in.* `Bar::month_of` paints them all, this one bigger: each day is a `Spot::Plan`, which opens the calendar on it, with the tile added or not.
+- *Every month is a way in.* `Bar::month_of` paints them all, this one bigger: each day is a `Spot::Plan`, which opens the day in that same panel, or the calendar on it where the panel is another.
 - *Nothing moves from under the pointer.* Six weeks always, and a panel as high whatever the day, the month or what there is: what is longer rolls in its card. A thing to do that is ticked
   stays where it was while the calendar is open.
 - *Two halves* where the screen has room for them (`Bar::halves`), 780 wide; else, and for a bar at a side, one under the other.
@@ -1050,6 +1053,9 @@ things to know, and goodbye. What is chosen goes the settings' way (`Said::Chose
 settings. Its first page has what stands out (`Hot`), one after another, each with a scene (`latest/scene.rs`), its words and the page of the settings
 it is chosen in; the other has the top section of `CHANGELOG.md`. Nothing is asked of the network.
 
+- *A nightly* has only the list, of what is "Unreleased": what wasn't told of in the nightlies before, with what is new said to be in beta, and then the rest. It comes by itself with each nightly that has a line more. The state
+  keeps a mark for each line told of (`news_lines`, and `news_known` for those before), never the words.
+
 - *A scene* is a list of things, from the back to the front. Most are painted once (`Painted`): one comes from a little way off, and may fly from another
   place and size (`Surface::fly_after`), fade at a moment, or be a ring that empties. The others are plates that grow. Each has its moment in ms, all is
   given to the compositor in one go, and no timer is behind it. It ends in some 4 s, and at 7 s the next one comes by itself, once round.
@@ -1499,7 +1505,8 @@ seen is the tab itself as it is going to stay, on the same spring as the pill wh
 that face each other), and 150 px away the pill takes over again. Let go of in between, it goes to the nearest edge, which a line of the accent has said meanwhile. While the button is down on it the pointer is
 ours all over the screen (`gripped`): the bar is never the window in front, and Windows gives the moves to whoever is under the pointer, captured or not. Two at the same place aren't kept apart yet.
 Any part but the apps can go (`hook::PARTS`, `Bar::can_leave`): what is for one of them is told to, or opened on, the bar that has it (`Bar::has_here`, `hooks::of`). In the looks of Windows the parts keep their
-order, so one is taken only by going off the bar, and its tab is a glass with that look's corners. `bar/hint.rs` is the card that says where it can go.
+order, so one is taken only by going off the bar, and its tab is a glass with that look's corners. `bar/hint.rs` lights the edges it can go to each time one is taken, and the first two times
+a card says so too.
 
 **The charms** (`app/src/switch/charms.rs`) come with Win+C where `charms` is on: a glass at the right edge of the pointer's monitor (in the looks of an older Windows a black strip
 as high as the screen, and the time at the other end), with four things in it. It takes the keyboard and the pointer as the task view does, is one glass that slides, and closed there is nothing

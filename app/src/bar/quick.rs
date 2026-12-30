@@ -22,7 +22,8 @@ mod loose;
 pub(super) mod subview;
 pub use subview::notes::beam;
 
-pub use subview::{agenda::What as Planned, keys, mail::{self, Act}, themes, vault};
+pub(super) use subview::daily::{Daily, Days};
+pub use subview::{daily::What as Planned, keys, mail::{self, Act}, themes, vault};
 use super::home::{along, chip, sign};
 use super::*;
 use crate::mixer::{ICON, Playing};

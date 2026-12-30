@@ -5467,3 +5467,21 @@ Matching icons
 
 With macOS or Windows, your apps get that system's icons.
 З macOS або Windows програми матимуть значки цієї системи.
+
+Add something
+Додати справу
+
+Close the day
+Закрити день
+
+What's new in nightly {build}
+Що нового в nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Це nightly: нове перебуває в беті й може бути недоробленим або змінитися.
+
+New, in beta
+Нове, у беті
+
+From the nightlies before
+З попередніх nightly

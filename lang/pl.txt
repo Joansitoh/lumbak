@@ -5467,3 +5467,21 @@ Pasujące ikony
 
 With macOS or Windows, your apps get that system's icons.
 W stylu macOS lub Windows aplikacje mają ikony tego systemu.
+
+Add something
+Dodaj coś
+
+Close the day
+Zamknij dzień
+
+What's new in nightly {build}
+Co nowego w nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+To jest nightly: nowości są w wersji beta i mogą być nieukończone lub się zmienić.
+
+New, in beta
+Nowe, w wersji beta
+
+From the nightlies before
+Z wcześniejszych nightly

@@ -4,15 +4,50 @@
 //! `CHANGELOG.md`, which is inside the program. Nothing is asked of the network.
 //!
 //! For a new version: its section on top of `CHANGELOG.md`, and what stands out of it in [`HOT`] and [`scene`].
+//!
+//! A nightly has only the other page, with what is "Unreleased" so far: first what the person hasn't been told of in the nightlies before
+//! (`State::news_known`), whose new things are said to be in beta, and then the rest. It comes by itself with each that has something more.
 use super::tour::{self, Frame, Lookout, Mood};
 use super::welcome::{Held, turn};
 use super::*;
 use lumbak_compose::{Foothold, Puppet, moves};
+use lumbak_core::state::State;
 use scene::{Ink, Slide};
 
 mod scene;
 
 const NOTES: &str = include_str!(concat!(env!("OUT_DIR"), "/latest.md"));
+/// What is to come in the next version, in a nightly; nothing in any other.
+#[cfg(not(test))]
+const COMING: &str = include_str!(concat!(env!("OUT_DIR"), "/coming.md"));
+
+thread_local! {
+    /// The marks of what had been told of before this nightly.
+    static KNOWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    #[cfg(test)]
+    static TRIED: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
+fn coming() -> &'static str {
+    #[cfg(test)]
+    return TRIED.get();
+    #[cfg(not(test))]
+    COMING
+}
+
+fn nightly() -> bool {
+    !coming().trim().is_empty()
+}
+
+/// A line by a number of its own, for what was told to be known without keeping it all.
+fn mark(line: &str) -> String {
+    format!("{:08x}", line.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193)))
+}
+
+fn marks() -> Vec<String> {
+    changes(coming()).iter().flat_map(|(_, lines)| lines).map(|line| mark(line)).collect()
+}
+
 const RELEASES: &str = "https://github.com/Joansitoh/lumbak/releases";
 
 const SIZE: (f32, f32) = (880.0, 640.0);
@@ -105,6 +140,10 @@ pub fn edition() -> &'static str {
 }
 
 fn title() -> String {
+    if nightly() {
+        let build = crate::update::VERSION.rsplit('.').next().unwrap_or_default();
+        return crate::say(format!("What's new in nightly {build}"), format!("Novedades de la nightly {build}"));
+    }
     let version = edition();
     crate::say(format!("What's new in lumbak {version}"), format!("Novedades de lumbak {version}"))
 }
@@ -115,11 +154,28 @@ pub fn seen(version: &str) -> bool {
     of(version).is_some_and(|it| of(edition()) == Some(it))
 }
 
-/// The changes of that version, and of those before it with the same two first numbers, under each heading. (What is bold
+/// Whether what is new is to come by itself, to who has that `State`.
+pub fn due(state: &State) -> bool {
+    if nightly() { marks().iter().any(|mark| !state.news_lines.contains(mark)) } else { !seen(&state.news_seen) }
+}
+
+/// It has come, or there is no need to; and what it tells first is what is new since the nightly before. Whether `state` is another now.
+pub fn told(state: &mut State) -> bool {
+    let due = due(state);
+    if due && nightly() {
+        state.news_known = std::mem::replace(&mut state.news_lines, marks());
+    } else if due {
+        state.news_seen = edition().into();
+    }
+    KNOWN.with_borrow_mut(|known| known.clone_from(&state.news_known));
+    due
+}
+
+/// The changes in those notes, of that version and of those before it with the same two first numbers, under each heading. (What is bold
 /// there is only said.)
-fn changes() -> Vec<(&'static str, Vec<String>)> {
+fn changes(notes: &str) -> Vec<(&'static str, Vec<String>)> {
     let (mut all, mut on) = (["New", "Improved", "Fixed"].map(|name| (name, Vec::new())), None);
-    for line in NOTES.lines() {
+    for line in notes.lines() {
         if let Some(name) = line.strip_prefix("### ") {
             on = all.iter().position(|(one, _)| *one == name.trim());
         } else if let (Some(what), Some(on)) = (line.strip_prefix("- "), on) {
@@ -127,6 +183,38 @@ fn changes() -> Vec<(&'static str, Vec<String>)> {
         }
     }
     all.into_iter().filter(|(_, some)| !some.is_empty()).collect()
+}
+
+/// What the list says, from its top: headings, with how many there are under each, a word on it all, and the changes.
+fn lines() -> Vec<(Kind, String)> {
+    let name = |name: &str| match name {
+        "New" => crate::say("New", "Nuevo"),
+        "Improved" => crate::say("Improved", "Mejorado"),
+        _ => crate::say("Fixed", "Corregido"),
+    };
+    let under = |name: &str, some: Vec<String>| {
+        let head = (Kind::Head, format!("{name}  ·  {}", some.len()));
+        (!some.is_empty()).then_some(head).into_iter().chain(some.into_iter().map(|line| (Kind::Change, line))).collect::<Vec<_>>()
+    };
+    if !nightly() {
+        return changes(NOTES).into_iter().flat_map(|(one, some)| under(name(one), some)).collect();
+    }
+    let mut all = vec![(Kind::Word, crate::say("This is a nightly: what is new in it is in beta, and may be unfinished or change.", "Esto es una nightly: lo nuevo está en beta, y puede estar sin acabar o cambiar.").to_string())];
+    let mut before = Vec::new();
+    for (one, some) in changes(coming()) {
+        let (old, new): (Vec<_>, Vec<_>) = KNOWN.with_borrow(|known| some.into_iter().partition(|line| known.contains(&mark(line))));
+        all.extend(under(if one == "New" { crate::say("New, in beta", "Nuevo, en beta") } else { name(one) }, new));
+        before.extend(old);
+    }
+    all.extend(under(crate::say("From the nightlies before", "De las nightlys anteriores"), before));
+    all
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    Head,
+    Word,
+    Change,
 }
 
 /// What there is to click, by its number in `Body::leaves`. The names are the last: they are only on the first page.
@@ -164,6 +252,10 @@ fn plan<'a>(n: usize, on: usize, all: bool, texts: &'a [Text; 7], scale: f32, si
             let names = [(say("Highlights", "Destacado"), false), (say("All changes", "Todos los cambios"), true)];
             let (h, pad) = (plan.px(32.0), plan.px(16.0));
             let wides = [plan.wide(Pen::Face, names[0].0)? + 2.0 * pad, plan.wide(Pen::Face, names[1].0)? + 2.0 * pad];
+            // (A nightly has one page.)
+            if nightly() {
+                return plan.word(Pen::Title, &title(), 0.0, mid, at.w).map(|()| plan);
+            }
             let mut x = at.w - wides[0] - wides[1];
             plan.word(Pen::Title, &title(), 0.0, mid, x - pad)?;
             plan.fill(Shape { x, y: mid - h / 2.0, w: at.w - x, h, r: h / 2.0 }, RAISED);
@@ -300,10 +392,10 @@ impl Stage {
 /// How wide a line of what is told is, at most.
 const LINE: f32 = 720.0;
 
-/// One line of all the changes: a heading, or a change.
+/// One line of all the changes.
 struct Line {
     text: String,
-    head: bool,
+    kind: Kind,
     y: f32,
     h: f32,
     /// Painted only while it is near what is seen.
@@ -332,26 +424,20 @@ impl List {
         back.place(px(EDGE), px(STAGE.0))?;
         let view = View::new(painter, size.0, size.1)?;
         back.visual().Children()?.InsertAtTop(view.visual())?;
-        let (roll, mut lines, mut y) = (view.roll()?, Vec::new(), 0.0);
-        for (name, some) in changes() {
-            let name = match name {
-                "New" => crate::say("New", "Nuevo"),
-                "Improved" => crate::say("Improved", "Mejorado"),
-                "Fixed" => crate::say("Fixed", "Corregido"),
-                other => other,
+        let (roll, mut all, mut y) = (view.roll()?, Vec::new(), 0.0);
+        for (kind, text) in lines() {
+            y += if kind == Kind::Head && y > 0.0 { px(18.0) } else { 0.0 };
+            let h = match kind {
+                Kind::Head => px(40.0),
+                Kind::Word => ink.line.high(&text, size.0 - px(24.0), LINES)?,
+                Kind::Change => ink.line.high(&text, size.0 - px(INDENT + 24.0), LINES)? + px(12.0),
             };
-            y += if y > 0.0 { px(18.0) } else { 0.0 };
-            lines.push(Line { text: format!("{name}  ·  {}", some.len()), head: true, y, h: px(40.0), there: None });
-            y += px(40.0);
-            for text in some {
-                let h = ink.line.high(&text, size.0 - px(INDENT + 24.0), LINES)? + px(12.0);
-                lines.push(Line { text, head: false, y, h, there: None });
-                y += h;
-            }
+            all.push(Line { text, kind, y, h, there: None });
+            y += h;
         }
         let thumb = Plate::new(painter, Shape::default(), Color { A: 70, ..WHITE })?;
         back.visual().Children()?.InsertAtTop(thumb.visual())?;
-        let mut list = List { back, view, roll, lines, thumb, size, high: y + px(8.0), scale };
+        let mut list = List { back, view, roll, lines: all, thumb, size, high: y + px(8.0), scale };
         list.show(painter, ink)?;
         list.thumb.put(list.thumb_at())?;
         list.view.fades(&list.roll, list.high, list.size.1, px(28.0))?;
@@ -375,8 +461,10 @@ impl List {
             } else if far < high && line.there.is_none() {
                 let there = Surface::new(painter, self.size.0 as u32, line.h as u32)?;
                 there.paint(|dc| {
-                    if line.head {
-                        return ink.bold.draw(dc, &line.text, 0.0, px(8.0), f32::MAX);
+                    match line.kind {
+                        Kind::Head => return ink.bold.draw(dc, &line.text, 0.0, px(8.0), f32::MAX),
+                        Kind::Word => return ink.line.write(dc, &line.text, (0.0, 0.0), self.size.0 - px(24.0), LINES),
+                        Kind::Change => {}
                     }
                     let dot = px(5.0);
                     fill(dc, Shape { x: px(4.0), y: px(8.0), w: dot, h: dot, r: dot / 2.0 }, accent::now())?;
@@ -495,9 +583,11 @@ impl Latest {
     /// Not shown yet.
     fn new(engine: &Engine, painter: &Painter, monitor: RECT) -> Result<Latest> {
         let window = Window::new(engine, Some(heard), &title(), monitor, PANE)?;
-        let body = Body::new(painter, &window, 0, false)?;
-        let timer = if moves() { unsafe { SetTimer(None, 0, STAYS, None) } } else { 0 };
-        Ok(Latest { on: 0, all: false, held: None, pointer: None, hot: None, keyed: false, timer, turns: HOT.len(), pats: 0, lookout: Lookout::default(), body, gone: Vec::new(), window })
+        // (A nightly has no page with what stands out.)
+        let all = nightly();
+        let body = Body::new(painter, &window, 0, all)?;
+        let timer = if moves() && !all { unsafe { SetTimer(None, 0, STAYS, None) } } else { 0 };
+        Ok(Latest { on: 0, all, held: None, pointer: None, hot: None, keyed: false, timer, turns: HOT.len(), pats: 0, lookout: Lookout::default(), body, gone: Vec::new(), window })
     }
 
     /// It fades away. (To be kept until it has gone.)
@@ -773,11 +863,62 @@ mod tests {
     #[test]
     fn the_newest_changes_are_this_versions() {
         assert_eq!(edition(), env!("CARGO_PKG_VERSION"), "the top section of CHANGELOG.md is not of the version in Cargo.toml");
-        let all = changes();
+        let all = changes(NOTES);
         assert!(!all.is_empty());
         assert!(NOTES.lines().filter_map(|line| line.strip_prefix("### ")).all(|name| ["New", "Improved", "Fixed"].contains(&name)));
         assert!(seen(edition()) && !seen("") && !seen("1.9.0"));
         assert!(all.iter().flat_map(|c| &c.1).all(|what| !what.contains("**") && !what.starts_with('-')));
+    }
+
+    /// A nightly tells first what wasn't told before, comes by itself only with something more, and then tells the same however often it is opened.
+    #[test]
+    fn a_nightly_tells_what_is_new_since_the_last() {
+        const ONE: &str = "\n\n### New\n\n- A pond.\n\n### Fixed\n\n- A leak.\n";
+        const TWO: &str = "\n\n### New\n\n- A pond.\n- A boat.\n\n### Fixed\n\n- A leak.\n- An oar.\n";
+        let says = || lines().into_iter().map(|(_, text)| text).skip(1).collect::<Vec<_>>();
+        let mut state = State::default();
+        assert!(due(&state) && !nightly(), "no nightly: the version's own news");
+        crate::lang::choose(Language::En);
+        TRIED.set(ONE);
+        assert!(told(&mut state) && !told(&mut state) && state.news_seen.is_empty());
+        assert_eq!(says(), ["New, in beta  ·  1", "A pond.", "Fixed  ·  1", "A leak."]);
+        TRIED.set(TWO);
+        for due in [true, false] {
+            assert_eq!(told(&mut state), due);
+            assert_eq!(says(), ["New, in beta  ·  1", "A boat.", "Fixed  ·  1", "An oar.", "From the nightlies before  ·  2", "A pond.", "A leak."]);
+        }
+        // (With nothing more it doesn't come, nor when one is taken away.)
+        TRIED.set(ONE);
+        assert!(!due(&state));
+        TRIED.set("");
+        assert!(told(&mut state) && state.news_seen == edition(), "the version comes out, with its highlights");
+    }
+
+    /// Its window, with one page and no clock; in `LUMBAK_SHOTS`, a picture of it.
+    #[test]
+    fn a_nightlys_window_has_only_the_list() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        painter.recolour(accent::follow(lumbak_core::accent::Accent::Own, true))?;
+        crate::lang::choose(Language::Es);
+        let notes: &'static str = include_str!("../../../../CHANGELOG.md").split_once("\n## ").unwrap().1.split("\n## ").next().unwrap();
+        TRIED.set(notes);
+        // (As if all but the last of each had been told of.)
+        KNOWN.set(changes(notes).iter().flat_map(|(_, some)| &some[..some.len() - 1]).map(|line| mark(line)).collect());
+        let mut open = Latest::new(&engine, &painter, RECT { left: 0, top: 0, right: 1920, bottom: 1080 })?;
+        assert!(open.all && open.timer == 0 && open.body.stage.is_none() && open.body.list.is_some());
+        assert!(!open.body.leaves.iter().flat_map(|leaf| &leaf.spots).any(|s| matches!(s.1, Act::Latest(Ask::All(_) | Ask::Hot(_)))));
+        if std::env::var_os("LUMBAK_SHOTS").is_some() {
+            shot_of(&open.window, 900)?.keep("nightly").map_err(windows::core::Error::from)?;
+        }
+        let h = open.window.hwnd();
+        for key in [0x25, 0x27, 0x23] {
+            open.hear(&Event::Key(h, key), &painter)?;
+            assert!(open.all && open.body.stage.is_none());
+        }
+        open.renew(&painter)?;
+        assert!(matches!(open.hear(&Event::Key(h, ESC), &painter)?, Said::Close));
+        Ok(())
     }
 
     /// In every language all there is to read has its room.
@@ -787,7 +928,8 @@ mod tests {
         for (scale, (language, ..)) in [1.0, 1.25, 1.5].into_iter().flat_map(|scale| crate::lang::measured().into_iter().map(move |l| (scale, l))) {
             crate::lang::choose(language);
             let (texts, ink, size) = (pens(&painter, scale, 24.0)?, Ink::new(&painter, scale)?, (SIZE.0 * scale, SIZE.1 * scale));
-            for (n, on, all) in (0..=STRIP).flat_map(|n| (0..HOT.len()).flat_map(move |on| [(n, on, false), (n, on, true)])) {
+            for (n, on, all, coming) in (0..=STRIP).flat_map(|n| (0..HOT.len()).flat_map(move |on| [(n, on, false, ""), (n, on, true, ""), (n, on, true, "-")])) {
+                TRIED.set(coming);
                 let (plan, at) = (plan(n, on, all, &texts, scale, size)?, part_at(n, scale, size));
                 for (pen, what, x, y, room) in &plan.words {
                     let (w, h) = texts[*pen as usize].measure(what)?;

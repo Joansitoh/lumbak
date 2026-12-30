@@ -1959,9 +1959,9 @@ impl Bar {
         furnished.map(|_| due)
     }
 
-    /// Whether the pill's panel has its place back and nobody has told it since.
-    pub fn untold(&mut self) -> bool {
-        std::mem::take(&mut self.untold) && self.open == Some(Panel::Home)
+    /// The panel that waits to be told, if it is still open: the pill's, which has its place back, or one whose day is another.
+    pub fn untold(&mut self) -> Option<Panel> {
+        std::mem::take(&mut self.untold).then_some(self.open).flatten().filter(|panel| matches!(panel, Panel::Home | Panel::Month))
     }
 
     /// For the made-up run: where to click on each thing of the blocks and of their pencil, in the bar's window.
@@ -2115,7 +2115,7 @@ mod tests {
             let mut icons = Icons::new();
             for _ in 0..2 {
                 let bars = std::slice::from_mut(&mut self.seen.bar);
-                crate::blocks::look(bars, crate::blocks::Room { painter: &self.seen.painter, start: &mut self.start, icons: &mut icons, mind: &self.mind, loads: &mut self.loads, ais: &mut self.ais, devices: &mut self.devices, chosen: &mut self.chosen, keep: None })?;
+                crate::blocks::look(bars, crate::blocks::Room { painter: &self.seen.painter, start: &mut self.start, icons: &mut icons, mind: &mut self.mind, loads: &mut self.loads, ais: &mut self.ais, devices: &mut self.devices, chosen: &mut self.chosen, keep: None })?;
                 self.loads.came(0, &mut self.chosen, bars, &self.seen.painter)?;
                 self.ais.show(&self.chosen, bars, &self.seen.painter)?;
                 self.devices.came(0, &mut self.chosen, bars, &self.seen.painter)?;

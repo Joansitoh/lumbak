@@ -11,6 +11,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - In the macOS style, Start is a panel with your apps in groups, a magnifier opens a search in the middle of the screen, the quick settings are a control centre, and the clock opens the notifications with cards you choose. Alt+Tab, Win+Tab, the volume, new notifications and the settings window are as a Mac's too.
 - Icon packs ready to use, in Settings › Icons: macOS, Windows 10, 8.1 and 7. Click one and it is downloaded and put on your apps in a moment. They are open sets by their own authors, and an app that isn't in one keeps its icon. Your own packs and icons can be SVG too.
 - Matching icons, in Settings › Style: with the macOS and Windows styles, your apps get that system's icons too. With another style you have yours back.
+- Write down what you have to do on a day from the month in the main pill's panel or the clock's: click the day, or the plus beside the month. The day opens over the month, which stays where it is.
 - The Start menu's search finds lumbak's own settings too, and opens them right where they are.
 - Hide the taskbar only when a window covers it: Settings › Bar and apps, Hide automatically, If covered.
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
@@ -28,6 +29,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - The settings are better sorted: the corners and the font are with the style, Icons goes by parts, and Alt+Tab, Win+Tab and Win+C are together in Keyboard shortcuts.
 - A folder of the Start menu opens beside its icon, not in the middle of the menu, so its apps are close to the pointer.
+- Each time you take a part of the taskbar to move it, the edges of the screen where it can go light up.
+- What's new, in a nightly, tells what changed since the one you had, and what is still in beta.
 - A click on the calls widget takes you to the app of the call, with no panel in between. Its two buttons still mute the microphone and the sound.
 - Going on where you left off after a restart is quicker and puts everything back: your apps open several at a time, each window of an app goes to its place, not only one, and so do those of the apps that Windows opened by itself.
 - Alt+Tab, Win+Tab, the Start menu and every panel open and move quicker, and their corners are as round as you chose. Alt+Tab comes in nearly at its full size, and Win+Tab loses fewer frames as the windows fly to their places.

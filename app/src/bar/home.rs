@@ -25,7 +25,7 @@ use std::time::{Instant, SystemTime};
 #[path = "player.rs"]
 pub mod player;
 
-const WIDE: f32 = 456.0;
+pub(super) const WIDE: f32 = 456.0;
 pub(super) const EDGE: f32 = 22.0;
 /// Its head (greeting, day, time), what is playing, the timer's row, a notification, the month's
 /// name, the days' names, and a week.
@@ -246,6 +246,8 @@ pub enum Spot {
     Earlier,
     Later,
     Today,
+    /// The day, in the place of what is over the month, or that again.
+    Daily,
     // The status pill's panel. A slider answers how far along it the point is (see `Hit::Quick`).
     Mute,
     Volume,
@@ -315,7 +317,7 @@ pub enum Spot {
     Allow,
     /// The quick actions: all the rows of them, or one.
     Fold,
-    /// Of Windows 8.1's pane: what that tile has over it, shown or put away; and what is open there where it answers nothing.
+    /// Of Windows 8.1's pane: what that tile has over it, shown or put away; and what is open there, or the day over a month, where it answers nothing.
     Over(lumbak_core::charm::One),
     Ground,
     // Of the big player: back to the panel (and from a subview of the status pill's); the window of its app comes; its songs in no order, and again.
@@ -420,6 +422,10 @@ pub(super) enum Key {
     Do(u32, bool),
     /// In one with nothing to tell: that.
     Nothing(&'static str),
+    /// The day, with what it stands on; what shows it and puts it away; and what is on that day in the month.
+    Daily,
+    Unfold,
+    Chosen,
     /// The month's arrows, and the days' names; and the month (year, month).
     Frame,
     Names,
@@ -474,6 +480,8 @@ pub(super) struct Part {
     when: Option<(String, Surface)>,
     pub whole: Option<Whole>,
     pub pane: Option<super::center::Pane>,
+    /// The day that is shown in the place of what is over the month.
+    pub daily: Option<Box<super::quick::Daily>>,
     pub new: bool,
     pub way: Way,
 }
@@ -561,7 +569,7 @@ impl Told<'_> {
     fn shows(&mut self, on: Option<&Piece>, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
         let mut part = match self.old.iter().position(|p| p.key == key) {
             Some(i) => Part { x, y, new: false, way: Way::Own, ..self.old.swap_remove(i) },
-            None => Part { key, says: String::new(), piece: on.map_or_else(|| self.stand.piece(w as u32, h as u32), |on| self.stand.within(on, w as u32, h as u32))?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, when: None, whole: None, pane: None, new: true, way: Way::Own },
+            None => Part { key, says: String::new(), piece: on.map_or_else(|| self.stand.piece(w as u32, h as u32), |on| self.stand.within(on, w as u32, h as u32))?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, when: None, whole: None, pane: None, daily: None, new: true, way: Way::Own },
         };
         if part.new || part.says != says {
             part.spots.clear();
@@ -633,6 +641,8 @@ pub(super) fn comes(parts: &[Part], old: &[Part], high: f32, how: (Swing, f32, f
 fn come(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f32, f32), px: &dyn Fn(f32) -> f32) -> Result<()> {
     let new = |key: Key| parts.iter().any(|p| p.new && p.key == key);
     let (card, title) = (new(Key::Card), new(Key::Title));
+    // (What was there before the day comes back once that has mostly gone.)
+    let day = old.iter().any(|p| p.key == Key::Daily);
     for p in parts {
         if let (true, Way::From(up)) = (p.new, p.way) {
             p.piece.put(p.x, up)?;
@@ -647,9 +657,10 @@ fn come(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f3
             match p.key {
                 _ if matches!(p.way, Way::Faced) => {}
                 Key::Tools(_) => {} // (unseen until the pointer is on its card)
+                _ if day && !matches!(p.key, Key::Month(..)) => p.piece.surface.enter_after(100, 0.0, 0.0)?,
                 _ if matches!(p.way, Way::Over) => p.piece.surface.enter(0.0, -px(10.0))?,
                 // These need room: they wait until what is over them has mostly left it, and follow it.
-                Key::Card | Key::Title | Key::Note(..) => p.piece.surface.enter_after(100, 0.0, after)?,
+                Key::Card | Key::Title | Key::Note(..) | Key::Daily => p.piece.surface.enter_after(100, 0.0, after)?,
                 Key::Many(_) | Key::Clear | Key::Gear | Key::Post | Key::Quiet(_) if title => p.piece.surface.enter_after(100, 0.0, after)?,
                 // (And all that is on the card with it.)
                 Key::Dots(_) if card => p.piece.surface.enter_after(100, 0.0, after)?,
@@ -729,6 +740,7 @@ impl Pieces {
         // (The key of a stack is on one of its cards.)
         let near = spot.and_then(|spot| if let Spot::Group(id) = spot { self.piles.iter().find_map(|p| p.key_on(id, self.grown.1)) } else { card_of(spot) });
         let was = std::mem::replace(&mut self.near, near);
+        self.parts.iter().filter_map(|p| p.daily.as_ref()).try_for_each(|day| day.near(spot))?;
         if was != near {
             for part in &self.parts {
                 match (&part.key, &part.when) {
@@ -738,7 +750,7 @@ impl Pieces {
                 }
             }
         }
-        let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_) | Spot::Bring | Spot::App(_) | Spot::Verses));
+        let spot = spot.filter(|s| !matches!(s, Spot::Seek | Spot::Answer(_) | Spot::Bring | Spot::App(_) | Spot::Verses | Spot::Ground | Spot::Plan(Does::Write)));
         if spot == self.hot {
             return Ok(());
         }
@@ -808,7 +820,7 @@ impl Bar {
     }
 
     /// How high the month is, whichever it is: room for six weeks, for its arrows to stay under the pointer.
-    fn month_high(&self) -> f32 {
+    pub(super) fn month_high(&self) -> f32 {
         self.px(MONTH + DAYS) + self.px(WEEK) * 6.0
     }
 
@@ -907,14 +919,17 @@ impl Bar {
         let (edge, air, wide) = (px(EDGE), px(EDGE - 6.0), px(WIDE));
         let (inner, tall, dates) = (wide - 2.0 * edge, self.month_high(), panel == Panel::Month);
         // (Joined, the month is under the quick settings.)
-        let (news, calendar) = (!dates || self.news_in() == News::Clock, dates && self.month_apart() && !self.joined());
+        // The day may be there, over the month in the place of all the rest or under it.
+        let day = self.day_in(panel);
+        let over = day.filter(|day| !day.under);
+        let (news, calendar) = ((!dates || self.news_in() == News::Clock) && over.is_none(), dates && self.month_apart() && !self.joined());
         let (gap, mut piles) = (px(6.0), if news { self.piles(panel, home, MANY) } else { Vec::new() });
         let mut tops = news && self.tops(panel, home, !piles.is_empty());
         let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(p) + gap).collect();
         if self.open != Some(panel) && calendar {
             self.joint.as_left();
         }
-        let mut bare = 2.0 * air + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
+        let mut bare = 2.0 * air + day.filter(|day| day.under).map_or(0.0, |day| day.high) + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
         let one = self.one_whole(&piles, home, inner)?;
         let (some, month) = fits(self.tallest(), bare + one, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
         // Folded it leaves its room to the notifications, but where they are over what folds it: it would go from under the pointer.
@@ -938,12 +953,15 @@ impl Bar {
         let after = |month: bool| if month { px(8.0) } else { -gap };
         let folded = bare + if month { kept_high } else { 0.0 } + if piles.is_empty() { none } else { px(HEADS) + highs[..some].iter().sum::<f32>() + after(month) };
         let grown = self.pieces(panel).grown;
-        self.give_room(panel, home, &mut piles, (wide, folded), gap)?;
+        // (With the day in their place, the stacks wait as they were.)
+        if over.is_none() {
+            self.give_room(panel, home, &mut piles, (wide, folded), gap)?;
+        }
 
         let opening = self.open != Some(panel);
         let old = kept(std::mem::take(&mut self.aside_of(panel).parts), opening);
         let mut told = Told { stand: if dates { &self.dates.stand } else { &self.news.pieces.stand }, old, parts: Vec::new() };
-        let mut y = air;
+        let (mut y, mut can) = (over.map_or(air, |day| day.high), None);
         if tops {
             self.news((edge, y, inner), Top::Day(home.date, home.notes.len()), (home.quiet, piles.iter().any(|p| !p.is_off())), &mut told)?;
             y += px(HEADS);
@@ -957,9 +975,13 @@ impl Bar {
         if month {
             // (The day is over the notifications already.)
             self.folding_month(home, (edge, y, inner), px(WEEK), if tops { home.month } else { home.date }, &mut told)?;
-            y += line;
+            if !shut {
+                can = self.day_beside(panel, home, (edge, y, inner), air, !self.screen.hangs(), &mut told)?;
+            }
+            y += line + day.filter(|day| day.under).map_or(0.0, |day| day.high);
         }
         let Told { old, parts, .. } = told;
+        self.day_is(can, home);
         self.aside_is(painter, (panel, home), (old, parts), (piles, grown), (wide, y + air))
     }
 
@@ -968,6 +990,7 @@ impl Bar {
         let (scale, opening) = (self.screen.scale, self.open != Some(panel));
         let px = move |v: f32| (v * scale).round();
         self.boxes(painter, home, &mut parts, opening)?;
+        self.day_told(painter, &mut parts)?;
 
         let spots = spots_of(&parts);
         let pieces = self.aside_of(panel);
@@ -1607,12 +1630,17 @@ impl Bar {
         // (On a flat bar every corner is square.)
         let soft = self.soft();
         let (over, under) = (self.home.over, self.home.under);
+        // The day may be there, over the month in the place of all the rest or under it.
+        let day = self.day_in(Panel::Home);
+        let (instead, more) = (day.filter(|day| !day.under), day.filter(|day| day.under).map_or(0.0, |day| day.high));
+        let (all, bare) = (home, Home { track: None, notes: &[], quiet: None, off: None, volume: None, ..home.clone() });
+        let home = if instead.is_some() { &bare } else { home };
         // On a low screen some of it gives way.
         let (tall, last) = (if self.month_apart() { 0.0 } else { self.month_high() }, edge - px(6.0));
         let room = self.home_tall();
         // (With the Start menu in it, the user may want it without its head.)
-        let greets = !self.start_in_pill() || self.chosen.start_greeting;
-        let rest = over + if greets { px(HEAD) } else { 0.0 } + if home.track.is_some() { px(PLAYING + 12.0) } else { 0.0 } + px(ROW + 12.0) + last + under;
+        let greets = instead.is_none() && (!self.start_in_pill() || self.chosen.start_greeting);
+        let rest = over + if greets { px(HEAD) } else { 0.0 } + if home.track.is_some() { px(PLAYING + 12.0) } else { 0.0 } + px(ROW + 12.0) + last + under + more;
         // (With none, a pill of their own isn't there, and this is where they are quiet or not.)
         let (gap, news) = (px(4.0), self.news_in());
         let mut piles = if news == News::Pill { self.piles(Panel::Home, home, 3) } else { Vec::new() };
@@ -1631,14 +1659,17 @@ impl Bar {
         piles.truncate(some);
         // How high it is with every stack folded; and the room that leaves is for those that aren't.
         let folded = rest + heads + if none { px(NOTE + 8.0) } else { 0.0 } + if month { tall } else { 0.0 } + if some > 0 { px(NEWS) + px(8.0) + highs[..some].iter().sum::<f32>() } else { 0.0 };
-        self.give_room(Panel::Home, home, &mut piles, (wide, folded), gap)?;
+        // (With the day in their place, the stacks wait as they were.)
+        if instead.is_none() {
+            self.give_room(Panel::Home, home, &mut piles, (wide, folded), gap)?;
+        }
         let opening = self.open != Some(Panel::Home);
         let (face, dim, title, big, glyph) = (&self.face, &self.dim, &self.title, &self.big, &self.glyph);
 
         let mut deck = self.home.deck.take();
         let mut told = Told { stand: &self.home.stand, old: kept(std::mem::take(&mut self.home.parts), opening), parts: Vec::new() };
         // The head: who it greets and the day, the time across from them.
-        let mut y = over;
+        let (mut y, mut can) = (over, None);
         // (Where the volume's line and number go on their piece: the line's start and length, its middle, the number.)
         let mut loud = None;
         if greets {
@@ -1673,8 +1704,13 @@ impl Bar {
             y += px(PLAYING + 12.0);
         }
 
-        self.timers(home, (edge, y, inner), &mut told)?;
-        y += px(ROW + 12.0);
+        match instead {
+            Some(day) => y = day.high,
+            None => {
+                self.timers(home, (edge, y, inner), &mut told)?;
+                y += px(ROW + 12.0);
+            }
+        }
 
         // The newest notifications.
         if tops {
@@ -1690,7 +1726,11 @@ impl Bar {
 
         if month {
             self.month(home, (edge, y, inner), px(WEEK), None, &mut told)?;
-            y += tall;
+            // (Not with the Start menu around it: what is typed is that one's.)
+            if over + under == 0.0 {
+                can = self.day_beside(Panel::Home, home, (edge, y, inner), last, false, &mut told)?;
+            }
+            y += tall + more;
         }
         let high = y + last + under;
         let Told { mut old, mut parts, .. } = told;
@@ -1721,6 +1761,8 @@ impl Bar {
         }
 
         self.moves(painter, home, &mut parts, opening)?;
+        self.day_is(can, home);
+        self.day_told(painter, &mut parts)?;
 
         let grows = high > self.home.size.1;
         self.home.size = (wide, high);
@@ -1755,7 +1797,7 @@ impl Bar {
             goes(&p, card, stays, way, px)?;
             self.bin(p);
         }
-        self.keep_draft(painter, |id| home.notes.iter().any(|n| n.0 == id))
+        self.keep_draft(painter, |id| all.notes.iter().any(|n| n.0 == id))
     }
 }
 
@@ -2014,7 +2056,7 @@ mod tests {
         t.bar.open(Some(Panel::Month))?;
         let mut turn = |month| -> Result<usize> {
             t.bar.aside(&t.painter, Panel::Month, &day(month), &mut t.icons)?;
-            assert_eq!(t.bar.dates.parts.len(), 4);
+            assert_eq!(t.bar.dates.parts.len(), 5);
             Ok(t.bar.dates.parts.iter().filter(|p| p.new).count())
         };
         assert_eq!([turn(11)?, turn(11)?, turn(12)?], [1, 0, 1]);

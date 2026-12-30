@@ -5467,3 +5467,21 @@ Icone abbinate
 
 With macOS or Windows, your apps get that system's icons.
 Con macOS o Windows, le app hanno le icone di quel sistema.
+
+Add something
+Aggiungi qualcosa
+
+Close the day
+Chiudi il giorno
+
+What's new in nightly {build}
+Novità della nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Questa è una nightly: le novità sono in beta e possono essere incomplete o cambiare.
+
+New, in beta
+Nuovo, in beta
+
+From the nightlies before
+Dalle nightly precedenti

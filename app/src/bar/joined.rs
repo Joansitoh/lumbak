@@ -355,6 +355,7 @@ impl Bar {
 
     /// It folds if it was unfolded, and the other way round, the next time the panel is told how things are. Whether it is folded now.
     pub fn fold_month(&mut self) -> bool {
+        self.days.open = None;
         (self.joint.folded, self.joint.asked) = (!self.joint.folded, true);
         self.joint.folded
     }

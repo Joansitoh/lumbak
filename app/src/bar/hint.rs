@@ -1,6 +1,6 @@
-//! What tells that a part of the bar can be taken to any edge of the screen: as one is taken in the hand the screen dims a little, a card
-//! in the middle of it says so, with a small screen that has those edges lit, and so are they. It goes as soon as the part gets to one, or is let
-//! go. Whoever has hooked a couple of them knows it, and doesn't see it any more.
+//! What tells that a part of the bar can be taken to any edge of the screen: as one is taken in the hand those edges light up, until it gets
+//! to one or is let go. Whoever hasn't hooked a couple of them yet is told in words too: the screen dims a little, and a card in the middle of
+//! it says so, with a small screen that has them lit.
 use super::*;
 use lumbak_compose::ring;
 
@@ -8,7 +8,7 @@ thread_local! {
     /// `State::hooks_learnt`: how many times one was hooked. (All bars are of one thread.)
     pub static LEARNT: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
 }
-/// So many are enough.
+/// So many are enough for the words.
 pub const ENOUGH: i64 = 2;
 
 /// The card, logical px: how wide, from its sides to what it says, how high up in the screen its middle is, and how far it comes from.
@@ -24,16 +24,28 @@ const LINE: (f32, f32, f32) = (0.3, 3.0, 4.0);
 const DARK: Color = Color { A: 92, R: 4, G: 7, B: 12 };
 
 pub(super) struct Hint {
+    words: Option<Words>,
+    lines: Vec<Plate>,
+}
+
+struct Words {
     dim: Plate,
     card: Glass,
-    lines: Vec<Plate>,
     _page: Surface,
 }
 
 impl Hint {
+    /// Whether it says it in words, and how many edges it lights.
+    #[cfg(test)]
+    pub fn is(&self) -> (bool, usize) {
+        (self.words.is_some(), self.lines.len())
+    }
+
     pub fn leave(&self) -> Result<()> {
-        self.dim.fade(0.0)?;
-        self.card.fade(0.0)?;
+        if let Some(words) = &self.words {
+            words.dim.fade(0.0)?;
+            words.card.fade(0.0)?;
+        }
         self.lines.iter().try_for_each(|line| line.fade(0.0))
     }
 }
@@ -84,8 +96,20 @@ impl Bar {
         fill(dc, there(Shape { x: (size.0 - w) / 2.0, y: (size.1 - h) / 2.0, w, h, r: h / 2.0 }), WHITE)
     }
 
-    /// The hint for what is in the hand now, on its way in.
-    pub(super) fn hint(&self, painter: &Painter, corner: f32) -> Result<Hint> {
+    /// The hint for what is in the hand now, on its way in: with words, whose card is so round, or only the edges.
+    pub(super) fn hint(&self, painter: &Painter, corner: Option<f32>) -> Result<Hint> {
+        let (words, size) = (corner.map(|corner| self.hint_words(painter, corner)).transpose()?, self.screen.size());
+        let lines = Edge::ALL.into_iter().filter(|edge| *edge != self.screen.edge).map(|edge| {
+            let long = edge.pair(size).0 * LINE.0;
+            let line = Plate::new(painter, by_edge(edge, size, (long.round(), self.px(LINE.1), self.px(LINE.2))), self.lit(false))?.hidden()?;
+            self.screen.over(line.visual())?;
+            line.fade(0.6)?;
+            Ok(line)
+        });
+        Ok(Hint { words, lines: lines.collect::<Result<_>>()? })
+    }
+
+    fn hint_words(&self, painter: &Painter, corner: f32) -> Result<Words> {
         let (px, size) = (|v: f32| self.px(v), self.screen.size());
         let (title, text) = (Text::new(painter, px(15.5), 600, WHITE)?, Text::new(painter, px(12.0), 400, Color { A: 190, ..WHITE })?);
         let (says, more) = (crate::say("Take it to any edge", "Llévalo a cualquier borde"), elsewhere(self.screen.edge));
@@ -114,15 +138,6 @@ impl Bar {
         card.hold(page.visual())?;
         card.appear()?;
         card.go(at)?;
-
-        let lines = Edge::ALL.into_iter().filter(|edge| *edge != self.screen.edge).map(|edge| {
-            let long = edge.pair(size).0 * LINE.0;
-            let line = Plate::new(painter, by_edge(edge, size, (long.round(), px(LINE.1), px(LINE.2))), self.lit(false))?.hidden()?;
-            self.screen.over(line.visual())?;
-            line.fade(0.6)?;
-            Ok(line)
-        });
-        let lines = lines.collect::<Result<_>>()?;
-        Ok(Hint { dim, card, lines, _page: page })
+        Ok(Words { dim, card, _page: page })
     }
 }

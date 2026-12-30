@@ -226,9 +226,15 @@ impl Bar {
             row[part as usize] = at;
             return row;
         }
-        let at = self.beside(from, self.above(), self.over_part(self.open, from), (size.0, size.1 + spare - more), self.px(AROUND));
-        row[part as usize] = Shape { y: at.y - up, h: size.1, r: self.corner(self.px(28.0)), ..at };
+        let air = self.px(AROUND);
+        let at = self.beside(from, self.above(), self.over_part(self.open, from), (size.0, size.1 + spare - more), air);
+        row[part as usize] = Shape { y: self.grown_up(at, (more, up), size.1, air), h: size.1, r: self.corner(self.px(28.0)), ..at };
         row
+    }
+
+    /// The top of a panel beside a bar at a side, `at` that place without what it has grown, and `h` high with it: never out of the screen.
+    pub(super) fn grown_up(&self, at: Shape, (more, up): (f32, f32), h: f32, air: f32) -> f32 {
+        if more > 0.0 { (at.y - up).min(self.screen.size().1 - h - air).max(air) } else { at.y }
     }
 
     // ---- What is said in another way

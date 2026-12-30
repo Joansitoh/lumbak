@@ -544,7 +544,7 @@ impl Bar {
         let (spare, (more, up)) = (self.month_spare(panel), self.stretched(panel));
         let air = if self.apart() { self.above() } else { self.px(AROUND) };
         let at = self.beside(row[2], self.above(), middle, (w, h + spare - more), air);
-        Shape { y: at.y - up, h, r, ..at }
+        Shape { y: self.grown_up(at, (more, up), h, air), h, r, ..at }
     }
 
     /// The panels go up or down to be as `to` says, and what they come out of is lit. (`self.open` is still what

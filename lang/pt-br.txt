@@ -5467,3 +5467,21 @@ Matching icons
 
 With macOS or Windows, your apps get that system's icons.
 Com macOS ou Windows, seus apps usam os ícones desse sistema.
+
+Add something
+Adicionar algo
+
+Close the day
+Fechar o dia
+
+What's new in nightly {build}
+Novidades da nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Esta é uma nightly: as novidades estão em beta e podem estar inacabadas ou mudar.
+
+New, in beta
+Novo, em beta
+
+From the nightlies before
+Das nightlies anteriores

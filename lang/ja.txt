@@ -5468,3 +5468,21 @@ Matching icons
 
 With macOS or Windows, your apps get that system's icons.
 macOS や Windows では、アプリがそのシステムのアイコンになります。
+
+Add something
+予定を追加
+
+Close the day
+この日を閉じる
+
+What's new in nightly {build}
+Nightly {build} の新機能
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+これは Nightly 版です。新機能はベータ版で、未完成だったり変更されたりすることがあります。
+
+New, in beta
+新機能（ベータ）
+
+From the nightlies before
+以前の Nightly から

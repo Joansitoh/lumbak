@@ -577,8 +577,7 @@ fn welcomed(pins: &mut State, keep: Option<&std::path::Path>) {
 
 /// What is new comes, and not by itself again until there is a newer version.
 fn show_news(latest: &mut Option<Latest>, engine: &Engine, painter: &Painter, on: RECT, pins: &mut State, keep: Option<&std::path::Path>) -> Result<()> {
-    if !bar::latest::seen(&pins.news_seen) {
-        pins.news_seen = bar::latest::edition().into();
+    if bar::latest::told(pins) {
         keep_seen(pins, keep);
     }
     Latest::open(latest, engine, painter, on)
@@ -2413,9 +2412,9 @@ fn run() -> Result<()> {
     }
     let old = if fake!("--fake-moved") { Some((Old::default(), bar::moved::made_up())) } else if placed && !pins.moved { found(&chosen) } else { None };
     // What is new, to who had another version before: to who is new here, or comes from the old lumbak, all of it is.
-    let mut news = fake!("--fake-news") || placed && !tour && old.is_none() && !bar::latest::seen(&pins.news_seen);
+    let mut news = fake!("--fake-news") || placed && !tour && old.is_none() && bar::latest::due(&pins);
     if tour || old.is_some() {
-        pins.news_seen = bar::latest::edition().into(); // (written with their own answer)
+        bar::latest::told(&mut pins); // (written with their own answer)
     }
     if !chosen.start_windows {
         pins.windows.clear();
@@ -3007,7 +3006,7 @@ fn run() -> Result<()> {
                         Some(on @ (Hit::Tasks | Hit::Again | Hit::Bluetooth)) if bar.tells(on) => (Bar::panel_button_says(on).unwrap_or_default().to_string(), None),
                         Some(on) if Bar::day_of(on).is_some() => (Bar::day_of(on).and_then(plan::says).unwrap_or_default(), None),
                         Some(on) if let Some(address) = bar.mailbox_said(on) => (address, None),
-                        Some(on @ (Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
+                        Some(on @ (Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) | Hit::Home(Spot::Plan(_) | Spot::Daily))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
                         Some(Hit::Lumbi(key)) => (bar.lumbi_tip(key, &lumbi).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Home(Spot::Own)) if bar.tells(on) => (mind.own.as_ref().map(|own| own.1.tip.clone()).unwrap_or_default(), None),
@@ -4291,7 +4290,7 @@ fn run() -> Result<()> {
                         let hit = bars[i].hit(x, y);
                         devices::near(hit == Some(Hit::Widget(Widget::Devices)));
                         let on = match hit.map(Bar::tip_of) {
-                            Some(at @ (Hit::Quick(..) | Hit::Found(_) | Hit::Home(Spot::Plan(_)))) => bars[i].tells(at).then_some((at, false)),
+                            Some(at @ (Hit::Quick(..) | Hit::Found(_) | Hit::Home(Spot::Plan(_) | Spot::Daily))) => bars[i].tells(at).then_some((at, false)),
                             // (The Start menu is where they would be; or an open folder, whose own apps have them.)
                             _ if bars[i].opened() == Some(Panel::Start) => None,
                             Some(at @ Hit::Lumbi(key)) => bars[i].lumbi_tip(key, &lumbi).map(|_| (at, false)),
@@ -4982,6 +4981,7 @@ fn run() -> Result<()> {
                                     Spot::Card(card) => quick::card(card, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Earlier | Spot::Later => mind.turn_month(spot),
                                     Spot::Today => mind.month = None,
+                                    Spot::Daily => bars[i].turn_day(),
                                     _ => {} // (the quick settings' own)
                                 }
                                 // From its card, a notification that was opened or put away gives its place to the next.
@@ -5454,7 +5454,7 @@ fn run() -> Result<()> {
                 mind.speak(&painter, &mut bars, &mut icons)?;
             }
             let keep = (!trial || has("--data")).then_some(&*data);
-            blocks::look(&mut bars, blocks::Room { painter: &painter, start: &mut start, icons: &mut icons, mind: &mind, loads: &mut loads, ais: &mut ais, devices: &mut devices, chosen: &mut chosen, keep })?;
+            blocks::look(&mut bars, blocks::Room { painter: &painter, start: &mut start, icons: &mut icons, mind: &mut mind, loads: &mut loads, ais: &mut ais, devices: &mut devices, chosen: &mut chosen, keep })?;
             sources::look(&mut bars, &mut mind);
             shortcuts.act(shortcuts::Room { bars: &mut bars, painter: &painter, mind: &mut mind, opened: &mut opened, heard, tuned: &mut tuned, tuning: &mut tuning, leaving: &mut leaving, chosen: &chosen })?;
             if shortcuts.look(&mut bars, &chosen) {

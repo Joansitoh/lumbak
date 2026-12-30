@@ -5467,3 +5467,21 @@ Icones a joc
 
 With macOS or Windows, your apps get that system's icons.
 Amb macOS o Windows, les teves apps porten les icones d’aquest sistema.
+
+Add something
+Afegeix alguna cosa
+
+Close the day
+Tanca el dia
+
+What's new in nightly {build}
+Novetats de la nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Això és una nightly: les novetats són en beta, i poden estar inacabades o canviar.
+
+New, in beta
+Nou, en beta
+
+From the nightlies before
+De les nightlies anteriors

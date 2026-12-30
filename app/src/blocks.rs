@@ -22,7 +22,7 @@ pub struct Room<'a> {
     pub painter: &'a Painter,
     pub start: &'a mut Start,
     pub icons: &'a mut Icons,
-    pub mind: &'a Mind,
+    pub mind: &'a mut Mind,
     pub loads: &'a mut load::Loads,
     pub ais: &'a mut ai::Ais,
     pub devices: &'a mut devices::Devices,
@@ -51,8 +51,11 @@ pub fn look(bars: &mut [Bar], room: Room) -> Result<()> {
         if due.home {
             mind.home(|home| bar.blocks_say(painter, home, icons))?;
         }
-        if bar.untold() {
-            mind.home(|home| bar.head(painter, home, icons))?;
+        if let Some(panel) = bar.untold() {
+            if let Some(shown) = bar.day_turns() {
+                mind.month = Some(shown);
+            }
+            mind.home(|home| if panel == crate::bar::Panel::Home { bar.head(painter, home, icons) } else { bar.aside(painter, panel, home, icons) })?;
         }
         if due.home {
             icons.fetch(crate::icons_came);

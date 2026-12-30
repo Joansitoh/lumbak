@@ -5467,3 +5467,21 @@ Ladící ikony
 
 With macOS or Windows, your apps get that system's icons.
 S macOS nebo Windows mají aplikace ikony daného systému.
+
+Add something
+Přidat něco
+
+Close the day
+Zavřít den
+
+What's new in nightly {build}
+Novinky v nightly {build}
+
+This is a nightly: what is new in it is in beta, and may be unfinished or change.
+Toto je nightly: novinky jsou v betě a mohou být nedokončené nebo se změnit.
+
+New, in beta
+Nové, v betě
+
+From the nightlies before
+Z předchozích nightly

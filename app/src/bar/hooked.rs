@@ -427,7 +427,6 @@ impl Bar {
         if !self.flat() {
             self.loosen(painter)?;
         }
-        self.hooks.hinted = true; // (whoever hooked it knows)
         self.haul_free(painter, at)?;
         Ok(true)
     }
@@ -438,8 +437,8 @@ impl Bar {
         let free = self.held_part().is_some_and(|part| self.can_leave(part)) && !self.off_row().is_some_and(|free| free.stuck);
         if !free {
             self.hint_away()?;
-        } else if !std::mem::replace(&mut self.hooks.hinted, true) && hint::LEARNT.get() < hint::ENOUGH {
-            self.hooks.hint = Some(self.hint(painter, self.free_corner(self.px(20.0)))?);
+        } else if !std::mem::replace(&mut self.hooks.hinted, true) {
+            self.hooks.hint = Some(self.hint(painter, (hint::LEARNT.get() < hint::ENOUGH).then(|| self.free_corner(self.px(20.0))))?);
             // (What is in the hand is over it.)
             let held = self.held_part().map(|part| self.glasses()[part as usize]);
             self.hooks.shell.as_ref().into_iter().chain(held).try_for_each(Glass::raise)?;
@@ -725,6 +724,22 @@ mod tests {
             self.t.bar.haul_to(&self.t.painter, at)?;
             self.settle()
         }
+    }
+
+    /// Each time one is taken the edges it can go to are lit; and only the first times, until it has been hooked, is that said in words too.
+    #[test]
+    fn the_edges_are_lit_each_time_one_is_taken() -> Result<()> {
+        for learnt in [0, hint::ENOUGH] {
+            hint::LEARNT.set(learnt);
+            let mut trial = Trial::new(Settings::default(), Part::Pill, &format!("edges-{learnt}"))?;
+            trial.take()?;
+            assert_eq!(trial.t.bar.hooks.hint.as_ref().map(hint::Hint::is), Some((learnt == 0, 3)));
+            trial.film("lit", &[400])?;
+            _ = trial.t.bar.let_go()?;
+            assert!(trial.t.bar.hooks.hint.is_none());
+        }
+        hint::LEARNT.set(0);
+        Ok(())
     }
 
     /// The point near the middle of that edge.
