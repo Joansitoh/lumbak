@@ -21,7 +21,7 @@ const AROUND: f32 = 12.0;
 const BOX: (f32, f32) = (96.0, 98.0);
 const BIG: f32 = 48.0;
 /// And in macOS'.
-const MAC: ((f32, f32), f32) = ((132.0, 124.0), 80.0);
+const MAC: ((f32, f32), f32) = ((110.0, 102.0), 59.0);
 const ABREAST: usize = 5;
 /// What the menu is dimmed with, and what the card is of in our own.
 const SCRIM: Color = Color { A: 120, R: 0, G: 0, B: 0 };

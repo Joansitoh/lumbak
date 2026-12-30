@@ -54,7 +54,7 @@ enum Aim {
 fn aim(places: &[Place], held: Key, (x, y): (f32, f32), joins: impl Fn(usize) -> bool) -> Aim {
     let within = |p: &&Place| x >= p.at.x && x < p.at.x + p.at.w && y >= p.at.y && y < p.at.y + p.at.h;
     // (The most used go after the pins, and are none.)
-    let pins = places.iter().take_while(|p| p.key != Key::Used);
+    let pins = places.iter().take_while(|p| p.key != Key::Used && !matches!(p.key, Key::Shelf(pad::Shelf::Used, _)));
     let under = pins.filter(within).find(|p| matches!(p.key, Key::In(_) | Key::Pin(_)));
     match (held, under.map(|p| (p.key, p.at))) {
         (Key::In(n), Some((Key::In(k), _))) if k != n => Aim::To(k),

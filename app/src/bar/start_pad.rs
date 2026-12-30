@@ -1,29 +1,43 @@
-//! Start in macOS' look (docs/MACOS.md): all of the screen blurred, with the Dock over it, and on it every app as a big icon with its
-//! name, in pages that go sideways: the pins first, as the user has them, and then the rest by name. What is typed is written in the
-//! small field at the top, and only what it finds stays, in its order; a click where there is nothing closes it.
+//! Start in macOS' look (docs/MACOS.md): a panel in the middle of the screen, over the Dock, with every app as a big icon with its name.
+//! At its top one types what to look for; under that the apps are in groups, each with a row of them and the way to the rest: the pins
+//! first, as the user has them, the most used, those in no folder of the Start menu, each of its folders, and Windows' own tools. The
+//! button at its corner has them all by name instead.
 //!
 //! As with [Windows 8.1's](super::start81), only the layout is its own: what it shows, what is found, the icons, the folders and the
-//! order by hand are start.rs's and its children's. Only the pages that are near are painted, and the compositor moves them.
+//! order by hand are start.rs's and its children's. Only what is near is painted, and the compositor moves it.
 use super::*;
+use std::collections::HashMap;
 
-// Its measures, px at 100 %. The field: how far down its middle is, and its size.
-const FIELD: (f32, f32, f32) = (52.0, 260.0, 32.0);
-/// Where the icons begin, and what there is between the last ones and the Dock, with the dots of the pages in it.
-const TOP: f32 = 96.0;
-const UNDER: f32 = 44.0;
-/// How much of the screen's width the icons have, and how many there are.
-const ACROSS: f32 = 0.8;
-const COLUMNS: usize = 7;
-const ROWS: usize = 5;
+// Its measures, px at 100 %.
+const WIDE: f32 = 590.0;
+const HIGH: f32 = 654.0;
+const ROUND: f32 = 28.0;
+/// From its sides to what it has, how high its head is, and the least there is around it.
+const SIDE: f32 = 19.0;
+const HEAD: f32 = 52.0;
+const AROUND: f32 = 14.0;
+/// Its sign, and the button at the other end.
+const SIGN: f32 = 24.0;
+const EVERY: f32 = 20.0;
+const COLUMNS: usize = 5;
+const CELL: f32 = 102.0;
 /// An icon: how much of its cell's height, and the most it is.
 const ICON: (f32, f32) = (0.58, 96.0);
-const DOT: (f32, f32) = (7.0, 18.0);
-/// How big it all is as it comes, and as it goes: it comes from nearer than the screen.
-const NEARER: f32 = 1.12;
-const SHADE: Color = Color { A: 104, R: 20, G: 22, B: 32 };
-const HOLE: Color = Color { A: 40, ..WHITE };
-const LINE: Color = Color { A: 46, ..WHITE };
-const FAINT: Color = Color { A: 84, ..WHITE };
+/// The name of a group, over its icons, which begin a little before its foot; and the air under them.
+const NAMED: f32 = 34.0;
+const INTO: f32 = 6.0;
+const UNDER: f32 = 20.0;
+/// How many of a group show till the rest is asked for, a row but for the longest; and how many of the Start menu's are a group.
+const FEW: usize = COLUMNS;
+const MANY: usize = 2 * COLUMNS;
+const GROUP: usize = 3;
+/// So many of the most used there are.
+pub(super) const USED: usize = 2 * COLUMNS;
+/// How big it all is as it comes, and as it goes.
+const SMALLER: f32 = 0.92;
+const TINT: Color = Color { A: 150, R: 30, G: 33, B: 42 };
+const LINE: Color = Color { A: 40, ..WHITE };
+const DIM: Color = Color { A: 190, ..WHITE };
 /// What is behind a setting's sign.
 const PLATE: Color = Color { A: 255, R: 118, G: 122, B: 134 };
 
@@ -32,74 +46,118 @@ const PLATE: Color = Color { A: 255, R: 118, G: 122, B: 134 };
 pub enum Spot {
     /// By its place among what shows.
     Thing(usize),
-    /// The dot of a page.
-    Page(usize),
-    /// Where there is nothing: it closes.
-    Out,
+    /// The rest of the group whose name is in that place, or only its first ones again.
+    More(usize),
+    /// All of them by name, or the groups again.
+    Every,
 }
 
-/// The cells of a page, px of the screen.
+/// A group of them.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Shelf {
+    Pins,
+    Used,
+    /// Those in no other.
+    Rest,
+    /// A folder of the Start menu, by the first in it.
+    Folder(usize),
+    Tools,
+}
+
+/// What it is made of, px of the screen.
 #[derive(Clone, Copy)]
-struct Cells {
-    columns: usize,
-    rows: usize,
-    cell: (f32, f32),
-    /// From one page to the next, and from its side to the first cell.
+struct Cut {
     wide: f32,
     side: f32,
+    cell: (f32, f32),
+    named: f32,
+    into: f32,
+    under: f32,
+    round: f32,
 }
 
-impl Cells {
-    fn new((w, h): (f32, f32)) -> Cells {
-        let (columns, rows) = if w < h { (ROWS, COLUMNS) } else { (COLUMNS, ROWS) };
-        let cell = ((w * ACROSS / columns as f32).floor(), (h / rows as f32).floor());
-        Cells { columns, rows, cell, wide: w, side: ((w - cell.0 * columns as f32) / 2.0).floor() }
+impl Cut {
+    fn rows(&self, all: impl Iterator<Item = Key>, top: f32, places: &mut Vec<Place>) -> f32 {
+        let from = places.len();
+        places.extend(all.enumerate().map(|(n, key)| Place { key, at: Shape { x: self.side + self.cell.0 * (n % COLUMNS) as f32, y: top + self.cell.1 * (n / COLUMNS) as f32, w: self.cell.0, h: self.cell.1, r: self.round } }));
+        top + self.cell.1 * (places.len() - from).div_ceil(COLUMNS) as f32
     }
 
-    fn page(&self) -> usize {
-        self.columns * self.rows
+    /// Those groups one under another, whole if they are among the `open`; and how long all that is.
+    fn lay(&self, shelves: &[(Shelf, Vec<Key>)], open: &[Shelf]) -> (Vec<Place>, f32) {
+        let (mut places, mut y) = (Vec::new(), 0.0);
+        for (shelf, keys) in shelves {
+            let (few, whole) = (if *shelf == Shelf::Rest { MANY } else { FEW }, open.contains(shelf));
+            let more = (keys.len() > few).then_some(!whole);
+            places.push(Place { key: Key::Shelf(*shelf, more), at: Shape { x: self.side, y, w: self.wide - 2.0 * self.side, h: self.named, r: 0.0 } });
+            y = self.rows(keys.iter().take(if whole { usize::MAX } else { few }).copied(), y + self.named - self.into, &mut places) + self.under;
+        }
+        (places, y)
     }
+}
 
-    fn pages(&self, things: usize) -> usize {
-        things.div_ceil(self.page()).max(1)
-    }
+/// Whether that app is a tool of Windows' own, by its key: a program in its folder, or one Windows calls so.
+fn is_tool(key: &str, windows: &str) -> bool {
+    let key = key.to_lowercase();
+    key.starts_with(windows) || key.rsplit('\\').next().is_some_and(|id| id.starts_with("microsoft.windows") || id.contains("_cw5n1h2txyewy!"))
+}
 
-    fn place(&self, n: usize, key: Key, r: f32) -> Place {
-        let (page, n) = (n / self.page(), n % self.page());
-        let (x, y) = (self.side + self.cell.0 * (n % self.columns) as f32, self.cell.1 * (n / self.columns) as f32);
-        Place { key, at: Shape { x: self.wide * page as f32 + x, y, w: self.cell.0, h: self.cell.1, r } }
+/// The apps, each by its place, key and folder, in the groups there are of them: a folder with few is none.
+fn grouped<'a>(apps: impl Iterator<Item = (usize, &'a str, &'a str)> + Clone, windows: &str) -> Vec<(Shelf, Vec<Key>)> {
+    let own = |key: &str| is_tool(key, windows);
+    let mut many: HashMap<&str, (usize, usize)> = HashMap::new();
+    for (i, key, folder) in apps.clone() {
+        if !folder.is_empty() && !own(key) {
+            many.entry(folder).or_insert((i, 0)).1 += 1;
+        }
     }
-
-    /// Where an arrow goes: up and down only on the page it is on.
-    fn toward(&self, places: &[Place], from: Option<usize>, way: Way) -> Option<usize> {
-        toward(places, from, way).filter(|to| matches!(way, Way::Left | Way::Right) || from.is_none_or(|from| from / self.page() == to / self.page()))
+    let shelf = |key: &str, folder: &str| match many.get(folder) {
+        _ if own(key) => Shelf::Tools,
+        Some((first, all)) if *all >= GROUP => Shelf::Folder(*first),
+        _ => Shelf::Rest,
+    };
+    let mut all: Vec<(Shelf, Vec<Key>)> = vec![(Shelf::Rest, Vec::new())];
+    for (i, key, folder) in apps {
+        let of = shelf(key, folder);
+        match all.iter_mut().find(|one| one.0 == of) {
+            Some(one) => one.1.push(Key::Thing(i)),
+            None => all.push((of, vec![Key::Thing(i)])),
+        }
     }
+    all.retain(|one| !one.1.is_empty());
+    all.sort_by_key(|(shelf, keys)| match shelf {
+        Shelf::Folder(_) => (1, usize::MAX - keys.len()),
+        Shelf::Tools => (2, 0),
+        _ => (0, 0),
+    });
+    all
 }
 
 /// It while it is open.
 pub(in crate::bar) struct Pad {
     at: Shape,
-    /// The field, the icons' window, and the dots, on the screen.
-    head: Shape,
-    top: f32,
-    cells: Cells,
+    head: f32,
+    cut: Cut,
+    /// How much of the strip shows, and how long it is.
+    shown: f32,
+    long: f32,
     field: Field,
     hurry: bool,
     near: Option<(f32, f32)>,
     on: Option<usize>,
     keyed: bool,
-    /// What the wheel has turned that isn't a page yet.
-    turned: f32,
-    page: usize,
+    /// The groups that are whole; or all the apps are by name, with none.
+    open: Vec<Shelf>,
+    every: bool,
     places: Vec<Place>,
     things: Vec<Thing>,
     light: Plate,
     pen: Text,
     line: Surface,
     caret: Plate,
-    dots: Vec<Plate>,
+    button: Surface,
     roll: Roll,
-    _view: View,
+    view: View,
     _still: (Plate, Surface),
     /// Holds all but the glass, and is what grows.
     pub(super) body: Surface,
@@ -107,29 +165,24 @@ pub(in crate::bar) struct Pad {
 }
 
 impl Pad {
-    fn pages(&self) -> usize {
-        self.cells.pages(self.places.len())
-    }
-
     /// Where its pins are, if they show. (start_folder.rs)
     pub(super) fn lane(&self) -> Option<folder::Lane<'_>> {
-        self.field.text().is_empty().then_some(folder::Lane { places: &self.places, things: &self.things, roll: &self.roll, corner: (self.at.x, self.at.y + self.top), size: (self.at.w, self.cells.cell.1 * self.cells.rows as f32), aside: true })
+        (self.field.text().is_empty() && !self.every).then_some(folder::Lane { places: &self.places, things: &self.things, roll: &self.roll, corner: (self.at.x, self.at.y + self.head), size: (self.at.w, self.shown), aside: false })
     }
 
     fn pick(&self, x: f32, y: f32) -> Option<Spot> {
         let within = |at: Shape, x: f32, y: f32| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h;
-        if within(self.head, x, y) {
-            return None;
+        let (x, y) = (x - self.at.x, y - self.at.y);
+        if y < self.head {
+            return (x >= self.at.w - self.head).then_some(Spot::Every);
         }
-        // (A dot is small: all that is about it is its own.)
-        let round = |dot: &Plate| { let (at, more) = (dot.to(), dot.to().w * 0.7); Shape { x: at.x - more, y: at.y - 2.0 * more, w: at.w + 2.0 * more, h: at.h + 4.0 * more, r: 0.0 } };
-        if let Some(n) = self.dots.iter().position(|dot| within(round(dot), x, y)) {
-            return Some(Spot::Page(n));
-        }
-        let (left, down) = (x + self.roll.to(), y - self.top);
-        // (Of a cell, what the icon and its name take: about them there is nothing.)
-        let on = |at: Shape| Shape { x: at.x + at.w * 0.18, w: at.w * 0.64, ..at };
-        Some(self.places.iter().position(|p| p.can_be_chosen() && within(on(p.at), left, down)).map_or(Spot::Out, Spot::Thing))
+        let down = y - self.head + self.roll.to();
+        // (Of a group's name, the end that says there is more.)
+        self.places.iter().enumerate().find_map(|(i, p)| match p.key {
+            Key::Shelf(_, Some(_)) if within(p.at, x, down) && x > p.at.x + 0.7 * p.at.w => Some(Spot::More(i)),
+            _ if p.can_be_chosen() && within(p.at, x, down) => Some(Spot::Thing(i)),
+            _ => None,
+        })
     }
 
     /// The light goes under that. Only what the keys chose has it: what the pointer is on is known without.
@@ -138,15 +191,15 @@ impl Pad {
         let (was, lit) = (std::mem::replace(&mut self.keyed, keyed && to.is_some()), keyed && to.is_some());
         self.on = to;
         if let Some(place) = to.filter(|_| lit).map(|i| self.places[i].at) {
-            let at = Shape { x: place.x + place.w * 0.14, w: place.w * 0.72, ..place };
+            let at = Shape { x: place.x + place.w * 0.04, w: place.w * 0.92, ..place };
             if was { self.light.go(at)? } else { self.light.put(at)? }
         }
         if was == lit { Ok(()) } else { self.light.fade(if lit { 1.0 } else { 0.0 }) }
     }
 
-    /// The dots say which page shows.
-    fn dot(&self) -> Result<()> {
-        self.dots.iter().enumerate().try_for_each(|(n, dot)| dot.tint(if n == self.page { WHITE } else { FAINT }))
+    /// How far down it can be.
+    fn within(&self, down: f32) -> f32 {
+        down.min(self.long - self.shown).max(0.0).round()
     }
 }
 
@@ -156,54 +209,59 @@ impl Bar {
         (high * ICON.0).min(self.px(ICON.1)).floor()
     }
 
-    /// It comes: the screen blurs, and the icons come from nearer than it. (`Bar::start`)
+    /// It comes, from a little smaller. (`Bar::start`)
     pub(super) fn pad_open(&mut self, engine: &Engine, painter: &Painter, start: &mut Start, begun: Instant) -> Result<()> {
-        let (w, h) = self.screen.size();
-        let at = Shape { x: 0.0, y: 0.0, w, h, r: 0.0 };
-        // (Behind the Dock, which is used with it as ever.)
-        let glass = Glass::new(engine, &self.screen, at, SHADE)?.steady().unlined()?.whole()?;
+        let ((w, h), px, dock) = (self.screen.size(), |v: f32| self.px(v), self.shapes()[2]);
+        // (In the middle of what the menu bar and the Dock leave.)
+        let (top, foot) = (px(super::super::mac::high(lumbak_core::mac::Strip::Menu) + AROUND), if self.stands() { h } else { dock.y } - px(AROUND));
+        let (wide, high) = (px(WIDE).min(w - 2.0 * px(AROUND)), px(HIGH).min(foot - top));
+        let at = Shape { x: ((w - wide) / 2.0).round(), y: (top + (foot - top - high) / 2.0).round(), w: wide, h: high, r: self.round(ROUND) };
+        let glass = Glass::new(engine, &self.screen, at, TINT)?;
         glass.under(&self.apps)?;
-        let dock = self.shapes()[2];
-        let (top, foot) = (self.px(TOP), if self.stands() { h - self.px(12.0) } else { dock.y });
-        let cells = Cells::new((w, foot - top - self.px(UNDER)));
+        let (side, head) = (px(SIDE), px(HEAD));
+        let cut = Cut { wide, side, cell: (((wide - 2.0 * side) / COLUMNS as f32).floor(), px(CELL)), named: px(NAMED), into: px(INTO), under: px(UNDER), round: self.round(18.0) };
 
         let body = Surface::new(painter, 1, 1)?;
         glass.hold(body.visual())?;
         let on = body.visual().Children()?;
-        let (fw, fh) = (self.px(FIELD.1), self.px(FIELD.2));
-        let head = Shape { x: ((w - fw) / 2.0).round(), y: self.px(FIELD.0) - (fh / 2.0).round(), w: fw, h: fh, r: fh / 2.0 };
-        let hole = Plate::new(painter, head, HOLE)?;
-        hole.edge(1.0, LINE)?;
-        let (side, sign) = (self.px(30.0), Surface::new(painter, self.px(30.0) as u32, fh as u32)?);
-        sign.place(head.x + self.px(4.0), head.y)?;
+        let rule = Plate::new(painter, Shape { x: side, y: head - 1.0, w: wide - 2.0 * side, h: 1.0, r: 0.0 }, LINE)?;
+        let (sign, big) = (Surface::new(painter, px(SIGN + 4.0) as u32, head as u32)?, Text::glyphs(painter, px(SIGN), DIM)?);
+        sign.place(side - px(2.0), 0.0)?;
         sign.paint(|dc| {
-            let glass = self.glyph.tinted(Color { A: 190, ..WHITE });
-            let (gw, gh) = glass.measure("\u{E721}")?;
-            glass.draw(dc, "\u{E721}", ((side - gw) / 2.0).round(), ((fh - gh) / 2.0).round(), f32::MAX)
+            let (gw, gh) = big.measure("\u{E71D}")?;
+            big.draw(dc, "\u{E71D}", ((px(SIGN + 4.0) - gw) / 2.0).round(), ((head - gh) / 2.0).round(), f32::MAX)
         })?;
-        let line = Surface::new(painter, (fw - side - self.px(18.0)) as u32, fh as u32)?;
-        line.place(head.x + side + self.px(6.0), head.y)?;
-        let caret = Plate::new(painter, Shape { x: 0.0, y: self.px(7.0), w: self.px(1.5).max(1.0), h: self.px(18.0), r: 0.0 }, WHITE)?;
+        let left = side + px(SIGN + 14.0);
+        let line = Surface::new(painter, (wide - left - head) as u32, head as u32)?;
+        line.place(left, 0.0)?;
+        let caret = Plate::new(painter, Shape { x: 0.0, y: px(13.0), w: px(2.0).max(1.0), h: head - 2.0 * px(13.0), r: 0.0 }, WHITE)?;
         line.visual().Children()?.InsertAtTop(caret.visual())?;
-        on.InsertAtTop(hole.visual())?;
-        on.InsertAtTop(sign.visual())?;
-        on.InsertAtTop(line.visual())?;
+        let button = Surface::new(painter, head as u32, head as u32)?;
+        button.place(wide - side - (px(EVERY) + head) / 2.0, 0.0)?;
+        on.InsertAtTop(rule.visual())?;
+        for one in [&sign, &line, &button] {
+            on.InsertAtTop(one.visual())?;
+        }
 
-        let view = View::new(painter, w, cells.cell.1 * cells.rows as f32)?;
-        view.place(0.0, top)?;
+        // (Its last row goes into the round of its foot, not under it.)
+        let shown = high - head;
+        let view = View::new(painter, wide, shown)?;
+        view.place(0.0, head)?;
         on.InsertAtTop(view.visual())?;
-        let (roll, light) = (view.roll_aside()?, Plate::new(painter, Shape { r: self.px(18.0), ..Shape::default() }, LIGHT)?.hidden()?);
+        let (roll, light) = (view.roll()?, Plate::new(painter, Shape { r: cut.round, ..Shape::default() }, LIGHT)?.hidden()?);
         roll.hold(light.visual())?;
         let mut pad = Pad {
-            at, head, top, cells, field: Field::default(), hurry: false, near: None, on: None, keyed: false, turned: 0.0, page: 0, places: Vec::new(), things: Vec::new(), light,
-            pen: Text::new(painter, self.px(14.0), 400, WHITE)?, line, caret, dots: Vec::new(), roll, _view: view, _still: (hole, sign), body, glass,
+            at, head, cut, shown, long: 0.0, field: Field::default(), hurry: false, near: None, on: None, keyed: false, open: Vec::new(), every: false, places: Vec::new(), things: Vec::new(), light,
+            pen: Text::new(painter, px(22.0), 400, WHITE)?, line, caret, button, roll, view, _still: (rule, sign), body, glass,
         };
         self.pad_write(&pad)?;
+        self.pad_button(&pad)?;
         self.pad_tells(painter, start, &mut pad, false)?;
 
-        let from = (-w * (NEARER - 1.0) / 2.0, -h * (NEARER - 1.0) / 2.0, NEARER);
         if !lumbak_compose::light() {
-            pad.body.fly_as(Some(from), (0.0, 0.0, 1.0), Swing::slow(0.05))?;
+            pad.glass.put(Self::pad_small(at))?;
+            pad.glass.go_as(at, Swing::slow(0.045))?;
+            pad.body.fly_as(Some((0.0, 0.0, SMALLER)), (0.0, 0.0, 1.0), Swing::slow(0.045))?;
         }
         pad.glass.appear()?;
         self.pad = Some(pad);
@@ -213,11 +271,17 @@ impl Bar {
         self.lay()
     }
 
+    /// As it comes and goes: smaller, in the same middle.
+    fn pad_small(at: Shape) -> Shape {
+        let less = (1.0 - SMALLER) / 2.0;
+        Shape { x: at.x + at.w * less, y: at.y + at.h * less, w: at.w * SMALLER, h: at.h * SMALLER, r: at.r }
+    }
+
     pub(in crate::bar) fn pad_away(&mut self, to: Option<Panel>) -> Result<()> {
         let Some(pad) = self.pad.take_if(|_| to != Some(Panel::Start)) else { return Ok(()) };
         if !lumbak_compose::light() {
-            let (w, h) = (pad.at.w, pad.at.h);
-            pad.body.fly_as(None, (-w * (NEARER - 1.0) / 2.0, -h * (NEARER - 1.0) / 2.0, NEARER), Swing::slow(0.05))?;
+            pad.glass.go_as(Self::pad_small(pad.at), Swing::slow(0.045))?;
+            pad.body.fly_as(None, (0.0, 0.0, SMALLER), Swing::slow(0.045))?;
         }
         pad.glass.fade(0.0)?;
         self.bin(pad);
@@ -232,75 +296,102 @@ impl Bar {
         self.pad.as_ref().map(|pad| pad.field.text())
     }
 
-    /// What of it is at that point of the screen's window. (The Dock is over it.)
+    /// What of it is at that point of the screen's window. (An icon that has grown in the Dock may be over it.)
     pub(in crate::bar) fn hit_pad(&self, x: f32, y: f32) -> Option<Hit> {
         let (pad, dock) = (self.pad.as_ref()?, self.dock_box(self.above()));
-        let on_dock = x >= dock.x && x < dock.x + dock.w && y >= dock.y && y < dock.y + dock.h;
-        (!on_dock).then(|| Hit::Found(pad.pick(x, y).map(Pick::Pad)))
+        let within = |at: Shape| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h;
+        (within(pad.at) && !within(dock)).then(|| Hit::Found(pad.pick(x, y).map(Pick::Pad)))
     }
 
     fn pad_write(&self, pad: &Pad) -> Result<()> {
-        written(&pad.line, &pad.caret, &pad.pen, &pad.field, crate::say("Search", "Buscar"), self.screen.scale)?;
+        written(&pad.line, &pad.caret, &pad.pen, &pad.field, crate::say("Applications", "Aplicaciones"), self.screen.scale)?;
         pad.caret.blink()
     }
 
-    /// What there is to show, each by its key: the pins and the rest of the apps, or what was found. A pin that is found is still that
-    /// pin, so it goes to its place among what is found and back.
-    fn pad_keys(&self, start: &mut Start, pad: &Pad) -> Vec<Key> {
+    /// The button at its corner: three dots in a ring, that is full while they are all by name.
+    fn pad_button(&self, pad: &Pad) -> Result<()> {
+        let (all, side, dot) = (pad.head, self.px(EVERY), self.px(2.4).max(2.0));
+        pad.button.paint(|dc| {
+            let at = Shape { x: ((all - side) / 2.0).round(), y: ((all - side) / 2.0).round(), w: side, h: side, r: side / 2.0 };
+            if pad.every { fill(dc, at, DIM)? } else { lumbak_compose::ring(dc, at, DIM, self.px(1.6))? }
+            let ink = if pad.every { Color { A: 255, ..TINT } } else { DIM };
+            (-1..=1).try_for_each(|n| fill(dc, Shape { x: at.x + (side - dot) / 2.0 + n as f32 * self.px(4.6), y: at.y + (side - dot) / 2.0, w: dot, h: dot, r: dot / 2.0 }, ink))
+        })
+    }
+
+    /// The name of a group, with a line over it but for the first; and at its end, that there is more or that there is less.
+    pub(super) fn pad_shelf(&self, painter: &Painter, start: &Start, place: &Place, (shelf, more): (Shelf, Option<bool>)) -> Result<Thing> {
+        let say = crate::say::<&str>;
+        let (at, bold) = (place.at, Text::new(painter, self.px(13.0), 600, WHITE)?);
+        let name = match shelf {
+            Shelf::Pins => say("Suggestions", "Sugerencias"),
+            Shelf::Used => say("Most used", "Más usadas"),
+            Shelf::Rest => say("Other apps", "Otras apps"),
+            Shelf::Folder(i) => &start.entry(i).folder,
+            Shelf::Tools => say("Utilities", "Utilidades"),
+        };
+        let face = Surface::new(painter, at.w as u32, at.h as u32)?;
+        face.place(at.x, at.y)?;
+        face.paint(|dc| {
+            if at.y > 0.0 {
+                fill(dc, Shape { x: 0.0, y: 0.0, w: at.w, h: 1.0, r: 0.0 }, LINE)?;
+            }
+            let ends = more.map(|more| if more { say("Show more", "Mostrar más") } else { say("Show less", "Mostrar menos") });
+            let (wide, high) = bold.measure(ends.unwrap_or("A"))?;
+            let y = (self.px(19.0) - high / 2.0).round();
+            if let Some(ends) = ends {
+                bold.tinted(Color { A: 170, ..WHITE }).draw(dc, ends, (at.w - wide).floor(), y, f32::MAX)?;
+            }
+            bold.draw(dc, name, 0.0, y, at.w - wide - self.px(16.0))
+        })?;
+        Ok(Thing::new(place.key, at, face))
+    }
+
+    /// What there is to show and where: the groups, all by name, or what was found. A pin that is found is still that pin, so it goes to
+    /// its place among what is found and back.
+    fn pad_laid(&self, start: &mut Start, pad: &Pad) -> (Vec<Place>, f32) {
         let typed = pad.field.text();
-        if typed.is_empty() {
-            let [pins, _] = start.ahead();
-            let pinned = |key: &str| start.pins[pins.clone()].iter().flat_map(|p| folders::inside(&p.0)).any(|p| p.eq_ignore_ascii_case(key));
-            let rest = start.index.apps().iter().enumerate().filter(|(_, app)| !pinned(&app.key)).map(|(i, _)| Key::Thing(i));
-            return pins.clone().map(Key::Pin).chain(rest).collect();
+        let air = self.px(8.0);
+        let flat = |keys: Vec<Key>| {
+            let mut places = Vec::new();
+            let long = pad.cut.rows(keys.into_iter(), air, &mut places) + pad.cut.under;
+            (places, long)
+        };
+        if !typed.is_empty() {
+            let found = start.results(typed, 6 * COLUMNS);
+            let shown = start.ahead()[0].clone();
+            return flat(found.into_iter().map(|i| start.pins[shown.clone()].iter().position(|p| p.0.eq_ignore_ascii_case(&start.entry(i).key)).map_or(Key::Thing(i), Key::Pin)).collect());
         }
-        let found = start.results(typed, pad.cells.page());
-        let shown = start.ahead()[0].clone();
-        found.into_iter().map(|i| start.pins[shown.clone()].iter().position(|p| p.0.eq_ignore_ascii_case(&start.entry(i).key)).map_or(Key::Thing(i), Key::Pin)).collect()
+        if pad.every {
+            return flat((0..start.index.apps().len()).map(Key::Thing).collect());
+        }
+        let mut shelves: Vec<(Shelf, Vec<Key>)> = [Shelf::Pins, Shelf::Used].into_iter().zip(start.ahead()).map(|(shelf, all)| (shelf, all.map(Key::Pin).collect())).collect();
+        shelves.retain(|one| !one.1.is_empty());
+        let windows = std::env::var("SystemRoot").unwrap_or_default().to_lowercase();
+        shelves.extend(grouped(start.index.apps().iter().enumerate().map(|(i, app)| (i, &*app.key, &*app.folder)), &format!("{windows}\\")));
+        pad.cut.lay(&shelves, &pad.open)
     }
 
     /// It shows what there is to show now: what stays goes to its place, the rest leaves, and what comes, comes.
     fn pad_tells(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad, seen: bool) -> Result<()> {
-        let keys = self.pad_keys(start, pad);
-        let r = self.px(18.0);
-        pad.places = match &keys[..] {
-            [] => {
-                let key = if start.knows() { Key::Nothing } else { Key::Reading };
-                vec![Place { key, at: Shape { x: 0.0, y: 0.0, w: pad.at.w, h: pad.cells.cell.1, r: 0.0 } }]
-            }
-            keys => keys.iter().enumerate().map(|(n, key)| pad.cells.place(n, *key, r)).collect(),
-        };
-        self.start_settle(&pad.places, &mut pad.things)?.into_iter().for_each(|thing| self.bin(thing));
-        let pages = pad.pages();
-        if pad.dots.len() != if pages > 1 { pages } else { 0 } {
-            for old in std::mem::take(&mut pad.dots) {
-                old.fade(0.0)?;
-                self.bin(old);
-            }
-            let ((dot, step), all) = ((self.px(DOT.0), self.px(DOT.1)), if pages > 1 { pages } else { 0 });
-            let (x, y) = ((pad.at.w - step * all as f32 + step - dot) / 2.0, pad.top + pad.cells.cell.1 * pad.cells.rows as f32 + self.px(8.0));
-            for n in 0..all {
-                let dot = Plate::new(painter, Shape { x: (x + step * n as f32).round(), y: y.round(), w: dot, h: dot, r: dot / 2.0 }, FAINT)?.hidden()?;
-                pad.body.visual().Children()?.InsertAtTop(dot.visual())?;
-                dot.fade(1.0)?;
-                pad.dots.push(dot);
-            }
+        (pad.places, pad.long) = self.pad_laid(start, pad);
+        if pad.places.is_empty() {
+            let key = if start.knows() { Key::Nothing } else { Key::Reading };
+            pad.places = vec![Place { key, at: Shape { x: 0.0, y: self.px(8.0), w: pad.at.w, h: pad.cut.cell.1, r: 0.0 } }];
         }
-        let page = pad.page.min(pages - 1);
-        self.pad_turn(painter, start, pad, page, seen)
+        self.start_settle(&pad.places, &mut pad.things)?.into_iter().for_each(|thing| self.bin(thing));
+        pad.view.fades(&pad.roll, pad.long, pad.shown, self.px(SOFT))?;
+        self.pad_roll(painter, start, pad, pad.roll.to(), seen)
     }
 
-    /// That page shows, and each thing of it, and of those that pass on the way, is there.
-    fn pad_turn(&self, painter: &Painter, start: &mut Start, pad: &mut Pad, page: usize, seen: bool) -> Result<()> {
-        let (was, wide) = (pad.roll.to(), pad.cells.wide);
-        let to = wide * page as f32;
-        pad.page = page;
+    /// So much of it is over the top, and each thing of what shows, and of what passes on the way, is there.
+    fn pad_roll(&self, painter: &Painter, start: &mut Start, pad: &mut Pad, down: f32, seen: bool) -> Result<()> {
+        let (was, to, high) = (pad.roll.to(), pad.within(down), pad.shown);
         pad.roll.go(to)?;
-        pad.dot()?;
-        pad.things.retain(|t| t.at.x + t.at.w > to - 2.0 * wide && t.at.x < to + 3.0 * wide);
-        // (Far away, only the last page before it is seen to pass.)
-        let (from, until) = (was.min(to).max(to - wide), (was.max(to) + wide).min(to + 2.0 * wide));
-        for place in pad.places.iter().filter(|p| p.at.x + p.at.w > from && p.at.x < until) {
+        pad.things.retain(|t| t.at.y + t.at.h > to - 2.0 * high && t.at.y < to + 3.0 * high);
+        // (Far away, only the last of it is seen to pass.)
+        let (from, until) = (was.min(to).max(to - high), (was.max(to) + high).min(to + 2.0 * high));
+        for place in pad.places.iter().filter(|p| p.at.y + p.at.h > from && p.at.y < until) {
             if pad.things.iter().any(|t| t.key == place.key) {
                 continue;
             }
@@ -322,7 +413,7 @@ impl Bar {
     pub(super) fn pad_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut pad) = self.pad.take() else { return Ok(()) };
         pad.choose(None, false)?;
-        start.gather(pins, &self.chosen, 0);
+        start.gather(pins, &self.chosen, USED);
         start.follow(&mut pad.things);
         let told = self.pad_tells(painter, start, &mut pad, true);
         self.pad = Some(pad);
@@ -339,7 +430,7 @@ impl Bar {
         let pad = self.pad.as_ref()?;
         let i = match spot { Some(Spot::Thing(i)) => i, Some(_) => return None, None => pad.on? };
         let place = pad.places.get(i)?;
-        Some((place.key, Shape { x: pad.at.x + place.at.x - pad.roll.to(), y: pad.at.y + pad.top + place.at.y, ..place.at }))
+        Some((place.key, Shape { x: pad.at.x + place.at.x, y: pad.at.y + pad.head + place.at.y - pad.roll.to(), ..place.at }))
     }
 
     pub(super) fn pad_calm(&mut self) {
@@ -390,12 +481,12 @@ impl Bar {
         }
     }
 
-    /// What is typed is other: only what it finds is there, from the first page, and the best of it is chosen.
+    /// What is typed is other: only what it finds is there, from the top, and the best of it is chosen.
     fn pad_sought(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad) -> Result<()> {
         pad.hurry = false;
         self.pad_write(pad)?;
         pad.choose(None, false)?;
-        pad.page = 0;
+        pad.roll.put(0.0)?;
         self.pad_tells(painter, start, pad, true)?;
         if pad.field.text().is_empty() { Ok(()) } else { pad.choose(Some(0), true) }
     }
@@ -407,8 +498,8 @@ impl Bar {
         told
     }
 
-    /// A key that isn't text: the arrows go about the icons and from a page to the next, Page Up and Down turn the pages, Enter starts
-    /// the one chosen, and Esc empties the field and then closes it.
+    /// A key that isn't text: the arrows go about the icons, Page Up and Down roll it, Enter starts the one chosen, and Esc empties the
+    /// field and then closes it.
     pub(super) fn pad_key(&mut self, painter: &Painter, start: &mut Start, key: usize) -> Result<Option<Ask>> {
         let Some(mut pad) = self.pad.take() else { return Ok(None) };
         let ask = self.pad_does(painter, start, &mut pad, key);
@@ -417,9 +508,8 @@ impl Bar {
     }
 
     fn pad_does(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad, key: usize) -> Result<Option<Ask>> {
-        let first = pad.page * pad.cells.page();
-        // (From nowhere, any arrow is the first that shows.)
-        let step = |way| if pad.keyed { pad.cells.toward(&pad.places, pad.on, way) } else { Some(first) };
+        // (From nowhere, any arrow is the first there is.)
+        let step = |way| if pad.keyed { toward(&pad.places, pad.on, way) } else { toward(&pad.places, None, Way::Down) };
         let to = match key {
             0x1B /* Esc */ => {
                 if !pad.field.clear() {
@@ -434,12 +524,12 @@ impl Bar {
                 return Ok(ask);
             }
             0x21 /* Page Up */ | 0x22 /* Page Down */ => {
-                let page = if key == 0x21 { pad.page.saturating_sub(1) } else { (pad.page + 1).min(pad.pages() - 1) };
+                let by = if key == 0x21 { -pad.shown } else { pad.shown };
                 pad.choose(None, false)?;
-                return self.pad_turn(painter, start, pad, page, true).map(|()| None);
+                return self.pad_roll(painter, start, pad, pad.roll.to() + 0.8 * by, true).map(|()| None);
             }
-            0x24 /* Home */ => Some(0),
-            0x23 /* End */ => pad.places.len().checked_sub(1),
+            0x24 /* Home */ => toward(&pad.places, None, Way::Down),
+            0x23 /* End */ => pad.places.iter().rposition(Place::can_be_chosen),
             0x25 => step(Way::Left),
             0x26 => step(Way::Up),
             0x27 => step(Way::Right),
@@ -448,26 +538,21 @@ impl Bar {
         };
         if let Some(to) = to {
             pad.choose(Some(to), true)?;
-            let page = to / pad.cells.page();
-            if page != pad.page {
-                self.pad_turn(painter, start, pad, page, true)?;
-            }
+            // (With the name of its group over it.)
+            let (at, over) = (pad.places[to].at, pad.cut.named);
+            let down = pad.roll.to().clamp((at.y + at.h + pad.cut.under - pad.shown).max(0.0), (at.y - over).max(0.0));
+            self.pad_roll(painter, start, pad, down, true)?;
         }
         Ok(None)
     }
 
-    /// The wheel turned: a page a notch.
     pub(super) fn pad_wheel(&mut self, painter: &Painter, start: &mut Start, at: (f32, f32), notches: f32) -> Result<()> {
         let Some(mut pad) = self.pad.take() else { return Ok(()) };
-        // (What a touchpad sends is a little at a time; and the other way begins anew.)
-        pad.turned = if pad.turned * notches < 0.0 { notches } else { pad.turned + notches };
-        let by = pad.turned.trunc();
-        pad.turned -= by;
-        let page = (pad.page as f32 - by).clamp(0.0, pad.pages() as f32 - 1.0) as usize;
-        let turned = if page == pad.page { Ok(()) } else { pad.choose(None, false).and_then(|()| self.pad_turn(painter, start, &mut pad, page, true)) };
+        let to = pad.roll.to() - notches * pad.cut.cell.1;
+        let rolled = self.pad_roll(painter, start, &mut pad, to, true);
         pad.near = None;
         self.pad = Some(pad);
-        turned?;
+        rolled?;
         self.pad_point(Some(at))
     }
 
@@ -489,11 +574,31 @@ impl Bar {
         let Some(mut pad) = self.pad.take() else { return Ok(None) };
         let ask = match spot {
             Spot::Thing(i) => Ok(Self::pad_starts(start, &pad, i)),
-            Spot::Page(page) => self.pad_turn(painter, start, &mut pad, page, true).map(|()| None),
-            Spot::Out => Ok(Some(Ask::Close)),
+            Spot::More(i) => self.pad_more(painter, start, &mut pad, i).map(|()| None),
+            Spot::Every => self.pad_every(painter, start, &mut pad).map(|()| None),
         };
         self.pad = Some(pad);
         ask
+    }
+
+    /// That group shows whole, or no more than its first ones. Its name stays where it is, and so what was clicked.
+    fn pad_more(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad, i: usize) -> Result<()> {
+        let Some(Key::Shelf(shelf, _)) = pad.places.get(i).map(|p| p.key) else { return Ok(()) };
+        match pad.open.iter().position(|one| *one == shelf) {
+            Some(n) => _ = pad.open.remove(n),
+            None => pad.open.push(shelf),
+        }
+        pad.choose(None, false)?;
+        self.pad_tells(painter, start, pad, true)
+    }
+
+    /// All the apps by name, or the groups again. (With something typed, that is seen once it is not.)
+    fn pad_every(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad) -> Result<()> {
+        pad.every ^= true;
+        self.pad_button(pad)?;
+        pad.choose(None, false)?;
+        pad.roll.put(0.0)?;
+        self.pad_tells(painter, start, pad, true)
     }
 
     /// Behind the sign of what is no app: a plate as an app's icon is.
@@ -515,8 +620,8 @@ mod tests {
     fn open() -> Result<(Seen, Start)> {
         let mut t = made(&Settings::default(), Strip::Dock, 1.0, false)?;
         let mut icons = Icons::new();
-        for (n, side) in (0..ALL).flat_map(|n| (56..110).chain([32]).map(move |side| (n, side))) {
-            icons.have.insert((Seen::app(n + 10), side, true), Some(icon(side, n)));
+        for (n, side) in (0..ALL).flat_map(|n| (16..64).map(move |side| (n, side))) {
+            [true, false].map(|worn| icons.have.insert((Seen::app(n + 10), side, worn), Some(icon(side, n))));
         }
         let mut start = Start::of_these((0..ALL).map(|n| (Seen::app(n + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })), icons);
         let folder = folders::Folder { id: 7, name: "Made up".into(), sign: None, apps: vec![Seen::app(12), Seen::app(13)] };
@@ -537,55 +642,76 @@ mod tests {
     }
 
     #[test]
-    fn the_cells_go_across_and_page_by_page() {
-        let cells = Cells::new((1000.0, 500.0));
-        let at = |n| { let at = cells.place(n, Key::Pin(n), 0.0).at; (at.x, at.y) };
-        assert_eq!((cells.cell, cells.side), ((114.0, 100.0), 101.0));
-        assert_eq!([at(0), at(6), at(7), at(34), at(35)], [(101.0, 0.0), (785.0, 0.0), (101.0, 100.0), (785.0, 400.0), (1101.0, 0.0)]);
-        assert_eq!([0, 1, 35, 36].map(|n| cells.pages(n)), [1, 1, 1, 2]);
-        // Down from the last line there is nothing, though the next page has more; and to the right there is that page.
-        let places: Vec<Place> = (0..70).map(|n| cells.place(n, Key::Pin(n), 0.0)).collect();
-        assert_eq!([Way::Down, Way::Right].map(|way| cells.toward(&places, Some(34), way)), [None, Some(63)]);
-        assert_eq!(Cells::new((500.0, 1000.0)).columns, ROWS, "upright it has more rows");
+    fn a_group_shows_its_first_ones_till_the_rest_is_asked_for() {
+        let cut = Cut { wide: 590.0, side: 20.0, cell: (110.0, 100.0), named: 34.0, into: 4.0, under: 20.0, round: 0.0 };
+        let some = |n: usize| (0..n).map(Key::Thing).collect::<Vec<_>>();
+        let shelves = [(Shelf::Pins, some(7)), (Shelf::Rest, some(12)), (Shelf::Tools, some(3))];
+        let tops = |open: &[Shelf]| {
+            let (places, long) = cut.lay(&shelves, open);
+            let heads: Vec<_> = places.iter().filter_map(|p| if let Key::Shelf(_, more) = p.key { Some((p.at.y, more)) } else { None }).collect();
+            (places.len() - heads.len(), heads, long)
+        };
+        assert_eq!(tops(&[]), (5 + 10 + 3, vec![(0.0, Some(true)), (150.0, Some(true)), (400.0, None)], 550.0));
+        assert_eq!(tops(&[Shelf::Pins]), (7 + 10 + 3, vec![(0.0, Some(false)), (250.0, Some(true)), (500.0, None)], 650.0));
     }
 
     #[test]
-    fn the_pins_go_first_and_no_app_twice_and_the_wheel_turns_the_page() -> Result<()> {
+    fn each_app_is_in_one_group() {
+        let apps = [("a.exe", "Tools of A"), (r"c:\windows\system32\b.exe", ""), ("c.exe", "Tools of A"), ("d.exe", "Alone"), (r"shell:AppsFolder\Microsoft.WindowsMade_up!App", ""), ("e.exe", "Tools of A"), ("f.exe", "")];
+        let all = grouped(apps.iter().enumerate().map(|(i, one)| (i, one.0, one.1)), r"c:\windows\");
+        let of = |all: &[usize]| all.iter().map(|i| Key::Thing(*i)).collect::<Vec<_>>();
+        assert_eq!(all, [(Shelf::Rest, of(&[3, 6])), (Shelf::Folder(0), of(&[0, 2, 5])), (Shelf::Tools, of(&[1, 4]))]);
+    }
+
+    #[test]
+    fn it_is_in_the_middle_with_the_pins_first_and_what_is_clicked_stays() -> Result<()> {
         let (mut t, mut start) = open()?;
-        assert_eq!((pad(&t).places.len(), pad(&t).pages(), pad(&t).dots.len()), (8 + ALL - 9, 2, 2));
-        assert!(pad(&t).things.len() == 35, "only the page that shows is painted");
+        let at = pad(&t).at;
+        let dock = t.bar.shapes()[2];
+        assert!((at.x + at.w / 2.0 - 720.0).abs() <= 1.0 && at.y > 30.0 && at.y + at.h < dock.y, "{at:?}");
+        assert!(matches!((pad(&t).places[0].key, pad(&t).places[1].key), (Key::Shelf(Shelf::Pins, Some(true)), Key::Pin(0))));
         looked_at(&t, "pad")?;
-        t.bar.start_wheel(&t.painter, &mut start, (700.0, 400.0), -0.4)?;
-        assert_eq!(pad(&t).page, 0);
-        t.bar.start_wheel(&t.painter, &mut start, (700.0, 400.0), -0.7)?;
-        assert_eq!((pad(&t).page, pad(&t).roll.to()), (1, 1440.0));
-        looked_at(&t, "pad-second")?;
-        t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::Page(0)))?;
-        assert_eq!(pad(&t).page, 0);
-        // By the keys, past the end of the line, too.
+        // The rest of the pins come under the first, and the words that ask for them are where they were.
+        let more = Hit::Found(Some(Pick::Pad(Spot::More(0))));
+        let there = (at.x + at.w - 40.0, at.y + pad(&t).head + 18.0);
+        assert_eq!(t.bar.hit(there.0, there.1), Some(more));
+        let before = pad(&t).places.len();
+        t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::More(0)))?;
+        assert_eq!((pad(&t).places.len(), t.bar.hit(there.0, there.1)), (before + 3, Some(more)));
+        looked_at(&t, "pad-more")?;
+        t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::More(0)))?;
+        assert_eq!(pad(&t).places.len(), before);
+        // It rolls no further than it goes; and only what is near is painted.
+        t.bar.start_wheel(&t.painter, &mut start, (700.0, 400.0), 1.0)?;
+        assert_eq!(pad(&t).roll.to(), 0.0);
+        // All by name.
+        t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::Every))?;
+        assert!(pad(&t).places.len() == ALL && pad(&t).things.len() < ALL);
+        looked_at(&t, "pad-every")?;
         t.bar.start_key(&t.painter, &mut start, 0x23)?;
-        assert_eq!((pad(&t).page, pad(&t).on), (1, Some(58)));
+        let pad = pad(&t);
+        assert_eq!((pad.on, pad.roll.to()), (Some(ALL - 1), pad.long - pad.shown));
         Ok(())
     }
 
     #[test]
-    fn only_what_is_found_stays_and_a_click_beside_it_closes_it() -> Result<()> {
+    fn only_what_is_found_stays_and_the_dock_closes_it() -> Result<()> {
         let (mut t, mut start) = open()?;
+        let before = pad(&t).places.len();
         for unit in "maps".encode_utf16() {
             t.bar.start_typed(&t.painter, &mut start, unit)?;
         }
-        assert!(pad(&t).places.len() < 10 && pad(&t).on == Some(0) && pad(&t).dots.is_empty());
+        assert!(pad(&t).places.len() < 10 && pad(&t).on == Some(0));
         assert!(matches!(pad(&t).places[0].key, Key::Pin(_)), "a pin that is found is the same icon, which only goes to its place");
         looked_at(&t, "pad-found")?;
         assert!(matches!(t.bar.start_key(&t.painter, &mut start, 0x0D)?, Some(Ask::Start(_))));
         assert_eq!(t.bar.start_key(&t.painter, &mut start, 0x1B)?, None);
-        assert_eq!(pad(&t).places.len(), 8 + ALL - 9);
+        assert_eq!(pad(&t).places.len(), before);
         assert_eq!(t.bar.start_key(&t.painter, &mut start, 0x1B)?, Some(Ask::Close));
-        assert_eq!(t.bar.hit(5.0, 400.0), Some(Hit::Found(Some(Pick::Pad(Spot::Out)))));
-        assert_eq!(t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::Out))?, Some(Ask::Close));
         let (x, y) = middle(&t, 9);
         assert_eq!(t.bar.hit(x, y), Some(Hit::Found(Some(Pick::Pad(Spot::Thing(9))))));
-        // The Dock is over it, and what opened it closes it.
+        // Beside it there is nothing of it; and what opened it closes it.
+        assert_eq!(t.bar.hit(5.0, 400.0), None);
         let dock = t.bar.shapes()[2];
         assert_eq!(t.bar.hit(dock.x + 20.0, dock.y + dock.h / 2.0), Some(Hit::Start));
         t.bar.open(None)?;
@@ -596,7 +722,7 @@ mod tests {
     #[test]
     fn a_folder_opens_over_it_and_a_pin_goes_where_it_is_let_go() -> Result<()> {
         let (mut t, mut start) = open()?;
-        let Some(Ask::Keep(_, folder)) = t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::Thing(2)))? else { panic!("it asks for its folder") };
+        let Some(Ask::Keep(_, folder)) = t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::Thing(3)))? else { panic!("it asks for its folder") };
         start.turn(&folder, false);
         let pins = start.buttons();
         t.bar.start_pinned(&t.painter, &mut start, &pins)?;
@@ -605,11 +731,11 @@ mod tests {
         start.shut();
         let pins = start.buttons();
         t.bar.start_pinned(&t.painter, &mut start, &pins)?;
-        let (from, to, was) = (middle(&t, 0), middle(&t, 4), start.buttons());
+        let (from, to, was) = (middle(&t, 1), middle(&t, 5), start.buttons());
         assert!(t.bar.take_pin(&start, from.0, from.1));
         for part in 1..=8 {
             let k = part as f32 / 8.0;
-            t.bar.drag_pin(&t.painter, &mut start, (from.0 + (to.0 + 60.0 - from.0) * k, from.1))?;
+            t.bar.drag_pin(&t.painter, &mut start, (from.0 + (to.0 + 40.0 - from.0) * k, from.1))?;
         }
         t.bar.drop_pin(&t.painter, &mut start)?.expect("it was dragged");
         assert_eq!(start.buttons().iter().position(|p| *p == was[0]), Some(4));

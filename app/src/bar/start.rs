@@ -432,6 +432,8 @@ enum Key {
     Often(usize),
     /// Only in Windows 10's: the letter over the apps from that one on.
     Letter(usize),
+    /// Only in macOS': the name of a group, and whether there is more of it to show, or less.
+    Shelf(pad::Shelf, Option<bool>),
     /// Only in Windows 7's: a folder of all the programs, by the place in the index of the first in it.
     Folder(usize),
     /// Only in blocks: the name of one, over what it lists; a folder or a file of the user's, by its place there; and that there is
@@ -1040,7 +1042,7 @@ impl Bar {
         (self.home.over, self.home.under) = (0.0, 0.0);
         if let Some(blocks) = self.blocks().filter(|_| self.start_in_pill()) {
             let (chosen, most) = self.gathered(Some(&blocks));
-            start.gather(pins, &chosen, most);
+            start.gather(pins, &chosen, if self.is_dock() { pad::USED } else { most });
             // (They take the place of all that the panel says.)
             let at = self.frame_of(&blocks).at;
             self.home.size = (at.w, at.h);
@@ -1250,7 +1252,7 @@ impl Bar {
             let (chosen, most) = self.gathered(self.blocks().as_deref());
             start.gather(pins, &chosen, most); // (in the pill, `start_room` has)
         }
-        start.read(self.aero(), self.chosen.start_windows);
+        start.read(self.aero() || self.is_dock(), self.chosen.start_windows);
         if self.is_dock() {
             return self.pad_open(engine, painter, start, begun);
         }
@@ -1609,6 +1611,7 @@ impl Bar {
             }
             Key::Block(kind) => words(grid::named(kind)),
             Key::NoFiles => words(crate::say("No recent files", "No hay archivos recientes")),
+            Key::Shelf(shelf, more) => self.pad_shelf(painter, start, place, (shelf, more)),
             Key::Pin(i) => tile(&start.pins[i].1),
             Key::Near(kind, i) => {
                 let near = &start.near.of(kind)[i];
