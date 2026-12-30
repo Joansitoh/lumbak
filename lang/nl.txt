@@ -5262,3 +5262,164 @@ Hoeveel
 
 At 100 %, twice as big.
 Bij 100 % twee keer zo groot.
+
+# ---- The macOS look
+
+Nothing for today
+Niets voor vandaag
+
+Edit widgets
+Widgets wijzigen
+
+Remove from the Dock
+Uit het Dock verwijderen
+
+Keep in the Dock
+In het Dock houden
+
+Quit
+Stoppen
+
+Force quit
+Forceer stop
+
+now
+nu
+
+Not playing
+Speelt niet af
+
+Display
+Beeldscherm
+
+Edit controls
+Regelaars wijzigen
+
+macOS' own
+Die van macOS
+
+Applications
+Programma's
+
+Suggestions
+Suggesties
+
+Other apps
+Andere apps
+
+Utilities
+Hulpprogramma's
+
+Show more
+Toon meer
+
+Show less
+Toon minder
+
+View
+Weergave
+
+Window
+Venster
+
+Go
+Ga
+
+About this PC
+Over deze pc
+
+System settings…
+Systeeminstellingen…
+
+lumbak settings…
+Instellingen van lumbak…
+
+Force quit…
+Forceer stop…
+
+Restart…
+Opnieuw opstarten…
+
+Shut down…
+Afsluiten…
+
+Lock screen
+Scherm vergrendelen
+
+Sign out…
+Afmelden…
+
+Change the background…
+Achtergrond wijzigen…
+
+Display settings…
+Beeldscherminstellingen…
+
+Show all
+Toon alles
+
+Hide {}
+Verberg {}
+
+Hide others
+Verberg andere
+
+Quit {}
+Stop {}
+
+Open…
+Open…
+
+Save as…
+Bewaar als…
+
+Print…
+Druk af…
+
+Redo
+Opnieuw
+
+Find…
+Zoek…
+
+Start dictation
+Start dicteren
+
+Emoji and symbols
+Emoji en symbolen
+
+Actual size
+Ware grootte
+
+Zoom in
+Zoom in
+
+Zoom out
+Zoom uit
+
+Full screen
+Volledig scherm
+
+Minimize
+Minimaliseer
+
+Zoom
+Zoom
+
+Left half
+Linkerhelft
+
+Right half
+Rechterhelft
+
+Recycle Bin
+Prullenbak
+
+Restart the PC now?
+De pc nu opnieuw opstarten?
+
+Sign out now?
+Nu afmelden?
+
+Shut down the PC now?
+De pc nu afsluiten?

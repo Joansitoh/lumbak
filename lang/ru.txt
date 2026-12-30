@@ -5262,3 +5262,164 @@ How much
 
 At 100 %, twice as big.
 При 100 % — вдвое больше.
+
+# ---- The macOS look
+
+Nothing for today
+На сегодня ничего
+
+Edit widgets
+Изменить виджеты
+
+Remove from the Dock
+Удалить из Dock
+
+Keep in the Dock
+Оставить в Dock
+
+Quit
+Завершить
+
+Force quit
+Завершить принудительно
+
+now
+сейчас
+
+Not playing
+Не воспроизводится
+
+Display
+Экран
+
+Edit controls
+Изменить элементы
+
+macOS' own
+Как в macOS
+
+Applications
+Программы
+
+Suggestions
+Предложения
+
+Other apps
+Другие приложения
+
+Utilities
+Утилиты
+
+Show more
+Показать больше
+
+Show less
+Показать меньше
+
+View
+Вид
+
+Window
+Окно
+
+Go
+Переход
+
+About this PC
+Об этом ПК
+
+System settings…
+Системные настройки…
+
+lumbak settings…
+Настройки lumbak…
+
+Force quit…
+Завершить принудительно…
+
+Restart…
+Перезагрузить…
+
+Shut down…
+Выключить…
+
+Lock screen
+Заблокировать экран
+
+Sign out…
+Выйти из системы…
+
+Change the background…
+Изменить фон…
+
+Display settings…
+Настройки экрана…
+
+Show all
+Показать все
+
+Hide {}
+Скрыть {}
+
+Hide others
+Скрыть остальные
+
+Quit {}
+Завершить {}
+
+Open…
+Открыть…
+
+Save as…
+Сохранить как…
+
+Print…
+Напечатать…
+
+Redo
+Повторить
+
+Find…
+Найти…
+
+Start dictation
+Начать диктовку
+
+Emoji and symbols
+Эмодзи и символы
+
+Actual size
+Реальный размер
+
+Zoom in
+Увеличить
+
+Zoom out
+Уменьшить
+
+Full screen
+Полный экран
+
+Minimize
+Свернуть
+
+Zoom
+Изменить масштаб
+
+Left half
+Левая половина
+
+Right half
+Правая половина
+
+Recycle Bin
+Корзина
+
+Restart the PC now?
+Перезагрузить ПК сейчас?
+
+Sign out now?
+Выйти из системы сейчас?
+
+Shut down the PC now?
+Выключить ПК сейчас?

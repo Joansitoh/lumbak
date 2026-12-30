@@ -5262,3 +5262,164 @@ How much
 
 At 100 %, twice as big.
 100 % 時為兩倍大。
+
+# ---- The macOS look
+
+Nothing for today
+今天沒有行程
+
+Edit widgets
+編輯小工具
+
+Remove from the Dock
+從 Dock 移除
+
+Keep in the Dock
+保留在 Dock 中
+
+Quit
+結束
+
+Force quit
+強制結束
+
+now
+現在
+
+Not playing
+未在播放
+
+Display
+顯示器
+
+Edit controls
+編輯控制項目
+
+macOS' own
+macOS 自己的
+
+Applications
+應用程式
+
+Suggestions
+建議
+
+Other apps
+其他 App
+
+Utilities
+工具程式
+
+Show more
+顯示更多
+
+Show less
+顯示較少
+
+View
+顯示方式
+
+Window
+視窗
+
+Go
+前往
+
+About this PC
+關於這台電腦
+
+System settings…
+系統設定…
+
+lumbak settings…
+lumbak 設定…
+
+Force quit…
+強制結束…
+
+Restart…
+重新啟動…
+
+Shut down…
+關機…
+
+Lock screen
+鎖定螢幕
+
+Sign out…
+登出…
+
+Change the background…
+更改背景…
+
+Display settings…
+顯示器設定…
+
+Show all
+全部顯示
+
+Hide {}
+隱藏 {}
+
+Hide others
+隱藏其他
+
+Quit {}
+結束 {}
+
+Open…
+開啟…
+
+Save as…
+另存新檔…
+
+Print…
+列印…
+
+Redo
+重做
+
+Find…
+尋找…
+
+Start dictation
+開始聽寫
+
+Emoji and symbols
+表情符號與符號
+
+Actual size
+實際大小
+
+Zoom in
+放大
+
+Zoom out
+縮小
+
+Full screen
+全螢幕
+
+Minimize
+縮到最小
+
+Zoom
+縮放
+
+Left half
+左半邊
+
+Right half
+右半邊
+
+Recycle Bin
+資源回收筒
+
+Restart the PC now?
+現在重新啟動電腦嗎？
+
+Sign out now?
+現在登出嗎？
+
+Shut down the PC now?
+現在關閉電腦嗎？

@@ -5262,3 +5262,164 @@ De combien
 
 At 100 %, twice as big.
 À 100 %, deux fois plus grandes.
+
+# ---- The macOS look
+
+Nothing for today
+Rien pour aujourd'hui
+
+Edit widgets
+Modifier les widgets
+
+Remove from the Dock
+Supprimer du Dock
+
+Keep in the Dock
+Garder dans le Dock
+
+Quit
+Quitter
+
+Force quit
+Forcer à quitter
+
+now
+maintenant
+
+Not playing
+Aucune lecture
+
+Display
+Écran
+
+Edit controls
+Modifier les contrôles
+
+macOS' own
+Celui de macOS
+
+Applications
+Applications
+
+Suggestions
+Suggestions
+
+Other apps
+Autres apps
+
+Utilities
+Utilitaires
+
+Show more
+Afficher plus
+
+Show less
+Afficher moins
+
+View
+Présentation
+
+Window
+Fenêtre
+
+Go
+Aller
+
+About this PC
+À propos de ce PC
+
+System settings…
+Réglages du système…
+
+lumbak settings…
+Réglages de lumbak…
+
+Force quit…
+Forcer à quitter…
+
+Restart…
+Redémarrer…
+
+Shut down…
+Arrêter…
+
+Lock screen
+Verrouiller l'écran
+
+Sign out…
+Se déconnecter…
+
+Change the background…
+Changer le fond d'écran…
+
+Display settings…
+Réglages d'affichage…
+
+Show all
+Tout afficher
+
+Hide {}
+Masquer {}
+
+Hide others
+Masquer les autres
+
+Quit {}
+Quitter {}
+
+Open…
+Ouvrir…
+
+Save as…
+Enregistrer sous…
+
+Print…
+Imprimer…
+
+Redo
+Rétablir
+
+Find…
+Rechercher…
+
+Start dictation
+Démarrer la dictée
+
+Emoji and symbols
+Emoji et symboles
+
+Actual size
+Taille réelle
+
+Zoom in
+Zoom avant
+
+Zoom out
+Zoom arrière
+
+Full screen
+Plein écran
+
+Minimize
+Réduire
+
+Zoom
+Zoom
+
+Left half
+Moitié gauche
+
+Right half
+Moitié droite
+
+Recycle Bin
+Corbeille
+
+Restart the PC now?
+Redémarrer le PC maintenant ?
+
+Sign out now?
+Se déconnecter maintenant ?
+
+Shut down the PC now?
+Arrêter le PC maintenant ?

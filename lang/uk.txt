@@ -5262,3 +5262,164 @@ How much
 
 At 100 %, twice as big.
 При 100 % — удвічі більші.
+
+# ---- The macOS look
+
+Nothing for today
+На сьогодні нічого
+
+Edit widgets
+Змінити віджети
+
+Remove from the Dock
+Видалити з Dock
+
+Keep in the Dock
+Залишити в Dock
+
+Quit
+Завершити
+
+Force quit
+Завершити примусово
+
+now
+зараз
+
+Not playing
+Не відтворюється
+
+Display
+Екран
+
+Edit controls
+Змінити елементи
+
+macOS' own
+Як у macOS
+
+Applications
+Програми
+
+Suggestions
+Пропозиції
+
+Other apps
+Інші програми
+
+Utilities
+Утиліти
+
+Show more
+Показати більше
+
+Show less
+Показати менше
+
+View
+Вигляд
+
+Window
+Вікно
+
+Go
+Перехід
+
+About this PC
+Про цей ПК
+
+System settings…
+Системні параметри…
+
+lumbak settings…
+Параметри lumbak…
+
+Force quit…
+Завершити примусово…
+
+Restart…
+Перезапустити…
+
+Shut down…
+Вимкнути…
+
+Lock screen
+Заблокувати екран
+
+Sign out…
+Вийти із системи…
+
+Change the background…
+Змінити тло…
+
+Display settings…
+Параметри екрана…
+
+Show all
+Показати все
+
+Hide {}
+Сховати {}
+
+Hide others
+Сховати інші
+
+Quit {}
+Завершити {}
+
+Open…
+Відкрити…
+
+Save as…
+Зберегти як…
+
+Print…
+Друкувати…
+
+Redo
+Повторити
+
+Find…
+Знайти…
+
+Start dictation
+Почати диктування
+
+Emoji and symbols
+Емодзі та символи
+
+Actual size
+Справжній розмір
+
+Zoom in
+Збільшити
+
+Zoom out
+Зменшити
+
+Full screen
+Повний екран
+
+Minimize
+Згорнути
+
+Zoom
+Змінити масштаб
+
+Left half
+Ліва половина
+
+Right half
+Права половина
+
+Recycle Bin
+Кошик
+
+Restart the PC now?
+Перезапустити ПК зараз?
+
+Sign out now?
+Вийти із системи зараз?
+
+Shut down the PC now?
+Вимкнути ПК зараз?

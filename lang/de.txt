@@ -5262,3 +5262,164 @@ Wie stark
 
 At 100 %, twice as big.
 Bei 100 % doppelt so groß.
+
+# ---- The macOS look
+
+Nothing for today
+Heute nichts
+
+Edit widgets
+Widgets bearbeiten
+
+Remove from the Dock
+Aus dem Dock entfernen
+
+Keep in the Dock
+Im Dock behalten
+
+Quit
+Beenden
+
+Force quit
+Sofort beenden
+
+now
+jetzt
+
+Not playing
+Keine Wiedergabe
+
+Display
+Anzeige
+
+Edit controls
+Steuerelemente bearbeiten
+
+macOS' own
+Das von macOS
+
+Applications
+Programme
+
+Suggestions
+Vorschläge
+
+Other apps
+Andere Apps
+
+Utilities
+Dienstprogramme
+
+Show more
+Mehr anzeigen
+
+Show less
+Weniger anzeigen
+
+View
+Darstellung
+
+Window
+Fenster
+
+Go
+Gehe zu
+
+About this PC
+Über diesen PC
+
+System settings…
+Systemeinstellungen…
+
+lumbak settings…
+lumbak-Einstellungen…
+
+Force quit…
+Sofort beenden…
+
+Restart…
+Neu starten…
+
+Shut down…
+Herunterfahren…
+
+Lock screen
+Bildschirm sperren
+
+Sign out…
+Abmelden…
+
+Change the background…
+Hintergrund ändern…
+
+Display settings…
+Anzeigeeinstellungen…
+
+Show all
+Alle einblenden
+
+Hide {}
+{} ausblenden
+
+Hide others
+Andere ausblenden
+
+Quit {}
+{} beenden
+
+Open…
+Öffnen…
+
+Save as…
+Speichern unter…
+
+Print…
+Drucken…
+
+Redo
+Wiederholen
+
+Find…
+Suchen…
+
+Start dictation
+Diktat starten
+
+Emoji and symbols
+Emojis und Symbole
+
+Actual size
+Originalgröße
+
+Zoom in
+Vergrößern
+
+Zoom out
+Verkleinern
+
+Full screen
+Vollbild
+
+Minimize
+Minimieren
+
+Zoom
+Zoomen
+
+Left half
+Linke Hälfte
+
+Right half
+Rechte Hälfte
+
+Recycle Bin
+Papierkorb
+
+Restart the PC now?
+Den PC jetzt neu starten?
+
+Sign out now?
+Jetzt abmelden?
+
+Shut down the PC now?
+Den PC jetzt herunterfahren?

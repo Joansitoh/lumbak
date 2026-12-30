@@ -5262,3 +5262,164 @@ Quanto
 
 At 100 %, twice as big.
 Al 100 %, grandi il doppio.
+
+# ---- The macOS look
+
+Nothing for today
+Niente per oggi
+
+Edit widgets
+Modifica widget
+
+Remove from the Dock
+Rimuovi dal Dock
+
+Keep in the Dock
+Mantieni nel Dock
+
+Quit
+Esci
+
+Force quit
+Uscita forzata
+
+now
+adesso
+
+Not playing
+Nessuna riproduzione
+
+Display
+Schermo
+
+Edit controls
+Modifica controlli
+
+macOS' own
+Quello di macOS
+
+Applications
+Applicazioni
+
+Suggestions
+Suggerimenti
+
+Other apps
+Altre app
+
+Utilities
+Utility
+
+Show more
+Mostra altro
+
+Show less
+Mostra meno
+
+View
+Vista
+
+Window
+Finestra
+
+Go
+Vai
+
+About this PC
+Informazioni su questo PC
+
+System settings…
+Impostazioni di sistema…
+
+lumbak settings…
+Impostazioni di lumbak…
+
+Force quit…
+Uscita forzata…
+
+Restart…
+Riavvia…
+
+Shut down…
+Spegni…
+
+Lock screen
+Blocca schermo
+
+Sign out…
+Esci dalla sessione…
+
+Change the background…
+Cambia sfondo…
+
+Display settings…
+Impostazioni schermo…
+
+Show all
+Mostra tutto
+
+Hide {}
+Nascondi {}
+
+Hide others
+Nascondi altre
+
+Quit {}
+Esci da {}
+
+Open…
+Apri…
+
+Save as…
+Salva con nome…
+
+Print…
+Stampa…
+
+Redo
+Ripeti
+
+Find…
+Cerca…
+
+Start dictation
+Avvia dettatura
+
+Emoji and symbols
+Emoji e simboli
+
+Actual size
+Dimensione reale
+
+Zoom in
+Ingrandisci
+
+Zoom out
+Riduci
+
+Full screen
+Schermo intero
+
+Minimize
+Contrai
+
+Zoom
+Ridimensiona
+
+Left half
+Metà sinistra
+
+Right half
+Metà destra
+
+Recycle Bin
+Cestino
+
+Restart the PC now?
+Riavviare il PC adesso?
+
+Sign out now?
+Uscire dalla sessione adesso?
+
+Shut down the PC now?
+Spegnere il PC adesso?

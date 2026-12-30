@@ -5262,3 +5262,164 @@ Ne kadar
 
 At 100 %, twice as big.
 %100'de iki kat büyük.
+
+# ---- The macOS look
+
+Nothing for today
+Bugün için bir şey yok
+
+Edit widgets
+Araç takımlarını düzenle
+
+Remove from the Dock
+Dock'tan kaldır
+
+Keep in the Dock
+Dock'ta tut
+
+Quit
+Çık
+
+Force quit
+Zorla çık
+
+now
+şimdi
+
+Not playing
+Çalınmıyor
+
+Display
+Ekran
+
+Edit controls
+Denetimleri düzenle
+
+macOS' own
+macOS'inki
+
+Applications
+Uygulamalar
+
+Suggestions
+Öneriler
+
+Other apps
+Diğer uygulamalar
+
+Utilities
+İzlenceler
+
+Show more
+Daha fazla göster
+
+Show less
+Daha az göster
+
+View
+Görüntü
+
+Window
+Pencere
+
+Go
+Git
+
+About this PC
+Bu bilgisayar hakkında
+
+System settings…
+Sistem ayarları…
+
+lumbak settings…
+lumbak ayarları…
+
+Force quit…
+Zorla çık…
+
+Restart…
+Yeniden başlat…
+
+Shut down…
+Kapat…
+
+Lock screen
+Ekranı kilitle
+
+Sign out…
+Oturumu kapat…
+
+Change the background…
+Arka planı değiştir…
+
+Display settings…
+Ekran ayarları…
+
+Show all
+Tümünü göster
+
+Hide {}
+Gizle: {}
+
+Hide others
+Diğerlerini gizle
+
+Quit {}
+Çık: {}
+
+Open…
+Aç…
+
+Save as…
+Farklı kaydet…
+
+Print…
+Yazdır…
+
+Redo
+Yinele
+
+Find…
+Bul…
+
+Start dictation
+Dikteyi başlat
+
+Emoji and symbols
+Emojiler ve simgeler
+
+Actual size
+Gerçek boyut
+
+Zoom in
+Büyüt
+
+Zoom out
+Küçült
+
+Full screen
+Tam ekran
+
+Minimize
+Simge durumuna küçült
+
+Zoom
+Büyüt/küçült
+
+Left half
+Sol yarı
+
+Right half
+Sağ yarı
+
+Recycle Bin
+Geri Dönüşüm Kutusu
+
+Restart the PC now?
+Bilgisayar şimdi yeniden başlatılsın mı?
+
+Sign out now?
+Oturum şimdi kapatılsın mı?
+
+Shut down the PC now?
+Bilgisayar şimdi kapatılsın mı?

@@ -89,11 +89,18 @@ They hang from the menu bar, each under what it is of, but for two that are in t
 |---|---|---|---|
 | Control Center | 338 wide, 18 from the bar and from the side; modules of 74 with 14 between, round, or capsules of 162 with a circle of 42 in them; bars of 9 px | M~ [CC] | the quick settings, in the corner: with lumbak's own theme, capsules of 64 with a circle of 42 in them, circles of 74 with their name under, and white bars. With a theme of the user's, that one |
 | Notification Center | from the clock, at the right: notifications over the widgets | S [NC] | a column of 344 in the corner (`bar/center.rs`): each notification on its own glass, and under them the day, a timer, the month and what there is to do, chosen at its foot |
-| A notification that comes | a card in the top right corner, from the side | S [NC] | the same, and it goes back to the side |
+| A notification that comes | a card in the top right corner, from the side | S [NC] | the same, and it goes back to the side. "Now", or how many more there are, at the end of its title, and a cross at its corner while the pointer is on it |
 | Menus | rows of 24, 5 from the sides, corners of 8 in one of 13; the accent under the pointer | M~ | rows of 24, 5 and 8, the accent. The icons at the left of each row are there since macOS 26 |
 | Apps | over the Dock, some 640 × 547: the search on top, five across every 122, icons of 64 with the name under | M~ [APPS] | Start: 638 wide, the same five and the same icons; the pinned ones first, then the most used if they are asked for, and all the rest. What is found is in rows, with what can be done with it beside |
 | Volume and brightness | a small one under the signs since 26 | M~ | the volume, the PC's or an app's: a card of 290 × 66 in the corner, with a line between two signs (`bar/hud.rs`). With the control centre open there is none, for it has the same line |
 | Command and Tab | the icons of the apps in a row, a grey plate under the one chosen and its name under it | M~ | the style "Icons" of our Alt+Tab, with a white plate in place of the accent's. Which style there is stays the user's choice, and Windows' own is what there is if they never chose |
+
+**The menu of an app of the Dock** (`menu.rs`, `docked`) has a Mac's order: its windows, a new one, keep it in the Dock or take it out, hide it and quit; Force
+quit with them. What else ours can do goes with the pin.
+
+**The settings window** (`sheet/system.rs`) is as System Settings: close and minimise are circles at the top left, whose signs come out under the pointer
+(the third is grey: the window has one size), each page has its white sign on a square of its colour, the chosen one is full of the accent, the groups have
+no name, and rows are of 52. The colours of the squares are ours (P). It goes from one shape to the other as the look is changed.
 
 The control centre's sign (two switches, one on and one off) is drawn from boxes, at the end of the system's signs; all of them open the same panel.
 
@@ -125,6 +132,7 @@ Dock is added to what takes the pointer. Each icon has another picture twice as 
 | `crates/core/src/mac.rs` | The options of each of the two, the order after a drag, and the curve (`Growth`), with tests |
 | `crates/compose/src/swell.rs` | `Swell`: what grows, is carried along and hops |
 | `app/src/bar/mac.rs` | Measures, the mark and the name, the dots, the line, Start's icon, the control centre's sign |
+| `app/src/bar/{words,center,start_pad,hud}.rs` | The menus, the Notification Center, the apps with the search, the volume's card |
 
 To see it: `--trial --data <folder> --fake-dock` with `look = "macos"` in the folder's settings: the pointer goes along the Dock, and what was painted is said
 (nothing should be, once the icons are there).

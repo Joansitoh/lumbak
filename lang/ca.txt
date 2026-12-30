@@ -5262,3 +5262,164 @@ Quant
 
 At 100 %, twice as big.
 Al 100 %, el doble de grans.
+
+# ---- The macOS look
+
+Nothing for today
+Res per a avui
+
+Edit widgets
+Edita els widgets
+
+Remove from the Dock
+Elimina del Dock
+
+Keep in the Dock
+Mantén al Dock
+
+Quit
+Surt
+
+Force quit
+Força la sortida
+
+now
+ara
+
+Not playing
+No sona res
+
+Display
+Pantalla
+
+Edit controls
+Edita els controls
+
+macOS' own
+El de macOS
+
+Applications
+Aplicacions
+
+Suggestions
+Suggeriments
+
+Other apps
+Altres apps
+
+Utilities
+Utilitats
+
+Show more
+Mostra'n més
+
+Show less
+Mostra'n menys
+
+View
+Visualització
+
+Window
+Finestra
+
+Go
+Vés
+
+About this PC
+Quant a aquest PC
+
+System settings…
+Configuració del sistema…
+
+lumbak settings…
+Configuració del lumbak…
+
+Force quit…
+Força la sortida…
+
+Restart…
+Reinicia…
+
+Shut down…
+Apaga…
+
+Lock screen
+Bloqueja la pantalla
+
+Sign out…
+Tanca la sessió…
+
+Change the background…
+Canvia el fons…
+
+Display settings…
+Configuració de pantalla…
+
+Show all
+Mostra-ho tot
+
+Hide {}
+Amaga {}
+
+Hide others
+Amaga els altres
+
+Quit {}
+Surt de {}
+
+Open…
+Obre…
+
+Save as…
+Desa com a…
+
+Print…
+Imprimeix…
+
+Redo
+Refés
+
+Find…
+Cerca…
+
+Start dictation
+Inicia el dictat
+
+Emoji and symbols
+Emojis i símbols
+
+Actual size
+Mida real
+
+Zoom in
+Amplia
+
+Zoom out
+Redueix
+
+Full screen
+Pantalla completa
+
+Minimize
+Minimitza
+
+Zoom
+Zoom
+
+Left half
+Meitat esquerra
+
+Right half
+Meitat dreta
+
+Recycle Bin
+Paperera de reciclatge
+
+Restart the PC now?
+Vols reiniciar el PC ara?
+
+Sign out now?
+Vols tancar la sessió ara?
+
+Shut down the PC now?
+Vols apagar el PC ara?

@@ -7,7 +7,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
-- A macOS style, in Settings › Style: a Dock with your apps at the bottom, and a menu bar at the top with the name of the app in front, your widgets, the tray and the clock. The icons grow under the pointer (how much is in Settings › Colors), hop while an app starts, and the Dock can go to either side. Start is a view of your apps with big icons, the quick settings are round, and notifications come in the top right corner.
+- A macOS style, in Settings › Style, whole: a Dock with your apps and the recycle bin, whose icons grow under the pointer and hop while an app starts, and a menu bar at the top with the app in front and its menus (File, Edit, View…), your widgets, the tray and the clock.
+- In the macOS style, Start is a panel with your apps in groups, a magnifier opens a search in the middle of the screen, the quick settings are a control centre, and the clock opens the notifications with cards you choose. Alt+Tab, Win+Tab, the volume, new notifications and the settings window are as a Mac's too.
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
 - Take any part of the taskbar but the apps to another edge of the screen: the main pill, the tray, the clock or a widget, in the Windows looks too. Drag it towards an edge and it sticks there, then moves along it from place to place; its panel opens out of there. How many places there are is in Settings. Drag it back, or right click on it, to have it on the taskbar again.

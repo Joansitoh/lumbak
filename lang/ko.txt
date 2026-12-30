@@ -5262,3 +5262,164 @@ How much
 
 At 100 %, twice as big.
 100 %이면 두 배로 커집니다.
+
+# ---- The macOS look
+
+Nothing for today
+오늘 일정 없음
+
+Edit widgets
+위젯 편집
+
+Remove from the Dock
+Dock에서 제거
+
+Keep in the Dock
+Dock에 유지
+
+Quit
+종료
+
+Force quit
+강제 종료
+
+now
+지금
+
+Not playing
+재생 중이 아님
+
+Display
+디스플레이
+
+Edit controls
+제어 항목 편집
+
+macOS' own
+macOS 방식
+
+Applications
+응용 프로그램
+
+Suggestions
+제안
+
+Other apps
+기타 앱
+
+Utilities
+유틸리티
+
+Show more
+더 보기
+
+Show less
+간단히 보기
+
+View
+보기
+
+Window
+윈도우
+
+Go
+이동
+
+About this PC
+이 PC에 관하여
+
+System settings…
+시스템 설정…
+
+lumbak settings…
+lumbak 설정…
+
+Force quit…
+강제 종료…
+
+Restart…
+다시 시작…
+
+Shut down…
+시스템 종료…
+
+Lock screen
+화면 잠금
+
+Sign out…
+로그아웃…
+
+Change the background…
+배경 변경…
+
+Display settings…
+디스플레이 설정…
+
+Show all
+모두 보기
+
+Hide {}
+{} 가리기
+
+Hide others
+기타 가리기
+
+Quit {}
+{} 종료
+
+Open…
+열기…
+
+Save as…
+다른 이름으로 저장…
+
+Print…
+프린트…
+
+Redo
+다시 실행
+
+Find…
+찾기…
+
+Start dictation
+받아쓰기 시작
+
+Emoji and symbols
+이모티콘 및 기호
+
+Actual size
+실제 크기
+
+Zoom in
+확대
+
+Zoom out
+축소
+
+Full screen
+전체 화면
+
+Minimize
+최소화
+
+Zoom
+확대/축소
+
+Left half
+왼쪽 절반
+
+Right half
+오른쪽 절반
+
+Recycle Bin
+휴지통
+
+Restart the PC now?
+지금 PC를 다시 시작할까요?
+
+Sign out now?
+지금 로그아웃할까요?
+
+Shut down the PC now?
+지금 PC를 종료할까요?

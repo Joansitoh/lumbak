@@ -5262,3 +5262,164 @@ Jak bardzo
 
 At 100 %, twice as big.
 Przy 100 % są dwa razy większe.
+
+# ---- The macOS look
+
+Nothing for today
+Nic na dziś
+
+Edit widgets
+Edytuj widżety
+
+Remove from the Dock
+Usuń z Docka
+
+Keep in the Dock
+Zatrzymaj w Docku
+
+Quit
+Zakończ
+
+Force quit
+Wymuś koniec
+
+now
+teraz
+
+Not playing
+Nic nie gra
+
+Display
+Ekran
+
+Edit controls
+Edytuj narzędzia
+
+macOS' own
+Ten z macOS
+
+Applications
+Aplikacje
+
+Suggestions
+Sugestie
+
+Other apps
+Inne aplikacje
+
+Utilities
+Narzędzia
+
+Show more
+Pokaż więcej
+
+Show less
+Pokaż mniej
+
+View
+Widok
+
+Window
+Okno
+
+Go
+Idź
+
+About this PC
+Ten komputer – informacje
+
+System settings…
+Ustawienia systemu…
+
+lumbak settings…
+Ustawienia lumbaka…
+
+Force quit…
+Wymuś koniec…
+
+Restart…
+Uruchom ponownie…
+
+Shut down…
+Wyłącz…
+
+Lock screen
+Zablokuj ekran
+
+Sign out…
+Wyloguj się…
+
+Change the background…
+Zmień tło…
+
+Display settings…
+Ustawienia ekranu…
+
+Show all
+Pokaż wszystko
+
+Hide {}
+Ukryj: {}
+
+Hide others
+Ukryj pozostałe
+
+Quit {}
+Zakończ: {}
+
+Open…
+Otwórz…
+
+Save as…
+Zapisz jako…
+
+Print…
+Drukuj…
+
+Redo
+Przywróć
+
+Find…
+Znajdź…
+
+Start dictation
+Rozpocznij dyktowanie
+
+Emoji and symbols
+Emoji i symbole
+
+Actual size
+Rozmiar rzeczywisty
+
+Zoom in
+Powiększ
+
+Zoom out
+Pomniejsz
+
+Full screen
+Pełny ekran
+
+Minimize
+Minimalizuj
+
+Zoom
+Skaluj
+
+Left half
+Lewa połowa
+
+Right half
+Prawa połowa
+
+Recycle Bin
+Kosz
+
+Restart the PC now?
+Uruchomić komputer ponownie teraz?
+
+Sign out now?
+Wylogować się teraz?
+
+Shut down the PC now?
+Wyłączyć komputer teraz?

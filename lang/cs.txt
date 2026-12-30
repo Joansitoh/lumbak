@@ -5262,3 +5262,164 @@ O kolik
 
 At 100 %, twice as big.
 Při 100 % jsou dvakrát větší.
+
+# ---- The macOS look
+
+Nothing for today
+Na dnešek nic
+
+Edit widgets
+Upravit widgety
+
+Remove from the Dock
+Odebrat z Docku
+
+Keep in the Dock
+Ponechat v Docku
+
+Quit
+Ukončit
+
+Force quit
+Vynutit ukončení
+
+now
+teď
+
+Not playing
+Nic nehraje
+
+Display
+Displej
+
+Edit controls
+Upravit ovládání
+
+macOS' own
+Vlastní z macOS
+
+Applications
+Aplikace
+
+Suggestions
+Návrhy
+
+Other apps
+Další aplikace
+
+Utilities
+Nástroje
+
+Show more
+Zobrazit více
+
+Show less
+Zobrazit méně
+
+View
+Zobrazení
+
+Window
+Okno
+
+Go
+Přejít
+
+About this PC
+O tomto počítači
+
+System settings…
+Nastavení systému…
+
+lumbak settings…
+Nastavení lumbaku…
+
+Force quit…
+Vynutit ukončení…
+
+Restart…
+Restartovat…
+
+Shut down…
+Vypnout…
+
+Lock screen
+Zamknout obrazovku
+
+Sign out…
+Odhlásit se…
+
+Change the background…
+Změnit pozadí…
+
+Display settings…
+Nastavení displeje…
+
+Show all
+Zobrazit vše
+
+Hide {}
+Skrýt {}
+
+Hide others
+Skrýt ostatní
+
+Quit {}
+Ukončit {}
+
+Open…
+Otevřít…
+
+Save as…
+Uložit jako…
+
+Print…
+Tisk…
+
+Redo
+Znovu
+
+Find…
+Najít…
+
+Start dictation
+Spustit diktování
+
+Emoji and symbols
+Emoji a symboly
+
+Actual size
+Skutečná velikost
+
+Zoom in
+Přiblížit
+
+Zoom out
+Oddálit
+
+Full screen
+Celá obrazovka
+
+Minimize
+Minimalizovat
+
+Zoom
+Zoom
+
+Left half
+Levá polovina
+
+Right half
+Pravá polovina
+
+Recycle Bin
+Koš
+
+Restart the PC now?
+Restartovat počítač hned?
+
+Sign out now?
+Odhlásit se hned?
+
+Shut down the PC now?
+Vypnout počítač hned?

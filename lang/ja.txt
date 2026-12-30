@@ -5263,3 +5263,164 @@ How much
 
 At 100 %, twice as big.
 100 % で 2 倍の大きさになります。
+
+# ---- The macOS look
+
+Nothing for today
+今日の予定はありません
+
+Edit widgets
+ウィジェットを編集
+
+Remove from the Dock
+Dockから削除
+
+Keep in the Dock
+Dockに追加
+
+Quit
+終了
+
+Force quit
+強制終了
+
+now
+今
+
+Not playing
+再生停止中
+
+Display
+ディスプレイ
+
+Edit controls
+コントロールを編集
+
+macOS' own
+macOSのもの
+
+Applications
+アプリケーション
+
+Suggestions
+候補
+
+Other apps
+その他のアプリ
+
+Utilities
+ユーティリティ
+
+Show more
+さらに表示
+
+Show less
+表示を減らす
+
+View
+表示
+
+Window
+ウインドウ
+
+Go
+移動
+
+About this PC
+このPCについて
+
+System settings…
+システム設定…
+
+lumbak settings…
+lumbakの設定…
+
+Force quit…
+強制終了…
+
+Restart…
+再起動…
+
+Shut down…
+シャットダウン…
+
+Lock screen
+画面をロック
+
+Sign out…
+サインアウト…
+
+Change the background…
+背景を変更…
+
+Display settings…
+ディスプレイ設定…
+
+Show all
+すべてを表示
+
+Hide {}
+{}を隠す
+
+Hide others
+ほかを隠す
+
+Quit {}
+{}を終了
+
+Open…
+開く…
+
+Save as…
+名前を付けて保存…
+
+Print…
+印刷…
+
+Redo
+やり直す
+
+Find…
+検索…
+
+Start dictation
+音声入力を開始
+
+Emoji and symbols
+絵文字と記号
+
+Actual size
+実際のサイズ
+
+Zoom in
+拡大
+
+Zoom out
+縮小
+
+Full screen
+フルスクリーン
+
+Minimize
+最小化
+
+Zoom
+拡大/縮小
+
+Left half
+左半分
+
+Right half
+右半分
+
+Recycle Bin
+ごみ箱
+
+Restart the PC now?
+PCを今すぐ再起動しますか？
+
+Sign out now?
+今すぐサインアウトしますか？
+
+Shut down the PC now?
+PCを今すぐシャットダウンしますか？
