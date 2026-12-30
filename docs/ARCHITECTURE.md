@@ -1705,14 +1705,14 @@ the accent too.
 **Folders among its pins** (`app/src/bar/start_folder.rs`; `start_order.rs` for the hand), in lumbak's own menus, among Windows 10's tiles and among Windows 8.1's.
 - *Whose they are*: the bar's, as the pins, until something is changed there; from then on its own, `start_folder_1`, `start_folder_2`... and `start_folders` in
   `state.toml`, written as the bar's are. The rules are the bar's too: `state::on_start` runs them on what Start has as if it were a bar.
-- *Open*, it is a card over the menu, one for all four of them (`Card`): a scrim on all the menu, and in its middle a glass of its own (`Glass::within`) with
+- *Open*, it is a card over the menu, one for all four of them (`Card`): a scrim on all the menu, and beside its folder, as a menu of its own, a glass (`Glass::within`; `beside`: under it, over it or at a side, wherever there is room) with
   the name and the apps, in lines as even as there is room for; more than fit roll in it. No pin moves. It is held on the menu's stand, or on Windows 10's and
   8.1's panel, and goes with it. What its apps look like is each menu's own (`card_thing`): bigger icons in lumbak's, tiles in the other two, whose card is
   square and of their own colour.
 - *All the menu is the card's meanwhile* (`hit_card`): a click out of it only closes it, and so does Esc before anything else; the wheel, the arrows and the
   light stay among its apps. What is typed closes it and goes on to the search. One is open at a time, and none when the menu opens.
 - *It is one thing in two shapes*: the glass goes from the folder's face to the card and back, and each app's icon from its small place to its own, on the same
-  spring (`Surface::fly_as`), so that no icon is ever out of the glass; names, tiles and scrim only fade. The face is out of sight while the card is there.
+  spring (`Surface::fly_as`), so that no icon is ever out of the glass; names, tiles and scrim only fade. The face stays where it is, and a click on it closes the card.
 - *By the hand*: the middle of a pin over another's waits, and held there 380 ms they are a folder, or it goes into the one there is; past it, they change
   places. An app on the card changes places there; once the pointer is clearly out of the card, that closes and the app is a pin in the hand. The menu is
   told the pins as they are in the hand, and they are kept when it lets go.

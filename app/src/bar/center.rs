@@ -292,18 +292,19 @@ impl Bar {
     /// Up to four rings, with what each is of inside and how full it is under it.
     fn rings_card(&self, painter: &Painter, card: Card, side: f32, told: &mut Told) -> Result<()> {
         let (px, all) = (|v: f32| self.px(v), &self.gauges.told[Gauges::place(card)]);
-        let name = match card {
-            Card::Load => crate::say("PC load", "Carga del PC"),
-            Card::Ai => crate::say("AI usage", "Uso de IA"),
-            _ => crate::say("Batteries", "Baterías"),
+        let (name, none) = match card {
+            Card::Ai if self.chosen.ai_providers.is_empty() => (crate::say("AI usage", "Uso de IA"), crate::say("No providers", "Sin proveedores")),
+            Card::Ai => (crate::say("AI usage", "Uso de IA"), crate::say("Reading…", "Leyendo…")),
+            Card::Devices => (crate::say("Peripherals", "Periféricos"), crate::say("No peripherals", "No hay periféricos")),
+            _ => (crate::say("System load", "Carga del sistema"), crate::say("Reading…", "Leyendo…")),
         };
-        told.show(Key::Of(card), (0.0, 0.0), (side, side), format!("{name}{}", all.is_empty()), &mut |dc, _| {
+        told.show(Key::Of(card), (0.0, 0.0), (side, side), format!("{name}{none}{}", all.is_empty()), &mut |dc, _| {
             if !all.is_empty() {
                 return Ok(());
             }
             self.face.draw(dc, name, 0.0, 0.0, side)?;
             let high = self.dim.measure("0")?.1.ceil();
-            self.dim.write(dc, crate::say("Nothing to show yet", "Aún no hay nada que mostrar"), (0.0, side - 2.0 * high), side, 2)
+            self.dim.write(dc, none, (0.0, side - 2.0 * high), side, 2)
         })?;
         let (ring, half) = (px(RING), (side / 2.0).floor());
         let rows = all.len().div_ceil(2);

@@ -22,6 +22,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- A folder of the Start menu opens beside its icon, not in the middle of the menu, so its apps are close to the pointer.
 - A click on the calls widget takes you to the app of the call, with no panel in between. Its two buttons still mute the microphone and the sound.
 - Going on where you left off after a restart is quicker and puts everything back: your apps open several at a time, each window of an app goes to its place, not only one, and so do those of the apps that Windows opened by itself.
 - Alt+Tab, Win+Tab, the Start menu and every panel open and move quicker, and their corners are as round as you chose. Alt+Tab comes in nearly at its full size, and Win+Tab loses fewer frames as the windows fly to their places.
@@ -40,6 +41,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- A folder left open when the Start menu closed showed an empty place the next time, and took two clicks to open.
 - Press the Windows key and type at once, as fast as you like: lumbak's Start opens with all you typed, never Windows' own.
 - A fault that could make the bar go away and come back, or end with an error, as you moved over it or opened its panels. If something does fail, its log now says what was open.
 - Alt+Tab and Win+Tab over a game or program run as administrator, with control of administrator windows turned on: they are lumbak's there too. If you had it on already, turn it on again once in Settings, System.
