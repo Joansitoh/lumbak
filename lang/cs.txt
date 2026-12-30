@@ -5187,3 +5187,6 @@ Když něco selže
 
 Create a report for GitHub
 Vytvořit hlášení pro GitHub
+
+Back to the taskbar
+Zpět na hlavní panel

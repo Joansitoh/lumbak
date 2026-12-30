@@ -382,6 +382,9 @@ impl Bar {
     /// The tray's icons are these, by group, and `system` the glyphs after them. Paints only
     /// what changed. One just let go arrives here, wherever the lists say it is.
     pub fn sign(&mut self, painter: &Painter, tray: [Vec<Sign>; 3], system: &str) -> Result<()> {
+        if self.is_tab() {
+            return Ok(());
+        }
         let (tray, system) = if self.has_tray() { (tray, system) } else { Default::default() };
         let same = |a: &[Sign], b: &[Sign]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.key == b.key && Arc::ptr_eq(&a.icon, &b.icon));
         let still = system == self.system;

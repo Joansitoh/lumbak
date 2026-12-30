@@ -5187,3 +5187,6 @@ Bir şey çalışmazsa
 
 Create a report for GitHub
 GitHub için rapor oluştur
+
+Back to the taskbar
+Görev çubuğuna geri al

@@ -80,7 +80,8 @@ impl Bar {
         let ground = self.screen.turn(Shape { x: -past, w: at.w + 2.0 * past, h: at.h + if self.lift > 0.0 { 1.0 } else { past }, r: 0.0, ..at });
         b.ground.go(ground)?;
 
-        let hand = self.held_part();
+        // (Off the row it has a glass of its own.)
+        let hand = self.held_part().filter(|part| !self.is_free(*part));
         let lit = hand.map(|part| (part, true)).or(b.on.map(|part| (part, b.down))).or(self.board().map(|panel| (self.part_of(panel), false)));
         let was = b.lit.replace(lit);
         if let Some((part, _)) = lit {

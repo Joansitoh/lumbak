@@ -101,6 +101,9 @@ fn part(track: Shape, done: u8) -> Shape {
 impl Bar {
     /// The apps are these (one without windows is a pin), and `front` is the window in front; and what each of them says.
     pub fn show(&mut self, painter: &Painter, icons: &mut Icons, apps: &[Button], front: isize) -> Result<()> {
+        if self.is_tab() {
+            return Ok(());
+        }
         self.show_apps(painter, icons, apps, front)?;
         self.wear(painter, apps.iter().map(heard).collect())?;
         self.entitle(painter, apps)?;

@@ -5187,3 +5187,6 @@ If something fails
 
 Create a report for GitHub
 Створити звіт для GitHub
+
+Back to the taskbar
+Повернути на панель завдань

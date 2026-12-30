@@ -63,6 +63,7 @@ impl Room<'_> {
 
     /// The button came up on bar `i`. False if nothing was being dragged.
     fn drop(&mut self, i: usize) -> Result<bool> {
+        let held = self.bars[i].held_part();
         let dropped = self.bars[i].let_go()?;
         self.bars[i].zones(self.painter)?;
         match dropped {
@@ -78,7 +79,17 @@ impl Room<'_> {
                 self.save_pins();
                 wins_changed(); // (a folder that was open holds others now: see `folders::check`)
             }
-            Some(Dropped::Part(order, cuts)) if (order, cuts) != (self.chosen.order, self.chosen.cuts()) => {
+            Some(Dropped::Hook(to)) => {
+                self.chosen.hook(to.part, Some(to));
+                self.save("the settings", |dir| self.chosen.save(dir));
+                for bar in self.bars.iter_mut() {
+                    bar.set(self.chosen)?;
+                }
+            }
+            Some(Dropped::Part(order, cuts)) if (order, cuts) != (self.chosen.order, self.chosen.cuts()) || held.is_some_and(|part| self.chosen.hooked(part).is_some()) => {
+                if let Some(part) = held {
+                    self.chosen.hook(part, None);
+                }
                 self.chosen.set_order(order, cuts);
                 self.save("the settings", |dir| self.chosen.save(dir));
                 for bar in self.bars.iter_mut() {
@@ -97,6 +108,22 @@ impl Room<'_> {
         unsafe { _ = ReleaseCapture() };
         Ok(true)
     }
+
+    /// The hooked part that bar `i` is was pulled off its edge, and is in the hand on the bar it is of. (What it was goes: `hooks::settle`.)
+    fn unhook(&mut self, i: usize, at: (f32, f32)) -> Result<bool> {
+        let Some((hook, j)) = self.bars[i].tab().zip(self.bars.iter().position(|bar| !bar.is_tab() && bar.beside_bar(&self.bars[i]))) else { return Ok(false) };
+        let from = self.bars[i].tab_at();
+        if !self.bars[j].takes(self.painter, hook.part, from, at)? {
+            return Ok(false);
+        }
+        self.bars[i].tab_leaves()?;
+        self.bars[j].screen.keep_over();
+        unsafe { _ = SetCapture(self.bars[j].screen.input()) };
+        if !self.trial {
+            self.bars[j].hears_esc(pull::Esc::take());
+        }
+        Ok(true)
+    }
 }
 
 /// Something happened on bar `i`. True: it was a drag's, and nobody else is to hear of it.
@@ -109,9 +136,12 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
         // (In a trial the clicks are posted: Windows knows of no button down.)
         Event::Move(..) if unsafe { GetKeyState(0x01 /* the left button */) } >= 0 && !room.trial => _ = room.drop(i)?,
         Event::Move(h, x, y) => {
+            // (What is hooked by itself isn't dragged along its edge, but off it: where it goes is chosen as for any that leaves the bar.)
+            if room.bars[i].is_tab() {
+                return if room.bars[i].is_pulled((x, y)) { room.unhook(i, (x, y)) } else { Ok(false) };
+            }
             let before = room.bars[i].carrying();
-            let along = room.bars[i].along_at(x, y);
-            let passed = room.bars[i].haul(room.painter, along)?;
+            let passed = room.bars[i].haul_to(room.painter, (x, y))?;
             if room.bars[i].carrying() && !before {
                 // The pointer is ours until the button comes up, wherever it goes.
                 unsafe { _ = SetCapture(h) };

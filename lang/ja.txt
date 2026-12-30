@@ -5187,3 +5187,6 @@ If something fails
 
 Create a report for GitHub
 GitHub 用のレポートを作成
+
+Back to the taskbar
+タスクバーに戻す

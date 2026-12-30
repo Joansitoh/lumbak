@@ -23,7 +23,7 @@ const NOTCH: f32 = 96.0;
 
 impl Bar {
     pub(super) fn gap(&self) -> f32 {
-        if self.held_part().is_some() { self.px(arrange::LOOSE) } else { self.px(GAP) - self.fit.gap }
+        if self.held_part().is_some_and(|part| !self.is_free(part)) { self.px(arrange::LOOSE) } else { self.px(GAP) - self.fit.gap }
     }
 
     /// From the ends of a short pill to what it says.
@@ -52,7 +52,7 @@ impl Bar {
     /// What each part gives up, by how wide the row is with its panels closed and nothing given: a pill that is open, or
     /// in the hand, changes nobody's form.
     pub(super) fn fitting(&self) -> Given {
-        if self.flat() || self.chosen.overflow == Overflow::Scroll {
+        if self.flat() || self.is_tab() || self.chosen.overflow == Overflow::Scroll {
             return Given::default();
         }
         self.fitting_with(self.shown.len())
@@ -60,7 +60,7 @@ impl Bar {
 
     fn fitting_with(&self, apps: usize) -> Given {
         let (gap, end) = (self.px(GAP), self.px(self.end_air()));
-        let shown: Vec<_> = self.widgets.iter().map(|w| w.widths()).collect();
+        let shown: Vec<_> = Widget::ALL.iter().map(|(w, _)| if self.is_gone(w.part()) { (0.0, 0.0) } else { self.widgets[*w as usize].widths() }).collect();
         let (pill, words) = self.pill_wide();
         let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(self.last()), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_whole() + 2.0 * end];
         let others = shown.iter().filter(|w| w.0 > 0.0).count();

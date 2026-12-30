@@ -36,6 +36,27 @@ impl Item {
 }
 
 impl Bar {
+    /// How long that widget's pill would be on a bar that runs the other way, near enough: what it tells there is not made here.
+    pub(in crate::bar) fn turned_long(&self, widget: Widget) -> f32 {
+        let (stands, items) = (!self.stands(), &self.widgets[widget as usize].items);
+        let Some(first) = items.first() else { return 0.0 };
+        let size = |text: &Text, of: &str| text.measure(of).unwrap_or_default();
+        let (closer, figures) = (self.px(CLOSER), size(&self.face, "00%"));
+        let long = |item: &Item| {
+            let (pack, chart, ring) = (item.counts.len() == 2, item.chart.is_some(), item._ring.is_some());
+            let word = if let Mark::Word(word) = &item.mark { size(&self.dim, word) } else { (self.px(LOGO), self.px(LOGO)) };
+            if stands {
+                let told = if pack { 2.0 * self.px(LINE) } else { word.1 + figures.1 - closer };
+                told + if ring { self.px(RING) + self.px(UNDER) } else { 0.0 } + if chart { self.px(SPARK.1) + closer } else { 0.0 }
+            } else {
+                let told = if pack { size(&self.dim, "999 MB/s").0 + 2.0 * self.px(BY) } else { word.0 + self.px(AFTER) + figures.0 };
+                told + if ring { self.px(RING) + self.px(BESIDE) } else { 0.0 } + if chart { self.px(TO) + self.px(SPARK.0) } else { 0.0 }
+            }
+        };
+        let between = if stands { BETWEEN } else { super::BETWEEN }[first.look as usize];
+        items.iter().map(long).sum::<f32>() + self.px(between) * (items.len() - 1) as f32 + 2.0 * self.px(crate::bar::standing::air(stands))
+    }
+
     /// `Bar::item`, in lines.
     pub(super) fn standing_item(&self, widget: Widget, painter: &Painter, value: &Value, look: ValueLook) -> Result<Item> {
         let (across, closer, scale) = (self.px(self.high()), self.px(CLOSER), self.screen.scale);

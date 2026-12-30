@@ -33,6 +33,11 @@ pub(super) fn high(flat: Option<&skin::Skin>, base: bool, stands: bool) -> f32 {
     }
 }
 
+/// From the ends of a short pill to what it says, in logical px.
+pub(super) fn air(stands: bool) -> f32 {
+    if stands { ENDS } else { super::ENDS }
+}
+
 /// What a bar at a side writes with, besides the rest.
 pub(super) struct Pens {
     /// Small and dim, and small.
@@ -164,7 +169,7 @@ impl Bar {
 
     /// From the ends of a short pill to what it says, with nothing given up.
     pub(super) fn end_air(&self) -> f32 {
-        if self.stands() { ENDS } else { super::ENDS }
+        air(self.stands())
     }
 
     /// The Start menu in the main pill opens in the middle of the screen, over the bar, and the pill stays in its row (`stem.rs`). (What
@@ -212,6 +217,10 @@ impl Bar {
         let from = row[part as usize];
         let spare = self.open.map_or(0.0, |panel| self.month_spare(panel));
         let (more, up) = self.open.map_or((0.0, 0.0), |panel| self.stretched(panel));
+        if let Some(at) = self.tab_panel(size) {
+            row[part as usize] = at;
+            return row;
+        }
         let at = self.beside(from, self.above(), self.over_part(self.open, from), (size.0, size.1 + spare - more), self.px(AROUND));
         row[part as usize] = Shape { y: at.y - up, h: size.1, r: self.corner(self.px(28.0)), ..at };
         row

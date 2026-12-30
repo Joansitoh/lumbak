@@ -5187,3 +5187,6 @@ Wenn etwas nicht klappt
 
 Create a report for GitHub
 Bericht für GitHub erstellen
+
+Back to the taskbar
+Zurück zur Taskleiste

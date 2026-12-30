@@ -20,6 +20,9 @@ pub(super) struct Begun {
 impl Bar {
     /// The app of that key was started from here, alone or in a folder.
     pub fn begin(&mut self, painter: &Painter, app: &str) -> Result<()> {
+        if self.is_tab() {
+            return Ok(());
+        }
         let Some(n) = self.shown.iter().position(|s| folding::inside(&s.0).any(|inside| inside.eq_ignore_ascii_case(app))) else { return Ok(()) };
         let (tile, side) = (&self.tiles[n], self.px(self.icon() + OVER));
         let ring = Ring::turning(painter, side, self.px(2.0), WHITE.into(), DIM, WAITS)?;

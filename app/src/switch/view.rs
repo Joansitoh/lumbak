@@ -1044,7 +1044,9 @@ impl Said {
 impl Open {
     /// Over the windows as they are now, with their pictures on their way. None with no bar to be on.
     fn new(windows: Vec<Win>, desks: Desks, trial: bool, room: &mut Room) -> Result<Option<Open>> {
-        let monitors: Vec<isize> = room.bars.iter().map(|b| wins::monitor(b.screen.input().0 as isize)).collect();
+        // (Not for what is hooked: its monitor has a whole bar.)
+        let whole = crate::hooks::whole(room.bars);
+        let monitors: Vec<isize> = room.bars[..whole].iter().map(|b| wins::monitor(b.screen.input().0 as isize)).collect();
         let pointed = wins::monitor_pointed();
         let first = monitors.iter().position(|m| *m == pointed).unwrap_or(0);
         let Some(on) = room.bars.get(first).map(|b| b.screen.input()) else { return Ok(None) };
@@ -1065,7 +1067,7 @@ impl Open {
             }
         }
         let mut tables = Vec::new();
-        for n in 0..room.bars.len() {
+        for n in 0..whole {
             room.bars[n].make_way(room.engine, room.painter)?;
             let on = room.bars[n].screen.input();
             if let Some(kit) = room.on(on) {

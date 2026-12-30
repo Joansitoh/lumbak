@@ -5187,3 +5187,6 @@ Se algo falhar
 
 Create a report for GitHub
 Criar um relatório para o GitHub
+
+Back to the taskbar
+Voltar para a barra de tarefas

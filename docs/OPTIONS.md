@@ -64,6 +64,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Alt+Tab: behind it (`alt_tab_behind`) | Nothing (`none`) · Dim the screen (`dim`) | What was being done still there to be seen, or only the panel |
 | Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of ours |
 | Win+Tab: the task view (`win_tab`) | lumbak's (`lumbak`) · Windows' own (`windows`) | Ours finds a window by typing, takes one to another desktop and closes any desktop; Windows' is the one they know. The owner asked for it, and for ours to be the first |
+| What is hooked to another edge of the screen (`hooks`) | Nothing · a list of part, edge and place (`load:right:5000`) | A widget that is looked at all day has a better place than the bar, and nothing is kept from the windows for it. By dragging it off the bar, and back; only the system widget for now. Windows' looks have it on their bar. The owner asked for it |
 | Win+C: the charms bar (`charms`) | Off · On | Search, Start, Devices and Settings at the right edge, as in Windows 8. Off, the keys are Windows', which gives them to other things. The owner asked for it |
 | Start menu | From its tile · In the main pill · Windows' own | A menu apart, one panel for everything, or the one they know |
 | Start: its mark (`start_icon`, `start_image`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle · any picture of the user's | It is always in sight. Only with its tile. The owner asked for it |

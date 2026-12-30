@@ -83,6 +83,8 @@ pub struct Glass {
     /// It is no box but what several look as while they are one: the line around it, and where each is of two pills that run together
     /// (`crate::Water`). Said before its look.
     pub(crate) water: OnceCell<(Option<CompositionPropertySet>, CompositionPathGeometry)>,
+    /// What it looks as, if it is [hooked](Glass::hook): the same numbers, of a box that goes on past the edge.
+    hooked: OnceCell<CompositionPropertySet>,
     /// The edge its [screen](Screen::edge) has it at: what it holds counts from its foot, or from its top in one that
     /// [hangs](Screen::hangs).
     pub edge: Edge,
@@ -323,6 +325,47 @@ impl Glass {
         self
     }
 
+    /// It is against its edge of the screen, hooked to it, from now on: flat there, with no line, and round on the other side. (What it looks as
+    /// goes on past the edge by as much as its corners are round; what it holds goes by its own box, as ever. And it never goes past its place
+    /// and back: something would show between it and the edge.) Said before its [`look`](Self::look).
+    pub fn hook(&mut self) -> Result<()> {
+        self.still = true;
+        let all = self.comp.CreatePropertySet()?;
+        let [x, y, w, h] = match self.edge {
+            Edge::Bottom => ["p.x", "p.y", "p.w", "p.h + p.r"],
+            Edge::Top => ["p.x", "p.y - p.r", "p.w", "p.h + p.r"],
+            Edge::Left => ["p.x - p.r", "p.y", "p.w + p.r", "p.h"],
+            Edge::Right => ["p.x", "p.y", "p.w + p.r", "p.h"],
+        };
+        let tie = |what: &CompositionObject, property: &str, to: &str| -> Result<()> {
+            let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
+            e.SetReferenceParameter(h!("p"), &self.props)?;
+            e.SetReferenceParameter(h!("a"), &all)?;
+            what.StartAnimation(&HSTRING::from(property), &e)
+        };
+        for (name, to) in [("x", x), ("y", y), ("w", w), ("h", h), ("r", "p.r"), ("shade", "p.shade"), ("own", "p.own")] {
+            all.InsertScalar(&HSTRING::from(name), 0.0)?;
+            tie(&all.cast()?, name, to)?;
+        }
+        let box_of = |in_by: f32| -> Result<_> {
+            let outline = self.comp.CreateRoundedRectangleGeometry()?;
+            tie(&outline.cast()?, "Offset", &format!("Vector2(a.x - p.x + {in_by}, a.y - p.y + {in_by})"))?;
+            tie(&outline.cast()?, "Size", &format!("Vector2(a.w - {0}, a.h - {0})", 2.0 * in_by))?;
+            tie(&outline.cast()?, "CornerRadius", &format!("Vector2(Max(a.r - {in_by}, 0), Max(a.r - {in_by}, 0))"))?;
+            Ok(outline)
+        };
+        self.body.SetClip(&self.comp.CreateGeometricClipWithGeometry(&box_of(0.0)?)?)?;
+        let lines = self.rim.Shapes()?;
+        if lines.Size()? > 0 {
+            lines.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetGeometry(&box_of(0.5)?)?;
+        }
+        self.colour.SetRelativeSizeAdjustment(Vector2::default())?;
+        tie(&self.colour.cast()?, "Size", "Vector2(a.w, a.h)")?;
+        tie(&self.colour.cast()?, "Offset", "Vector3(a.x - p.x, a.y - p.y, 0)")?;
+        _ = self.hooked.set(all);
+        Ok(())
+    }
+
     /// A plain sheet: what is behind blurred and no more vivid than it is, with `rim` as its line or none. It
     /// never goes past its place and back.
     pub fn flat(engine: &Engine, screen: &Screen, at: Shape, tint: Color, rim: Option<Color>) -> Result<Self> {
@@ -452,7 +495,7 @@ impl Glass {
         }
         root.Children()?.InsertAtTop(&body)?;
         let moves = RefCell::new(at.numbers().map(|(_, v)| Motion::rest(v)));
-        Ok(Glass { comp, cloth: make.cloth.cloned(), props, body, behind, colour, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), lent: Cell::new(false), water: OnceCell::new(), edge, row: edge.pair((at.w, at.h)).1, scale })
+        Ok(Glass { comp, cloth: make.cloth.cloned(), props, body, behind, colour, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), lent: Cell::new(false), water: OnceCell::new(), hooked: OnceCell::new(), edge, row: edge.pair((at.w, at.h)).1, scale })
     }
 
     /// Be one of a row that slides: from now on it moves with it, and is over what else is in it. Said before anything
@@ -842,7 +885,7 @@ impl Glass {
         }
         if let Some((lens, bend)) = &*self.liquid.borrow() {
             let gone = self.out.get().then(|| Instant::now() + GONE);
-            lens.lay(Pane { bend: bend.clone(), moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()), gone });
+            lens.lay(Pane { bend: bend.clone(), moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()), gone, hooked: self.hooked.get().map(|_| self.edge) });
         }
     }
 
@@ -859,10 +902,18 @@ impl Glass {
         }
         let Some(cloth) = &self.cloth else { return Ok(()) };
         let bent = screen.lens(cloth).and_then(|lens| {
-            let of = Of { p: &self.props, slide: self.slide.get().map(|s| s.props()), water: self.water.get(), state: &lens.state, stands: self.edge.stands(), scale: screen.scale };
+            let of = Of { p: self.hooked.get().unwrap_or(&self.props), slide: self.slide.get().map(|s| s.props()), water: self.water.get(), state: &lens.state, stands: self.edge.stands(), scale: screen.scale };
             Ok((Bend::new(&self.comp, &lens.tools, &lens.source.cast()?, &of)?, lens))
         });
         let Ok((bend, lens)) = bent else { return Ok(()) }; // (Windows won't: it is the blur)
+        if let Some(all) = self.hooked.get() {
+            for part in [&bend.glass, &bend.light] {
+                let e = self.comp.CreateExpressionAnimationWithExpression(h!("Vector3(a.x - p.x, a.y - p.y, 0)"))?;
+                e.SetReferenceParameter(h!("p"), &self.props)?;
+                e.SetReferenceParameter(h!("a"), all)?;
+                part.StartAnimation(h!("Offset"), &e)?;
+            }
+        }
         cloth.over(&bend.glass.cast()?)?;
         let parts = self.colour.Parent()?.Children()?;
         parts.InsertBelow(&bend.glass, &self.colour)?;

@@ -5187,3 +5187,6 @@ If something fails
 
 Create a report for GitHub
 GitHub용 보고서 만들기
+
+Back to the taskbar
+작업 표시줄로 되돌리기

@@ -5187,3 +5187,6 @@ Se qualcosa non funziona
 
 Create a report for GitHub
 Crea un rapporto per GitHub
+
+Back to the taskbar
+Riporta sulla barra delle applicazioni

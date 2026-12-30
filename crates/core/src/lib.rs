@@ -31,6 +31,7 @@ pub mod folder_face;
 pub mod folders;
 pub mod gesture;
 pub mod hide;
+pub mod hook;
 pub mod icon_look;
 pub mod install;
 pub mod json;

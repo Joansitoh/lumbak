@@ -5,6 +5,7 @@ use crate::blocks::Menu;
 use crate::devices::{self, Kind};
 use crate::edge::Edge;
 use crate::files::Search;
+use crate::hook::Hook;
 use crate::icon_look::{IconLook, Rgb, Tint};
 use crate::mail::Mailbox;
 use crate::tint::Dye;
@@ -558,6 +559,8 @@ pub struct Settings {
     pub end_task: bool,
     /// The bar's parts can't be dragged to another place, nor the Start button. (Its apps can.)
     pub lock_bar: bool,
+    /// The parts that were taken off the bar, and where on the other edges of the screen they are. ([`Settings::hooked`] says which count.)
+    pub hooks: Vec<Hook>,
     pub start_menu: StartMenu,
     /// Of our own Start menu, in our own looks. The mark is its tile's: with none, not read.
     pub start_icon: StartIcon,
@@ -690,6 +693,7 @@ impl Default for Settings {
             window_marks: true,
             end_task: true,
             lock_bar: false,
+            hooks: Vec::new(),
             drag_previews: true,
             icons_in_start: false,
             start_menu: StartMenu::default(),
@@ -739,6 +743,18 @@ impl Settings {
     pub fn set_order(&mut self, order: Order, cuts: Cuts) {
         self.order_cuts = Some(cuts).filter(|cuts| *cuts != self.own_cuts(&order));
         self.order = order;
+    }
+
+    /// Where that part is hooked, if it is off the bar. (Not in the looks of Windows, nor on the edge that the bar itself is at now: there it is
+    /// on the bar, until either changes.)
+    pub fn hooked(&self, part: Part) -> Option<Hook> {
+        self.hooks.iter().copied().find(|hook| hook.part == part && hook.edge != self.edge() && !self.look.flat())
+    }
+
+    /// It is hooked there from now on; or back on the bar.
+    pub fn hook(&mut self, part: Part, to: Option<Hook>) {
+        self.hooks.retain(|hook| hook.part != part);
+        self.hooks.extend(to);
     }
 
     /// The edge the bar is at: `position`. (At a side, one of a flat look lies at the bottom, for now.)
@@ -1031,6 +1047,12 @@ impl Settings {
                 Some("middle") => StartPlace::Middle,
                 _ => StartPlace::Tile,
             },
+            hooks: t.list("hooks").unwrap_or_default().iter().filter_map(|line| Hook::read(line)).fold(Vec::new(), |mut all, hook| {
+                if all.iter().all(|one: &Hook| one.part != hook.part) {
+                    all.push(hook);
+                }
+                all
+            }),
             start_side: if t.text("start_side") == Some("end") { StartSide::End } else { StartSide::Start },
             start_key: t.flag("start_key").unwrap_or(d.start_key),
             start_pins: t.flag("start_pins").unwrap_or(d.start_pins),
@@ -1201,6 +1223,7 @@ impl Settings {
             ("start_image", text(&self.start_image)),
             ("start_tint", Value::Text(self.start_tint.text())),
             ("start_place", text(if self.start_place == StartPlace::Middle { "middle" } else { "tile" })),
+            ("hooks", Value::List(self.hooks.iter().filter_map(Hook::told).collect())),
             ("start_side", text(if self.start_side == StartSide::End { "end" } else { "start" })),
             ("start_key", Value::Bool(self.start_key)),
             ("start_pins", Value::Bool(self.start_pins)),
@@ -1470,6 +1493,7 @@ mod tests {
             window_marks: false,
             end_task: false,
             lock_bar: true,
+            hooks: vec![Hook { part: Part::Load, edge: Edge::Right, place: 2500 }],
             drag_previews: false,
             icons_in_start: true,
             start_menu: StartMenu::Tile,

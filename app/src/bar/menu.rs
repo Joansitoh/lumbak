@@ -67,6 +67,8 @@ pub enum Act {
     /// To that widget's place in the settings; and off the bar with it.
     Configure(Widget),
     Hide(Widget),
+    /// Back on the bar, from the edge of the screen it is hooked to.
+    Unhook(Part),
     /// Lumbi listens for its name, or no longer.
     Wake,
     /// The bar's parts can't be dragged, or can again.
@@ -335,6 +337,9 @@ impl Bar {
         let px = move |v: f32| (v * scale).round();
         let mut groups = groups(about.map(|a| a.of), self.chosen.lock_bar, self.chosen.end_task);
         if about.is_some_and(|a| matches!(a.of, Of::Widget(Widget::Lumbi))) { groups.insert(0, vec![wake(self.chosen.lumbi_wake)]); }
+        if let Some(tab) = self.tab().filter(|_| about.is_some()) {
+            groups.insert(0, vec![Item { act: Act::Unhook(tab.part), sign: "\u{E72B}", name: crate::say("Back to the taskbar", "Volver a la barra de tareas").into(), able: true }]);
+        }
         // (A flat bar has one order: Windows'.)
         groups.iter_mut().filter(|_| self.flat()).for_each(|g| g.retain(|item| item.act != Act::Lock));
         // (Without that the settings would be alone between two lines: the Task Manager is with them.)

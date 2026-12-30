@@ -51,6 +51,9 @@ impl Bar {
     // ponytail: on a monitor with no bar of ours it isn't seen, though the window can be dropped there. A bare
     // screen for it if that is missed (as in `gaze`).
     pub fn fly(&mut self, engine: &Engine, window: isize, at: Shape) -> Result<()> {
+        if self.is_tab() {
+            return Ok(());
+        }
         let (screen, to) = (self.screen.rect, self.frame(at));
         if let Some(f) = &self.flying {
             return f.glass.put(to);

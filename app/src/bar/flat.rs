@@ -825,6 +825,9 @@ impl Bar {
 
     /// Whether there is any notification nobody has looked at: the button is filled then.
     pub fn noted(&mut self, painter: &Painter, some: bool) -> Result<()> {
+        if self.is_tab() {
+            return Ok(());
+        }
         let at = self.span(Hit::Notes);
         let Some(f) = self.flat.as_mut().filter(|f| f.main && f.some != some) else { return Ok(()) };
         f.some = some;
@@ -877,6 +880,9 @@ impl Bar {
 
     /// Whether it is as these options have it: of that look, at that edge, and not on its way out for good.
     pub fn suits(&self, chosen: &lumbak_core::settings::Settings) -> bool {
+        if let Some(suits) = self.tab_suits(chosen) {
+            return suits && !self.away.over;
+        }
         let own = |look| Skin::of(look).map(|s| s.look);
         let base = chosen.look == lumbak_core::settings::Look::Base;
         !self.away.over && self.skin().map(|s| s.look) == own(chosen.look) && self.base.is_some() == base && self.screen.edge == chosen.edge()

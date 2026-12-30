@@ -417,6 +417,7 @@ impl Bar {
     pub(super) fn widget_size(&self, widget: Widget) -> (f32, f32) {
         let shown = &self.widgets[widget as usize];
         match (shown.shows, self.grown(widget)) {
+            _ if self.is_gone(widget.part()) => (0.0, self.px(self.high())),
             (false, _) => (0.0, self.px(self.high())),
             // (At a side the panel is out of the row: `beside_row`.)
             (_, true) if !self.stands() && !self.apart() => shown.size,
@@ -433,7 +434,7 @@ impl Bar {
 
     /// That part of the bar is on it now: a widget may have nothing to tell.
     pub(super) fn has(&self, part: Part) -> bool {
-        Widget::ALL.iter().all(|(widget, _)| widget.part() != part || self.widgets[*widget as usize].shows) && !(part == Part::Clock && self.joined())
+        Widget::ALL.iter().all(|(widget, _)| widget.part() != part || self.widgets[*widget as usize].shows) && !(part == Part::Clock && self.joined()) && !self.is_gone(part)
     }
 
     /// The middle of the pill, or of where it was if it is open, in the screen's window.

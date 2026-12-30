@@ -72,7 +72,8 @@ impl Bar {
 
     /// The user wants it to hide by itself, or not.
     pub fn hides(&mut self, auto: bool) {
-        self.away.auto = auto;
+        // (What is hooked stays: there is no pill of it to call it back by.)
+        self.away.auto = auto && !self.is_tab();
     }
 
     /// Look again at who has the monitor.
@@ -239,7 +240,7 @@ impl Bar {
 
     /// The strip the pills are on, if they are apart from each other and no window goes there.
     fn strip(&self) -> Shape {
-        if self.flat() || self.away.auto || self.out() {
+        if self.flat() || self.is_tab() || self.away.auto || self.out() {
             return Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
         }
         let y = self.screen.deep() - self.px(self.lift + self.high() + self.margin());

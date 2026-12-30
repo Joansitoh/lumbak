@@ -5187,3 +5187,6 @@ Gdy coś nie działa
 
 Create a report for GitHub
 Utwórz raport dla GitHuba
+
+Back to the taskbar
+Przywróć na pasek zadań

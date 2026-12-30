@@ -52,7 +52,7 @@ impl Bar {
     /// They are there while a pill is in the hand, and at no other time. (Told after everything that a drag
     /// does.)
     pub fn zones(&mut self, painter: &Painter) -> Result<()> {
-        let Some(held) = self.held_part() else { return self.zones_away() };
+        let Some(held) = self.held_part().filter(|part| !self.is_free(*part)) else { return self.zones_away() };
         let (order, (left, right)) = (self.order(), self.cuts());
         let at = order.iter().position(|part| *part == held).unwrap_or(0);
         let now = if at < left { 0 } else { 1 + usize::from(at >= order.len() - right) };

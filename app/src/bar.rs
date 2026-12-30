@@ -43,6 +43,7 @@ pub mod flat;
 pub mod flyout;
 mod folders;
 mod home;
+mod hooked;
 pub mod joined;
 mod load;
 mod loud;
@@ -407,6 +408,8 @@ pub struct Bar {
     news: widget::notes::Notes,
     /// What there is with the clock in the status pill (`bar/joined.rs`).
     joint: joined::Joint,
+    /// What is hooked to another edge of the screen, and what is in the hand on its way there (`bar/hooked.rs`).
+    hooks: hooked::Hooks,
     /// The button of the load's panel, while it is open.
     button: Option<widget::Button>,
     /// Which page the AI's panel is on, and how many it has.
@@ -562,7 +565,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, seat: px(PAD), signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, gone: Vec::new(), guest: None };
+        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, seat: px(PAD), signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, hooks: Default::default(), gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -704,6 +707,9 @@ impl Bar {
             row[self.free_part() as usize] = self.at();
             return (row, 0.0);
         }
+        if let Some(row) = self.tab_row() {
+            return (row, 0.0);
+        }
         if let Some(flat) = &self.flat {
             return (self.flat_shapes(flat), 0.0);
         }
@@ -780,6 +786,9 @@ impl Bar {
     /// Whether that point of the screen's window is as deep as the pills' row, or between it and the edge: of an open
     /// panel, where its pill was.
     pub fn on_row(&self, at: (f32, f32)) -> bool {
+        if let Some(on) = self.on_tab(at) {
+            return on;
+        }
         self.screen.point(at).1 >= self.screen.deep() - self.px(self.lift) + self.sunk() - self.px(self.high())
     }
 
@@ -795,6 +804,9 @@ impl Bar {
         if let Some(start) = &self.start {
             start.look(&self.screen, look)?;
         }
+        if let Some(tab) = self.tab() {
+            return self.glasses()[tab.part as usize].look(&self.screen, look);
+        }
         self.tray.look(&self.screen, look)?;
         // (Its pills, or its one bar and the panels it has had.)
         let own = match &self.base {
@@ -808,6 +820,8 @@ impl Bar {
     /// The options are these now: at the bar's start and after every change in the settings. Each part
     /// that follows one does here what the change asks of it.
     pub fn set(&mut self, chosen: &lumbak_core::settings::Settings) -> Result<()> {
+        let own = self.own_options(chosen);
+        let chosen = own.as_ref().unwrap_or(chosen);
         let (first, tile) = (self.first(), !self.start_in_pill());
         let was = std::mem::replace(&mut self.chosen, chosen.clone());
         if (was.pill_waves, was.pill_artist) != (chosen.pill_waves, chosen.pill_artist) {
@@ -822,7 +836,7 @@ impl Bar {
         if self.open == Some(Panel::Month) && self.flyout_of(self.opens_month()) != Some(Panel::Month) {
             self.open(None)?; // (what it had is in another panel now)
         }
-        if was.corners != chosen.corners || was.overflow != chosen.overflow {
+        if was.corners != chosen.corners || was.overflow != chosen.overflow || was.hooks != chosen.hooks {
             self.lay()?;
         }
         if (was.start_icon, was.start_tint) != (chosen.start_icon, chosen.start_tint) {
@@ -932,6 +946,7 @@ impl Bar {
         if self.open == Some(Panel::Home) {
             self.settle_home()?;
         }
+        self.turn_off()?;
         self.lay_rows()?;
         let was = self.fit;
         let words = self.refit()?;
@@ -956,9 +971,15 @@ impl Bar {
                 return s;
             }
             let give = ((s.w * 0.0225).round(), (s.h * 0.0225).round());
+            if self.is_tab() {
+                // (Its foot stays on the edge.)
+                let (s, give) = (self.screen.lay(s), self.pair(give));
+                return self.screen.turn(Shape { x: s.x + give.0, y: s.y + give.1, w: s.w - 2.0 * give.0, h: s.h - give.1, ..s });
+            }
             Shape { x: s.x + give.0, y: s.y + give.1, w: s.w - 2.0 * give.0, h: s.h - 2.0 * give.1, r: s.r - self.pair(give).1 }
         };
         self.glasses().into_iter().zip(row).enumerate().try_for_each(|(i, (glass, place))| match self.rides(i, place) {
+            _ if self.is_off(i) => Ok(()), // (its tab has it, and where it waits: `gives`)
             // (Not by a spring that is over at once: one so short had the compositor draw nothing of the bar any more.)
             _ if self.joint.cuts => glass.be(self.lifted(i, place).unwrap_or(place)),
             // (As one with the pill it is in, or beside.)
@@ -981,7 +1002,9 @@ impl Bar {
         }
         self.tray.follow(&self.status, self.before_tray() - self.status_long() / 2.0, self.signs_width(), self.system_width())?;
         self.part_line()?;
-        crate::signs::placed(self.screen.input(), || self.tray_places());
+        if !self.is_tab() {
+            crate::signs::placed(self.screen.input(), || self.tray_places());
+        }
         Ok(())
     }
 
@@ -1273,6 +1296,9 @@ impl Bar {
     /// dimmed and its live picture shown where the window is, under the bar. None: no more. From
     /// one window to another the dark stays and the pictures change through each other.
     pub fn gaze(&mut self, engine: &Engine, painter: &Painter, window: Option<(isize, RECT)>) -> Result<()> {
+        if self.is_tab() {
+            return Ok(()); // (its bar shows it)
+        }
         if self.gaze.as_ref().map(|g| g.of) == window.map(|w| w.0) {
             return Ok(());
         }
@@ -1320,7 +1346,7 @@ impl Bar {
     /// painted in place; another comes in softly while the old one leaves quickly and the glass
     /// takes its size. `cover` is the picture of what is playing.
     pub fn say(&mut self, face: &Face, icons: &mut Icons, cover: Option<&Arc<Icon>>) -> Result<()> {
-        if self.flat() {
+        if self.flat() || self.is_tab() {
             return Ok(());
         }
         // (Of another accent, what is painted with it gives its place as another face would.)
@@ -1546,6 +1572,9 @@ impl Bar {
 
     /// An icon came: paint the tiles again, if any was without its own.
     pub fn refresh(&mut self, painter: &Painter, icons: &mut Icons, apps: &[Button], front: isize) -> Result<()> {
+        if self.is_tab() {
+            return Ok(());
+        }
         self.folder_icons(icons)?;
         self.start_picture(icons)?;
         if !std::mem::take(&mut self.waits) {
@@ -1557,6 +1586,9 @@ impl Bar {
 
     /// The clock says `text`.
     pub fn tell(&mut self, text: &str) -> Result<()> {
+        if self.is_tab() {
+            return Ok(());
+        }
         if self.flat() {
             return self.tell_flat();
         }

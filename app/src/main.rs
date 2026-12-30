@@ -180,6 +180,7 @@ mod fake_windows;
 mod float;
 mod folders;
 mod hand;
+mod hooks;
 mod install;
 mod lang;
 mod load;
@@ -2085,6 +2086,8 @@ fn look(chosen: &Settings) -> Look {
 /// they are, with whatever they show, unless they were told to leave; the rest of `kept` goes.
 fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &Settings, icons: &mut Icons, apps: &mut Apps, pins: &State, time: &str, says: &Face, cover: Option<&Arc<Icon>>, mut kept: Vec<Bar>) -> Result<Vec<Bar>> {
     let mut bars = Vec::new();
+    // (What is hooked goes on as it is with its monitor. `hooks::settle` says if it is still wanted.)
+    let mut tabs = kept.split_off(hooks::whole(&kept));
     // (The main monitor is the one whose corner is the desktop's.)
     let wanted = |s: &Screen| {
         let main = s.rect.left == 0 && s.rect.top == 0;
@@ -2122,6 +2125,9 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
         bars.push(bar);
     }
     BAR.store(bars.first().map_or(0, |bar| bar.screen.input().0 as isize), Relaxed);
+    tabs.retain(|tab| !tab.is_over() && bars.iter().any(|bar: &Bar| bar.beside_bar(tab)));
+    tabs.iter().for_each(|tab| tab.screen.place());
+    bars.extend(tabs);
     Ok(bars)
 }
 
@@ -2146,7 +2152,8 @@ fn watchdog() {
 type Strip = (isize, RECT, Edge, i32);
 
 fn strips(bars: &[Bar]) -> Vec<Strip> {
-    bars.iter().map(|b| (b.screen.input().0 as isize, b.screen.rect, b.screen.edge, b.thickness())).collect()
+    // (What is hooked is over the windows, and keeps nothing from them.)
+    bars.iter().filter(|b| !b.is_tab()).map(|b| (b.screen.input().0 as isize, b.screen.rect, b.screen.edge, b.thickness())).collect()
 }
 
 fn reserve(strips: Vec<Strip>) {
@@ -4018,6 +4025,16 @@ fn run() -> Result<()> {
                             }
                         }
                         (Act::Wake, _) => lumbi.turn(),
+                        (Act::Unhook(part), _) => {
+                            chosen.hook(part, None);
+                            if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
+                                eprintln!("lumbak: the settings weren't saved: {e}");
+                            }
+                            bars.iter_mut().try_for_each(|bar| bar.set(&chosen))?;
+                            if let Some(open) = &mut sheet {
+                                open.tell(&painter, &chosen)?;
+                            }
+                        }
                         (Act::Hide(widget), _) => {
                             chosen.turn(widget);
                             if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
@@ -4084,11 +4101,11 @@ fn run() -> Result<()> {
                     folders::named(&mut bars[i], &painter, &mut start, &mut pins, keep, true)?;
                 }
                 // What is dragged along the bar has the pointer before the rest.
-                let order = (chosen.order, chosen.order_cuts, chosen.start_side);
+                let order = (chosen.order, chosen.order_cuts, chosen.start_side, chosen.hooks.clone());
                 if hand::point(&e, i, &mut hand::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons, apps: &mut apps, pins: &mut pins, chosen: &mut chosen, data: keep, trial })? {
                     folders::done(&e, &mut bars, i, &mut opened)?;
                     // The settings, if open, hold what every choice in them would leave: with this order now.
-                    if let Some(open) = sheet.as_mut().filter(|_| (chosen.order, chosen.order_cuts, chosen.start_side) != order) {
+                    if let Some(open) = sheet.as_mut().filter(|_| (chosen.order, chosen.order_cuts, chosen.start_side, chosen.hooks.clone()) != order) {
                         open.tell(&painter, &chosen)?;
                     }
                     continue;
@@ -5336,7 +5353,15 @@ fn run() -> Result<()> {
                     eprintln!("waves {}: told {} times, {} paints so far", if listen { "on" } else { "off" }, levels::BEATS.load(Relaxed), PAINTS.load(Relaxed));
                 }
             }
-            } Ok(true) };
+            }
+            if hooks::settle(&mut bars, (&engine, &painter, &sound))? {
+                loads.came(0, &mut chosen, &mut bars, &painter)?;
+                hooks::come(&mut bars)?;
+            }
+            if opened.is_some_and(|(of, _)| !bars.iter().any(|b| b.screen.input() == of)) {
+                opened = None;
+            }
+            Ok(true) };
             let (turned, begun) = (turn(), begun);
             lumbak_core::spring::turn_ends();
             if let Some(took) = begun.map(|at| at.elapsed()).filter(|took| took.as_millis() >= 8) {

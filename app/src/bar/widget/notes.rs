@@ -115,6 +115,9 @@ impl Bar {
 
     /// These apps have sent one, the newest first (an app as many times as it has), and so many haven't been seen.
     pub fn heard(&mut self, painter: &Painter, icons: &mut Icons, from: &[&str], new: usize) -> Result<()> {
+        if self.is_tab() {
+            return Ok(());
+        }
         if self.flat() {
             return Ok(());
         }

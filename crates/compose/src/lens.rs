@@ -61,6 +61,8 @@ pub struct Pane {
     pub slid: Option<(Motion, f32)>,
     /// If it is on its way out: when nothing is seen of it any more.
     pub gone: Option<Instant>,
+    /// The edge it is [hooked](crate::Glass::hook) to: it goes on past that by as much as it is round.
+    pub hooked: Option<Edge>,
 }
 
 impl Pane {
@@ -81,7 +83,15 @@ impl Pane {
         let ends = |of: &dyn Fn(usize) -> f32, slid: f32| {
             let (back, up) = if stands { (0.0, slid) } else { (slid, 0.0) };
             let (x, y) = (of(0) - back, of(1) - up);
-            [x, y, x + of(2), y + of(3)]
+            let r = of(4);
+            let [left, top, right, foot] = match self.hooked {
+                Some(Edge::Bottom) => [0.0, 0.0, 0.0, r],
+                Some(Edge::Top) => [0.0, r, 0.0, 0.0],
+                Some(Edge::Left) => [r, 0.0, 0.0, 0.0],
+                Some(Edge::Right) => [0.0, 0.0, r, 0.0],
+                None => [0.0; 4],
+            };
+            [x - left, y - top, x + of(2) + right, y + of(3) + foot]
         };
         let (to, slid) = (self.to.numbers(), self.slid.map_or(0.0, |(_, end)| end));
         let to = ends(&|i| to[i].1, slid);

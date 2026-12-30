@@ -5187,3 +5187,6 @@ If something fails
 
 Create a report for GitHub
 為 GitHub 建立報告
+
+Back to the taskbar
+放回工作列

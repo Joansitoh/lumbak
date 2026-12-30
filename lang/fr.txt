@@ -5187,3 +5187,6 @@ En cas de problème
 
 Create a report for GitHub
 Créer un rapport pour GitHub
+
+Back to the taskbar
+Remettre dans la barre des tâches
