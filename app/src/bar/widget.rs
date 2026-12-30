@@ -327,7 +327,7 @@ impl Board {
 /// The lines of a widget's panel that are in a block of the Start menu: what stands there, and how high they are in all.
 pub(super) struct Lines {
     pub stand: Stand,
-    rows: Vec<Row>,
+    pub(super) rows: Vec<Row>,
     pub high: f32,
 }
 
@@ -677,6 +677,9 @@ impl Bar {
 
     /// What the panel's last line has.
     pub(super) fn foot_of(&mut self, widget: Widget) -> Option<&mut Has> {
+        if self.widget_viewed() == Some(widget) {
+            return self.lines_foot();
+        }
         self.widgets[widget as usize].rows.last_mut().map(|row| &mut row.has)
     }
 

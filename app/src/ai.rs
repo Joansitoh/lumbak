@@ -547,7 +547,7 @@ impl Ais {
 
     /// The panel open on that bar goes to its next page, or to the one before.
     pub fn turn(&mut self, bar: &mut Bar, painter: &Painter, next: bool) -> Result<()> {
-        if bar.turn_page(next) { bar.limits(painter, &self.plans(), self.oldest(), now()) } else { Ok(()) }
+        if bar.turn_page(next) { bar.plans(painter, &self.plans(), &self.levels, self.oldest(), now()) } else { Ok(()) }
     }
 
     /// The wheel turned over it: a page for each notch, in however many parts it comes.

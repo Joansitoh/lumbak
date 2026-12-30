@@ -75,6 +75,8 @@ const NEWS: f32 = 34.0;
 /// The same where they are what the panel is about, and that is its head; and how much there is of an app's colour on its cards,
 /// and how far along them.
 const HEADS: f32 = 58.0;
+/// The line that says there are none, over the month.
+const NONE: f32 = 38.0;
 const TINT: (u8, f32) = (78, 0.72);
 const PART: f32 = 32.0;
 pub(super) const WORDS: f32 = 64.0;
@@ -896,13 +898,16 @@ impl Bar {
         let kept_high = if self.screen.hangs() { tall } else { line };
         let some = if month && kept_high < tall { fits(self.tallest(), bare + one, &highs, px(HEADS), kept_high + px(8.0)).0 } else { some };
         piles.truncate(some);
-        let (month, none) = (calendar && (month || some == 0), px(64.0));
+        let month = calendar && (month || some == 0);
+        // (Over the month only if there is room for both, and where Windows lets us know.)
+        let says = piles.is_empty() && (!month || news && home.quiet.is_some() && bare + kept_high + px(NONE) <= self.tallest());
+        let none = if !says { 0.0 } else if month { px(NONE) } else { px(64.0) };
         if dates {
             self.joint.aside = month;
         }
         // How high it is with every stack folded; and the room that leaves is for those that aren't.
         let after = |month: bool| if month { px(8.0) } else { -gap };
-        let folded = bare + if month { kept_high } else { 0.0 } + if piles.is_empty() { if month { 0.0 } else { none } } else { px(HEADS) + highs[..some].iter().sum::<f32>() + after(month) };
+        let folded = bare + if month { kept_high } else { 0.0 } + if piles.is_empty() { none } else { px(HEADS) + highs[..some].iter().sum::<f32>() + after(month) };
         let grown = self.pieces(panel).grown;
         self.give_room(panel, home, &mut piles, (wide, folded), gap)?;
 
@@ -916,12 +921,9 @@ impl Bar {
         }
         if !piles.is_empty() {
             y = self.show_piles((painter, panel), home, &piles, icons, ((edge, y, inner), gap), &mut told)? + after(month);
-        } else if !month {
-            let what = crate::say("No new notifications", "No hay notificaciones nuevas");
-            let (w, h) = self.dim.measure(what)?;
-            let (w, high) = (w.ceil().min(inner), none);
-            told.show(Key::Nothing(what), (((wide - w) / 2.0).round(), y + ((high - h) / 2.0).round()), (w + 1.0, h.ceil()), String::new(), &mut |dc, _| self.dim.draw(dc, what, 0.0, 0.0, w + 1.0))?;
-            y += high;
+        } else if says {
+            self.no_news((edge, y, inner), none, &mut told)?;
+            y += none;
         }
         if month {
             // (The day is over the notifications already.)
@@ -978,6 +980,14 @@ impl Bar {
             self.bin(p);
         }
         self.keep_draft(painter, |id| home.notes.iter().any(|n| n.0 == id))
+    }
+
+    /// That there are none, in the middle of a line so high.
+    fn no_news(&self, (edge, y, inner): (f32, f32, f32), high: f32, told: &mut Told) -> Result<()> {
+        let what = crate::say("No new notifications", "No hay notificaciones nuevas");
+        let (w, h) = self.dim.measure(what)?;
+        let w = w.ceil().min(inner);
+        told.show(Key::Nothing(what), (edge + ((inner - w) / 2.0).round(), y + ((high - h) / 2.0).round()), (w + 1.0, h.ceil()), String::new(), &mut |dc, _| self.dim.draw(dc, what, 0.0, 0.0, w + 1.0))
     }
 
     /// What is beside the cover on a card so wide: from its left, and how wide.
@@ -1567,9 +1577,11 @@ impl Bar {
         let one = self.one_whole(&piles, home, inner)?;
         let (some, month) = fits(room, rest + one, &highs, px(NEWS) + px(8.0), tall);
         let (month, tops) = (month && !self.month_apart(), tops && (some > 0 || piles.is_empty()));
+        // (That there are none gives way to the month. Where Windows doesn't let us know, nothing is said.)
+        let none = news == News::Pill && piles.is_empty() && home.quiet.is_some() && rest + if month { tall } else { 0.0 } + px(NONE) <= room;
         piles.truncate(some);
         // How high it is with every stack folded; and the room that leaves is for those that aren't.
-        let folded = rest + if month { tall } else { 0.0 } + if some > 0 { px(NEWS) + px(8.0) + highs[..some].iter().sum::<f32>() } else { 0.0 };
+        let folded = rest + if none { px(NONE) } else { 0.0 } + if month { tall } else { 0.0 } + if some > 0 { px(NEWS) + px(8.0) + highs[..some].iter().sum::<f32>() } else { 0.0 };
         self.give_room(Panel::Home, home, &mut piles, (wide, folded), gap)?;
         let opening = self.open != Some(Panel::Home);
         let (face, dim, title, big, glyph) = (&self.face, &self.dim, &self.title, &self.big, &self.glyph);
@@ -1622,6 +1634,9 @@ impl Bar {
         }
         if !piles.is_empty() {
             y = self.show_piles((painter, Panel::Home), home, &piles, icons, ((edge, y, inner), gap), &mut told)? + px(8.0);
+        } else if none {
+            self.no_news((edge, y, inner), px(NONE), &mut told)?;
+            y += px(NONE);
         }
 
         if month {

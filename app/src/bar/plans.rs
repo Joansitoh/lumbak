@@ -185,8 +185,12 @@ impl Bar {
             board.push(line);
         }
         let (pages, foot) = self.split(plans, now);
-        (self.pages, self.page) = (pages.len(), self.page.min(pages.len() - 1));
-        for (n, (ai, usage)) in plans[pages[self.page].clone()].iter().enumerate() {
+        // (A block of Start's has one, whatever page the panel is at.)
+        let page = if self.framed.is_some() && !self.headed() { 0 } else { self.page.min(pages.len() - 1) };
+        if self.framed.is_none() || self.headed() {
+            (self.pages, self.page) = (pages.len(), page);
+        }
+        for (n, (ai, usage)) in plans[pages[page].clone()].iter().enumerate() {
             let (id, name, account) = (ai.id(), self.chosen.ai_told(*ai), &usage.account);
             let (key, over) = (format!("{id}\n{name}\n{}\n{}", account.name, account.plan), if n > 0 { self.px(BREAK) } else { 0.0 });
             let mut whose = board.take(&key).map_or_else(|| self.words(OF, &key, (self.px(WHOSE), self.px(WHOSE), over), |dc| {
@@ -255,9 +259,9 @@ impl Bar {
         };
         let tall: Vec<f32> = plans.iter().map(high).collect();
         // (A panel as high as the screen is no longer looked at in one go.)
-        let room = self.tallest().min(self.px(PAGE)) - 2.0 * self.px(EDGE) - self.px(HEAD);
+        let room = if self.headed() { self.lines_room().min(self.px(PAGE)) } else { self.tallest().min(self.px(PAGE)) - 2.0 * self.px(EDGE) } - self.px(HEAD);
         // (Alone it is squeezed as far as it can be, as the load's is. And a block rolls.)
-        if plans.len() < 2 || self.framed.is_some() || tall.iter().sum::<f32>() <= room {
+        if plans.len() < 2 || self.framed.is_some() && !self.headed() || tall.iter().sum::<f32>() <= room {
             return (told_of::pages(&tall, f32::MAX), false);
         }
         (told_of::pages(&tall, room - self.px(FOOT) - self.px(BREAK)), true)
@@ -274,13 +278,13 @@ impl Bar {
             draw(&format!("{} / {of}", at + 1), self.inner() / 2.0, &self.dim)?;
             let arrow = self.glyph_small(painter)?;
             for (next, sign) in [(false, "\u{E76B}"), (true, "\u{E76C}")] {
-                let to = self.turn_button(next);
+                let to = self.turn_button(next, self.inner());
                 let faint = arrow.tinted(Color { A: if self.turns(next, of) { 200 } else { 60 }, ..WHITE });
                 draw(sign, to.x + to.w / 2.0, &faint)?;
             }
             Ok(())
         })?;
-        let light = Plate::new(painter, self.turn_button(true), Color { A: 22, ..WHITE })?.hidden()?;
+        let light = Plate::new(painter, self.turn_button(true, self.inner()), Color { A: 22, ..WHITE })?.hidden()?;
         row.piece.surface.visual().Children()?.InsertAtTop(light.visual())?;
         row.has = Has::Foot(light, None);
         Ok(row)
@@ -294,26 +298,34 @@ impl Bar {
         if next { self.page + 1 < of } else { self.page > 0 }
     }
 
-    /// The button to the page before, or the next, in the foot.
-    fn turn_button(&self, next: bool) -> Shape {
+    /// The button to the page before, or the next, in a foot so wide.
+    fn turn_button(&self, next: bool, inner: f32) -> Shape {
         let (w, h, away) = (self.px(TURN.0), self.px(TURN.1), self.px(TURN.2));
-        let middle = self.inner() / 2.0;
+        let middle = inner / 2.0;
         Shape { x: if next { middle + away } else { middle - away - w }, y: ((self.px(FOOT) - h) / 2.0).round(), w, h, r: self.round(TURN.1 / 2.0) }
     }
 
     /// Which of the foot's buttons is at that point of the screen's window: to the next page, or to the one before.
     pub(super) fn page_button(&self, x: f32, y: f32) -> Option<bool> {
-        let at = self.plans_at().filter(|_| self.pages > 1)?;
-        let (left, top) = (at.x + self.px(EDGE), at.y + at.h - self.px(EDGE) - self.px(FOOT));
+        let (left, top, inner) = self.foot_at().filter(|_| self.pages > 1)?;
         [false, true].into_iter().find(|next| {
-            let b = self.turn_button(*next);
+            let b = self.turn_button(*next, inner);
             self.turns(*next, self.pages) && x >= left + b.x && x < left + b.x + b.w && y >= top + b.y && y < top + b.y + b.h
         })
     }
 
-    /// Where the panel is, while it is open.
+    /// Where the panel is, while it is open: its own, or the quick settings' with it inside.
     fn plans_at(&self) -> Option<Shape> {
-        self.grown(Widget::Ai).then(|| self.panel_at(Panel::Widget(Widget::Ai)))
+        if self.widget_viewed() == Some(Widget::Ai) { Some(self.panel_at(Panel::Quick)) } else { self.grown(Widget::Ai).then(|| self.panel_at(Panel::Widget(Widget::Ai))) }
+    }
+
+    /// Where its foot is, and how wide.
+    fn foot_at(&self) -> Option<(f32, f32, f32)> {
+        if self.widget_viewed() == Some(Widget::Ai) {
+            return self.lines_end().map(|(x, end, inner)| (x, end - self.px(FOOT), inner));
+        }
+        let at = self.plans_at()?;
+        Some((at.x + self.px(EDGE), at.y + at.h - self.px(EDGE) - self.px(FOOT), self.inner()))
     }
 
     /// Whether the pointer there is over the panel, and it has pages to turn.
@@ -323,7 +335,8 @@ impl Bar {
 
     /// The light of the foot is over that button, or out.
     pub(super) fn point_page(&mut self, on: Option<bool>) -> Result<()> {
-        let to = on.map(|next| self.turn_button(next));
+        let inner = self.foot_at().map_or(0.0, |at| at.2);
+        let to = on.map(|next| self.turn_button(next, inner));
         let Some(Has::Foot(light, lit)) = self.foot_of(Widget::Ai) else { return Ok(()) };
         if *lit == on {
             return Ok(());
@@ -345,7 +358,7 @@ impl Bar {
 
     /// The panel goes to the next page, or to the one before, if there is one. (It has to be told again: `limits`.)
     pub fn turn_page(&mut self, next: bool) -> bool {
-        let turns = self.grown(Widget::Ai) && self.turns(next, self.pages);
+        let turns = self.plans_at().is_some() && self.turns(next, self.pages);
         if turns {
             self.page = if next { self.page + 1 } else { self.page - 1 };
         }
@@ -439,7 +452,7 @@ mod tests {
         bar.open(Some(Panel::Widget(Widget::Ai)))?;
         assert!(bar.pages > 1 && bar.panel_at(Panel::Widget(Widget::Ai)).h <= bar.tallest());
         let button = |bar: &Bar, next: bool| {
-            let (at, b) = (bar.panel_at(Panel::Widget(Widget::Ai)), bar.turn_button(next));
+            let (at, b) = (bar.panel_at(Panel::Widget(Widget::Ai)), bar.turn_button(next, bar.inner()));
             bar.hit(at.x + bar.px(EDGE) + b.x + b.w / 2.0, at.y + at.h - bar.px(EDGE) - bar.px(FOOT) + b.y + b.h / 2.0)
         };
         assert!(button(&bar, false) != Some(Hit::Page(false)) && !bar.turn_page(false));
@@ -457,6 +470,38 @@ mod tests {
         // Fewer: they fit, and there is nothing to turn.
         bar.limits(&painter, &of(2, None), Some(NOW), NOW)?;
         assert!((bar.page, bar.pages) == (0, 1) && button(&bar, false) != Some(Hit::Page(false)));
+        Ok(())
+    }
+
+    /// In the quick settings it goes by pages too, by the same buttons and none of it rolls. Back there from another it is at the first.
+    #[test]
+    fn in_the_quick_settings_it_has_pages_too() -> Result<()> {
+        use super::quick::subview::tests as sub;
+        let mut t = sub::open(sub::chosen(lumbak_core::settings::Look::Islands, Edge::Bottom), 1.0, (1000, 700))?;
+        t.bar.quick_view(lumbak_core::quick::Tile::Ai);
+        sub::tell(&mut t, 3)?;
+        let all: Vec<_> = Ai::all().take(9).map(|ai| (ai, Usage { account: Default::default(), limits: vec![limit(40.0, Some(HOUR)), limit(70.0, Some(5 * HOUR))], fail: None })).collect();
+        t.bar.plans(&t.painter, &all, &[], Some(NOW), NOW)?;
+        super::seen::looked_at(&t, "sub-usage-pages")?;
+        assert!(t.bar.pages > 1 && t.bar.page == 0 && !t.bar.quick_rolls_at_all());
+        let button = |bar: &Bar, next: bool| {
+            let ((x, y, inner), at) = (bar.foot_at().unwrap(), bar.panel_at(Panel::Quick));
+            let b = bar.turn_button(next, inner);
+            assert!(y + bar.px(FOOT) <= at.y + at.h && x >= at.x, "it is on the panel");
+            bar.hit(x + b.x + b.w / 2.0, y + b.y + b.h / 2.0)
+        };
+        assert!(button(&t.bar, true) == Some(Hit::Page(true)) && button(&t.bar, false) != Some(Hit::Page(false)));
+        t.bar.point_page(Some(true))?;
+        for page in 1..t.bar.pages {
+            assert!(t.bar.turn_page(true));
+            t.bar.plans(&t.painter, &all, &[], Some(NOW), NOW)?;
+            assert_eq!(t.bar.page, page);
+        }
+        assert!(button(&t.bar, true) != Some(Hit::Page(true)) && button(&t.bar, false) == Some(Hit::Page(false)));
+        t.bar.quick_back();
+        sub::tell(&mut t, 3)?;
+        t.bar.quick_view(lumbak_core::quick::Tile::Ai);
+        assert_eq!(t.bar.page, 0);
         Ok(())
     }
 

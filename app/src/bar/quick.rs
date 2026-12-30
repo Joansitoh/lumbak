@@ -18,7 +18,7 @@
 //! other, and only the rest is another ([`Dress`]).
 pub(super) mod style;
 pub(super) mod brief;
-mod subview;
+pub(super) mod subview;
 pub use subview::notes::beam;
 
 pub use subview::{agenda::What as Planned, keys, mail::{self, Act}, themes, vault};

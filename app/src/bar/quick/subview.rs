@@ -318,6 +318,9 @@ impl Bar {
         }
         (self.quick.view, self.quick.editing) = (Some(tile), false);
         self.quick.mail.opens();
+        if tile == Tile::Ai {
+            self.first_page();
+        }
         if tile == Tile::Vault {
             self.quick.vault.opens();
         }
@@ -342,7 +345,7 @@ impl Bar {
     }
 
     /// The widget whose panel that is, if it is one's.
-    fn widget_viewed(&self) -> Option<Widget> {
+    pub(in crate::bar) fn widget_viewed(&self) -> Option<Widget> {
         self.quick.view.filter(|_| self.viewing()).and_then(Tile::widget)
     }
 
@@ -518,6 +521,30 @@ impl Bar {
     fn view_room(&self) -> f32 {
         let (room, _, around) = self.view_around();
         room - around
+    }
+
+    /// And for the lines of a widget's panel, inside its card.
+    pub(in crate::bar) fn lines_room(&self) -> f32 {
+        self.view_room() - 2.0 * self.px(WITHIN.1)
+    }
+
+    /// Where those lines end on the screen: from where, down to where, and how wide they are.
+    pub(in crate::bar) fn lines_end(&self) -> Option<(f32, f32, f32)> {
+        let body = self.quick.body.as_ref()?;
+        let Content::Lines(lines, ..) = &body.content else { return None };
+        let (at, x) = (self.panel_at(Panel::Quick), self.px(EDGE) + self.px(WITHIN.0));
+        Some((at.x + x, at.y + self.under_head() + self.px(WITHIN.1) + lines.high - body.roll.to(), self.px(WIDE) - 2.0 * x))
+    }
+
+    /// The last of them, as `foot_of`.
+    pub(in crate::bar) fn lines_foot(&mut self) -> Option<&mut crate::bar::widget::Has> {
+        let Content::Lines(lines, ..) = &mut self.quick.body.as_mut()?.content else { return None };
+        lines.rows.last_mut().map(|row| &mut row.has)
+    }
+
+    #[cfg(test)]
+    pub(in crate::bar) fn quick_rolls_at_all(&self) -> bool {
+        self.quick.body.as_ref().is_some_and(|body| body.long > body.shown)
     }
 
     /// The panel goes to the height its subview needs now, as far as there is room.
@@ -813,7 +840,7 @@ impl Bar {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(in crate::bar) mod tests {
     use super::super::tests::told;
     use super::*;
     use crate::bar::seen::{Seen, looked_at};
