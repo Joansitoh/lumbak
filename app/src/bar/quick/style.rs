@@ -40,7 +40,7 @@ pub(super) fn worn(theme: &'static Theme, mac: bool) -> &'static Theme {
 impl Wants {
     pub fn new(chosen: &lumbak_core::settings::Settings, flat: bool, scale: f32) -> Self {
         // (The looks of Windows are as Windows has them.)
-        let theme = if flat { theme::own() } else { worn(theme::named(chosen.quick_theme), chosen.strip.is_some()) };
+        let theme = if flat { theme::own() } else { worn(theme::named(chosen.quick_theme), chosen.strip == Some(lumbak_core::mac::Strip::Menu)) };
         let (hue, black) = if flat { (Hue::Own, 0) } else { (chosen.quick_accent, chosen.quick_black) };
         let longest = Tile::ALL.iter().map(|(tile, _)| told(*tile).1).max_by_key(|name| name.chars().count()).unwrap_or_default();
         Wants { theme, hue, black, accent: accent::rgb(), ours: chosen.font == lumbak_core::settings::Font::Inter, flat, longest, scale: (scale * 100.0).round() as u32 }
@@ -60,6 +60,9 @@ pub(in crate::bar) struct Style {
     pub accent: Tint,
     pub shade: Color,
     pub on: Color,
+    /// What a tile that is on has, and its sign on that: the accent; or, where the panel is loose, white with the accent on it.
+    pub lit: Tint,
+    lit_on: Color,
     pub card: Color,
     /// With what the wide tiles are written, the small ones, and those there are to add.
     tiles: [Pens; 3],
@@ -127,12 +130,18 @@ impl Style {
             Ok(Pens { sign: icons(px(tiles.icon), ink)?, name, state: written(px(12.5), rest, dim)? })
         };
         let tiles = [pens(&theme.wide)?, pens(&theme.small)?, pens(lumbak_core::panel::shelf(theme))?];
+        let on = if of.flat { WHITE } else { crate::accent::ink(shade, crate::accent::WORDS) };
+        // (A light accent can't be seen on white.)
+        let seen = lumbak_core::accent::contrast([shade.R, shade.G, shade.B], [255; 3]) >= 2.0;
+        let (lit, lit_on) = if theme.loose { (WHITE.into(), if seen { shade } else { crate::accent::ink(WHITE, crate::accent::WORDS) }) } else { (accent, on) };
         Ok(Style {
             theme,
             scale,
             accent,
             shade,
-            on: if of.flat { WHITE } else { crate::accent::ink(shade, crate::accent::WORDS) },
+            on,
+            lit,
+            lit_on,
             card: tone(theme.card),
             tiles,
             name: written(px(13.0), names, ink)?,
@@ -193,8 +202,8 @@ impl Style {
         }];
         // (What is written on the accent has its ink. In a circle only the icon is.)
         let (over, sign, state) = match (on, tiles.circle > 0.0) {
-            (true, false) => (Some(self.on), self.on, Color { A: 205, ..self.on }),
-            (true, true) => (None, self.on, pens.state.colour()),
+            (true, false) => (Some(self.lit_on), self.lit_on, Color { A: 205, ..self.lit_on }),
+            (true, true) => (None, self.lit_on, pens.state.colour()),
             _ => (None, self.icon(tile), pens.state.colour()),
         };
         // (Under its box, a name isn't on the accent.)
@@ -310,6 +319,12 @@ pub(super) fn rail(form: Slide, (scale, flat): (f32, bool), (w, h): (f32, f32)) 
             let (before, after, thick) = (px(ICON + 19.0), px(COUNT * 2.6 + 10.0), px(THICK));
             let bar = Shape { x: before, y: round((h - thick) / 2.0), w: w - before - after, h: thick, r: thick / 2.0 * soft };
             Rail { bar, sign: (px(ICON / 2.0 + 3.5), mid), count: (w, mid), middle: false }
+        }
+        // (Its number is said nowhere: in its place is where the big sign goes.)
+        Slide::Module => {
+            let (thick, y) = (px(8.0), h - px(31.0));
+            let bar = Shape { x: px(48.0), y: y - thick / 2.0, w: w - px(48.0 + 54.0), h: thick, r: thick / 2.0 * soft };
+            Rail { bar, sign: (px(29.0), y), count: (w - px(31.0), y), middle: false }
         }
         Slide::Block => Rail { bar: box_of(px(ROUND)), sign: (round(mid), mid), count: (w - px(16.0), mid), middle: false },
         Slide::Pillar => Rail { bar: box_of(px(ROUND)), sign: (w / 2.0, h - px(24.0)), count: (w / 2.0, px(22.0)), middle: true },

@@ -46,6 +46,9 @@ const HELD: Color = Color { A: 214, R: 34, G: 38, B: 48 };
 /// Where the drawer goes, from each edge (`Edge`): up, down, to the right and to the left.
 pub(super) const ARROW: [skin::Drawing; 4] = [skin::Drawing::Glyph("\u{E70E}"), skin::Drawing::Glyph("\u{E70D}"), skin::Drawing::Glyph("\u{E76C}"), skin::Drawing::Glyph("\u{E76B}")];
 
+/// A menu bar's: those kept away unfold in it, at the arrow's left.
+pub(super) const UNFOLD: [skin::Drawing; 4] = [skin::Drawing::Glyph("\u{E76B}"); 4];
+
 /// An icon of the tray as the loop knows it. `key` tells it from any other.
 #[derive(Clone)]
 pub struct Sign {
@@ -210,6 +213,8 @@ pub(super) struct Tray {
     left: Pin,
     right: Pin,
     drawer: Option<Drawer>,
+    /// In a menu bar, those kept away are in it too, before the arrow: there is no drawer.
+    spread: bool,
     held: Option<Held>,
     /// One let go, on its way to its place there: in the drawer (true), if it has one in it, or on the bar.
     landing: Option<(String, Surface, bool)>,
@@ -257,7 +262,7 @@ impl Tray {
         let all = edge.pair((px(cell), px(high)));
         let (left, right) = (Pin::new(painter, all)?, Pin::new(painter, all)?);
         left.visual().Children()?.InsertAtTop(arrow.visual())?;
-        Ok(Tray { signs: Default::default(), cells: Vec::new(), arrow, out: false, left, right, drawer: None, held: None, landing: None })
+        Ok(Tray { signs: Default::default(), cells: Vec::new(), arrow, out: false, left, right, drawer: None, spread: false, held: None, landing: None })
     }
 
     /// Stand in the status pill, with the system's signs.
@@ -287,8 +292,9 @@ impl Tray {
     }
 
     /// Go along with the pill, which has just been told where to go: `from` its middle, so `wide`.
-    pub(super) fn follow(&self, status: &Glass, from: f32, wide: f32, system: f32) -> Result<()> {
-        self.left.go(from, status.swing())?;
+    /// (Those before the arrow, `before` px of them, are at the other side of where that end stands: the arrow stays as they come.)
+    pub(super) fn follow(&self, status: &Glass, from: f32, (wide, before): (f32, f32), system: f32) -> Result<()> {
+        self.left.go(from + before, status.swing())?;
         self.right.go(from + wide - system, status.swing())
     }
 
@@ -320,7 +326,12 @@ impl Tray {
 
     /// How many cells of the pill go to the arrow and the icons.
     pub(super) fn wide(&self) -> usize {
-        self.out as usize + self.room(Group::Bar)
+        self.before() + self.out as usize + self.room(Group::Bar)
+    }
+
+    /// How many of them are before the arrow. (There is always room for the one in the hand.)
+    pub(super) fn before(&self) -> usize {
+        if self.spread { self.room(Group::Drawer).max(self.dragging() as usize) } else { 0 }
     }
 
     fn find(&self, key: &str) -> Option<Place> {
@@ -446,7 +457,9 @@ impl Bar {
     fn seat(&mut self, painter: &Painter) -> Result<()> {
         let (cell, h, small) = (self.px(self.cell()), self.px(self.high()), self.px(SMALL));
         // (With none in the drawer too: it is where what is hidden is chosen.)
-        let out = self.tray.signs.iter().any(|group| !group.is_empty()) || self.tray.dragging();
+        let any = if self.is_menu() { !self.tray.of(Group::Drawer).is_empty() } else { self.tray.signs.iter().any(|group| !group.is_empty()) };
+        let out = any || self.tray.dragging();
+        self.tray.spread &= out;
         if out != std::mem::replace(&mut self.tray.out, out) {
             self.tray.arrow.fade(if out { 1.0 } else { 0.0 })?;
         }
@@ -455,17 +468,23 @@ impl Bar {
         // (After the arrow. At a side they may be two abreast.)
         let (screen, abreast) = (self.screen.edge, self.abreast());
         let across = h / abreast as f32;
-        let slot = |i| drawer::slot(i, taken, hole).map(|n| {
-            let n = n + out as usize;
-            screen.pair((cell * (n / abreast) as f32, across * (n % abreast) as f32))
-        });
+        let away = if self.tray.spread { self.tray.of(Group::Drawer).len() } else { 0 };
+        let (before, theirs) = (self.tray.before(), self.tray.gap(Group::Drawer));
+        let slot = |i: usize| match i.checked_sub(away) {
+            None => drawer::slot(i, theirs.0, theirs.1).map(|n| (cell * (n as f32 - before as f32), 0.0)),
+            Some(i) => drawer::slot(i, taken, hole).map(|n| {
+                let n = n + out as usize;
+                screen.pair((cell * (n / abreast) as f32, across * (n % abreast) as f32))
+            }),
+        };
+        let seen: Vec<Sign> = self.tray.of(Group::Drawer)[..away].iter().chain(self.tray.of(Group::Bar)).cloned().collect();
         let left = self.tray.left.visual().Children()?;
         let loose = |w, h| {
             let surface = Surface::new(painter, w, h)?;
             left.InsertAtTop(surface.visual())?;
             Ok(Body::Loose(surface))
         };
-        let mut gone = sync(landing, &mut self.tray.cells, &self.tray.signs[0], (screen.pair((cell, across)), small), Swing::alone(), slot, loose)?;
+        let mut gone = sync(landing, &mut self.tray.cells, &seen, (screen.pair((cell, across)), small), Swing::alone(), slot, loose)?;
         if let Some(mut drawer) = self.tray.drawer.take() {
             let left = self.seat_drawer(painter, &mut drawer);
             self.tray.drawer = Some(drawer);
@@ -709,6 +728,17 @@ impl Bar {
         self.shine_drawer(self.lights(hit))
     }
 
+    /// In a menu bar those kept away unfold there, or go.
+    pub fn spread_tray(&mut self, painter: &Painter) -> Result<()> {
+        self.tray.spread ^= true;
+        self.tray.arrow.turn(if self.tray.spread { 180.0 } else { 0.0 })?;
+        self.seat(painter)
+    }
+
+    pub fn tray_spread(&self) -> bool {
+        self.tray.spread
+    }
+
     /// The drawer grows out of its arrow, in place of any panel. By a drag, it is there for that one icon.
     pub fn drawer(&mut self, engine: &Engine, painter: &Painter) -> Result<()> {
         self.open(Some(Panel::Drawer))?;
@@ -772,7 +802,7 @@ impl Bar {
         match self.open {
             // (A day, what there is on it.)
             _ if let Some(day) = Self::day_of(on) => crate::plan::says(day).is_some(),
-            _ if matches!(on, Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_)) => self.sign_says(on).is_some(),
+            _ if matches!(on, Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_)) => self.sign_says(on).is_some() || self.mailbox_said(on).is_some(),
             None => true,
             Some(Panel::Home | Panel::Month | Panel::Widget(Widget::Notes)) if matches!(on, Hit::Home(Spot::Tile(lumbak_core::quick::Tile::Quiet | lumbak_core::quick::Tile::Mail) | Spot::Clear | Spot::Settings)) => true,
             Some(_) if matches!(on, Hit::Home(spot @ Spot::Group(_)) if self.said_of(spot).is_some()) => true,
@@ -782,6 +812,13 @@ impl Bar {
             Some(Panel::Drawer) => matches!(on, Hit::Choice(_)) || matches!(on, Hit::Tray(n) if self.in_drawer(n)),
             _ => false,
         }
+    }
+
+    /// The address of the mailbox whose button that is, which only has its provider's logo.
+    pub fn mailbox_said(&self, on: Hit) -> Option<String> {
+        let Hit::Quick(Spot::Mail(quick::Act::Only(n)), _) = on else { return None };
+        self.sign_at(on)?;
+        self.quick.mailbox(n)
     }
 
     /// What an icon takes of the drawer, and around them all.
@@ -812,7 +849,7 @@ impl Bar {
 
     /// The arrow, as a round drop on the pill: the drawer comes out of it.
     fn arrow_box(&self) -> Shape {
-        let ((x, y), cell) = (self.on_tray(0), self.px(self.cell()));
+        let ((x, y), cell) = (self.on_tray(self.tray.before()), self.px(self.cell()));
         Shape { x: (x - cell / 2.0).round(), y: (y - cell / 2.0).round(), w: cell, h: cell, r: cell / 2.0 }
     }
 
@@ -833,7 +870,11 @@ impl Bar {
     fn tray_middle(&self, place: Place) -> Option<(f32, f32)> {
         let (taken, hole) = self.tray.gap(place.group);
         let n = drawer::slot(place.at, taken, hole)?;
-        if place.group == Group::Bar { Some(self.on_tray(self.tray.out as usize + n)) } else { self.drawer_middle(place) }
+        match place.group {
+            Group::Bar => Some(self.on_tray(self.tray.before() + self.tray.out as usize + n)),
+            Group::Drawer if self.tray.spread => Some(self.on_tray(n)),
+            _ => self.drawer_middle(place),
+        }
     }
 
     /// The same in the drawer, if its group is there.
@@ -875,7 +916,7 @@ impl Bar {
     pub(super) fn tray_cell(&self, n: usize) -> Shape {
         let place = self.place_of(n);
         let side = self.side_of();
-        let (w, h) = if place.group == Group::Bar { self.pair((self.px(self.cell()), self.px(self.high()) / self.abreast() as f32)) } else { (side, side) };
+        let (w, h) = if place.group == Group::Bar || self.tray.spread { self.pair((self.px(self.cell()), self.px(self.high()) / self.abreast() as f32)) } else { (side, side) };
         self.tray_middle(place).map_or_else(|| self.arrow_box(), |(x, y)| Shape { x: x - w / 2.0, y: y - h / 2.0, w, h, r: 0.0 })
     }
 
@@ -903,7 +944,11 @@ impl Bar {
 
     /// What of the tray is that far into the status pill, along the bar and across it. None: it is past the icons.
     pub(super) fn hit_tray(&self, (along, across): (f32, f32)) -> Option<Hit> {
-        match self.tray_slot(along - self.before_tray(), across).checked_sub(self.tray.out as usize) {
+        let (n, before) = (self.tray_slot(along - self.before_tray(), across), self.tray.before());
+        if n < before {
+            return Some(Hit::Tray(self.tray.of(Group::Bar).len() + n));
+        }
+        match (n - before).checked_sub(self.tray.out as usize) {
             None => Some(Hit::Arrow),
             Some(n) => (n < self.tray.signs[0].len()).then_some(Hit::Tray(n)),
         }
@@ -1004,6 +1049,11 @@ impl Bar {
         if deep >= self.screen.lay(status).y - near && along >= from && along < from + long {
             // (The first cell is the arrow's.)
             let n = self.tray_slot(along - from - self.before_tray(), self.pair((x - status.x, y - status.y)).1);
+            let before = self.tray.before();
+            if n < before {
+                return Some((Place { group: Group::Drawer, at: n.min(self.tray.others(Group::Drawer)) }, false));
+            }
+            let n = n - before;
             return Some((Place { group: Group::Bar, at: n.max(1).min(self.tray.others(Group::Bar) + 1) - 1 }, false));
         }
         let d = self.tray.drawer.as_ref().filter(|Drawer { at, .. }| x >= at.x - near && x < at.x + at.w + near && y >= at.y - near && y < at.y + at.h + near)?;

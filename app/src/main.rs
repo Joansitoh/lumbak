@@ -1286,6 +1286,7 @@ impl Mind {
             if bar.playing() {
                 bar.hear(self.more(bar.sings()));
             }
+            bar.song(painter, self.state.media.as_ref(), self.cover.as_ref(), icons)?;
             if bar.joined() {
                 self.home(|home| bar.days(home))?;
             }
@@ -2948,6 +2949,7 @@ fn run() -> Result<()> {
                         // (Its panel may have gone meanwhile.)
                         Some(on @ (Hit::Tasks | Hit::Again | Hit::Bluetooth)) if bar.tells(on) => (Bar::panel_button_says(on).unwrap_or_default().to_string(), None),
                         Some(on) if Bar::day_of(on).is_some() => (Bar::day_of(on).and_then(plan::says).unwrap_or_default(), None),
+                        Some(on) if let Some(address) = bar.mailbox_said(on) => (address, None),
                         Some(on @ (Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_))) => (bar.sign_says(on).unwrap_or_default().to_string(), None),
                         Some(on @ Hit::Talk(key)) if bar.tells(on) => (talks.name(key), None),
                         Some(Hit::Lumbi(key)) => (bar.lumbi_tip(key, &lumbi).unwrap_or_default().to_string(), None),
@@ -4188,7 +4190,11 @@ fn run() -> Result<()> {
                             if bars[i].peeked().is_some() {
                                 bars[i].peek(&engine, &painter, None, &[])?;
                             }
-                            if bars[i].opened() != Some(Panel::Drawer) {
+                            if bars[i].is_menu() {
+                                if !bars[i].tray_spread() {
+                                    bars[i].spread_tray(&painter)?;
+                                }
+                            } else if bars[i].opened() != Some(Panel::Drawer) {
                                 signs::open(&mut bars, i, &engine, &painter, &mut opened)?;
                             }
                         }
@@ -4643,6 +4649,14 @@ fn run() -> Result<()> {
                                 continue;
                             }
                             // The tray's arrow, and what is in its drawer, which stays for a second click.
+                            Some(Hit::Arrow) if bars[i].is_menu() => {
+                                if opened.is_some() {
+                                    start_away(&mut bars, i, &mut opened, true)?;
+                                }
+                                bars[i].spread_tray(&painter)?;
+                                clicks.dismiss();
+                                continue;
+                            }
                             Some(Hit::Arrow) => {
                                 signs::open(&mut bars, i, &engine, &painter, &mut opened)?;
                                 if !trial {
@@ -4940,6 +4954,7 @@ fn run() -> Result<()> {
                                         really(spot, status::toggle_mute);
                                     }
                                     Spot::Outputs => bars[i].unfold()?,
+                                    Spot::Previous | Spot::Play | Spot::Next => song_does(spot, &mut bars[i], y, &mut mind, &mut apps, (fake, trial)),
                                     Spot::Over(one) => bars[i].stand_over(one),
                                     Spot::View(tile) => bars[i].quick_view(tile),
                                     Spot::Back => if !bars[i].notes_back(&painter)? { bars[i].quick_back() },

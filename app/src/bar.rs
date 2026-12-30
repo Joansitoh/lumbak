@@ -565,11 +565,11 @@ impl Bar {
         let tray = match &flat {
             // (At a side it has two of them beside each other.)
             Some(f) => drawer::Tray::new(painter, (&f.arrow, f.skin.arrow.0), (f.skin.sizes.cell, high), if edge.stands() { 2 } else { 1 }, scale, edge)?,
-            None => drawer::Tray::new(painter, (&glyph.tinted(Color { A: 200, ..WHITE }), drawer::ARROW), (if chosen.strip.is_some() { mac::CELL } else { CELL }, high), 1, scale, edge)?,
+            None => drawer::Tray::new(painter, (&glyph.tinted(Color { A: 200, ..WHITE }), if chosen.strip.is_some() { drawer::UNFOLD } else { drawer::ARROW }), (if chosen.strip.is_some() { mac::CELL } else { CELL }, high), 1, scale, edge)?,
         };
         let slide = if is_flat { None } else { Some(Rc::new(Slide::new(painter, &screen)?)) };
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, is_flat)?);
-        let music = music::Music::new(painter, sound, scale)?;
+        let music = music::Music::new(painter, sound, scale, chosen.strip == Some(lumbak_core::mac::Strip::Menu))?;
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
@@ -1036,7 +1036,7 @@ impl Bar {
         if words {
             self.stage()?;
         }
-        self.tray.follow(&self.status, self.before_tray() - self.status_long() / 2.0, self.signs_width(), self.system_width())?;
+        self.tray.follow(&self.status, self.before_tray() - self.status_long() / 2.0, (self.signs_width(), self.px(self.cell()) * self.tray.before() as f32), self.system_width())?;
         self.part_line()?;
         if self.has_here(Part::Status) {
             crate::signs::placed(self.screen.input(), || self.tray_places());
@@ -1066,7 +1066,7 @@ impl Bar {
             Hit::Inside(n) => half(self.folder_cell(n).unwrap_or(row[2])),
             Hit::Start => half(self.start_tile()),
             Hit::Tray(n) => half(self.tray_cell(n)),
-            Hit::Arrow => tray + self.px(self.cell()) / 2.0,
+            Hit::Arrow => tray + self.px(self.cell()) * (self.tray.before() as f32 + 0.5),
             Hit::System => tray + self.signs_width() - self.system_width() / 2.0,
             Hit::Clock => half(clock),
             Hit::Notes => {

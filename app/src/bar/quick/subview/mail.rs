@@ -574,7 +574,7 @@ impl Desk {
     }
 
     /// The address of that mailbox, of those shown.
-    fn address(&self, n: usize) -> Option<String> {
+    pub(in crate::bar::quick) fn address(&self, n: usize) -> Option<String> {
         self.told.as_ref()?.boxes.get(n).map(|one| one.address.clone())
     }
 }

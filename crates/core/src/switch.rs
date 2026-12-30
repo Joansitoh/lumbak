@@ -297,6 +297,9 @@ const ACROSS: f32 = 1.4;
 const ICON: ([f32; 3], f32) = ([48.0, 64.0, 88.0], 40.0);
 /// In macOS' look.
 const MAC: ([f32; 3], f32) = ([72.0, 96.0, 128.0], 32.0);
+/// Its pictures: how big the icon on each is, and what is under the picture, the lower half of that and the title.
+const BADGE: f32 = 44.0;
+pub const FOOT: f32 = 46.0;
 const LINE: ([f32; 3], f32) = ([36.0, 44.0, 54.0], 34.0);
 /// The narrowest a picture's cell is (its title has to say something), a line of the list, and the widest.
 const NARROW: f32 = 156.0;
@@ -321,7 +324,8 @@ pub struct How {
     pub typed: bool,
     /// The pictures as Windows Vista has them: all with the same room, nothing over each, and the title of the one chosen over them all.
     pub band: bool,
-    /// The icons as macOS has them: bigger, in one row, with the name of the one chosen under it.
+    /// As macOS has them. The icons: bigger, in one row, with the name of the one chosen under it. The pictures: each with its app's icon
+    /// over the middle of its foot, and its title under that.
     pub mac: bool,
 }
 
@@ -338,6 +342,7 @@ pub fn icon(style: AltTab, size: AltTabSize, mac: bool) -> f32 {
         AltTab::Icons if mac => MAC.0[size as usize],
         AltTab::Icons => ICON.0[size as usize],
         AltTab::List => (LINE.0[size as usize] * 0.55).round(),
+        _ if mac => BADGE,
         _ => 20.0,
     }
 }
@@ -405,7 +410,7 @@ fn grid(how: How, proportions: &[f32], room: (f32, f32), narrow: f32) -> Lay {
     let cell = |size: f32, proportion: f32| match icons {
         true => (size + 2.0 * AIR, size + 2.0 * AIR),
         false if how.band => ((size * ACROSS).round() + 2.0 * INSET, size + 2.0 * INSET),
-        false => ((proportion * size).clamp(size * 0.6, size * 2.2).max(NARROW - 2.0 * INSET).min(room.0 - 2.0 * INSET) + 2.0 * INSET, size + NAME + INSET),
+        false => ((proportion * size).clamp(size * 0.6, size * 2.2).max(NARROW - 2.0 * INSET).min(room.0 - 2.0 * INSET) + 2.0 * INSET, size + INSET + if how.mac { FOOT } else { NAME }),
     };
     let mut size = sizes[how.size as usize];
     let (widths, tall, count) = loop {
@@ -890,6 +895,13 @@ mod tests {
         }
     }
 
+    /// Those of macOS are as wide as any, and only a little higher.
+    #[test]
+    fn a_picture_has_its_icon_and_title_under_it() {
+        let [plain, mac] = [false, true].map(|mac| lay(How { mac, ..bare(AltTab::Pictures) }, &[1.6; 5], (1574.0, 864.0), 1.0));
+        assert!(mac.w == plain.w && mac.told.is_none() && mac.cells.iter().zip(&plain.cells).all(|(a, b)| a.w == b.w && a.h == b.h + FOOT - NAME));
+    }
+
     #[test]
     fn everything_fits_and_nothing_overlaps() {
         everything_fits(AltTabSize::Medium, false);
@@ -928,7 +940,7 @@ mod tests {
             let high = |size| lay(How { size, ..bare(style) }, &[1.6; 3], (1574.0, 864.0), 1.0).cells[0].h;
             assert!(high(AltTabSize::Small) < high(AltTabSize::Medium) && high(AltTabSize::Medium) < high(AltTabSize::Large), "{style:?}");
         }
-        assert_eq!([AltTabSize::Small, AltTabSize::Medium, AltTabSize::Large].map(|s| icon(AltTab::List, s)), [20.0, 24.0, 30.0]);
+        assert_eq!([AltTabSize::Small, AltTabSize::Medium, AltTabSize::Large].map(|s| icon(AltTab::List, s, false)), [20.0, 24.0, 30.0]);
     }
 
     #[test]

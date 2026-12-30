@@ -12,6 +12,8 @@ const EDGE: f32 = 9.0;
 const NEXT: f32 = 10.0;
 /// An app's icon in its place, on a plate of its colour.
 const APP: f32 = 16.0;
+/// The picture in a menu bar, which is lower; how round it is there; and its app's icon.
+const LOW: (f32, f32, f32) = (18.0, 4.5, 13.0);
 /// The waves: how many bars, how thick each is (and the gap after it), how high at its strongest, and from the words
 /// to them and from them to the pill's end.
 const BARS: usize = 5;
@@ -58,6 +60,8 @@ pub(super) struct Music {
     stage: Stage,
     /// What stands at the left end. None before the first.
     art: Option<Art>,
+    /// How big it is.
+    side: f32,
     /// How round that was cut: as the pills are (`Settings::corners`), a circle in a whole pill.
     round: f32,
     /// The picture is on the first; the other holds the last one, going. Both in `left`.
@@ -79,9 +83,10 @@ pub(super) struct Music {
 }
 
 impl Music {
-    pub(super) fn new(painter: &Painter, sound: &Sound, scale: f32) -> Result<Self> {
+    pub(super) fn new(painter: &Painter, sound: &Sound, scale: f32, menu: bool) -> Result<Self> {
         let px = |v: f32| (v * scale).round();
-        let side = px(SIDE);
+        let bare = if menu { LOW.0 } else { SIDE };
+        let side = px(bare);
         let left = Pin::new(painter, (side, side))?;
         left.visual().SetOpacity(0.0)?;
         let arts = [Surface::new(painter, side as u32, side as u32)?, Surface::new(painter, side as u32, side as u32)?];
@@ -96,7 +101,7 @@ impl Music {
         keys.place(waves.size().0 + px(AFTER) - px(END) - px(KEY) * 3.0, ((waves.size().1 - px(KEY)) / 2.0).round())?;
         right.visual().Children()?.InsertAtTop(keys.visual())?;
         let signs = Text::glyphs(painter, px(SIGN), WHITE)?;
-        Ok(Music { stage: Stage::Out, art: None, round: 0.0, arts, left, waves, right, keys, signs, over: false, pause: None, words: 0.0, again: false })
+        Ok(Music { stage: Stage::Out, art: None, side: bare, round: 0.0, arts, left, waves, right, keys, signs, over: false, pause: None, words: 0.0, again: false })
     }
 
     /// The accent is another: the waves take it, if they have no picture to take their colour from.
@@ -134,7 +139,7 @@ impl Bar {
         let artist = self.track_words(title, artist)?;
         let room = self.music.words - self.fitting().words;
         self.faces[0].resize(self.track_wide(room) as u32, self.px(self.high()) as u32)?;
-        let (left, h) = (self.px(EDGE) + self.px(SIDE) + self.px(NEXT), self.px(self.high()));
+        let (left, h) = (self.px(EDGE) + self.px(self.music.side) + self.px(NEXT), self.px(self.high()));
         let (title_w, artist_w) = self.track_line(title, artist, room, self.music.over)?;
         self.faces[0].paint(|dc| {
             let middle = |text: &Text, what: &str| -> Result<f32> { Ok(((h - text.measure(what)?.1) / 2.0).round()) };
@@ -187,9 +192,9 @@ impl Bar {
     fn track_wide(&self, room: f32) -> f32 {
         if self.stands() {
             let waves = if self.waves() { self.px(UNDER) + self.music.waves.size().1 + self.px(FOOT) } else { self.px(EDGE) };
-            return self.px(EDGE) + self.px(SIDE) + waves;
+            return self.px(EDGE) + self.px(self.music.side) + waves;
         }
-        self.px(EDGE) + self.px(SIDE) + self.px(NEXT) + room + self.after()
+        self.px(EDGE) + self.px(self.music.side) + self.px(NEXT) + room + self.after()
     }
 
     /// From the words to the pill's end. (Without the waves they end it, with the air the picture has at the other end.)
@@ -223,9 +228,9 @@ impl Bar {
 
     /// The picture of the track, or what stands for it. Another one comes through the last.
     pub(super) fn art(&mut self, app: &str, icons: &mut Icons, picture: Option<&Arc<Icon>>) -> Result<()> {
-        let (side, size) = (self.px(SIDE), self.px(APP));
+        let (side, size) = (self.px(self.music.side), self.px(if self.is_menu() { LOW.2 } else { APP }));
         let icon = if picture.is_none() { icons.get(app, size as u32) } else { None };
-        let (art, round) = (Art::of(app, picture, icon.is_some()), self.corner(side / 2.0));
+        let (art, round) = (Art::of(app, picture, icon.is_some()), self.corner(if self.is_menu() { self.px(LOW.1) } else { side / 2.0 }));
         if self.music.art.as_ref() == Some(&art) && self.music.round == round {
             return Ok(());
         }
@@ -382,7 +387,7 @@ mod tests {
             assert_eq!(keys, [Some(Spot::Next), Some(Spot::Play), Some(Spot::Previous)]);
             // (The title ends before the first.)
             let (room, before) = (t.bar.music.words - t.bar.fit.words, end - t.bar.px(END) - t.bar.px(KEY) * 3.0);
-            assert!(pill.x + t.bar.px(EDGE) + t.bar.px(SIDE) + t.bar.px(NEXT) + t.bar.track_line(title, artist, room, true)?.0 < before);
+            assert!(pill.x + t.bar.px(EDGE) + t.bar.px(t.bar.music.side) + t.bar.px(NEXT) + t.bar.track_line(title, artist, room, true)?.0 < before);
             looked_at(&t, &format!("music-{n}-over"))?;
             t.bar.point(None)?;
             assert!(t.bar.music_key(end - t.bar.px(END) - 3.0, pill).is_none());

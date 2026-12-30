@@ -542,6 +542,32 @@ pub(super) mod tests {
         Ok(())
     }
 
+    /// The icons kept away come at the arrow's left, which stays where it is; and there each is found, and goes from one side to the other.
+    #[test]
+    fn those_kept_away_unfold_in_the_menu_bar() -> Result<()> {
+        let mut t = made(&Settings::default(), Strip::Menu, 1.0, false)?;
+        let on = |t: &Seen, what: Hit| { let at = t.bar.middle(what); t.bar.hit(at, 12.0) };
+        let arrow = t.bar.middle(Hit::Arrow);
+        assert_eq!(on(&t, Hit::Arrow), Some(Hit::Arrow));
+        t.bar.spread_tray(&t.painter)?;
+        assert_eq!(t.bar.middle(Hit::Arrow), arrow);
+        for what in [Hit::Arrow, Hit::Tray(0), Hit::Tray(1), Hit::Tray(2), Hit::System] {
+            assert_eq!(on(&t, what), Some(what));
+        }
+        assert!(t.bar.middle(Hit::Tray(1)) < t.bar.middle(Hit::Tray(2)) && t.bar.middle(Hit::Tray(2)) < arrow && arrow < t.bar.middle(Hit::Tray(0)));
+        // The one on the bar, taken over the first of the others.
+        let (from, to) = (t.bar.middle(Hit::Tray(0)), t.bar.middle(Hit::Tray(1)));
+        assert!(t.bar.tray_down(from, 12.0));
+        for x in [from - 10.0, to, to] {
+            t.bar.tray_move(&t.painter, x, 12.0)?;
+        }
+        let stowed = t.bar.tray_up().and_then(|up| up.1).expect("it goes there");
+        assert!(stowed.group == lumbak_core::drawer::Group::Drawer && stowed.key == "a");
+        t.bar.spread_tray(&t.painter)?;
+        assert_eq!((t.bar.middle(Hit::Arrow), t.bar.hit(to, 12.0) == Some(Hit::Tray(1))), (arrow, false));
+        Ok(())
+    }
+
     /// For somebody to look at.
     #[test]
     fn how_it_looks() -> Result<()> {
@@ -597,6 +623,9 @@ pub(super) mod tests {
             let track = lumbak_core::pill::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: Seen::app(13), playing: true };
             t.bar.say(&Face::Media(track), &mut t.icons, None)?;
             looked_at(&t, &name("menu-full"))?;
+            t.bar.spread_tray(&t.painter)?;
+            looked_at(&t, &name("menu-tray"))?;
+            t.bar.spread_tray(&t.painter)?;
             t.bar.menu(&t.engine, &t.painter, (700.0 * scale, 12.0 * scale), None)?;
             looked_at(&t, &name("menu-menu"))?;
             t.bar.menu_away()?;
@@ -606,8 +635,10 @@ pub(super) mod tests {
             looked_at(&t, &name("notice"))?;
             t.bar.notice(&t.painter, None, &mut t.icons)?;
             t.bar.history(&t.painter, &crate::load::Loads::made_up(|_| {}).history)?;
+            let song = lumbak_core::pill::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: Seen::app(13), playing: true };
             for (panel, what) in [(Panel::Widget(Widget::Load), "load"), (Panel::Quick, "quick"), (Panel::Month, "month"), (Panel::Home, "home")] {
                 told(&mut t)?;
+                t.bar.song(&t.painter, Some(&song), None, &mut t.icons)?;
                 t.bar.open(Some(panel))?;
                 looked_at(&t, &name(what))?;
             }

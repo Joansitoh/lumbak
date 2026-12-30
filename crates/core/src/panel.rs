@@ -43,6 +43,8 @@ pub enum What {
     Name(usize),
     Slider(usize),
     Small(usize),
+    /// What is playing, where the panel is [loose](Theme::loose).
+    Playing,
     /// In the place of the tiles of a section with none.
     Empty(Section),
     /// The dots of the pages.
@@ -74,12 +76,19 @@ pub fn shelf(theme: &Theme) -> &Tiles {
     if theme.small.form == Form::Icon { &own().small } else { &theme.small }
 }
 
+/// In a loose panel: from its sides to its modules, and between two of them.
+const AIR: f32 = 10.0;
+const BETWEEN: f32 = 12.0;
+
 /// Where everything goes in a panel `wide` px wide. The tiles to add are one row, in pages; and so are
 /// the small ones when the screen is too low for all of it.
 // ponytail: with seven screens to dim, on one 720 px high, it is still higher than there is room for. Then the sliders need
 // pages too.
 pub fn lay(theme: &Theme, wide: f32, scale: f32, asked: &Asked) -> Laid {
     let mut desk = Desk { theme, asked, wide, scale, stand: 0 };
+    if theme.loose && !asked.edits {
+        return desk.loose();
+    }
     // (Pillars have the small tiles that come after them at their side.)
     let shown: Vec<Section> = asked.sections.iter().copied().filter(|section| desk.has(*section)).collect();
     if theme.sliders.form == Slide::Pillar && asked.small > 0 && shown.windows(2).any(|two| two == [Section::Sliders, Section::Small]) {
@@ -132,6 +141,80 @@ impl Desk<'_> {
     fn across(&self, (left, inner): (f32, f32), gap: f32, n: usize, of: usize) -> (f32, f32) {
         let from = |n: usize| ((inner + gap) * n as f32 / of as f32).round();
         (left + from(n), from(n + 1) - from(n) - gap)
+    }
+
+    /// Each module by itself on a grid of four: what is playing takes two by two at the right, and by it go the wide tiles, with two of the
+    /// small ones after each of the first two; then the sliders, and the rest of the small ones, in pages if the screen is too low.
+    // ponytail: the order is this one, whatever the sections' own is.
+    fn loose(&self) -> Laid {
+        let asked = self.asked;
+        let (edge, gap, foot) = (self.px(AIR), self.px(BETWEEN), self.px(FOOT));
+        let cell = ((self.wide - 2.0 * edge - 3.0 * gap) / 4.0).floor();
+        let many = |section: Section, all: usize| if asked.sections.contains(&section) { all } else { 0 };
+        let (wide, small) = (many(Section::Wide, asked.wide), many(Section::Small, asked.small));
+        let mut to = Vec::new();
+        let mut y = edge;
+        if asked.offer {
+            to.push((What::Offer, Place { x: edge, y, w: self.wide - 2.0 * edge, h: self.px(OFFER) }));
+            y += self.px(OFFER) + gap;
+        }
+        let at = |y: f32, (row, column): (usize, usize), (w, h): (usize, usize)| {
+            let long = |of: usize| cell * of as f32 + gap * (of - 1) as f32;
+            Place { x: edge + (cell + gap) * column as f32, y: y + (cell + gap) * row as f32, w: long(w), h: long(h) }
+        };
+        to.push((What::Playing, at(y, (0, 2), (2, 2))));
+        // (Which cells are taken, row by row.)
+        let mut rows = vec![[false, false, true, true]; 2];
+        let mut next = |across: usize, more: bool| loop {
+            let free = rows.iter().enumerate().find_map(|(n, row)| Some((n, (0..=4 - across).find(|from| row[*from..from + across].iter().all(|cell| !cell))?)));
+            match free {
+                Some((row, column)) => {
+                    rows[row][column..column + across].fill(true);
+                    return Some((row, column));
+                }
+                None if more => rows.push([false; 4]),
+                None => return None,
+            }
+        };
+        let (mut first, mut last) = (0, 1);
+        for n in 0..wide {
+            let Some(cell) = next(2, true) else { break };
+            last = last.max(cell.0);
+            to.push((What::Wide(n), at(y, cell, (2, 1))));
+            for _ in 0..if n < 2 { 2.min(small - first) } else { 0 } {
+                let Some(cell) = next(1, true) else { break };
+                last = last.max(cell.0);
+                to.push((What::Small(first), at(y, cell, (1, 1))));
+                first += 1;
+            }
+        }
+        while first < small && let Some(cell) = next(1, false) {
+            to.push((What::Small(first), at(y, cell, (1, 1))));
+            first += 1;
+        }
+        y += (cell + gap) * (last + 1) as f32;
+        for n in 0..many(Section::Sliders, asked.sliders.len()) {
+            to.push((What::Slider(n), at(y, (0, 0), (4, 1))));
+            y += cell + gap;
+        }
+        // What is left of the small ones, in as many rows as there is room for.
+        let rest = small - first;
+        let left = asked.most - y - foot - edge;
+        let fit = |rows: usize, more: f32| rows as f32 * (cell + gap) + more <= left;
+        let all = rest.div_ceil(4);
+        let shown = (1..=all).rev().find(|rows| fit(*rows, if *rows < all { self.px(PAGES) } else { 0.0 })).unwrap_or(1);
+        let each = (shown * 4).max(1);
+        let (pages, page) = paged(rest, each, asked.page);
+        for (n, one) in (page * each..rest.min((page + 1) * each)).enumerate() {
+            to.push((What::Small(first + one), at(y, (n / 4, n % 4), (1, 1))));
+        }
+        y += (cell + gap) * shown.min(all) as f32;
+        if pages > 1 {
+            to.push((What::Pages, Place { x: edge, y: y - gap, w: self.wide - 2.0 * edge, h: self.px(PAGES) }));
+            y += self.px(PAGES);
+        }
+        to.push((What::Foot, Place { x: edge, y, w: self.wide - 2.0 * edge, h: foot }));
+        Laid { places: to, high: y + foot + edge, pages, page, each, shelves: 1, shelf: 0 }
     }
 
     /// With so many rows of small tiles in a page.
@@ -247,7 +330,7 @@ impl Desk<'_> {
     fn sliders(&self, to: &mut Vec<(What, Place)>, room: (f32, f32), mut y: f32) -> f32 {
         let (gap, all) = (self.px(GAP), self.asked.sliders);
         let pillar = self.theme.sliders.form == Slide::Pillar;
-        let (columns, high) = if pillar { (self.theme.small.columns, 2.0 * self.px(self.theme.small.high) + gap) } else { (1, self.px(SLIDER)) };
+        let (columns, high) = if pillar { (self.theme.small.columns, 2.0 * self.px(self.theme.small.high) + gap) } else { (1, self.px(if self.theme.sliders.form == Slide::Module { 72.0 } else { SLIDER })) };
         // (A bar is less high than its row; the rest are all of it.)
         let between = if self.theme.sliders.form == Slide::Bar { 0.0 } else { gap };
         for (row, those) in all.chunks(columns).enumerate() {
@@ -255,7 +338,7 @@ impl Desk<'_> {
                 y += between;
             }
             let first = row * columns;
-            if !pillar && those == [true] {
+            if !matches!(self.theme.sliders.form, Slide::Pillar | Slide::Module) && those == [true] {
                 to.push((What::Name(first), Place { x: room.0, y, w: room.1, h: self.px(NAME) }));
                 y += self.px(NAME);
             }
@@ -444,5 +527,29 @@ mod tests {
             assert_eq!([Section::Wide, Section::Small].map(|of| at(&laid, What::Empty(of)).is_some()), [wide == 0, small == 0]);
             assert!(!lay(own(), WIDE, 1.0, &Asked { wide, small, ..ASKED }).places.iter().any(|(what, _)| matches!(what, What::Empty(_))));
         }
+    }
+
+    /// Nothing over anything else, all of it in the panel, and as high as there is room for.
+    #[test]
+    fn loose_each_thing_has_cells_of_its_own() {
+        let theme = crate::theme::control();
+        for (wide, small, sliders) in [(4, 8, &[false, false][..]), (1, 1, &[false]), (0, 5, &[]), (3, 0, &[false, true, true]), (2, 25, &[false]), (0, 0, &[]), (5, 3, &[false])] {
+            for (offer, most) in [(false, f32::MAX), (true, f32::MAX), (false, 640.0)] {
+                let asked = Asked { wide, small, sliders, offer, most, ..ASKED };
+                let laid = lay(theme, WIDE, 1.0, &asked);
+                for (n, (what, a)) in laid.places.iter().enumerate() {
+                    assert!(a.x >= AIR && a.x + a.w <= WIDE - AIR && a.y >= AIR && a.y + a.h <= laid.high - AIR, "{what:?} {a:?}");
+                    assert!(laid.places[n + 1..].iter().all(|(_, b)| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y), "{what:?} {a:?} of {wide} {small}");
+                }
+                let mut seen: Vec<What> = (0..laid.pages).flat_map(|page| lay(theme, WIDE, 1.0, &Asked { page, ..asked }).places).map(|(what, _)| what).filter(|what| matches!(what, What::Small(_))).collect();
+                seen.dedup();
+                assert!((0..small).all(|n| seen.contains(&What::Small(n))), "{seen:?}");
+            }
+        }
+        // As macOS has them: a capsule and two circles beside what is playing, and a capsule with two circles under it.
+        let laid = lay(theme, WIDE, 1.0, &ASKED);
+        let of = |what| at(&laid, what).map(|at| (at.x, at.y)).unwrap();
+        assert_eq!([What::Wide(0), What::Small(0), What::Small(1), What::Playing].map(of), [(10.0, 10.0), (10.0, 98.0), (98.0, 98.0), (186.0, 10.0)]);
+        assert_eq!([What::Wide(1), What::Small(2), What::Small(3)].map(of), [(10.0, 186.0), (186.0, 186.0), (274.0, 186.0)]);
     }
 }

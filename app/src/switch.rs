@@ -371,16 +371,21 @@ impl Open {
         if self.docked { Tint::Live(kit.bar.shade(false), part) } else { accent::faint(part) }
     }
 
+    /// The same, before the options have their say. (Round an icon more than round a picture.)
+    fn big_round(&self) -> f32 {
+        if self.how.mac && self.how.style == AltTab::Icons { 26.0 } else { ROUND }
+    }
+
     /// The corners of what is under the one chosen.
     fn corner(&self, kit: &Kit) -> f32 {
-        if self.how.band { kit.px(3.0) } else { self.round(if self.how.mac { 26.0 } else { ROUND }, kit) }
+        if self.how.band { kit.px(3.0) } else { self.round(self.big_round(), kit) }
     }
 
     // ---- One window
 
     /// How much of its cell its icon and title take: all of it, or what is over its picture.
     fn head(&self, cell: Cell, kit: &Kit) -> (u32, u32) {
-        (cell.w as u32, if self.how.style == AltTab::Pictures { kit.px(switch::NAME) } else { cell.h } as u32)
+        (cell.w as u32, if self.how.style == AltTab::Pictures && !self.how.mac { kit.px(switch::NAME) } else { cell.h } as u32)
     }
 
     /// A window's icon, and its title where the style has it.
@@ -389,6 +394,16 @@ impl Open {
             return words.paint(|_| Ok(()));
         }
         let (style, asked) = (self.how.style, kit.px(switch::icon(self.how.style, self.how.size, self.how.mac)));
+        if self.badged() {
+            let (at, label) = (self.frame(c, kit), kit.bar.dim.tinted(WHITE));
+            let top = at.y + at.h - (asked / 2.0).round();
+            let icon = kit.icons.get(&card.app, asked as u32);
+            return words.paint(|dc| {
+                emblem(dc, icon, &card.app, (((c.w - asked) / 2.0).round(), top), asked, &kit.bar.letter)?;
+                let ((w, h), foot) = (label.measure(title)?, top + asked);
+                label.draw(dc, title, ((c.w - w) / 2.0).max(at.x).round(), foot + ((c.h - foot - h) / 2.0).round(), at.w)
+            });
+        }
         let (side, x, y) = match style {
             AltTab::Icons => (c.w - 2.0 * kit.px(switch::AIR), kit.px(switch::AIR), kit.px(switch::AIR)),
             AltTab::List => (asked, kit.px(switch::EDGE), ((c.h - asked) / 2.0).round()),
@@ -409,11 +424,17 @@ impl Open {
         })
     }
 
+    /// Each picture has its app's icon over its foot.
+    fn badged(&self) -> bool {
+        self.how.mac && self.how.style == AltTab::Pictures
+    }
+
     /// Where a window's picture is in its cell.
     fn frame(&self, c: Cell, kit: &Kit) -> Shape {
         let inset = kit.px(switch::INSET);
-        let name = if self.how.band { inset } else { kit.px(switch::NAME) };
-        Shape { x: inset, y: name, w: c.w - 2.0 * inset, h: c.h - name - inset, r: if self.how.band { 0.0 } else { self.round(PICTURE, kit) } }
+        let name = if self.how.band || self.badged() { inset } else { kit.px(switch::NAME) };
+        let foot = if self.badged() { kit.px(switch::FOOT) } else { inset };
+        Shape { x: inset, y: name, w: c.w - 2.0 * inset, h: c.h - name - foot, r: if self.how.band { 0.0 } else { self.round(PICTURE, kit) } }
     }
 
     fn seat(&self, card: &Card, cell: Cell, kit: &mut Kit) -> Result<Seat> {
@@ -431,6 +452,10 @@ impl Open {
             AltTab::Pictures => Some(kit.face(card, self.frame(cell, kit))?.into(&corner)?),
             _ => None,
         };
+        if self.badged() {
+            corner.visual().Children()?.Remove(words.visual())?;
+            corner.visual().Children()?.InsertAtTop(words.visual())?;
+        }
         corner.visual().Children()?.InsertAtTop(close.visual())?;
         corner.place(cell.x, cell.y)?;
         Ok(Seat { window: card.window, cell, title, words, close, face, corner })
@@ -511,7 +536,7 @@ impl Open {
     /// list.
     fn mark(&self, held: &mut Held, lay: &Lay, seen: bool, swing: (f32, f32), kit: &mut Kit) -> Result<()> {
         for (n, seat) in held.seats.iter().enumerate() {
-            // (Windows Vista's pictures have no X, nor macOS' icons: Delete closes them.)
+            // (Windows Vista's pictures have no X, nor what macOS has: Delete closes them.)
             seat.close.fade(if n == self.list.at() && self.how.crosses() { 1.0 } else { 0.0 })?;
         }
         match lay.cells.get(self.list.at()) {
@@ -662,7 +687,7 @@ impl Open {
 
     /// Where a panel laid out so goes on that bar's monitor.
     fn place(&self, lay: &Lay, bar: &Bar) -> Shape {
-        let r = if self.how.band { BAND } else if self.how.mac { 26.0 + switch::EDGE } else { ROUND + switch::EDGE };
+        let r = if self.how.band { BAND } else { self.big_round() + switch::EDGE };
         if self.docked { bar.dock((lay.w, lay.h), r) } else { Shape { r: if bar.flat() { (r * bar.screen.scale).round() } else { bar.round(r) }, ..middle(lay, bar) } }
     }
 
@@ -934,7 +959,7 @@ impl Switcher {
             hook::switcher_closed();
             return hook::give_back();
         }
-        let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: chosen.alt_tab_keys, typed: false, band: chosen.look == Look::WindowsVista && chosen.alt_tab == AltTab::Pictures, mac: chosen.look == Look::Macos && chosen.alt_tab == AltTab::Icons };
+        let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: chosen.alt_tab_keys, typed: false, band: chosen.look == Look::WindowsVista && chosen.alt_tab == AltTab::Pictures, mac: chosen.look == Look::Macos && matches!(chosen.alt_tab, AltTab::Icons | AltTab::Pictures) };
         let dim = chosen.alt_tab_behind == AltTabBehind::Dim;
         self.open = Some(Open { list, how, takes: Takes::new(chosen), apps: chosen.alt_tab_apps, dim, docked: chosen.alt_tab_docked, here: front, front: unsafe { GetForegroundWindow() }, view: None });
         self.wait(SHOW);
@@ -1197,12 +1222,12 @@ mod tests {
         assert_eq!(at(true, 100, &[]), None);
     }
 
-    /// macOS': the icons, with a plain mark, over its Dock and out of it.
+    /// macOS': the icons, with a plain mark, over its Dock and out of it; and the pictures.
     #[test]
-    fn the_icons_of_macos_can_be_looked_at() -> Result<()> {
+    fn what_macos_has_can_be_looked_at() -> Result<()> {
         use crate::bar::seen::Seen;
-        for docked in [false, true] {
-            let chosen = Settings { look: Look::Macos, alt_tab: AltTab::Icons, alt_tab_docked: docked, ..Settings::default() };
+        for (docked, alt_tab) in [(false, AltTab::Icons), (true, AltTab::Icons), (false, AltTab::Pictures)] {
+            let chosen = Settings { look: Look::Macos, alt_tab, alt_tab_docked: docked, ..Settings::default() };
             let Seen { bar, painter, mut icons, engine, .. } = Seen::with(lumbak_core::mac::dress(&chosen, lumbak_core::mac::Strip::Dock), 1.0)?;
             let mut bars = [bar];
             let cards = (1..=6).map(|n| Card { window: n, app: Seen::app(n as usize % 5), title: format!("Made-up app {n}"), name: String::new() }).collect();
@@ -1210,7 +1235,7 @@ mod tests {
             let mut open = Open { list: List::open(Ask::Next, cards, Some((1, "")), false), how, takes: Takes::new(&chosen), apps: true, dim: false, docked, here: None, front: HWND::default(), view: None };
             open.show(&mut Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons }, None)?;
             assert!(open.view.is_some(), "it shows");
-            lumbak_compose::shot(&bars[0].screen, 900)?.keep(if docked { "mac-switch-docked" } else { "mac-switch" }).expect("written");
+            lumbak_compose::shot(&bars[0].screen, 900)?.keep(if docked { "mac-switch-docked" } else if alt_tab == AltTab::Icons { "mac-switch" } else { "mac-switch-pictures" }).expect("written");
         }
         Ok(())
     }

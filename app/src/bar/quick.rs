@@ -18,6 +18,7 @@
 //! other, and only the rest is another ([`Dress`]).
 pub(super) mod style;
 pub(super) mod brief;
+mod loose;
 pub(super) mod subview;
 pub use subview::notes::beam;
 
@@ -54,6 +55,8 @@ const UNDER: f32 = 16.0;
 /// A wide tile.
 const CARD: f32 = 56.0;
 /// Between two tiles, and between two sections.
+/// From the sides of a loose panel to the ends of its foot.
+const LOOSE: f32 = 10.0;
 const GAP: f32 = 8.0;
 const APART: f32 = 14.0;
 /// The dots of the pages: how high their row is, and how wide what answers for each.
@@ -143,6 +146,9 @@ enum Key {
     /// An app in the volume mixer: its key, its name, and whether it has an icon.
     App(String, String, bool),
     Name(String, String),
+    /// The glass under something, where the panel is loose; and what is playing.
+    Pane(usize),
+    Playing,
     /// The dots, so many.
     Pages(usize),
     /// In the edit mode: the cross of a tile, what is in the place of the tiles of a section with none, what is said over those there
@@ -213,6 +219,8 @@ enum Inside {
     Spins,
     /// The dot on the way to the settings, while a new version waits there.
     Dot(Plate),
+    Pane(Glass),
+    Disc(loose::Disc),
 }
 
 /// All there is of a tile.
@@ -421,12 +429,20 @@ pub(super) struct Pieces {
     shown: usize,
     /// In a trial: as if there were only so much room, in px at 100 %.
     low: Option<f32>,
+    /// What plays; and whether the panel's own glass is out of sight.
+    song: Option<loose::Song>,
+    shed: std::cell::Cell<bool>,
     /// What it is painted with, by its theme; and while a subview is told, its accent, for `Bar::lit` and `Bar::accent`.
     pub style: Rc<Style>,
     pub inked: Option<(Tint, Color)>,
 }
 
 impl Pieces {
+    /// The address of that mailbox of the user's.
+    pub(super) fn mailbox(&self, n: usize) -> Option<String> {
+        self.mail.address(n)
+    }
+
     pub fn new(painter: &Painter, scale: f32, flat: bool) -> Result<Self> {
         let (stand, nowhere) = (Stand::new(painter, (WIDE * scale).round())?, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 });
         let light = Plate::new(painter, nowhere, Color { A: 22, ..WHITE })?;
@@ -434,7 +450,7 @@ impl Pieces {
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, sides: [None, None], mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, rolled: 0.0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, style, inked: None })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, sides: [None, None], mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, rolled: 0.0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, song: None, shed: Default::default(), style, inked: None })
     }
 
     /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
@@ -854,7 +870,7 @@ impl Bar {
                     inside.InsertAtTop(seen.visual())?;
                     Gauge::Level(level, Box::new((seen, lit)))
                 }
-                Slide::Bar => {
+                Slide::Bar | Slide::Module => {
                     let fill = Plate::new(painter, bar, look.tint)?;
                     inside.InsertAtTop(fill.visual())?;
                     Gauge::Fill(fill)
@@ -862,7 +878,10 @@ impl Bar {
             };
             if over.is_none() {
                 inside.InsertAtTop(sign.visual())?;
-                inside.InsertAtTop(count.visual())?;
+                // (A module says no number.)
+                if look.form != Slide::Module {
+                    inside.InsertAtTop(count.visual())?;
+                }
             }
             let top = rail.count.1.round() - (count.high() / 2.0).round();
             part.inside = Inside::Slider(Box::new(Slider { spot, sign, what, bar, gauge, count, over, at: (rail.count.0, top), middle: rail.middle }));
@@ -1076,6 +1095,7 @@ impl Bar {
         (self.quick.page, self.quick.shown) = (laid.page, laid.page);
         (self.quick.editing, self.quick.shelf, self.quick.racked) = (editing, laid.shelf, laid.shelf);
 
+        let loose = self.is_loose();
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let shape = |at: Place, r: f32| Shape { x: at.x, y: at.y, w: at.w, h: at.h, r: px(r).min(at.w / 2.0).min(at.h / 2.0) * soft };
 
@@ -1112,6 +1132,17 @@ impl Bar {
             Ok(())
         };
 
+        // The dot on the way to the settings, while a new version waits.
+        let gear_dot = |laying: &mut Laying| -> Result<()> {
+            let Some(gear) = laying.parts.iter_mut().find(|part| part.key == Key::Gear) else { return Ok(()) };
+            if !matches!(gear.inside, Inside::Dot(_)) {
+                let dot = Plate::new(painter, Shape { x: px(22.0), y: px(4.0), w: px(8.0), h: px(8.0), r: px(4.0) }, style.accent)?.hidden()?;
+                gear.piece.surface.visual().Children()?.InsertAtTop(dot.visual())?;
+                gear.inside = Inside::Dot(dot);
+            }
+            if let Inside::Dot(dot) = &gear.inside { dot.show(if offer.is_some() { 1.0 } else { 0.0 }, 260) } else { Ok(()) }
+        };
+
         // (One in the hand is there even if its place is in a page that doesn't show.)
         let of = |what: What| match what {
             What::Wide(n) => cards.get(n).map(|tile| (*tile, Form::Wide)),
@@ -1127,7 +1158,10 @@ impl Bar {
             match what {
                 What::Offer => {
                     let Some((said, button)) = &offer else { continue };
-                    let at = shape(at, 14.0);
+                    let at = shape(at, if loose { 22.0 } else { 14.0 });
+                    if loose {
+                        self.slab(painter, &mut laying, loose::FEET, at)?;
+                    }
                     let (pad, high) = (px(14.0), px(30.0));
                     let ink = face.tinted(style.on);
                     let (_, th) = face.measure(said)?;
@@ -1160,6 +1194,9 @@ impl Bar {
                     let tiles = style.tiles(form);
                     let round = tiles.round;
                     let (at, by) = placed(one, shape(at, round), tiles.columns);
+                    if loose {
+                        self.slab_of(painter, &mut laying, one, at)?;
+                    }
                     self.tile_as(painter, &mut laying, q, (one, form), at, by)?;
                     if is_held(what) {
                         continue;
@@ -1177,12 +1214,17 @@ impl Bar {
                         let high = at.h - px(style::NAMED);
                         laying.spots.push((Shape { h: high, r: px(round).min(high / 2.0) * soft, ..at }, spot));
                         laying.spots.push((Shape { y: at.y + high, h: at.h - high, ..at }, spot));
+                    } else if loose && views && tiles.tells() {
+                        // (Its circle switches it, and the rest of it tells more.)
+                        let (circle, pad) = (px(tiles.circle), px(tiles.pad));
+                        laying.spots.push((at, Spot::View(one)));
+                        laying.spots.push((Shape { x: at.x + pad, y: at.y + ((at.h - circle) / 2.0).round(), w: circle, h: circle, r: circle / 2.0 * soft }, spot));
                     } else {
                         laying.spots.push((at, spot));
                     }
                     if editing && form != Form::More {
                         cross(&mut laying, one, at)?;
-                    } else if form != Form::More && views && tiles.tells() {
+                    } else if form != Form::More && views && tiles.tells() && !loose {
                         // (Over the tile, around its arrow.)
                         let (x, _) = style::arrow_at(&style, tiles, at);
                         let (side, high) = ((2.0 * (at.x + at.w - px(4.0) - x)).round(), if tiles.form == theme::Form::Above { px(OPENS) } else { at.h - px(8.0) });
@@ -1199,6 +1241,20 @@ impl Bar {
                     let sun = at.x - px(6.0) + ((px(34.0) - glyph.measure("\u{E706}")?.0) / 2.0).round();
                     let at = Shape { x: sun, y: at.y, w: at.x + at.w - sun, h: px(NAMED + 2.0), r: 0.0 };
                     laying.piece(Key::Name(id.into(), name.into()), at, |dc| dim.draw(dc, name, 0.0, 0.0, at.w))?;
+                }
+                What::Playing => self.disc(painter, &mut laying, shape(at, 0.0))?,
+                What::Slider(n) if theme.sliders.form == Slide::Module => {
+                    let at = (shape(at, 0.0), shows);
+                    match (q.sound, n.checked_sub(q.sound.iter().len())) {
+                        (Some((what, level)), None) => self.module(painter, &mut laying, n, ("", crate::say("Sound", "Sonido")), at, (what, Spot::Volume, level), q.state.views(Tile::Sound))?,
+                        (_, Some(n)) => {
+                            if let Some(&(id, name, percent)) = q.screens.get(n) {
+                                let name = if named { name } else { crate::say("Display", "Pantalla") };
+                                self.module(painter, &mut laying, n + 1, (id, name), at, ('\u{E706}', Spot::Bright(n), percent), false)?;
+                            }
+                        }
+                        (None, None) => {}
+                    }
                 }
                 What::Slider(n) => {
                     let at = (shape(at, 0.0), shows);
@@ -1274,7 +1330,29 @@ impl Bar {
                         }
                         continue;
                     }
+                    if loose && !q.leaving {
+                        // (As macOS has it: the way to change it all in the middle. The settings and leaving are at its sides.)
+                        let what = crate::say("Edit controls", "Editar controles");
+                        let (w, h) = face.measure(what)?;
+                        let long = w.ceil() + 2.0 * px(18.0);
+                        let at = Shape { x: ((wide - long) / 2.0).round(), y, w: long, h: px(FOOT), r: px(FOOT / 2.0) * soft };
+                        if edits {
+                            self.slab(painter, &mut laying, loose::FEET + 1, at)?;
+                            laying.spots.push((at, Spot::Edit(true)));
+                            laying.piece(Key::Pencil, at, |dc| face.draw(dc, what, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX))?;
+                        }
+                        let ends = [(Key::Gear, "\u{E713}", Spot::Settings, px(LOOSE)), (Key::Power, "\u{E7E8}", Spot::Leaving, wide - px(LOOSE) - px(34.0))];
+                        for (n, (key, what, spot, x)) in ends.into_iter().enumerate() {
+                            self.slab(painter, &mut laying, loose::FEET + 2 + n, Shape { x, y, w: px(34.0), h: px(FOOT), r: px(FOOT / 2.0) * soft })?;
+                            button(&mut laying, key, x, y, what, spot)?;
+                        }
+                        gear_dot(&mut laying)?;
+                        continue;
+                    }
                     if q.leaving {
+                        if loose {
+                            self.slab(painter, &mut laying, loose::FEET + 1, Shape { x: px(LOOSE), y, w: wide - 2.0 * px(LOOSE), h: px(FOOT), r: px(FOOT / 2.0) * soft })?;
+                        }
                         let ways = [crate::say("Sleep", "Suspender"), crate::say("Restart", "Reiniciar"), crate::say("Shut down", "Apagar")];
                         let mut x = edge;
                         for (i, way) in ways.into_iter().enumerate() {
@@ -1323,16 +1401,7 @@ impl Bar {
                     for (n, (key, what, spot)) in buttons.into_iter().enumerate() {
                         button(&mut laying, key, right - (last - n) as f32 * px(38.0), y, what, spot)?;
                     }
-                    if let Some(gear) = laying.parts.iter_mut().find(|part| part.key == Key::Gear) {
-                        if !matches!(gear.inside, Inside::Dot(_)) {
-                            let dot = Plate::new(painter, Shape { x: px(22.0), y: px(4.0), w: px(8.0), h: px(8.0), r: px(4.0) }, style.accent)?.hidden()?;
-                            gear.piece.surface.visual().Children()?.InsertAtTop(dot.visual())?;
-                            gear.inside = Inside::Dot(dot);
-                        }
-                        if let Inside::Dot(dot) = &gear.inside {
-                            dot.show(if offer.is_some() { 1.0 } else { 0.0 }, 260)?;
-                        }
-                    }
+                    gear_dot(&mut laying)?;
                 }
             }
         }
@@ -1457,6 +1526,8 @@ impl Bar {
         let opens = match q.state.does(one) {
             _ if !added => Some(PLUS),
             _ if keys.is_some() && !tells => Some(KEYED),
+            // (There all of it but its circle opens it.)
+            _ if self.is_loose() => None,
             Does::Open(_) => Some(AWAY),
             // (There is nothing to open while the tiles are edited.)
             _ if views && !(tells && self.quick.editing) => Some(INTO),
@@ -1468,7 +1539,7 @@ impl Bar {
         // Where it all goes, from its own corner.
         let ((gw, gh), (nw, nh)) = (glyph.measure(&what)?, names.measure(&name)?);
         // (Of all it could say, the first that fits; or the shortest.)
-        let laid = |told: (f32, f32)| tiles.face((at.w, at.h), [(gw, gh), (nw, nh), told], views || opens.is_some() && told.0 > 0.0, self.screen.scale);
+        let laid = |told: (f32, f32)| tiles.face((at.w, at.h), [(gw, gh), (nw, nh), told], !self.is_loose() && (views || opens.is_some() && told.0 > 0.0), self.screen.scale);
         let fits = told.iter().position(|(size, _)| size.0 <= laid(*size).state.w).or(told.len().checked_sub(1));
         let (told, state) = fits.map(|n| told.swap_remove(n)).unwrap_or_default();
         let face = laid(told);
@@ -1535,7 +1606,7 @@ impl Bar {
         let Inside::Tile(dress) = &mut part.inside else {
             let circled = style.theme.wide.circle.max(style.theme.small.circle) > 0.0;
             let circle = if circled { Some(Plate::new(painter, around, RAISED)?) } else { None };
-            let (ground, lit_up) = (Plate::new(painter, own, style.card)?, Plate::new(painter, lit, style.accent)?);
+            let (ground, lit_up) = (Plate::new(painter, own, style.card)?, Plate::new(painter, lit, style.lit)?);
             let over = holder.surface.visual().Children()?;
             for (plate, seen) in [(Some(&lit_up), seen[2]), (circle.as_ref(), seen[1]), (Some(&ground), seen[0])] {
                 let Some(plate) = plate else { continue };
@@ -1704,6 +1775,9 @@ impl Bar {
             if goes {
                 subview::travel(&self.quick.stand, &old, &parts, of, swing)?;
             }
+        }
+        if shows {
+            self.unpanel(false)?;
         }
         // The light is over everything; and it goes out if what it was on is no longer there.
         if anew || aside != 0.0 || parts.iter().any(|p| p.new) {

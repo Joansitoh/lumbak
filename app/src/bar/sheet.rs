@@ -387,6 +387,8 @@ struct Plan<'a> {
     /// Its cards; and which colour is being picked.
     cards: Vec<icons::Laid<'a>>,
     free: Option<Hue>,
+    /// In macOS' look what doesn't apply isn't there: one who has a Mac would look for no such thing.
+    mac: bool,
     /// The cards that unfold: the Widgets page's, and one in the Content page. And what is being done in them.
     widgets: Vec<widgets::Laid<'a>>,
     doing: Option<&'a Doing>,
@@ -394,7 +396,7 @@ struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     fn new(texts: &'a [Text; 7], scale: f32) -> Self {
-        Plan { texts, scale, fills: Vec::new(), desks: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, widgets: Vec::new(), doing: None }
+        Plan { texts, scale, fills: Vec::new(), desks: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, mac: false, widgets: Vec::new(), doing: None }
     }
 }
 
@@ -632,14 +634,20 @@ impl Plan<'_> {
     /// Rows on one raised card from `y` down, each with its name, what it is about and its control.
     /// Where the card ends.
     fn rows(&mut self, x: f32, y: f32, w: f32, rows: &[Row]) -> Result<f32> {
-        self.fill(Shape { x, y, w, h: self.px(ROW) * rows.len() as f32, r: self.px(16.0) }, RAISED);
+        let there = rows.iter().filter(|row| row.3 || !self.mac).count();
+        if there == 0 {
+            return Ok(y);
+        }
+        self.fill(Shape { x, y, w, h: self.px(ROW) * there as f32, r: self.px(16.0) }, RAISED);
         self.lines(x, y, w, rows, false)
     }
 
     /// The rows by themselves, on a card there is already. `under`: something of it is over the first. Where they end.
     fn lines(&mut self, x: f32, y: f32, w: f32, rows: &[Row], under: bool) -> Result<f32> {
         let (row, pad) = (self.px(ROW), self.px(18.0));
-        for (n, (name, about, control, awake)) in rows.iter().enumerate() {
+        let mac = self.mac;
+        let there = || rows.iter().filter(|row| row.3 || !mac);
+        for (n, (name, about, control, awake)) in there().enumerate() {
             let top = y + row * n as f32;
             self.name(name, about, top, top + row);
             if n > 0 || under {
@@ -654,7 +662,7 @@ impl Plan<'_> {
                 self.word(pens.1, about, x + pad, top + row / 2.0 + self.px(10.0), room)?;
             }
         }
-        Ok(y + row * rows.len() as f32)
+        Ok(y + row * there().count() as f32)
     }
 
     /// A card for each of `all`, one beside another: its picture, and its name on the plate that goes to the
@@ -1040,6 +1048,21 @@ impl Plan<'_> {
             }
             return;
         }
+        // macOS': in the middle, over the Dock.
+        if self.mac {
+            let (w, h) = (px(66.0), px(46.0));
+            let (x, y, dock) = (((at.w - w) / 2.0).round(), px(7.0), px(74.0));
+            block(x, y, w, h, px(8.0), DARK);
+            block(x + px(7.0), y + px(6.0), px(26.0), px(3.0), px(1.5), line);
+            for n in 0..10 {
+                block(x + px(8.0 + 11.0 * (n % 5) as f32), y + px(16.0 + 14.0 * (n / 5) as f32), px(7.0), px(7.0), px(2.2), light);
+            }
+            block(((at.w - dock) / 2.0).round(), at.h - px(15.0), dock, px(12.0), px(4.0), DARK);
+            for n in 0..7 {
+                block(((at.w - dock) / 2.0).round() + px(5.0 + 9.5 * n as f32), at.h - px(12.5), px(7.0), px(7.0), px(2.2), if n == 0 { accent::now() } else { light });
+            }
+            return;
+        }
         // Ours: the pill that changes, and the apps with the menu's tile before them (or none).
         let tile = style == StartMenu::Tile;
         let (h, y, pill, apps) = (px(11.0), at.h - px(16.0), px(34.0), px(56.0));
@@ -1129,7 +1152,7 @@ impl Plan<'_> {
             ),
         ];
         // (Only the menu of blocks has it.)
-        if ours && !chosen.start_blocks.is_empty() {
+        if ours && !mac && !chosen.start_blocks.is_empty() {
             first.insert(3, width);
         }
         // (Windows' own Start has a button on our bars too; only in the pill is there none, and this sleeps: a row that went would have the
@@ -1176,13 +1199,13 @@ impl Plan<'_> {
                 say("Your name", "Tu nombre"),
                 say("Click it to open your Windows account.", "Al hacer clic se abre tu cuenta de Windows."),
                 Control::Switch(chosen.start_user, Some(with(&|s| s.start_user ^= true))),
-                ours,
+                ours && !mac,
             ),
             (
                 say("Lock and power", "Bloquear y apagar"),
                 say("The buttons at the bottom of the menu.", "Los botones de la parte de abajo del menú."),
                 Control::Switch(chosen.start_power, Some(with(&|s| s.start_power ^= true))),
-                ours,
+                ours && !mac,
             ),
         ])?;
         let top = self.part("\u{E721}", say("Search", "Búsqueda"), x, end + self.px(26.0), wide, false)?;
@@ -1272,6 +1295,7 @@ impl Plan<'_> {
         let say = crate::say::<&'static str>;
         let edge = self.px(EDGE);
         let (x, y, inner) = (edge, self.px(4.0), wide - 2.0 * edge);
+        self.mac = chosen.look == settings::Look::Macos;
         // The settings there would be with one of them another.
         let with = |change: &dyn Fn(&mut Settings)| {
             let mut to = chosen.clone();
@@ -1393,7 +1417,7 @@ impl Plan<'_> {
                         say("When there are too many apps", "Si hay demasiadas apps"),
                         say("Shrink the bar, or move along it with the wheel.", "Encoger la barra, o moverte por ella con la rueda."),
                         Control::Words(&[(say("Shrink", "Encoger"), overflow(settings::Overflow::Compress), !scrolls), (say("Scroll", "Desplazar"), overflow(settings::Overflow::Scroll), scrolls)]),
-                        ours,
+                        ours && !mac,
                     ),
                     (
                         say("Lock the taskbar", "Bloquear la barra de tareas"),
@@ -1608,7 +1632,7 @@ impl Plan<'_> {
             Tab::Lumbi => self.lumbi(x, y, inner, chosen)?,
             Tab::Start => {
                 let all = [
-                    (StartMenu::Tile, say("Its own tile", "Su propio botón")),
+                    (StartMenu::Tile, if mac { say("macOS' own", "El de macOS") } else { say("Its own tile", "Su propio botón") }),
                     (StartMenu::Pill, say("Main pill", "Píldora principal")),
                     (StartMenu::Windows, say("Windows' own", "El de Windows")),
                 ];
@@ -1620,6 +1644,14 @@ impl Plan<'_> {
                 self.start_rows(chosen, x, end + self.px(14.0), inner)?
             }
             Tab::Switcher => {
+                // (In macOS' look Windows' own is none of them: what there is then is what `keyed` says.)
+                let keyed = lumbak_core::mac::keyed(chosen);
+                let chosen = &*keyed;
+                let with = |change: &dyn Fn(&mut Settings)| {
+                    let mut to = chosen.clone();
+                    change(&mut to);
+                    to
+                };
                 let all = [
                     (AltTab::Windows, say("Windows' own", "El de Windows")),
                     (AltTab::Pictures, say("Pictures", "Miniaturas")),
@@ -1628,16 +1660,16 @@ impl Plan<'_> {
                     (AltTab::List, say("List", "Lista")),
                 ];
                 let all = all.map(|(style, name)| (style, name, with(&|s| s.alt_tab = style), style == chosen.alt_tab));
-                let end = self.cards((x, y, inner), &all, Plan::switcher, true)?;
+                let end = self.cards((x, y, inner), &all[usize::from(mac)..], Plan::switcher, true)?;
                 let end = self.switcher_rows((x, end + self.px(14.0), inner), chosen)?;
-                let top = self.part("\u{E7C4}", say("Task view", "Vista de tareas"), x, end + self.px(22.0), inner, false)?;
+                let top = if mac { end } else { self.part("\u{E7C4}", say("Task view", "Vista de tareas"), x, end + self.px(22.0), inner, false)? };
                 let one = |name, to| (name, Some(with(&|s| s.win_tab = to)), chosen.win_tab == to);
-                let end = self.rows(x, top, inner, &[(
+                let end = if mac { end } else { self.rows(x, top, inner, &[(
                     say("With Win + Tab", "Con Win + Tab"),
                     say("All your windows at once, and your desktops.", "Todas tus ventanas a la vez, y tus escritorios."),
                     Control::Words(&[one(say("lumbak's", "La de lumbak"), WinTab::Lumbak), one(say("Windows'", "La de Windows"), WinTab::Windows)]),
                     true,
-                )])?;
+                )])? };
                 let top = self.part("\u{E90D}", say("Charms bar", "Barra de accesos"), x, end + self.px(22.0), inner, false)?;
                 self.rows(x, top, inner, &[(
                     say("Open with Win + C", "Abrir con Win + C"),
@@ -3363,7 +3395,7 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         accent::tell(&painter, &Settings::default(), true)?;
-        for (name, tab) in [("style", Tab::Style), ("look", Tab::Look), ("content", Tab::Content), ("start", Tab::Start)] {
+        for (name, tab) in [("style", Tab::Style), ("look", Tab::Look), ("content", Tab::Content), ("start", Tab::Start), ("switcher", Tab::Switcher), ("clock", Tab::Clock), ("notices", Tab::Notices), ("widgets", Tab::Widgets)] {
             let (page, doing) = (entries().iter().position(|e| e.tab == tab).unwrap_or_default(), Doing::new());
             let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1400 }, PANE)?;
             let _body = Body::new(&painter, &window, (page, None, &doing), &Settings { look: settings::Look::Macos, ..Settings::default() })?;

@@ -515,7 +515,7 @@ mod tests {
     fn open() -> Result<(Seen, Start)> {
         let mut t = made(&Settings::default(), Strip::Dock, 1.0, false)?;
         let mut icons = Icons::new();
-        for (n, side) in (0..ALL).flat_map(|n| (56..90).chain([32]).map(move |side| (n, side))) {
+        for (n, side) in (0..ALL).flat_map(|n| (56..110).chain([32]).map(move |side| (n, side))) {
             icons.have.insert((Seen::app(n + 10), side, true), Some(icon(side, n)));
         }
         let mut start = Start::of_these((0..ALL).map(|n| (Seen::app(n + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })), icons);

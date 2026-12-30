@@ -65,6 +65,8 @@ pub enum Slide {
     Block,
     /// It stands, and fills from its foot. The small tiles that come after take the room at its side.
     Pillar,
+    /// A thin bar under its name, from its icon to a bigger one. (No file can ask for it: it is of [`control`].)
+    Module,
 }
 
 /// How the sliders are. What is filled has the accent, if the theme doesn't say.
@@ -108,6 +110,8 @@ pub struct Theme {
     pub wide: Tiles,
     pub small: Tiles,
     pub sliders: Sliders,
+    /// There is no panel under it: each thing floats in a glass of its own. (No file can ask for it either.)
+    pub loose: bool,
 }
 
 /// All of them, read once.
@@ -123,15 +127,16 @@ pub fn own() -> &'static Theme {
     all().first().unwrap_or_else(|| OWN.get_or_init(|| Theme::base("lumbak")))
 }
 
-/// What lumbak's own is in the look of macOS: its modules are capsules and circles, what lights up is the circle of the wide ones, and the
-/// sliders are white. It isn't offered by itself: it is that one, dressed as the rest.
+/// What lumbak's own is in the look of macOS: its modules float by themselves, capsules and circles that are white when they are on, and the
+/// sliders are thin and white. It isn't offered by itself: it is that one, dressed as the rest.
 pub fn control() -> &'static Theme {
     static CONTROL: OnceLock<Theme> = OnceLock::new();
     CONTROL.get_or_init(|| Theme {
-        card: [255, 255, 255, 26],
-        wide: Tiles { high: 64.0, round: 32.0, circle: 42.0, icon: 17.0, pad: 11.0, ..Tiles::of(Form::Circle) },
-        small: Tiles { high: 95.0, round: 37.0, icon: 20.0, ..Tiles::of(Form::Under) },
-        sliders: Sliders { form: Slide::Bar, fill: Some([255, 255, 255, 235]), rest: [255, 255, 255, 36] },
+        card: [255, 255, 255, 14],
+        wide: Tiles { high: 72.0, round: 38.0, circle: 44.0, icon: 18.0, pad: 14.0, ..Tiles::of(Form::Circle) },
+        small: Tiles { high: 72.0, round: 38.0, icon: 22.0, ..Tiles::of(Form::Icon) },
+        sliders: Sliders { form: Slide::Module, fill: Some([255, 255, 255, 235]), rest: [255, 255, 255, 46] },
+        loose: true,
         ..own().clone()
     })
 }
@@ -344,6 +349,7 @@ impl Theme {
             wide: Tiles::of(Form::Beside),
             small: Tiles::of(Form::Under),
             sliders: Sliders { form: Slide::Bar, fill: None, rest: white(31) },
+            loose: false,
         }
     }
 

@@ -44,6 +44,7 @@ use windows::Win32::UI::Shell::{
 use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
 
 /// Premultiplied BGRA, top-down, no padding between rows.
+#[derive(Clone)]
 pub struct Icon {
     pub w: u32,
     pub h: u32,

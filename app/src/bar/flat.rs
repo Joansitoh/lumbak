@@ -566,6 +566,9 @@ impl Bar {
                     glass.raise()?;
                     glass.fade(1.0)?;
                     glass.look(&self.screen, self.look)?;
+                    if panel == Panel::Quick {
+                        self.unpanel(true)?;
+                    }
                 }
                 Some(glass) => {
                     glass.go(from(glass.to()))?;
@@ -588,6 +591,9 @@ impl Bar {
                         _ => {}
                     }
                     self.boards[n] = Some(glass);
+                    if panel == Panel::Quick {
+                        self.unpanel(true)?;
+                    }
                 }
             }
         }
