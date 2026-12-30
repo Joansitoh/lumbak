@@ -1391,6 +1391,15 @@ Win + Tab
 All your windows at once, and your desktops.
 Усі вікна разом і ваші робочі столи.
 
+Charms bar
+Панель чудо-кнопок
+
+Open with Win + C
+Відкривати через Win + C
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Пошук, Пуск, Пристрої та Параметри біля правого краю, як у Windows 8.
+
 lumbak's
 Вигляд lumbak
 

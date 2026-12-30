@@ -1391,6 +1391,15 @@ Win + Tab으로
 All your windows at once, and your desktops.
 모든 창과 데스크톱을 한눈에 보여요.
 
+Charms bar
+참 메뉴
+
+Open with Win + C
+Win + C로 열기
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Windows 8처럼 오른쪽 가장자리에 검색, 시작, 기기, 설정이 나와요.
+
 lumbak's
 lumbak 것
 

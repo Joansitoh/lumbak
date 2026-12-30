@@ -1391,6 +1391,15 @@ With Win + Tab
 All your windows at once, and your desktops.
 同時顯示所有視窗和桌面。
 
+Charms bar
+快速鍵列
+
+Open with Win + C
+使用 Win + C 開啟
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+如同 Windows 8，在右側邊緣顯示搜尋、開始、裝置和設定。
+
 lumbak's
 lumbak 的
 

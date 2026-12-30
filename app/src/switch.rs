@@ -12,8 +12,9 @@
 //!
 //! Put away, nothing of it is left but the order the windows were used in.
 //!
-//! The task view (Win+Tab) is another thing, but made of the same ones: `view`.
+//! The task view (Win+Tab) and the charms (Win+C) are other things, but made of the same ones: `view`, `charms`.
 mod carousel;
+pub mod charms;
 pub mod view;
 
 use crate::accent;
@@ -31,7 +32,7 @@ use lumbak_platform::wins::{self, Button, Win};
 use std::time::{Duration, Instant};
 use windows::UI::Color;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, KillTimer, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, GetShellWindow, KillTimer, SetForegroundWindow, SetTimer};
 
 /// Alt held this long shows it. A quick Alt+Tab is over before and draws nothing: half a fade that turns around is
 /// a flash. (v1 waited 90 ms.)
@@ -96,6 +97,25 @@ impl Room<'_> {
     fn on(&mut self, on: HWND) -> Option<Kit<'_>> {
         let bar = self.bars.iter_mut().find(|b| b.screen.input() == on)?;
         Some(Kit { engine: self.engine, painter: self.painter, bar, icons: self.icons, pictures: Duration::ZERO })
+    }
+}
+
+/// The keyboard is for ours from now on: the first is our window, the second who had it.
+fn take_keyboard((ours, before): &mut (HWND, HWND)) {
+    // (Turned round after another window was brought, it is that one's.)
+    let front = hook::front();
+    if front != *ours && !front.is_invalid() && !wins::start_in_front() {
+        *before = front;
+    }
+    hook::insist(*ours);
+}
+
+/// It goes back to who had it, if it is still ours. (Closed meanwhile, to the desktop.)
+fn give_keyboard((ours, before): (HWND, HWND)) {
+    unsafe {
+        if GetForegroundWindow() == ours {
+            _ = SetForegroundWindow(before).as_bool() || SetForegroundWindow(GetShellWindow()).as_bool();
+        }
     }
 }
 

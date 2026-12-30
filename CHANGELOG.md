@@ -9,6 +9,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
+- The charms bar of Windows 8: Win+C brings Search, Start, Devices and Settings in from the right edge. Turn it on in Settings › Alt+Tab.
 - In the Windows 10, 8.1, 7 and Vista looks, new notifications come as they did there: Windows 10's box by the clock, 8.1's in the top corner, and the balloons of 7 and Vista. Windows' own are hidden meanwhile.
 
 ### Improved

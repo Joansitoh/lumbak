@@ -64,6 +64,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 | Alt+Tab: behind it (`alt_tab_behind`) | Nothing (`none`) · Dim the screen (`dim`) | What was being done still there to be seen, or only the panel |
 | Alt+Tab: docked to the bar (`alt_tab_docked`) | Off · On | In the middle of the screen, where one looks, or out of the bar as its other islands. Any of ours |
 | Win+Tab: the task view (`win_tab`) | lumbak's (`lumbak`) · Windows' own (`windows`) | Ours finds a window by typing, takes one to another desktop and closes any desktop; Windows' is the one they know. The owner asked for it, and for ours to be the first |
+| Win+C: the charms bar (`charms`) | Off · On | Search, Start, Devices and Settings at the right edge, as in Windows 8. Off, the keys are Windows', which gives them to other things. The owner asked for it |
 | Start menu | From its tile · In the main pill · Windows' own | A menu apart, one panel for everything, or the one they know |
 | Start: its mark (`start_icon`, `start_image`) | Rounded panes · Windows' panes · Dots · lumbak's · Circle · any picture of the user's | It is always in sight. Only with its tile. The owner asked for it |
 | Start: the mark's colour (`start_tint`) | White · the accent · the ready ones · any | A picture of several colours keeps its own. Only with its tile. The owner asked for it |
@@ -147,7 +148,7 @@ Past the ceiling of ten: the owner asked for each monitor's own windows, what a 
 |---|---|---|
 | **Windows 11** | Apps: centred · left (Windows 11 has it too) | Icon and bar size, rounded highlight, the line under open apps, centred Start, tray with Quick settings |
 | **Windows 10** | none | Square, flat, accent line under open apps, Start at the left, wide tray, "show desktop" sliver |
-| **Windows 8.1** | none | The bar in the accent, see-through and not blurred; a plate under open apps, Start at the left, "show desktop" zone; the charms if they come back |
+| **Windows 8.1** | none | The bar in the accent, see-through and not blurred; a plate under open apps, Start at the left, "show desktop" zone |
 | **Windows 7** | none | Aero glass, button with glow, the orb, classic tray, "show desktop" button |
 | **Windows Vista** | none | 30 high, black glass, the orb out of its top; a button with a title for each window, small icons beside the orb, the time in one line |
 | **Islands** | Glass: blur · liquid; its colour and how much of it | Separate pills, centred, floating, a pill grows into its panel |

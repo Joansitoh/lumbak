@@ -406,22 +406,27 @@ fn act(switch: Switch, a: Answer) {
 
 // ---- The keys the hook isn't called for: an administrator's window has the keyboard, or Windows took the hook away
 
-/// Each hot key by its number: what it asks for. They are Alt and Tab, with Shift for backwards. After them comes Win+Tab.
+/// Each hot key by its number: what it asks for. They are Alt and Tab, with Shift for backwards. After them come Win+Tab and Win+C.
 const HOT: [Ask; 2] = [Ask::Next, Ask::Back];
 const VIEW: usize = HOT.len();
+const CHARMS: usize = VIEW + 1;
 
 /// The same keys, asked of Windows (`RegisterHotKey`): it looks for them itself, after the hooks and before its own
 /// switcher, whoever has the keyboard. So one comes only when the hook didn't take that press, and never both.
 /// They are the thread's that asks for them: each is the key that Windows has given it there, if any.
 #[derive(Default)]
-struct HotKeys([Option<u32>; VIEW + 1]);
+struct HotKeys([Option<u32>; CHARMS + 1]);
 
 impl HotKeys {
     /// They become those the options want now. `say`: tell of one that another program has.
     fn follow(&mut self, say: bool) {
         for (n, has) in self.0.iter_mut().enumerate() {
-            let on = if n == VIEW { STATE.get().is_some_and(|(keys, _)| keys.wants().view) } else { takes().on };
-            let wanted = on.then_some(TAB);
+            let wants = STATE.get().map(|(keys, _)| keys.wants()).unwrap_or_default();
+            let wanted = match n {
+                VIEW => wants.view.then_some(TAB),
+                CHARMS => wants.charms.then_some(lumbak_core::keys::C),
+                _ => takes().on.then_some(TAB),
+            };
             if *has == wanted {
                 continue;
             }
@@ -431,11 +436,11 @@ impl HotKeys {
                 }
                 let Some(vk) = wanted else { continue };
                 // (Held down it comes again and again, as it does through the hook.)
-                let with = [MOD_ALT, MOD_ALT | MOD_SHIFT, MOD_WIN | MOD_NOREPEAT][n];
+                let with = [MOD_ALT, MOD_ALT | MOD_SHIFT, MOD_WIN | MOD_NOREPEAT, MOD_WIN | MOD_NOREPEAT][n];
                 match RegisterHotKey(None, n as i32, with, vk) {
                     Ok(()) => *has = Some(vk),
                     // (Windows may well keep Win+Tab for itself.)
-                    Err(e) if say => eprintln!("lumbak: {} by hot key is another program's: {e}", ["Alt+Tab", "Shift+Alt+Tab", "Win+Tab"][n]),
+                    Err(e) if say => eprintln!("lumbak: {} by hot key is another program's: {e}", ["Alt+Tab", "Shift+Alt+Tab", "Win+Tab", "Win+C"][n]),
                     Err(_) => {}
                 }
             }
@@ -444,8 +449,8 @@ impl HotKeys {
 }
 
 fn hot_key(m: &MSG) {
-    if let Some((_, on_action)) = STATE.get().filter(|_| m.wParam.0 == VIEW) {
-        return on_action(Action::View);
+    if let (Some((_, on_action)), VIEW | CHARMS) = (STATE.get(), m.wParam.0) {
+        return on_action(if m.wParam.0 == VIEW { Action::View } else { Action::Charms });
     }
     let Some(&ask) = HOT.get(m.wParam.0) else { return };
     let mut switch = SWITCH.get();

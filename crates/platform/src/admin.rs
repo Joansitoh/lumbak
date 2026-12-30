@@ -59,7 +59,7 @@ pub enum News {
 static ON: AtomicBool = AtomicBool::new(false);
 static TELL: OnceLock<fn(News)> = OnceLock::new();
 /// The keys the bar wants for itself.
-static WANTS: Mutex<Wants> = Mutex::new(Wants { start: false, numbers: false, notes: false, quick: false, view: false, tabs: false });
+static WANTS: Mutex<Wants> = Mutex::new(Wants { start: false, numbers: false, notes: false, quick: false, view: false, charms: false, tabs: false });
 /// The one there is refused some of the keys.
 static OLD: AtomicBool = AtomicBool::new(false);
 

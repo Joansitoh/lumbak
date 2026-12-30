@@ -26,6 +26,8 @@ pub struct Wants {
     pub quick: bool,
     /// Win+Tab: the task view.
     pub view: bool,
+    /// Win+C: the charms. (Not over an administrator's window through the helper, which has never heard of it: by its hot key.)
+    pub charms: bool,
     /// Alt+Tab, and with Shift: the switcher. Only for the helper of administrators' windows: `switch` has them for the bar.
     pub tabs: bool,
 }
@@ -42,6 +44,8 @@ pub enum Action {
     Quick,
     /// The task view was asked for (Win+Tab), or for it to go.
     View,
+    /// The charms were asked for (Win+C), or for them to go.
+    Charms,
     /// The switcher was asked for (Alt+Tab), or backwards (Shift+Alt+Tab).
     Tab { back: bool },
     /// So many steps up, or down; 0 is mute.
@@ -102,7 +106,7 @@ pub struct Keys {
     win: [bool; 2],
     hold: Hold,
     /// The numbers we swallowed and are still down, with the time of their last press or repeat.
-    taken: [Option<u32>; 15],
+    taken: [Option<u32>; 16],
     /// The keys of the volume are ours now; and those of them whose press was.
     volume: bool,
     turning: [bool; 3],
@@ -181,6 +185,7 @@ impl Keys {
             TAB => Some(VIEW),
             S => Some(SEARCHES[0]),
             Q => Some(SEARCHES[1]),
+            C => Some(CHARMS),
             _ => None,
         }) {
             let last = self.taken[n].take();
@@ -196,6 +201,7 @@ impl Keys {
                     NOTES => self.wants.notes,
                     QUICK => self.wants.quick,
                     VIEW => self.wants.view,
+                    CHARMS => self.wants.charms,
                     _ if SEARCHES.contains(&n) => self.wants.start,
                     _ => self.wants.numbers,
                 };
@@ -203,6 +209,7 @@ impl Keys {
                     NOTES => Action::Notes,
                     QUICK => Action::Quick,
                     VIEW => Action::View,
+                    CHARMS => Action::Charms,
                     _ if SEARCHES.contains(&n) => Action::Start,
                     _ => Action::Button(n),
                 };
@@ -257,6 +264,9 @@ const VIEW: usize = 12;
 const S: u32 = 0x53;
 const Q: u32 = 0x51;
 const SEARCHES: [usize; 2] = [13, 14];
+/// And for the charms.
+pub const C: u32 = 0x43;
+const CHARMS: usize = 15;
 
 /// The keys of the volume, and what each does.
 const VOLUME: [(u32, i8); 3] = [(0xAD, 0), (0xAE, -1), (0xAF, 1)];
@@ -280,7 +290,7 @@ mod tests {
     const ONE: u32 = 0x31;
     const E: u32 = 0x45;
     const ALL: [u32; 9] = [LWIN, RWIN, CTRL, ONE, E, N, A, TAB, S];
-    const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false, view: false, tabs: false };
+    const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false, view: false, charms: false, tabs: false };
     const ALT: u32 = 0x12;
 
     /// The hook comes in with Win down: its release is hidden from Windows, and it is no tap. The next one is.
@@ -551,6 +561,10 @@ mod tests {
         assert_eq!(play(Wants { notes: true, ..BOTH }, &a), []);
         assert_eq!(play(Wants { quick: true, ..BOTH }, &a), [Quick]);
         assert_eq!(play(Wants { quick: true, ..BOTH }, &n), []);
+        // Win+C, by its own; and Ctrl+C is never ours.
+        let (c, charms) = ([Down(LWIN), Down(C), Down(C), Up(C), Up(LWIN)], Wants { charms: true, ..BOTH });
+        assert_eq!((play(BOTH, &c), play(charms, &c)), (vec![], vec![Charms]));
+        assert_eq!(play(charms, &[Down(CTRL), Down(C), Up(C), Up(CTRL)]), []);
         // Win+Tab: once however long it is held, whichever is let go first; and Start never comes of it.
         let view = Wants { view: true, ..BOTH };
         assert_eq!(play(BOTH, &[Down(LWIN), Down(TAB), Up(TAB), Up(LWIN)]), []);

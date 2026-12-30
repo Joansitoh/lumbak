@@ -1391,6 +1391,15 @@ Met Win + Tab
 All your windows at once, and your desktops.
 Al je vensters tegelijk, en je bureaubladen.
 
+Charms bar
+Charms-balk
+
+Open with Win + C
+Openen met Win + C
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Zoeken, Start, Apparaten en Instellingen aan de rechterrand, zoals in Windows 8.
+
 lumbak's
 Die van lumbak
 

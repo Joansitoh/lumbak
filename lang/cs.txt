@@ -1391,6 +1391,15 @@ Klávesou Win + Tab
 All your windows at once, and your desktops.
 Všechna okna najednou a vaše plochy.
 
+Charms bar
+Panel ovládacích tlačítek
+
+Open with Win + C
+Otevřít klávesou Win + C
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Hledat, Start, Zařízení a Nastavení u pravého okraje, jako ve Windows 8.
+
 lumbak's
 Vlastní lumbak
 

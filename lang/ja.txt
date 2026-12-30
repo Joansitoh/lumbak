@@ -1391,6 +1391,15 @@ Win + Tab で
 All your windows at once, and your desktops.
 すべてのウィンドウとデスクトップを一度に表示します。
 
+Charms bar
+チャーム バー
+
+Open with Win + C
+Win + C で開く
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Windows 8 のように、右端に検索、スタート、デバイス、設定を表示します。
+
 lumbak's
 lumbakのもの
 

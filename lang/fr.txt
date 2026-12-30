@@ -1391,6 +1391,15 @@ Avec Win + Tab
 All your windows at once, and your desktops.
 Toutes vos fenêtres à la fois, et vos bureaux.
 
+Charms bar
+Barre d’icônes
+
+Open with Win + C
+Ouvrir avec Win + C
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Rechercher, Démarrer, Appareils et Paramètres sur le bord droit, comme dans Windows 8.
+
 lumbak's
 Celle de lumbak
 

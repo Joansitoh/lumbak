@@ -1479,6 +1479,10 @@ and with one of ours chosen. The cases, most of them v1's bugs:
 | A bar out of the way | Its window is shown for the while (`Bar::lend`), its pills are not |
 | The pointer rests where it comes up | It chooses nothing until it moves |
 
+**The charms** (`app/src/switch/charms.rs`) come with Win+C where `charms` is on: a glass at the right edge of the pointer's monitor (in the looks of an older Windows a black strip
+as high as the screen, and the time at the other end), with four things in it. It takes the keyboard and the pointer as the task view does, is one glass that slides, and closed there is nothing
+of it. Win+C is one more of `core::keys`, and a hot key for where the hook isn't called; the administrators' helper knows nothing of it.
+
 **Alt+Tab is asked for twice**, for the hook alone can't be relied on: Windows doesn't call the hook of a program like ours for
 what is typed over an administrator's window, and takes a hook that was late away without a word. So the hook's thread has the
 same keys as hot keys too (`RegisterHotKey`: Alt+Tab, Alt and the key over it, and both with Shift), only while one of our

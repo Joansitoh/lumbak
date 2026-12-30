@@ -59,12 +59,21 @@ pub fn start() {
     }
 }
 
+/// Windows' own search, by its keys, Win+S.
+pub fn search() {
+    chord(b'S');
+}
+
 /// The desktop, with every window out of the way; asked for again, all of them back. By its keys, Win+D: Explorer's
 /// own order for it does nothing while its taskbars are hidden.
 pub fn desktop() {
-    const D: u32 = b'D' as u32;
-    let win = VK_LWIN.0 as u32;
-    crate::keys::send([(win, false), (D, false), (D, true), (win, true)]);
+    chord(b'D');
+}
+
+/// Win and that key, typed.
+fn chord(key: u8) {
+    let (win, key) = (VK_LWIN.0 as u32, key as u32);
+    crate::keys::send([(win, false), (key, false), (key, true), (win, true)]);
 }
 
 /// The calendar, as a click on Windows' clock: on Windows 11 it is part of the notification center.

@@ -88,7 +88,7 @@ The rule: only what means the same in both.
   lumbak's Start menus it was, a Windows look at a side.
 - **There is nothing like it here**: the magnifier; the other widgets (weather, agenda, screens, clipboard, commands...); an icon's
   outline, glow, shadow or background of a free colour; the user's own pictures and names for apps; a folder's colour and
-  picture; the picture on the Start button; the charms bar; folders to search in; the sizes of Start's tiles; an order for each
+  picture; the picture on the Start button; folders to search in; the sizes of Start's tiles; an order for each
   monitor; panels floating on the desktop; lyrics; the notifications' sound; no previews; coming over full-screen apps; leaving
   Win and a number to Windows; the other languages.
 - **Not looked at**, so not said either: saved setups (`profiles`), what was started most (`launches.json`), what was picked in the

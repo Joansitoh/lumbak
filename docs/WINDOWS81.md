@@ -108,9 +108,9 @@ under the pointer on a plate as those under the apps, with a square red cross of
 ## 3. The charms, the pane and the notifications
 
 8.1's charms bar (Search, Share, Start, Devices, Settings, from the right corners or with Win + C, with a big clock at the
-lower left) is **left out for now**, and is a later step if the owner wants it: of the five, Search and Start are in Start, Share
-and Devices have nothing behind them on the desktop, and Settings is the pane below, which the bar opens by itself.
-Win + C belongs to Windows 11, and hot corners would need the pointer watched all the time.
+lower left) comes with Win + C, in every look, if the user turns it on (`charms`, [app/src/switch/charms.rs](../app/src/switch/charms.rs)). Here it is a strip of 86 (G),
+`#111111`, all the height, with the time and the day at the lower left; in our own looks, a glass beside the edge. No Share: Windows 11 has none for
+the whole desktop. Search and Start open Start, Devices and Settings Windows' own pages. No hot corners: the pointer would have to be watched all the time.
 
 **The pane** is the Settings charm's: 345 wide (G), all the height, sliding from the right edge, in Start's colour with white words. At its foot six tiles, three a row,
 a sign over its name (R):
@@ -197,6 +197,7 @@ A third flat look is one more entry in each table, and files for what is only it
 | The windows' previews (section 2) | built. Their items and what is on a card (player, volume) are every look's |
 | Folders of apps on the bar (ours: 8.1 had none) | built: a button with the plates of its windows; open, a flat box of the bar's colour, with a plate around the apps that are open |
 | The toast | `app/src/bar/notice.rs`, the same card as everywhere with this look's place, size and colours |
-| The charms, a list of networks of our own | left out for now |
+| The charms | built, with Win + C |
+| A list of networks of our own | left out for now |
 
 The look can be chosen in the settings. Never seen on a screen: only in the pictures of its tests (`marks81.rs`; `LUMBAK_SHOTS=<folder>` keeps them, as Windows 7's).

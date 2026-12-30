@@ -23,7 +23,6 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use strip::{Chip, Little, Strip};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, SetForegroundWindow};
 
 /// How the pictures travel: seen to be there in some 200 ms. It is asked for many times a day.
 const TRAVEL: (f32, f32) = (0.92, 0.04);
@@ -1117,13 +1116,8 @@ impl Open {
 
     /// Ours has the keyboard from now on.
     fn listen(&mut self) {
-        if let Some((ours, before)) = &mut self.keyboard {
-            // (Turned round after another window was brought, it is that one's.)
-            let (ours, front) = (*ours, hook::front());
-            if front != ours && !front.is_invalid() && !wins::start_in_front() {
-                *before = front;
-            }
-            hook::insist(ours);
+        if let Some(keyboard) = &mut self.keyboard {
+            take_keyboard(keyboard);
         }
     }
 
@@ -1131,14 +1125,10 @@ impl Open {
         self.keyboard.is_some_and(|(ours, _)| ours == h)
     }
 
-    /// The keyboard goes back to who had it, if it is still ours. (Closed meanwhile, to the desktop.)
+    /// The keyboard goes back to who had it, if it is still ours.
     fn give_back(&self) {
-        if let Some((ours, before)) = self.keyboard {
-            unsafe {
-                if GetForegroundWindow() == ours {
-                    _ = SetForegroundWindow(before).as_bool() || SetForegroundWindow(GetShellWindow()).as_bool();
-                }
-            }
+        if let Some(keyboard) = self.keyboard {
+            give_keyboard(keyboard);
         }
     }
 

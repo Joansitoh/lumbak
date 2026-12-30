@@ -1553,10 +1553,17 @@ impl Plan<'_> {
                 let end = self.switcher_rows((x, end + self.px(14.0), inner), chosen)?;
                 let top = self.part("\u{E7C4}", say("Task view", "Vista de tareas"), x, end + self.px(22.0), inner, false)?;
                 let one = |name, to| (name, Some(with(&|s| s.win_tab = to)), chosen.win_tab == to);
-                self.rows(x, top, inner, &[(
+                let end = self.rows(x, top, inner, &[(
                     say("With Win + Tab", "Con Win + Tab"),
                     say("All your windows at once, and your desktops.", "Todas tus ventanas a la vez, y tus escritorios."),
                     Control::Words(&[one(say("lumbak's", "La de lumbak"), WinTab::Lumbak), one(say("Windows'", "La de Windows"), WinTab::Windows)]),
+                    true,
+                )])?;
+                let top = self.part("\u{E90D}", say("Charms bar", "Barra de accesos"), x, end + self.px(22.0), inner, false)?;
+                self.rows(x, top, inner, &[(
+                    say("Open with Win + C", "Abrir con Win + C"),
+                    say("Search, Start, Devices and Settings at the right edge, as in Windows 8.", "Buscar, Inicio, Dispositivos y Configuración en el borde derecho, como en Windows 8."),
+                    Control::Switch(chosen.charms, Some(with(&|s| s.charms ^= true))),
                     true,
                 )])?
             }
@@ -3517,14 +3524,15 @@ mod tests {
             plan.page(Tab::Switcher, chosen, 660.0)?;
             Ok(plan.spots.into_iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to) } else { None }).collect())
         };
-        // (And the task view's two, whoever's Alt+Tab is.)
+        // (And the task view's two and the charms' one, whoever's Alt+Tab is.)
         let made = clicks(&Settings::default())?;
-        assert_eq!(made.len(), 5 + 2, "only the kinds");
+        assert_eq!(made.len(), 5 + 2 + 1, "only the kinds");
         assert_eq!([made[5].win_tab, made[6].win_tab], [WinTab::Lumbak, WinTab::Windows]);
+        assert!(made[7].charms && !made[6].charms);
         let ours = Settings { alt_tab: AltTab::Icons, ..Settings::default() };
         let own = |s: &Settings| (s.alt_tab_keys, s.alt_tab_search, s.alt_tab_minimized, s.alt_tab_here, s.alt_tab_apps, s.alt_tab_size, s.alt_tab_behind, s.alt_tab_docked);
         let made = clicks(&ours)?;
-        assert_eq!(made.len(), 5 + 7 + 3 + 2);
+        assert_eq!(made.len(), 5 + 7 + 3 + 2 + 1);
         // Seven switches and the two other sizes: nine ways of being another, each once.
         let others: Vec<_> = made[5..].iter().map(own).filter(|o| *o != own(&ours)).collect();
         assert!(others.len() == 9 && others.iter().enumerate().all(|(n, o)| !others[..n].contains(o)));

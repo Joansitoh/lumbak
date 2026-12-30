@@ -74,7 +74,7 @@ impl Ask {
         }
         let act = |what| isize::try_from(of).ok().filter(|w| *w != 0).map(|w| Ask::Act(what, w)).ok_or(Answer::No);
         match u32::from_le_bytes([e, f, g, h]) {
-            1 if (0..128).contains(&of) => Ok(Ask::Keys(Wants { start: of & 1 != 0, numbers: of & 2 != 0, notes: of & 4 != 0, quick: of & 8 != 0, view: of & 32 != 0, tabs: of & 64 != 0 }, of & 16 != 0)),
+            1 if (0..128).contains(&of) => Ok(Ask::Keys(Wants { start: of & 1 != 0, numbers: of & 2 != 0, notes: of & 4 != 0, quick: of & 8 != 0, view: of & 32 != 0, tabs: of & 64 != 0, charms: false }, of & 16 != 0)),
             2 => act(Do::Minimize),
             3 => act(Do::Close),
             4 => act(Do::Bring),
@@ -111,6 +111,7 @@ pub fn told(action: Action) -> usize {
         Action::Button(n) => 10 + n,
         Action::View => 7,
         Action::Tab { back } => 8 + back as usize,
+        Action::Charms => 20,
     }
 }
 
@@ -123,6 +124,7 @@ pub fn heard(told: usize) -> Option<Action> {
         7 => Some(Action::View),
         8 | 9 => Some(Action::Tab { back: told == 9 }),
         10..=19 => Some(Action::Button(told - 10)),
+        20 => Some(Action::Charms),
         _ => None,
     }
 }
@@ -259,7 +261,7 @@ mod tests {
 
     #[test]
     fn what_is_asked_is_what_is_read() {
-        let keys = Wants { start: true, numbers: false, notes: true, quick: true, view: true, tabs: false };
+        let keys = Wants { start: true, numbers: false, notes: true, quick: true, view: true, tabs: false, charms: false };
         let older = Ask::Keys(Wants { view: false, ..keys }, true);
         assert_eq!((Ask::Keys(keys, true).older(), older.older(), Ask::Act(Do::Close, 7).older()), (Some(older), None, None));
         for ask in [Ask::Keys(Wants { tabs: true, ..Wants::default() }, false), Ask::Keys(keys, false), Ask::Keys(Wants::default(), true), Ask::Act(Do::Minimize, 0x1234), Ask::Act(Do::Close, isize::MAX), Ask::Act(Do::Bring, 1)] {
@@ -314,10 +316,10 @@ mod tests {
 
     #[test]
     fn each_action_goes_and_comes() {
-        for action in (0..10).map(Action::Button).chain([Action::Start, Action::Notes, Action::Quick, Action::View, Action::Tab { back: false }, Action::Tab { back: true }, Action::Volume(-1), Action::Volume(0), Action::Volume(1)]) {
+        for action in (0..10).map(Action::Button).chain([Action::Start, Action::Notes, Action::Quick, Action::View, Action::Charms, Action::Tab { back: false }, Action::Tab { back: true }, Action::Volume(-1), Action::Volume(0), Action::Volume(1)]) {
             assert_eq!(heard(told(action)), Some(action));
         }
-        assert!([0, 20, usize::MAX].iter().all(|n| heard(*n).is_none()));
+        assert!([0, 21, usize::MAX].iter().all(|n| heard(*n).is_none()));
     }
 
     #[test]

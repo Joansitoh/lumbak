@@ -68,6 +68,7 @@
 //!   --fake-task-view        a trial of our task view, whatever `win_tab` says: over twelve windows it makes itself it opens, moves, searches, has
 //!                           one close, turns round halfway and chooses one, and when each was is said (some 15 s, and it ends by itself; see
 //!                           `fake_task_view`). No real key is pressed, and no other window is shown nor touched
+//!   --fake-charms           a trial of the charms (Win+C), whatever `charms` says: they come, a made-up pointer goes over them, and they go (some 8 s)
 //!   --fake-tray             a trial of the tray's icons and their drawer: made-up ones, dragged in and out by themselves.
 //!                           A click on one is only said, and nothing is written down (see `signs::pretend`)
 //!   --fake-start            a trial of the Start menu: it opens by itself, looks through this PC's real apps and has
@@ -413,6 +414,8 @@ const WM_PLAY_MOVED: u32 = WM_APP + 60;
 const WM_NOTES_KEY: u32 = WM_APP + 61;
 /// Win+Tab: the task view comes, or goes. With more than 0, what is asked of it by its trial: 1 and the number of an `Ask`.
 const WM_VIEW: u32 = WM_APP + 99;
+/// The charms are asked for (Win+C).
+const WM_CHARMS: u32 = WM_APP + 113;
 /// The user's vaults have something new, or what was copied for one of the lines of their page is here.
 const WM_VAULT: u32 = WM_APP + 100;
 /// A configuration was written in a file, or one has come (`carry`).
@@ -1482,6 +1485,7 @@ fn key_pressed(action: Action) {
         Action::Volume(steps) => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_VOLUME_KEY, WPARAM(steps as isize as usize), LPARAM(0)) },
         Action::Notes => post(WM_NOTES_KEY),
         Action::View => post(WM_VIEW),
+        Action::Charms => post(WM_CHARMS),
         Action::Tab { back } => keys::tabbed(back),
         Action::Quick => unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_NOTES_KEY, WPARAM(1), LPARAM(0)) },
     }
@@ -1844,7 +1848,7 @@ fn dismiss(bars: &mut [Bar], opened: &mut Option<(HWND, HWND)>) -> Result<()> {
 
 /// The keys the bar wants for itself, with these options.
 fn wants(chosen: &Settings) -> Wants {
-    Wants { start: own_start(chosen) && (chosen.start_key || is_flat(chosen)), numbers: true, notes: true, quick: true, view: chosen.win_tab == settings::WinTab::Lumbak, tabs: false }
+    Wants { start: own_start(chosen) && (chosen.start_key || is_flat(chosen)), numbers: true, notes: true, quick: true, view: chosen.win_tab == settings::WinTab::Lumbak, charms: chosen.charms, tabs: false }
 }
 
 /// Whether Start is ours, whatever opens it.
@@ -2349,6 +2353,7 @@ fn run() -> Result<()> {
     let mut updater = update::Updater::new(placed, &data, &pins);
     let mut switcher = switch::Switcher::new(trial, has("--timing"));
     let mut view = switch::view::TaskView::new(trial, has("--timing"));
+    let mut charms = switch::charms::Charms::new(trial);
     let mut pull = pull::Pull::new(trial, has("--timing"));
     mark("settings, state, icons of the user's, updater, switcher");
 
@@ -2604,6 +2609,9 @@ fn run() -> Result<()> {
         if fake!("--fake-task-view") && trial && !bars.is_empty() {
             fake_task_view::begin(bars.iter().map(|b| (b.screen.input().0 as isize, b.screen.rect)).collect());
         }
+        if let (true, Some(bar)) = (fake!("--fake-charms") && trial, bars.first()) {
+            fake_task_view::charms(bar.screen.input().0 as isize, bar.screen.rect);
+        }
         if let (true, Some(bar)) = (fake!("--fake-windows"), bars.first()) {
             fake_windows::play(bar.screen.input());
         }
@@ -2716,8 +2724,11 @@ fn run() -> Result<()> {
             // (With the pointer still it comes once a second, and there is nothing in it for anybody else.)
             if lumbi.beat(&m, &mut bars)? { continue }
             // (What another key of the bar's opens takes the task view's place, and the keyboard is back where it was.)
-            if view.shows() && m.hwnd.is_invalid() && matches!(m.message, WM_START | WM_KEY | WM_NOTES_KEY | WM_SWITCH) {
+            if view.shows() && m.hwnd.is_invalid() && matches!(m.message, WM_START | WM_KEY | WM_NOTES_KEY | WM_SWITCH | WM_CHARMS) {
                 view.close(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+            }
+            if charms.shows() && m.hwnd.is_invalid() && matches!(m.message, WM_START | WM_KEY | WM_NOTES_KEY | WM_SWITCH | WM_VIEW) {
+                charms.close(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
             }
             lumbi.message(&m, &apps);
             if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == quit && quit != 0 {
@@ -2730,6 +2741,7 @@ fn run() -> Result<()> {
                 pull.end(&mut bars)?;
                 switcher.close(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
                 view.cut(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+                charms.cut(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
                 stale.extend(bars.iter().map(|b| b.screen.input().0 as isize));
                 icons.arrived();
                 // Windows may take the painting device away with a monitor.
@@ -2813,7 +2825,7 @@ fn run() -> Result<()> {
                 // Nothing has left for a while. With something still open, it is when that leaves.
                 _ = KillTimer(None, resting);
                 resting = 0;
-                if opened.is_none() && !view.shows() && sheet.is_none() && welcome.is_none() && scene.is_none() && latest.is_none() {
+                if opened.is_none() && !view.shows() && !charms.shows() && sheet.is_none() && welcome.is_none() && scene.is_none() && latest.is_none() {
                     let (begun, was) = (Instant::now(), timing.then(lumbak_platform::memory::heaps_have));
                     painter.rest();
                     let painted = begun.elapsed();
@@ -3271,6 +3283,20 @@ fn run() -> Result<()> {
                 view.turn(now, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == view.timer && view.timer != 0 {
                 view.tick(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+            } else if m.hwnd.is_invalid() && m.message == WM_CHARMS {
+                if !charms.shows() {
+                    // (As for the task view.)
+                    switcher.close(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+                    dismiss(&mut bars, &mut opened)?;
+                    bars.iter().for_each(|bar| ask(&mut wanted, &mut waiting, None, bar.screen.input(), None));
+                    rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
+                    if let Some(i) = opened.and_then(|(of, _)| bars.iter().position(|b| b.screen.input() == of)) {
+                        start_away(&mut bars, i, &mut opened, true)?;
+                    }
+                }
+                charms.turn(own_start(&chosen), &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
+            } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == charms.timer && charms.timer != 0 {
+                charms.end(&mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })?;
             } else if m.hwnd.is_invalid() && m.message == WM_SWITCH {
                 if let Some(ask) = lumbak_core::switch::Ask::of(m.wParam.0) {
                     let now = || wins::list_windows(&mut apps.keys).windows;
@@ -3621,6 +3647,9 @@ fn run() -> Result<()> {
             DispatchMessageW(&m);
             for e in EVENTS.take() {
                 // The window switcher, while it shows, has the pointer on its monitor; and the task view on all of them.
+                if charms.point(&e, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })? {
+                    continue;
+                }
                 if view.point(&e, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })? || switcher.point(&e, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons })? {
                     continue;
                 }

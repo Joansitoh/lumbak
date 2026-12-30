@@ -67,6 +67,26 @@ pub fn put(desks: Desks) {
     DESKS.set(desks);
 }
 
+/// `--fake-charms`: they come and go, and a made-up pointer goes down them.
+pub fn charms(bar: isize, r: RECT) {
+    std::thread::spawn(move || {
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        pause(3000);
+        post(WM_CHARMS);
+        pause(900);
+        for n in 0..=60 {
+            unsafe { _ = PostMessageW(Some(HWND(bar as _)), WM_MOUSEMOVE, WPARAM(0), LPARAM(((h * (34 + n / 2) / 100) as isize) << 16 | (w - 50) as isize)) };
+            pause(16);
+        }
+        pause(900);
+        for wait in [120, 1200, 1000] {
+            post(WM_CHARMS);
+            pause(wait);
+        }
+        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+    });
+}
+
 /// Over the bars' monitors, each with the window that takes its pointer.
 pub fn begin(bars: Vec<(isize, RECT)>) {
     std::thread::spawn(move || {

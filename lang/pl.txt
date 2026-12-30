@@ -1391,6 +1391,15 @@ Klawiszami Win + Tab
 All your windows at once, and your desktops.
 Wszystkie okna naraz i Twoje pulpity.
 
+Charms bar
+Pasek paneli funkcji
+
+Open with Win + C
+Otwieraj klawiszami Win + C
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Szukaj, Start, Urządzenia i Ustawienia przy prawej krawędzi, jak w Windows 8.
+
 lumbak's
 lumbak
 

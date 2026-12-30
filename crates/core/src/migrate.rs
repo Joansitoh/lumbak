@@ -114,7 +114,6 @@ pub enum Stays {
     Previews,
     OverFullScreen,
     NumberKeys,
-    Charms,
     SearchFolders,
     Sound,
     Language,
@@ -193,7 +192,6 @@ impl fmt::Display for Stays {
             Stays::Previews => "no previews",
             Stays::OverFullScreen => "coming over full-screen apps",
             Stays::NumberKeys => "Win and a number left to Windows",
-            Stays::Charms => "the charms bar",
             Stays::SearchFolders => "folders to search in",
             Stays::Sound => "the notifications' sound",
             Stays::Language => "that language",
@@ -464,7 +462,7 @@ fn options(old: &Fields, mut s: Settings, left: &mut Vec<(Stays, usize)>) -> Set
     leaves(Stays::Sound, !text("notifySound", "").is_empty());
     leaves(Stays::Previews, old.flag("previews", true) == Some(false));
     leaves(Stays::NumberKeys, old.flag("winNumbers", true) == Some(false));
-    leaves(Stays::Charms, on("charms", false));
+    s.charms = on("charms", false);
     leaves(Stays::SearchFolders, !old.items("searchFolders").is_empty());
     // ("pt" was Brazil's.)
     let language = text("lang", "auto");
@@ -882,6 +880,7 @@ mod tests {
             alt_tab_here: true,
             alt_tab_keys: false,
             alt_tab_docked: true,
+            charms: true,
             corners: 8,
             accent: Accent::Fixed([0xE0, 0x50, 0x8A]),
             pill_artist: false,
@@ -910,7 +909,7 @@ mod tests {
         let state = r#"{"pins":[{"app":"C:\\a.exe","name":"A"}],"layouts":{"m1":["C:\\a.exe"]},"startTileSizes":{"C:\\a.exe":"wide"},"widgetFloats":{"w":{"x":1}},"lyricsView":["m"]}"#;
         let left: Vec<Stays> = left_of(ALL_SET, state).iter().map(|(what, n)| { assert_eq!(*n, 1, "{what}"); *what }).collect();
         use Stays::*;
-        assert_eq!(left, [OverFullScreen, GlassColour, IconSize, Thickness, Magnifier, Alignment, StartKind, Sound, Previews, NumberKeys, Charms, SearchFolders, Widgets, IconPictures, IconEffects, AppNames, FolderLooks, MonitorOrders, TileSizes, Floats, Lyrics]);
+        assert_eq!(left, [OverFullScreen, GlassColour, IconSize, Thickness, Magnifier, Alignment, StartKind, Sound, Previews, NumberKeys, SearchFolders, Widgets, IconPictures, IconEffects, AppNames, FolderLooks, MonitorOrders, TileSizes, Floats, Lyrics]);
     }
 
     #[test]

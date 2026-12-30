@@ -1391,6 +1391,15 @@ Win + Tab ile
 All your windows at once, and your desktops.
 Tüm pencereleriniz ve masaüstleriniz bir arada.
 
+Charms bar
+Düğmeler çubuğu
+
+Open with Win + C
+Win + C ile aç
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Windows 8'deki gibi sağ kenarda Ara, Başlat, Aygıtlar ve Ayarlar.
+
 lumbak's
 lumbak'ınki
 

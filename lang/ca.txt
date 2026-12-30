@@ -1391,6 +1391,15 @@ Amb Win + Tab
 All your windows at once, and your desktops.
 Totes les finestres alhora, i els teus escriptoris.
 
+Charms bar
+Barra d'accessos
+
+Open with Win + C
+Obre amb Win + C
+
+Search, Start, Devices and Settings at the right edge, as in Windows 8.
+Cerca, Inici, Dispositius i Configuració a la vora dreta, com al Windows 8.
+
 lumbak's
 La de lumbak
 
