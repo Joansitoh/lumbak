@@ -7,7 +7,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### New
 
-- A macOS style, in Settings › Style, whole: a Dock with your apps and the recycle bin, whose icons grow under the pointer and hop while an app starts, and a menu bar at the top with the app in front and its menus (File, Edit, View…), your widgets, the tray and the clock.
+- A macOS style, in Settings › Style, whole: a Dock with your apps and the recycle bin, where you can drop files, whose icons grow under the pointer and hop while an app starts, and a menu bar at the top with the app in front and its menus (File, Edit, View…), your widgets, the tray and the clock.
 - In the macOS style, Start is a panel with your apps in groups, a magnifier opens a search in the middle of the screen, the quick settings are a control centre, and the clock opens the notifications with cards you choose. Alt+Tab, Win+Tab, the volume, new notifications and the settings window are as a Mac's too.
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
@@ -22,6 +22,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- A click on the calls widget takes you to the app of the call, with no panel in between. Its two buttons still mute the microphone and the sound.
 - Going on where you left off after a restart is quicker and puts everything back: your apps open several at a time, each window of an app goes to its place, not only one, and so do those of the apps that Windows opened by itself.
 - Alt+Tab, Win+Tab, the Start menu and every panel open and move quicker, and their corners are as round as you chose. Alt+Tab comes in nearly at its full size, and Win+Tab loses fewer frames as the windows fly to their places.
 - On a laptop whose screen changes its refresh rate by itself, lumbak's animations ask Windows for the full rate while they last.

@@ -55,7 +55,7 @@
 //!   --fake-lumbi-live       the same of a conversation by voice: what is said, answered and asked for is made up, with no microphone,
 //!                           no sound and no network (25 s). Needs --data.
 //!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
-//!                           more call, and its panel opens and shuts (some 15 s, and it ends by itself; see `talk::pretend`). In any
+//!                           more call, and its pill is clicked (some 15 s, and it ends by itself; see `talk::pretend`). In any
 //!                           trial no real call is looked at, and nothing is muted nor answered
 //!   --fake-switch           a trial of the window switcher, in the style the settings have (pictures, with none):
 //!                           made-up keys move it over the real windows, and none is brought (see `fake_switch::pretend`)
@@ -5142,12 +5142,12 @@ fn run() -> Result<()> {
                             Some(Hit::Clock) => !(shown == Some(Panel::Home) && was.is_some_and(|(of, _)| of == h)),
                             Some(Hit::Pill) => !noted && shown != Some(Panel::Home),
                             Some(Hit::System) => shown != Some(Panel::Quick),
-                            Some(Hit::Widget(widget)) => (widget != Widget::Load || chosen.load_history) && (widget != Widget::Talk || talks.on()) && shown != Some(Panel::Widget(widget)),
+                            Some(Hit::Widget(widget)) => (widget != Widget::Load || chosen.load_history) && widget != Widget::Talk && shown != Some(Panel::Widget(widget)),
                             _ => false,
                         };
                         let before = was.map(|(_, before)| before);
                         // (Nor before Task Manager, which comes to the front by itself: see `start_does`.)
-                        if let (Some(before), false) = (before, opens || matches!(hit, Some(Hit::Tasks | Hit::Bluetooth | Hit::Talk(_)))) {
+                        if let (Some(before), false) = (before, opens || matches!(hit, Some(Hit::Tasks | Hit::Bluetooth | Hit::Talk(_) | Hit::Widget(Widget::Talk)))) {
                             _ = SetForegroundWindow(before);
                         }
                         // A program's menu doesn't go away at a click on the bar, which takes no focus.
@@ -5254,15 +5254,15 @@ fn run() -> Result<()> {
                                     Widget::Load => bars[i].history(&painter, &loads.history)?,
                                     Widget::Ai => ais.opens(&mut bars[i], &painter)?,
                                     Widget::Devices => devices.opens(&mut bars[i], &painter)?,
-                                    Widget::Talk => talks.opens(&mut bars[i], &painter)?,
                                     Widget::Lumbi => lumbi.open(&mut bars[i], &painter)?,
-                                    Widget::Notes => {} // (it is one of the flyouts, above)
+                                    Widget::Talk | Widget::Notes => {} // (the one has none, and the other's is one of the flyouts, above)
                                 }
                                 bars[i].open(Some(Panel::Widget(widget)))?;
                                 if !trial {
                                     post(WM_KEYBOARD);
                                 }
                             }
+                            Some(Hit::Widget(Widget::Talk)) => talks.click(Key::App, &mut pins, None).done(&mut apps, &mind.held),
                             Some(Hit::Widget(widget)) if widget != Widget::Load || chosen.load_history => {}
                             // (A trial starts nothing and brings no window but its own.)
                             Some(Hit::App(n)) if trial && !apps.ours(i, n) => {

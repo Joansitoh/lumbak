@@ -5423,3 +5423,6 @@ Encerrar a sessão agora?
 
 Shut down the PC now?
 Desligar o PC agora?
+
+Move to the Recycle Bin
+Mover para a lixeira

@@ -5423,3 +5423,6 @@ Sign out now?
 
 Shut down the PC now?
 Выключить ПК сейчас?
+
+Move to the Recycle Bin
+Переместить в корзину

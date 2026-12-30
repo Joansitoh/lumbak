@@ -5423,3 +5423,6 @@ Wylogować się teraz?
 
 Shut down the PC now?
 Wyłączyć komputer teraz?
+
+Move to the Recycle Bin
+Przenieś do kosza

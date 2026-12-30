@@ -5424,3 +5424,6 @@ Sign out now?
 
 Shut down the PC now?
 PCを今すぐシャットダウンしますか？
+
+Move to the Recycle Bin
+ごみ箱に移動

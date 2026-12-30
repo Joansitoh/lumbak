@@ -1087,7 +1087,7 @@ impl Bar {
                 from + long / 2.0
             }
             Hit::Widget(widget) => half(row[widget.part() as usize]),
-            Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(talk::Key::Open) => self.head_button().map_or(0.0, |(_, b)| half(b)),
+            Hit::Tasks | Hit::Again | Hit::Bluetooth => self.head_button().map_or(0.0, |(_, b)| half(b)),
             Hit::Talk(key) => self.talk_foot(key).map_or(0.0, |at| self.pair(at).0),
             Hit::Home(Spot::Own) => self.own_place().map_or(0.0, half),
             Hit::Home(spot) => half(self.block_spot(spot).or_else(|| self.home_spot(spot)).unwrap_or(pill)),
@@ -1264,7 +1264,7 @@ impl Bar {
                 let (x, y) = self.pair((0.0, self.px(4.0)));
                 Shape { x: cell.x + x, y: cell.y + y, w: cell.w - 2.0 * x, h: cell.h - 2.0 * y, ..cell }
             }),
-            Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(talk::Key::Open) => match self.head_button() {
+            Hit::Tasks | Hit::Again | Hit::Bluetooth => match self.head_button() {
                 Some((widget, _)) if self.screen.edge != Edge::Top => self.panel_at(Panel::Widget(widget)),
                 Some((_, button)) => button,
                 None => apps,

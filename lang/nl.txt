@@ -5423,3 +5423,6 @@ Nu afmelden?
 
 Shut down the PC now?
 De pc nu afsluiten?
+
+Move to the Recycle Bin
+Naar de prullenbak verplaatsen

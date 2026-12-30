@@ -270,14 +270,13 @@ pub(super) struct Button {
     spins: bool,
 }
 
-/// Which button that is, and its sign: Task Manager, asking again, Windows' settings of the devices, or the call's app.
+/// Which button that is, and its sign: Task Manager, asking again, or Windows' settings of the devices.
 pub(super) fn button_of(widget: Widget) -> (Hit, &'static str) {
     match widget {
         Widget::Load => (Hit::Tasks, "\u{E9D9}"),
         Widget::Ai => (Hit::Again, "\u{E72C}"),
         Widget::Devices => (Hit::Bluetooth, "\u{E713}"),
-        Widget::Talk => (Hit::Talk(talk::Key::Open), "\u{E8A7}"),
-        Widget::Lumbi | Widget::Notes => (Hit::Widget(widget), ""), // (its panel has none: `head_button`)
+        Widget::Talk | Widget::Lumbi | Widget::Notes => (Hit::Widget(widget), ""), // (its panel has none, or it has no panel: `head_button`)
     }
 }
 
@@ -642,7 +641,6 @@ impl Bar {
                 continue;
             }
             match widget {
-                Widget::Talk if !apart => self.turn_talk(is)?,
                 Widget::Notes if !apart => self.turn_notes(is)?,
                 _ => {}
             }

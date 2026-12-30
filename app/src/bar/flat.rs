@@ -97,7 +97,7 @@ pub(super) struct Flat {
 }
 
 /// The panels that have a glass of their own on one bar.
-pub(super) const BOARDS: [Panel; 9] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices), Panel::Widget(Widget::Talk), Panel::Widget(Widget::Notes), Panel::Widget(Widget::Lumbi)];
+pub(super) const BOARDS: [Panel; 8] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices), Panel::Widget(Widget::Notes), Panel::Widget(Widget::Lumbi)];
 
 /// Start's mark, white and as it is under the pointer.
 enum Logo {

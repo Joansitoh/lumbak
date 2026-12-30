@@ -5423,3 +5423,6 @@ Uscire dalla sessione adesso?
 
 Shut down the PC now?
 Spegnere il PC adesso?
+
+Move to the Recycle Bin
+Sposta nel cestino

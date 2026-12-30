@@ -5423,3 +5423,6 @@ Se déconnecter maintenant ?
 
 Shut down the PC now?
 Arrêter le PC maintenant ?
+
+Move to the Recycle Bin
+Mettre à la corbeille

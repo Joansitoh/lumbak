@@ -5423,3 +5423,6 @@ Sign out now?
 
 Shut down the PC now?
 지금 PC를 종료할까요?
+
+Move to the Recycle Bin
+휴지통으로 이동

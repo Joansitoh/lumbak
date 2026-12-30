@@ -38,6 +38,7 @@ Start is an icon there, the first: a light plate with the mark chosen in the set
 **The line** goes after the last pinned app when another that is only open follows it: 1 wide and 44 high, in the gap there is. macOS parts the
 apps from the folders and the bin there, and since 10.14 from the recent ones: S [DOCK]. Another one is before **the recycle bin**, the last
 of the Dock whatever is pinned: full or empty as Explorer shows it, a click opens it, and its menu can empty it.
+Files and folders let go on it go to it, and Explorer's Ctrl+Z brings them back; Windows asks before one that no bin can hold.
 
 **Magnification** ([DOCK]: an option there too, with its size). Under the pointer an icon is 50 % bigger as it comes; the option goes from 20 to
 100 %. The curve is one bell of half a cosine, 2.6 icons to each side (**G**: read by eye in pictures of it grown), and each icon is pushed aside by what
@@ -141,7 +142,6 @@ To see it: `--trial --data <folder> --fake-dock` with `look = "macos"` in the fo
 
 - The menus a program has of its own: see above.
 - Minimised windows in the Dock: Windows' stay with their app.
-- Files dropped on the bin.
 - The window that goes into the Dock as it is minimised: Windows draws that.
 - Light glass with dark words: ours is dark in all our looks, over anything.
 - A number for the badge as sharp as its icon when it has grown: it is made bigger with it.

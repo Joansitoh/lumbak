@@ -5423,3 +5423,6 @@ Jetzt abmelden?
 
 Shut down the PC now?
 Den PC jetzt herunterfahren?
+
+Move to the Recycle Bin
+In den Papierkorb verschieben

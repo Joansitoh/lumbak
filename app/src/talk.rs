@@ -6,7 +6,7 @@
 use crate::bar::talk::{Call, Key, Rings};
 use crate::bar::Bar;
 use crate::switch::Room;
-use lumbak_compose::{PAINTS, Painter, Result};
+use lumbak_compose::{PAINTS, Result};
 use lumbak_core::settings::{Settings, Widget};
 use lumbak_core::sounds::Sound;
 use lumbak_core::state::State;
@@ -20,7 +20,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, PostThreadMessageW, SetTimer, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, PostThreadMessageW, SetTimer, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT};
 
 /// The longest name of who calls, in characters.
 const WHO: usize = 80;
@@ -174,24 +174,12 @@ impl Talks {
         !same
     }
 
-    /// There is a call for the panel to tell of. (Of one that only rings, its keys are all there is.)
-    pub fn on(&self) -> bool {
-        self.call.is_some()
-    }
-
-    /// The panel is to open on that bar.
-    pub fn opens(&self, bar: &mut Bar, painter: &Painter) -> Result<()> {
-        (self.tell)(); // (its time goes on from now on)
-        self.call.as_ref().map_or(Ok(()), |call| bar.talk_lines(painter, call))
-    }
-
     /// What that is called, for who rests on it.
     pub fn name(&self, key: Key) -> String {
         let say = crate::say::<&'static str>;
         let muted = |what| self.call.as_ref().is_some_and(|call| call.is_muted(what));
         match key {
             Key::App => self.call.as_ref().map(|call| call.name.clone()).unwrap_or_default(),
-            Key::Open => say("Open", "Abrir").to_string(),
             Key::Microphone if muted(What::Microphone) => say("Unmute microphone", "Activar micrófono").to_string(),
             Key::Microphone => say("Mute microphone", "Silenciar micrófono").to_string(),
             Key::Sound if muted(What::Sound) => say("Unmute sound", "Activar sonido").to_string(),
@@ -204,7 +192,9 @@ impl Talks {
     /// It was clicked. What is left for the loop to do.
     pub fn click(&mut self, key: Key, pins: &mut State, keep: Option<&Path>) -> Does {
         let does = match key {
-            Key::App | Key::Open => self.call.as_ref().map_or(Does::Nothing, |call| Does::Bring(call.app.clone())),
+            // (With nobody but who calls, the pill is theirs.)
+            Key::App if self.call.is_none() && self.rings.is_some() => return self.click(Key::Caller, pins, keep),
+            Key::App => self.call.as_ref().map_or(Does::Nothing, |call| Does::Bring(call.app.clone())),
             Key::Microphone | Key::Sound => {
                 self.mute(if key == Key::Sound { What::Sound } else { What::Microphone }, pins, keep);
                 Does::Nothing
@@ -323,8 +313,8 @@ fn made_up_ring(id: u32, who: &str, buttons: &[(&str, Tone)]) -> Rings {
 enum Posts {
     Nothing,
     Click(Key),
-    Panel,
-    Esc,
+    /// The pill, where it has no key.
+    Pill,
     /// The pointer goes to the pill, or away.
     Over(bool),
 }
@@ -334,7 +324,7 @@ type Step = (&'static str, fn(&mut Talks), Posts, u64);
 const YES_NO: [(&str, Tone); 2] = [("Decline", Tone::Bad), ("Answer", Tone::Good)];
 
 /// The trial: what happens, what is done, and ms to the next. (18 s in all.)
-const RUN: [Step; 18] = [
+const RUN: [Step; 17] = [
     ("nothing", |_| {}, Posts::Nothing, 700),
     ("somebody calls", |t| t.ring(Some(made_up_ring(1, "Somebody made up", &YES_NO))), Posts::Nothing, 1500),
     ("it is answered", |_| {}, Posts::Click(Key::Button(1)), 150),
@@ -350,8 +340,7 @@ const RUN: [Step; 18] = [
     ("that one is declined", |_| {}, Posts::Click(Key::Button(0)), 900),
     ("another, whose toast doesn't say which is which", |t| t.ring(Some(made_up_ring(3, "Another", &[("Answer", Tone::Plain), ("Not now", Tone::Plain)]))), Posts::Nothing, 1500),
     ("it hangs up", |t| t.ring(None), Posts::Nothing, 800),
-    ("the panel", |t| t.call = Some(made_up(3_598)), Posts::Panel, 2200),
-    ("it shuts", |_| {}, Posts::Esc, 500),
+    ("a long one, and its pill is clicked", |t| t.call = Some(made_up(3_598)), Posts::Pill, 2700),
     ("the call ends", |t| t.call = None, Posts::Nothing, 900),
 ];
 
@@ -370,12 +359,11 @@ impl Talks {
         match *posts {
             Posts::Nothing => {}
             Posts::Click(key) => bar.talk_foot(key).into_iter().for_each(click),
-            Posts::Panel => click(bar.talk_blank()),
+            Posts::Pill => click(bar.talk_blank()),
             Posts::Over(on) => {
                 let (x, y) = if on { bar.talk_foot(Key::App).unwrap_or_default() } else { (0.0, 0.0) };
                 post(WM_MOUSEMOVE, 0, (y as isize) << 16 | x as isize);
             }
-            Posts::Esc => post(WM_KEYDOWN, 0x1B, 0),
         }
         Ok(())
     }

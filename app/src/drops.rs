@@ -2,13 +2,14 @@
 //! pinned where it is let go. While it is over a bar there is a place for it among the apps ([`state::COMING`]), which
 //! goes along as an app in the hand does (`hand.rs`, `bar/arrange.rs`): an empty one. And anything at all, held over an
 //! open app, brings its window, to be let go there; or, if it has several, their previews, and held over one of those, that one.
-//! Over the Start button (or the main pill, if that opens it) what can be pinned is for the Start menu, and a label says so.
+//! Over the Start button (or the main pill, if that opens it) what can be pinned is for the Start menu, and a label says so. Files let go on
+//! the Dock's recycle bin go to it.
 //!
 //! OLE's calls (`lumbak_platform::drops`) come with the other program waiting: they leave a word, and the loop does the rest.
 use super::*;
 use hand::Room;
 use lumbak_core::state::COMING;
-use lumbak_platform::drops::{Accepts, Drag, accept as hear_of, keys, refuse};
+use lumbak_platform::drops::{Accepts, Drag, accept as hear_of, keys, refuse, to_bin};
 use std::path::Path;
 
 /// How long something is held over an open app, or over the preview of a window, before that window comes, ms.
@@ -61,6 +62,8 @@ pub struct Drops {
     landing: bool,
     /// It is over the Start button, or was let go there: it is pinned to the Start menu, and the bar makes no room.
     to_start: bool,
+    /// It is files, over the recycle bin.
+    to_bin: bool,
     /// What it is over, on the bar with that window; the timer that waits for what comes of it (0: none); and whether a window
     /// came: from then on what is dragged is for the window, and the bar takes none of it while it stays there.
     over: Option<(isize, On)>,
@@ -86,8 +89,24 @@ impl Drops {
         let corner = room.bars[i].screen.rect;
         let here = |x: i32, y: i32| ((x - corner.left) as f32, (y - corner.top) as f32);
         match drag {
-            Drag::Over { x, y, pins } => {
+            Drag::Over { x, y, pins, files } => {
                 let at = here(x, y);
+                let bin = room.bars[i].bin_under(at, self.to_bin).filter(|_| files);
+                if let Some(on) = bin {
+                    if !std::mem::replace(&mut self.to_bin, true) {
+                        self.to_start = false;
+                        self.hold(None);
+                        to_bin(true);
+                        room.bars[i].let_go()?;
+                        close(room)?;
+                        // (Without that place, it is another number.)
+                        let on = room.bars[i].bin_under(at, true).unwrap_or(on);
+                        room.bars[i].point(Some(at))?;
+                        room.bars[i].peek(room.engine, room.painter, Some((on, say("Move to the Recycle Bin", "Mover a la papelera de reciclaje"))), &[])?;
+                    }
+                    return Ok(());
+                }
+                self.off_bin();
                 if let Some(on) = self.for_start(room, i, at).filter(|_| pins) {
                     if !std::mem::replace(&mut self.to_start, true) {
                         self.hold(None);
@@ -124,13 +143,24 @@ impl Drops {
                 room.bars[i].point(Some(at))
             }
             Drag::Leave => {
-                if std::mem::take(&mut self.to_start) {
+                if self.off_bin() | std::mem::take(&mut self.to_start) {
                     room.bars[i].peek(room.engine, room.painter, None, &[])?;
                 }
                 self.hold(room.bars[i].peeked().map(|_| (window, On::Away)));
                 room.bars[i].let_go()?;
                 close(room)?;
                 room.bars[i].point(None)
+            }
+            // (Only if it is still there: it may have gone from over it since that was said.)
+            Drag::Bin { x, y, files } => {
+                if room.bars[i].bin_under(here(x, y), true).is_some() {
+                    bin(files, room.trial);
+                }
+                self.hear(Word::Drag(window, Drag::Leave), room)
+            }
+            // (Let go before Windows had heard that it was over it.)
+            Drag::Drop { x, y, things } if room.bars[i].bin_under(here(x, y), self.to_bin).is_some() && things.iter().all(|t| Path::new(t).is_absolute()) => {
+                self.hear(Word::Drag(window, Drag::Bin { x, y, files: things }), room)
             }
             // (Let go before Windows had heard that it couldn't be.)
             Drag::Drop { x, y, .. } if self.came || { let at = here(x, y); matches!(room.bars[i].hit(at.0, at.1), Some(Hit::Peek(_))) } => self.hear(Word::Drag(window, Drag::Leave), room),
@@ -149,6 +179,12 @@ impl Drops {
                 room.bars[i].point(None)
             }
         }
+    }
+
+    /// It is over the bin no more. Whether it was.
+    fn off_bin(&mut self) -> bool {
+        to_bin(false);
+        std::mem::take(&mut self.to_bin)
     }
 
     /// What opens the Start menu there, if that is ours.
@@ -237,6 +273,20 @@ impl Drops {
     }
 }
 
+/// Those files go to the recycle bin, on a thread of their own: Windows may have something to ask. (None does in a trial.)
+fn bin(files: Vec<String>, trial: bool) {
+    if trial || cfg!(test) {
+        #[cfg(test)]
+        tests::BINNED.set(tests::BINNED.get() + files.len());
+        return eprintln!("would move {} to the bin", files.len());
+    }
+    std::thread::spawn(move || {
+        if let Err(e) = lumbak_platform::bin::put(&files) {
+            eprintln!("lumbak: not all went to the bin: {}", e.code());
+        }
+    });
+}
+
 /// There is a place on every bar for what is at that point of bar `i`, the nearest one to it there.
 /// What is under what is dragged, for it to wait for: an app, or its window if that has a button.
 fn under(bar: &Bar, at: (f32, f32), pins: bool) -> Option<On> {
@@ -297,7 +347,7 @@ fn play(bar: isize, corner: RECT, dir: &Path) {
             let t = k as f32 / 40.0;
             let t = t * t * (3.0 - 2.0 * t);
             let (x, y) = there((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t));
-            leave_word(Word::Drag(bar, Drag::Over { x, y, pins }));
+            leave_word(Word::Drag(bar, Drag::Over { x, y, pins, files: true }));
             wait(12);
         }
         wait(700);
@@ -366,7 +416,10 @@ mod tests {
 
     impl Table {
         fn new(look: Look, position: Edge, many: usize) -> Result<Table> {
-            let chosen = Settings { look, position, ..Settings::default() };
+            Table::of(Settings { look, position, ..Settings::default() }, many)
+        }
+
+        fn of(chosen: Settings, many: usize) -> Result<Table> {
             let pins = State { pins: (0..many).map(|n| format!(r"C:\Made up\{n}.exe")).collect(), ..State::default() };
             let mut table = Table { trial: Trial::with(chosen.clone())?, apps: Apps::default(), pins, chosen, drops: Drops::default() };
             table.with(|_, room| room.refold())?;
@@ -386,7 +439,7 @@ mod tests {
         /// It is held at that point of the bar. (The first move makes room, which may move the rest.)
         fn hold(&mut self, at: (f32, f32), pins: bool) -> Result<()> {
             let (x, y) = self.point(at);
-            (0..4).try_for_each(|_| self.drag(Drag::Over { x, y, pins }))
+            (0..4).try_for_each(|_| self.drag(Drag::Over { x, y, pins, files: true }))
         }
 
         fn point(&self, at: (f32, f32)) -> (i32, i32) {
@@ -466,6 +519,46 @@ mod tests {
             assert_eq!(t.pins.pins, t.apps.list.iter().map(|b| b.app.clone()).collect::<Vec<_>>(), "{what}");
             Ok(())
         });
+    }
+
+    thread_local! {
+        pub static BINNED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Files over the Dock's bin are for it, and no place is made; only if they are let go there do they go to it. What is no file is not for it.
+    #[test]
+    fn files_let_go_on_the_docks_bin_go_to_it_and_nowhere_else() -> Result<()> {
+        for edge in [Edge::Bottom, Edge::Left, Edge::Right] {
+            BINNED.set(0);
+            let mut t = Table::of(lumbak_core::mac::dress(&Settings { look: Look::Macos, position: edge, ..Settings::default() }, lumbak_core::mac::Strip::Dock), 4)?;
+            t.apps.bin = true;
+            t.with(|_, room| room.refold())?;
+            let (bin, first) = (*t.apps_at().last().unwrap(), t.apps_at()[1]);
+            assert!(t.trial.bar.bin_under(bin, false).is_some() && t.trial.bar.bin_under(first, false).is_none());
+            let files = || vec![NEW.to_string(), r"C:\Made up\notes.txt".into()];
+            // Along the Dock a place opens; over the bin it closes, and the bin is still under it. Too many to be pinned are for it too.
+            for pins in [true, false] {
+                t.hold(first, pins)?;
+                assert_eq!(t.gap().is_some(), pins, "{edge:?}");
+                // (With the place, it is a bit further.)
+                let now = *t.apps_at().last().unwrap();
+                t.hold(now, pins)?;
+                assert!(t.gap().is_none() && t.drops.to_bin, "{edge:?}");
+            }
+            // It went on to an app before it was let go: nothing goes to the bin.
+            let (x, y) = t.point(first);
+            t.drag(Drag::Bin { x, y, files: files() })?;
+            assert_eq!((BINNED.get(), t.drops.to_bin), (0, false), "{edge:?}");
+            t.hold(bin, true)?;
+            let (x, y) = t.point(bin);
+            t.drag(Drag::Bin { x, y, files: files() })?;
+            assert_eq!((BINNED.get(), t.drops.to_bin, t.drops.landing), (2, false, false), "{edge:?}");
+            assert_eq!(t.pins.pins.len(), 4);
+            // An app of Start's is no file.
+            (0..3).try_for_each(|_| t.drag(Drag::Over { x, y, pins: true, files: false }))?;
+            assert!(!t.drops.to_bin, "{edge:?}");
+        }
+        Ok(())
     }
 
     /// With Start's button after the apps, what is let go past them is pinned after the last one, before the button.

@@ -5423,3 +5423,6 @@ Oturum şimdi kapatılsın mı?
 
 Shut down the PC now?
 Bilgisayar şimdi kapatılsın mı?
+
+Move to the Recycle Bin
+Geri Dönüşüm Kutusu'na taşı

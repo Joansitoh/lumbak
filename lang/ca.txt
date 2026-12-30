@@ -5423,3 +5423,6 @@ Vols tancar la sessió ara?
 
 Shut down the PC now?
 Vols apagar el PC ara?
+
+Move to the Recycle Bin
+Mou a la paperera de reciclatge

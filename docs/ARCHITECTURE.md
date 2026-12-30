@@ -49,7 +49,7 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Load | Processor, memory, graphics card and its memory, disk (each of 100, with a ring if asked), network down and up (a rate): those chosen | Grows into its history (below), or Task Manager | A widget: it can be turned off. Right click: its menu (below). Read every 2 s on its own thread, and not while every bar is out of the way or nobody is at the screen. A change paints nothing |
 | AI usage | For up to four of the providers the user added, by its logo, the limit most used or the money left, as a number or with a ring | Grows into its panel: all of them, whose each is, and all its limits, in pages (below) | A widget, off to begin with. Asked every 5 min, one short thread for all |
 | Peripherals | The device with least battery, or up to four, by what it is and its number; red when it is low, a bolt while it charges | Grows into its panel: all of them by their names, each with its bar, and a button for Windows' settings | A widget, off to begin with. Asked every 2 min while a bar is seen |
-| Calls | Only during a call: its app, a key for the microphone and one for the sound, red when they are muted; with the pointer on it, how long it has lasted; and a green line around the icon, of its shape, while the user is heard in Discord. While somebody calls: their app, their name and the toast's own answers | The app: brings its window. A key: mutes, or answers. The rest: grows into its panel (below) | A widget, off to begin with. Heard from Windows; only Discord is asked, for its own two keys (below); that the user is heard, or in no call any more, is known by its picture in the tray (`core::talk::says`) |
+| Calls | Only during a call: its app, a key for the microphone and one for the sound, red when they are muted; with the pointer on it, how long it has lasted; and a green line around the icon, of its shape, while the user is heard in Discord. While somebody calls: their app, their name and the toast's own answers | A key: mutes, or answers. All the rest: brings the app's window. It has no panel | A widget, off to begin with. Heard from Windows; only Discord is asked, for its own two keys (below); that the user is heard, or in no call any more, is known by its picture in the tray (`core::talk::says`) |
 | The pill | One thing at a time, the most pressing, and at its end the notifications there are (below) | Grows into its panel | Wheel: volume. A notification that comes makes it grow into a card (below) |
 | Start | Windows' mark, first in the apps' island (none with Start in the pill) | The Start menu grows out of it (below), or goes back; or Windows' own opens | The Windows key, while we are the taskbar. Lit as under the pointer while its menu is open |
 | Apps | Pins, and the open apps, the new ones last; a dot for each window up to three, a line for the one in front. A badge with how much waits to be read, how far something is, and a light while one asks for the user (below). Dragged to another place, or together into a folder (below) | Starts, brings, goes to its next window, or minimises; a folder opens | Right click: the app's own menu (below). Resting on one: its name, then live pictures of its windows; resting on a picture: that window whole; a picture dragged out: that window goes there. Win+number. Wheel: how loud the app is, on the pill |
@@ -848,13 +848,13 @@ decides what one is, `app/src/talk.rs` keeps it and `app/src/bar/widget/talk.rs`
   the thread below, which waits a second for a Discord that hangs; without a call of Discord's there is no client of UI Automation.
 - *How long it has lasted* is out only with the pointer on the pill (`Settings::talk_time`: always). It comes between the icon and the keys, and the pill is longer by
   one end: the icon goes that way, or the keys do if the pointer is on the icon or the screen ends there. So what is under the pointer stays, and only the
-  pills on that side make room (`order::stretch`). In a row with no room for it, it is only in the panel.
+  pills on that side make room (`order::stretch`). In a row with no room for it, it doesn't come.
 - *Nothing stays muted because of lumbak.* What it mutes is written down before it is done (`talk_muted` in `state.toml`: which of the two, and the app's
   key, no more), and given back when the call ends, the widget is turned off or lumbak ends. What couldn't be (the program was cut, the app had closed) is given
   back at the next start, with the widget on or off, as soon as that app has a session again. What was muted in the mixer is left as it was.
 - *On what*: a thread of its own (`Follow`) that is there only while the widget is on or something is still to be given back, and sleeps until Windows calls
   back. With no call it follows the microphones' lists of sessions; the outputs, only during one, or with a sound still to be given back. The time is a timer of the loop, once a second
-  and only while the time can be seen: always there, with the pointer on the pill, or in the open panel.
+  and only while the time can be seen: always there, or with the pointer on the pill.
 - *Who calls* is a notification that says it is an incoming call (`Extra::rings`): its own buttons, pressed as in any other. Two of them,
   one said to be good and the other bad, are the green key and the red one; else they are told in the notification's own words. An app that rings
   without such a notification can't be seen. It goes with its notification, or after 2 min.
@@ -1309,6 +1309,9 @@ a shortcut, a document, a folder or an app dragged from Start, up to 16 at once.
   nothing there ("no drop") until the pointer goes on. What could be pinned is over an app only in its middle (0.28 of a slot around it, as for
   a folder), which then doesn't give way: beside it, it is on its way to a place. Not over a folder, nor with Windows' Start in front, which would
   have to be closed by an Escape that ends the drag too.
+- *Files over the Dock's recycle bin* are for it: the place closes, a label says so and the pointer is Windows' for moving. Let go there, and if they are
+  still over it when the loop hears, the shell takes them to the bin on a thread of their own (`platform::bin::put`), however many they are. The source is told that
+  nothing moved, or it would delete them itself. A drive, and what is in a bin already, are refused. A trial only says how many.
 - *OLE's calls only leave a word* (`WM_DROP`): the other program waits in them. What was let go is looked at on a worker (is it there,
   what does the shortcut say), and the place stays until that answers.
 - *What is dropped is data.* A path is never opened nor started, a shortcut is only read, and the source is never told that its file was

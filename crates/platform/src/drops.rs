@@ -1,7 +1,8 @@
 //! What is dragged over a window of ours and let go there, from any program: an OLE drop target that only says what happens
 //! (from v1's `shell/dragdrop.rs`), and what the bar pins for each thing dropped.
 //!
-//! What is dropped is data. A path is looked at, and a shortcut read: nothing here opens, starts, moves or deletes any.
+//! What is dropped is data. A path is looked at, and a shortcut read: nothing here opens, starts, moves or deletes any. (What is let go
+//! on the bin is `bin::put`'s.)
 use crate::programs;
 use crate::wins::{self, APPS, canonical_app, program_of, same_key, same_program};
 use std::cell::{Cell, RefCell};
@@ -9,7 +10,7 @@ use std::path::Path;
 use windows::Win32::Foundation::{HWND, POINTL};
 use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC, IDataObject, TYMED_HGLOBAL};
 use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
-use windows::Win32::System::Ole::{CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, OleInitialize, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop};
+use windows::Win32::System::Ole::{CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, DROPEFFECT_NONE, IDropTarget, IDropTarget_Impl, OleInitialize, RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop};
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP, IShellItemArray, SHCreateShellItemArrayFromDataObject, SIGDN_DESKTOPABSOLUTEPARSING};
 use windows::core::{Ref, Result, implement, w};
@@ -22,16 +23,19 @@ const APPS_FOLDER: &str = "::{4234d49b-0245-4df3-b780-3893943456e1}\\";
 /// What a drag does over a window. Points are the screen's px.
 #[derive(Debug, PartialEq)]
 pub enum Drag {
-    /// It is there. `pins`: all of it can be pinned.
-    Over { x: i32, y: i32, pins: bool },
+    /// It is there. `pins`: all of it can be pinned. `files`: it is files, that a bin takes.
+    Over { x: i32, y: i32, pins: bool, files: bool },
     /// It went, or was let go with nothing to pin.
     Leave,
     /// It was let go there: files' paths, and apps as `shell:AppsFolder\...`. For [`keys`].
     Drop { x: i32, y: i32, things: Vec<String> },
+    /// The same while it was over the bin ([`to_bin`]): all the files, however many.
+    Bin { x: i32, y: i32, files: Vec<String> },
 }
 
 thread_local! {
     static REFUSED: Cell<bool> = const { Cell::new(false) };
+    static BINS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Until told otherwise, or something else is dragged, nothing can be let go where the pointer is: Windows shows so. Said on
@@ -40,12 +44,20 @@ pub fn refuse(yes: bool) {
     REFUSED.set(yes);
 }
 
+/// Until told otherwise, or something else is dragged, the pointer is over a bin: files can be let go there, and Windows shows that they
+/// move. On that thread too.
+pub fn to_bin(yes: bool) {
+    BINS.set(yes);
+}
+
 #[implement(IDropTarget)]
 struct Target {
     window: HWND,
     on: fn(HWND, Drag),
     /// What the drag over it brings, if all of it can be pinned.
     things: RefCell<Vec<String>>,
+    /// It brings files.
+    files: Cell<bool>,
     /// Where it was last said to be: OLE says it over and over with the pointer still.
     at: Cell<Option<(i32, i32)>>,
 }
@@ -55,14 +67,23 @@ impl Target {
     fn answer(&self, effect: *mut DROPEFFECT) {
         // SAFETY: OLE gives a place for the answer with what is allowed in it, for the length of the call.
         if let Some(effect) = unsafe { effect.as_mut() } {
-            let ways = if self.things.borrow().is_empty() || REFUSED.get() { &[][..] } else { &[DROPEFFECT_LINK, DROPEFFECT_COPY] };
+            let ways = match () {
+                () if REFUSED.get() => &[][..],
+                () if self.bins() => &[DROPEFFECT_MOVE, DROPEFFECT_COPY, DROPEFFECT_LINK],
+                () if self.things.borrow().is_empty() => &[],
+                () => &[DROPEFFECT_LINK, DROPEFFECT_COPY],
+            };
             *effect = ways.iter().copied().find(|way| effect.contains(*way)).unwrap_or(DROPEFFECT_NONE);
         }
     }
 
+    fn bins(&self) -> bool {
+        BINS.get() && self.files.get()
+    }
+
     fn over(&self, at: &POINTL) {
         if self.at.replace(Some((at.x, at.y))) != Some((at.x, at.y)) {
-            (self.on)(self.window, Drag::Over { x: at.x, y: at.y, pins: !self.things.borrow().is_empty() });
+            (self.on)(self.window, Drag::Over { x: at.x, y: at.y, pins: !self.things.borrow().is_empty(), files: self.files.get() });
         }
     }
 }
@@ -70,8 +91,10 @@ impl Target {
 impl IDropTarget_Impl for Target_Impl {
     fn DragEnter(&self, data: Ref<'_, IDataObject>, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         self.things.replace(data.as_ref().map(things).filter(|all| all.iter().all(|one| pinnable(one))).unwrap_or_default());
+        self.files.set(data.as_ref().is_some_and(|data| unsafe { data.QueryGetData(&format(CF_HDROP.0)) }.is_ok()));
         self.at.set(None);
         refuse(false);
+        to_bin(false);
         self.answer(effect);
         self.over(at);
         Ok(())
@@ -89,9 +112,16 @@ impl IDropTarget_Impl for Target_Impl {
         Ok(())
     }
 
-    fn Drop(&self, _: Ref<'_, IDataObject>, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+    fn Drop(&self, data: Ref<'_, IDataObject>, _: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         self.answer(effect);
         let things = self.things.take();
+        if self.bins() && !REFUSED.get() {
+            // SAFETY: as in `answer`. (It is we who move them: a source told so would delete them itself.)
+            unsafe { effect.as_mut() }.into_iter().for_each(|effect| *effect = DROPEFFECT_NONE);
+            let files = data.as_ref().map(|data| files(data, u32::MAX)).unwrap_or_default();
+            (self.on)(self.window, Drag::Bin { x: at.x, y: at.y, files });
+            return Ok(());
+        }
         (self.on)(self.window, if things.is_empty() { Drag::Leave } else { Drag::Drop { x: at.x, y: at.y, things } });
         Ok(())
     }
@@ -110,7 +140,7 @@ impl Drop for Accepts {
 /// other program waiting: it must only leave word. The thread is the window's, with a loop of messages, and its COM an
 /// apartment, as OLE wants it and as the shell's objects do.
 pub fn accept(window: HWND, on: fn(HWND, Drag)) -> Result<Accepts> {
-    let target: IDropTarget = Target { window, on, things: RefCell::default(), at: Cell::new(None) }.into();
+    let target: IDropTarget = Target { window, on, things: RefCell::default(), files: Cell::new(false), at: Cell::new(None) }.into();
     unsafe {
         OleInitialize(None)?; // (nothing where it is up already)
         RegisterDragDrop(window, &target)?;
@@ -118,25 +148,29 @@ pub fn accept(window: HWND, on: fn(HWND, Drag)) -> Result<Accepts> {
     Ok(Accepts(window))
 }
 
+fn format(kind: u16) -> FORMATETC {
+    FORMATETC { cfFormat: kind, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 }
+}
+
 /// What is dragged, by name: files' paths, or items of the shell with no file. Nothing for the rest (text, a picture of a
 /// page), nor for more than [`MOST`].
 fn things(data: &IDataObject) -> Vec<String> {
-    let format = |kind: u16| FORMATETC { cfFormat: kind, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
     // (Asked first if it is there: some programs make what is asked of them, and take their time.)
     let has = |kind| unsafe { data.QueryGetData(&format(kind)) }.is_ok();
     if has(CF_HDROP.0) {
-        return files(data, &format(CF_HDROP.0));
+        return files(data, MOST);
     }
     if has(unsafe { RegisterClipboardFormatW(w!("Shell IDList Array")) } as u16) { items(data).unwrap_or_default() } else { Vec::new() }
 }
 
-fn files(data: &IDataObject, format: &FORMATETC) -> Vec<String> {
+/// The files' paths; none if there are more than `most`.
+fn files(data: &IDataObject, most: u32) -> Vec<String> {
     let mut all = Vec::new();
     unsafe {
-        let Ok(mut medium) = data.GetData(format) else { return all };
+        let Ok(mut medium) = data.GetData(&format(CF_HDROP.0)) else { return all };
         let list = HDROP(medium.u.hGlobal.0);
         let count = DragQueryFileW(list, u32::MAX, None);
-        for n in (0..count).take_while(|_| count <= MOST) {
+        for n in (0..count).take_while(|_| count <= most) {
             let mut path = vec![0; DragQueryFileW(list, n, None) as usize + 1];
             let long = DragQueryFileW(list, n, Some(&mut path)) as usize;
             all.push(String::from_utf16_lossy(&path[..long]));
@@ -266,7 +300,7 @@ mod tests {
 
     /// What is heard of a drag that comes at 5, 5 and is let go at 6, 5, and the pointer Windows is told to show.
     fn play(data: &IDataObject, allowed: DROPEFFECT) -> (Vec<Drag>, DROPEFFECT) {
-        let target: IDropTarget = Target { window: HWND::default(), on: |_, drag| HEARD.with_borrow_mut(|all| all.push(drag)), things: RefCell::default(), at: Cell::new(None) }.into();
+        let target: IDropTarget = Target { window: HWND::default(), on: |_, drag| HEARD.with_borrow_mut(|all| all.push(drag)), things: RefCell::default(), files: Cell::new(false), at: Cell::new(None) }.into();
         let (keys, from, to) = (MODIFIERKEYS_FLAGS(0), POINTL { x: 5, y: 5 }, POINTL { x: 6, y: 5 });
         let mut effect = allowed;
         unsafe {
@@ -286,7 +320,7 @@ mod tests {
         unsafe { OleInitialize(None) }.unwrap();
         let (dir, files) = made("program", &["tool.exe"]);
         let (heard, shown) = play(&dragged(&files), ALL);
-        assert_eq!((&heard[..], shown), (&[Drag::Over { x: 5, y: 5, pins: true }, Drag::Drop { x: 6, y: 5, things: files.clone() }][..], DROPEFFECT_LINK));
+        assert_eq!((&heard[..], shown), (&[Drag::Over { x: 5, y: 5, pins: true, files: true }, Drag::Drop { x: 6, y: 5, things: files.clone() }][..], DROPEFFECT_LINK));
         assert!(Path::new(&files[0]).is_file());
         _ = fs::remove_dir_all(dir);
     }
@@ -305,7 +339,7 @@ mod tests {
         unsafe { OleInitialize(None) }.unwrap();
         let (dir, files) = made("refused", &["tool.exe"]);
         let data = dragged(&files);
-        let target: IDropTarget = Target { window: HWND::default(), on: |_, _| (), things: RefCell::default(), at: Cell::new(None) }.into();
+        let target: IDropTarget = Target { window: HWND::default(), on: |_, _| (), things: RefCell::default(), files: Cell::new(false), at: Cell::new(None) }.into();
         let (keys, at) = (MODIFIERKEYS_FLAGS(0), POINTL { x: 5, y: 5 });
         let over = || {
             let mut effect = ALL;
@@ -324,6 +358,32 @@ mod tests {
         _ = fs::remove_dir_all(dir);
     }
 
+    /// Over the bin files move, however many, and it is all of them that are told; but the source hears that nothing did, for it would delete
+    /// them itself. Nothing is done to them here.
+    #[test]
+    fn files_let_go_on_the_bin_are_all_told_and_stay_where_they_are() {
+        unsafe { OleInitialize(None) }.unwrap();
+        let names: Vec<String> = (0..=MOST).map(|n| format!("{n}.txt")).collect();
+        let (dir, files) = made("bin", &names.iter().map(|n| &n[..]).collect::<Vec<_>>());
+        let data = dragged(&files);
+        let target: IDropTarget = Target { window: HWND::default(), on: |_, drag| HEARD.with_borrow_mut(|all| all.push(drag)), things: RefCell::default(), files: Cell::new(false), at: Cell::new(None) }.into();
+        let (keys, at) = (MODIFIERKEYS_FLAGS(0), POINTL { x: 5, y: 5 });
+        let mut effect = ALL;
+        unsafe { target.DragEnter(&data, keys, at, &mut effect) }.unwrap();
+        assert_eq!(effect, DROPEFFECT_NONE);
+        to_bin(true);
+        effect = ALL;
+        unsafe { target.DragOver(keys, at, &mut effect) }.unwrap();
+        assert_eq!(effect, DROPEFFECT_MOVE);
+        effect = ALL;
+        unsafe { target.Drop(&data, keys, at, &mut effect) }.unwrap();
+        assert_eq!(effect, DROPEFFECT_NONE);
+        assert_eq!(HEARD.take().pop(), Some(Drag::Bin { x: 5, y: 5, files: files.clone() }));
+        assert!(files.iter().all(|file| Path::new(file).is_file()));
+        to_bin(false);
+        _ = fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn a_document_is_pinned_as_a_program_is_and_a_whole_folder_of_them_is_not() {
         unsafe { OleInitialize(None) }.unwrap();
@@ -333,7 +393,7 @@ mod tests {
         }
         let many: Vec<String> = (0..=MOST).map(|n| format!("{}{n}.txt", files[1])).collect();
         many.iter().for_each(|file| fs::write(file, "").unwrap());
-        assert_eq!(play(&dragged(&many), ALL), (vec![Drag::Over { x: 5, y: 5, pins: false }, Drag::Leave], DROPEFFECT_NONE));
+        assert_eq!(play(&dragged(&many), ALL), (vec![Drag::Over { x: 5, y: 5, pins: false, files: true }, Drag::Leave], DROPEFFECT_NONE));
         _ = fs::remove_dir_all(dir);
     }
 
