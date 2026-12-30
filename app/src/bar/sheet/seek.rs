@@ -307,7 +307,7 @@ mod tests {
             (Language::Es, &[
                 ("sesion", "Recuperar las apps que tenías abiertas"), ("recuperar apps", "Recuperar las apps que tenías abiertas"), ("reloj", "Reloj y bandeja"), ("segundos", "Segundos"),
                 ("notificaciones", "Notificaciones"), ("música", "Música"), ("spotify", "Música"), ("actualiz", "Actualizaciones"), ("idioma", "Idioma"), ("wifi", "Zona Wi-Fi"),
-                ("monitor", "Monitores"), ("acento", "Color de acento"), ("carrusel", "Carrusel"), ("transparencia", "Efecto de fondo"), ("tecla windows", "Abrir con la tecla Windows"),
+                ("monitor", "Monitores"), ("acento", "Color de acento"), ("carrusel", "Carrusel"), ("transparencia", "Intensidad"), ("tecla windows", "Abrir con la tecla Windows"),
             ][..]),
             (Language::En, &[("restart", "Restart lumbak"), ("calendar", "Calendar"), ("theme", "Theme"), ("look", "Style"), ("battery", "Battery percentage"), ("banners", "Hide Windows' own banners"), ("arriba", "")][..]),
         ] {
@@ -373,6 +373,15 @@ mod tests {
             let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
             let _body = Body::new(&painter, &window, (tab, None, &doing), &Settings::default())?;
             lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-{tab}")).map_err(windows::core::Error::from)?;
+        }
+        // The rest of those that are longer.
+        for (tab, downs) in [(0, &[900.0][..]), (Sheet::ICONS, &[330.0, 830.0]), (3, &[380.0, 900.0]), (8, &[900.0])] {
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let body = Body::new(&painter, &window, (tab, None, &Doing::new()), &Settings::default())?;
+            for down in downs {
+                body.page.roll.put(f32::min(*down, body.page.most))?;
+                lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-{tab}-{down}")).map_err(windows::core::Error::from)?;
+            }
         }
         // A configuration that came, with the way back from it.
         crate::carry::tells(crate::carry::Told::Brought, Some(""));

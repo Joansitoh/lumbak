@@ -121,16 +121,16 @@ fn entries() -> [Entry; Sheet::PAGES] {
     let say = crate::say::<&'static str>;
     let entry = |tab, group, sign, name, about| Entry { tab, group, sign, name, about };
     [
-        entry(Tab::Style, Some(say("Personalization", "Personalización")), "\u{E771}", say("Style", "Estilo"), say("How the bar, its menus and its panels look.", "El aspecto de la barra, sus menús y sus paneles.")),
-        entry(Tab::Look, None, "\u{E790}", say("Colors", "Colores"), say("The background, the accent, the corners and the font.", "El fondo, el acento, las esquinas y la fuente.")),
-        entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("Change the look of all the icons, or of a single app's.", "Cambia el aspecto de todos los iconos o el de una sola app.")),
+        entry(Tab::Style, Some(say("Personalization", "Personalización")), "\u{E771}", say("Style", "Estilo"), say("The look of it all, its corners and its font.", "El aspecto de todo, sus esquinas y su fuente.")),
+        entry(Tab::Look, None, "\u{E790}", say("Colors and background", "Colores y fondo"), say("The accent, and the glass of the bar, its panels and menus.", "El acento, y el cristal de la barra, sus paneles y sus menús.")),
+        entry(Tab::Icons, None, "\u{E8B9}", say("Icons", "Iconos"), say("Ready-made packs, their color and design, and each app's own.", "Paquetes listos, su color y diseño, y el de cada app.")),
         entry(Tab::Content, Some(say("Taskbar", "Barra de tareas")), "\u{E90E}", say("Bar and apps", "Barra y apps"), say("Where it is, when it shows and what is on it.", "Dónde está, cuándo se ve y qué lleva.")),
         entry(Tab::Notices, None, "\u{EA8F}", say("Notifications", "Notificaciones"), say("How new ones come, and where they stay.", "Cómo llegan las nuevas y dónde se quedan.")),
         entry(Tab::Clock, None, "\u{E823}", say("Clock and tray", "Reloj y bandeja"), say("The time, the calendar and the status panel.", "La hora, el calendario y el panel de estado.")),
         entry(Tab::Widgets, None, "\u{E74C}", say("Widgets", "Widgets"), say("Extra information on the bar.", "Información extra en la barra.")),
-        entry(Tab::Start, Some(say("Menus and assistant", "Menús y asistente")), "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
-        entry(Tab::Switcher, None, "\u{E7C4}", "Alt + Tab", say("How you switch between windows.", "Cómo cambias de una ventana a otra.")),
-        entry(Tab::Accounts, None, "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("Connect them once: the widget, the quick settings and Lumbi use them.", "Conéctalas una vez: las usan el widget, los ajustes rápidos y Lumbi.")),
+        entry(Tab::Start, Some(say("Menus", "Menús")), "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
+        entry(Tab::Switcher, None, "\u{E765}", say("Keyboard shortcuts", "Atajos de teclado"), say("What Alt + Tab, Win + Tab and Win + C open.", "Qué abren Alt + Tab, Win + Tab y Win + C.")),
+        entry(Tab::Accounts, Some(say("Artificial intelligence", "Inteligencia artificial")), "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("Connect them once: the widget, the quick settings and Lumbi use them.", "Conéctalas una vez: las usan el widget, los ajustes rápidos y Lumbi.")),
         entry(Tab::Lumbi, None, "", "Lumbi", say("An early version: it can get things wrong, above all by voice.", "Una versión muy temprana: puede equivocarse, sobre todo por voz.")),
         entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Updates, startup and language.", "Actualizaciones, inicio e idioma.")),
         entry(Tab::Performance, None, "\u{EC4A}", say("Performance", "Rendimiento"), say("How much memory and processor lumbak uses.", "Cuánta memoria y procesador usa lumbak.")),
@@ -670,7 +670,13 @@ impl Plan<'_> {
 
     /// A card for each of `all`, one beside another: its picture, and its name on the plate that goes to the
     /// one chosen. Asleep they are dim and take no click. Where they end.
-    fn cards<T: Copy>(&mut self, (x, y, wide): (f32, f32, f32), all: &[(T, &str, Settings, bool)], draw: fn(&mut Self, T, Shape), awake: bool) -> Result<f32> {
+    fn cards<T: Copy>(&mut self, at: (f32, f32, f32), all: &[(T, &str, Settings, bool)], draw: fn(&mut Self, T, Shape), awake: bool) -> Result<f32> {
+        let all: Vec<_> = all.iter().map(|(what, said, to, lit)| (*what, *said, Act::Become(to.clone()), *lit)).collect();
+        self.cards_that(at, &all, draw, awake)
+    }
+
+    /// The same, each with what a click on it does.
+    fn cards_that<T: Copy>(&mut self, (x, y, wide): (f32, f32, f32), all: &[(T, &str, Act, bool)], draw: fn(&mut Self, T, Shape), awake: bool) -> Result<f32> {
         let (pen, seen) = if awake { (Pen::Face, 1.0) } else { (Pen::Faint, ASLEEP) };
         let (gap, pad, pic, name) = (self.px(12.0), self.px(8.0), self.px(CARD.0), self.px(30.0));
         // (More than four don't fit side by side with their names.)
@@ -691,7 +697,7 @@ impl Plan<'_> {
             let (wide, room) = (self.wide(pen, said)?, plate.w - 2.0 * pad);
             self.word(pen, said, plate.x + ((plate.w - wide.min(room)) / 2.0).round(), plate.y + name / 2.0, room)?;
             if awake {
-                self.spots.push((at, Act::Become(to.clone())));
+                self.spots.push((at, to.clone()));
             }
         }
         Ok(top + all.len().div_ceil(across) as f32 * (high + gap) - gap)
@@ -1312,15 +1318,53 @@ impl Plan<'_> {
         let mac = chosen.look == settings::Look::Macos;
         let between = self.px(26.0);
         let end = match tab {
-            Tab::Style => self.looks(x, y, inner, 3, chosen)?,
+            Tab::Style => {
+                let end = self.looks(x, y, inner, 3, chosen)?;
+                let fonts = [("Inter", settings::Font::Inter), ("Segoe UI", settings::Font::Windows)].map(|(name, font)| (name, Some(with(&|s| s.font = font)), chosen.font == font));
+                let top = self.part("\u{E8D2}", say("Corners and font", "Esquinas y fuente"), x, end + between, inner, false)?;
+                // (On a card of its own: with another look they wake or go to sleep, and nothing else of the page is painted.)
+                let mut card = Plan { row: self.row, mac: self.mac, ..Plan::new(self.texts, self.scale) };
+                let high = card.lines(0.0, 0.0, inner, &[
+                    (
+                        say("Corners", "Esquinas"),
+                        say("How rounded the bar and its panels are.", "Lo redondeados que son la barra y sus paneles."),
+                        Control::Slider(Dial::Corners, lumbak_core::mac::corners(chosen)),
+                        ours && !mac,
+                    ),
+                    (
+                        say("Font", "Fuente"),
+                        say("Of the bar, its panels and these settings. Segoe UI is Windows' own.", "La de la barra, sus paneles y estos ajustes. Segoe UI es la de Windows."),
+                        Control::Words(&fonts),
+                        ours,
+                    ),
+                ], false)?;
+                self.card_of(x, top, inner, (card, high), None)
+            }
             Tab::Look => {
                 let liquid = chosen.islands_glass == settings::Glass::Liquid;
                 let glass = |to| Some(with(&|s| s.islands_glass = to));
                 let accents = icons::accents(chosen, self.free == Some(Hue::Accent));
                 let grounds = icons::grounds(chosen, self.free == Some(Hue::Ground));
-                let fonts = [("Inter", settings::Font::Inter), ("Segoe UI", settings::Font::Windows)].map(|(name, font)| (name, Some(with(&|s| s.font = font)), chosen.font == font));
                 let effects = [(say("Blurred", "Borroso"), glass(settings::Glass::Blur), !liquid), (say("Liquid", "Líquido"), glass(settings::Glass::Liquid), liquid)];
                 let rows = [
+                    (
+                        say("Accent color", "Color de acento"),
+                        say("For switches and what is selected.", "En interruptores y lo seleccionado."),
+                        Control::Swatches(&accents),
+                        true,
+                    ),
+                    (
+                        say("Background color", "Color de fondo"),
+                        say("Also in the panels and menus.", "También en los paneles y menús."),
+                        Control::Swatches(&grounds),
+                        ours,
+                    ),
+                    (
+                        say("Intensity", "Intensidad"),
+                        say("At 100 %, nothing shows through.", "Al 100 % no se ve lo que hay detrás."),
+                        Control::Slider(Dial::Ground, chosen.bar_tint_strength),
+                        ours,
+                    ),
                     (
                         say("Background effect", "Efecto de fondo"),
                         say("Liquid bends what is behind at its edges and glows with its colors.", "Líquido curva lo que hay detrás en sus bordes y brilla con sus colores."),
@@ -1339,66 +1383,19 @@ impl Plan<'_> {
                         Control::Switch(chosen.pointer_light, Some(with(&|s| s.pointer_light ^= true))),
                         ours && liquid,
                     ),
-                    (
-                        say("Background color", "Color de fondo"),
-                        say("Also in the panels and menus.", "También en los paneles y menús."),
-                        Control::Swatches(&grounds),
-                        ours,
-                    ),
-                    (
-                        say("Intensity", "Intensidad"),
-                        say("At 100 %, nothing shows through.", "Al 100 % no se ve lo que hay detrás."),
-                        Control::Slider(Dial::Ground, chosen.bar_tint_strength),
-                        ours,
-                    ),
-                    (
-                        say("Accent color", "Color de acento"),
-                        say("For switches and what is selected.", "En interruptores y lo seleccionado."),
-                        Control::Swatches(&accents),
-                        true,
-                    ),
-                    (
-                        say("Corners", "Esquinas"),
-                        say("How rounded the bar and its panels are.", "Lo redondeados que son la barra y sus paneles."),
-                        Control::Slider(Dial::Corners, lumbak_core::mac::corners(chosen)),
-                        ours && !mac,
-                    ),
-                    (
-                        say("Font", "Fuente"),
-                        say("Of the bar, its panels and these settings. Segoe UI is Windows' own.", "La de la barra, sus paneles y estos ajustes. Segoe UI es la de Windows."),
-                        Control::Words(&fonts),
-                        ours,
-                    ),
                 ];
                 if ours {
-                    let parts = [("\u{E91B}", say("Background", "Fondo"), &rows[..3]), ("\u{E790}", say("Color", "Color"), &rows[3..6]), ("\u{E8D2}", say("Shape and font", "Forma y fuente"), &rows[6..])];
+                    let parts = [("\u{E790}", say("Color", "Color"), &rows[..3]), ("\u{E91B}", say("Glass", "Cristal"), &rows[3..])];
                     let mut end = y - between;
                     for (sign, name, rows) in parts {
                         let top = self.part(sign, name, x, end + between, inner, false)?;
                         end = self.rows(x, top, inner, rows)?;
                     }
-                    if mac {
-                        let top = self.part("\u{E8A3}", "Dock", x, end + between, inner, false)?;
-                        end = self.rows(x, top, inner, &[
-                            (
-                                say("Magnify the icons", "Ampliar los iconos"),
-                                say("They grow as the mouse passes over them.", "Crecen al pasar el ratón por encima."),
-                                Control::Switch(chosen.dock_grows, Some(with(&|s| s.dock_grows ^= true))),
-                                true,
-                            ),
-                            (
-                                say("How much", "Cuánto"),
-                                say("At 100 %, twice as big.", "Al 100 %, el doble de grandes."),
-                                Control::Slider(Dial::Grow, chosen.dock_growth),
-                                chosen.dock_grows,
-                            ),
-                        ])?;
-                    }
                     end
                 } else {
                     // (Windows' looks have their own background and their own colours.)
-                    let [effect, _, _, _, _, accent, corners, font] = rows;
-                    self.rows(x, y, inner, &[accent, effect, corners, font])?
+                    let [accent, _, _, effect, ..] = rows;
+                    self.rows(x, y, inner, &[accent, effect])?
                 }
             }
             Tab::Content => {
@@ -1416,12 +1413,6 @@ impl Plan<'_> {
                         say("Move the mouse to the edge of the screen to show it.", "Lleva el ratón al borde de la pantalla para que aparezca."),
                         Control::Switch(chosen.hide_automatically, Some(with(&|s| s.hide_automatically ^= true))),
                         true,
-                    ),
-                    (
-                        say("When there are too many apps", "Si hay demasiadas apps"),
-                        say("Shrink the bar, or move along it with the wheel.", "Encoger la barra, o moverte por ella con la rueda."),
-                        Control::Words(&[(say("Shrink", "Encoger"), overflow(settings::Overflow::Compress), !scrolls), (say("Scroll", "Desplazar"), overflow(settings::Overflow::Scroll), scrolls)]),
-                        ours && !mac,
                     ),
                     (
                         say("Lock the taskbar", "Bloquear la barra de tareas"),
@@ -1442,6 +1433,25 @@ impl Plan<'_> {
                         ours,
                     ),
                 ])?;
+                let end = if mac {
+                    let top = self.part("\u{E8A3}", "Dock", x, end + between, inner, false)?;
+                    self.rows(x, top, inner, &[
+                        (
+                            say("Magnify the icons", "Ampliar los iconos"),
+                            say("They grow as the mouse passes over them.", "Crecen al pasar el ratón por encima."),
+                            Control::Switch(chosen.dock_grows, Some(with(&|s| s.dock_grows ^= true))),
+                            true,
+                        ),
+                        (
+                            say("How much", "Cuánto"),
+                            say("At 100 %, twice as big.", "Al 100 %, el doble de grandes."),
+                            Control::Slider(Dial::Grow, chosen.dock_growth),
+                            chosen.dock_grows,
+                        ),
+                    ])?
+                } else {
+                    end
+                };
                 let top = self.part("\u{E7F4}", say("Screens", "Pantallas"), x, end + between, inner, false)?;
                 let end = self.rows(x, top, inner, &[
                     (
@@ -1465,6 +1475,12 @@ impl Plan<'_> {
                         &pinned,
                         Control::Button(say("Import", "Importar"), Some(Act::Carry(carry::Ask::Pins))),
                         true,
+                    ),
+                    (
+                        say("When there are too many apps", "Si hay demasiadas apps"),
+                        say("Shrink the bar, or move along it with the wheel.", "Encoger la barra, o moverte por ella con la rueda."),
+                        Control::Words(&[(say("Shrink", "Encoger"), overflow(settings::Overflow::Compress), !scrolls), (say("Scroll", "Desplazar"), overflow(settings::Overflow::Scroll), scrolls)]),
+                        ours && !mac,
                     ),
                     (
                         say("App names", "Nombres de las apps"),
@@ -3314,6 +3330,8 @@ mod tests {
                     let Act::Become(to) = act else { continue };
                     // (Off, all that is Lumbi's goes to sleep: each part through what it was, in its place.)
                     if entry.tab == Tab::Lumbi && to.widgets != chosen.widgets { continue }
+                    // (And with another look what is on the small card under them, which is the only one that does.)
+                    if entry.tab == Tab::Style && to.look != chosen.look { continue }
                     let mut first = plan(&chosen)?;
                     first.ink();
                     let mut leaf = Leaf::new(&painter, first, 660.0, 700.0)?;
@@ -3349,7 +3367,7 @@ mod tests {
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
         // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit, and how many places its edges have; where the notifications are, and on which monitors they come; the hours and the calendar; of Start the kind, its mark, where its button is and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 4, 2, 2, 4]);
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 4, 2, 2, 4]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();

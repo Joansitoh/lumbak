@@ -624,17 +624,11 @@ Personalization
 Style
 樣式
 
-How the bar, its menus and its panels look.
-工作列、功能表和面板的外觀。
-
 Taskbar
 工作列
 
 Icons
 圖示
-
-Change the look of all the icons, or of a single app's.
-變更所有圖示或單一應用程式圖示的外觀。
 
 Extra information on the bar.
 工作列上的額外資訊。
@@ -644,9 +638,6 @@ Start menu
 
 Choose the Start menu and what it shows.
 選擇開始功能表及其顯示內容。
-
-How you switch between windows.
-如何在視窗之間切換。
 
 System
 系統
@@ -830,9 +821,6 @@ Calendar
 行事曆
 
 # ---- Settings: Icons
-
-All icons
-所有圖示
 
 One app or folder
 一個應用程式或資料夾
@@ -1795,9 +1783,6 @@ Uninstall
 
 In the Start menu too
 也在開始功能表中
-
-Uses these icons in the Start menu as well.
-在開始功能表中也使用這些圖示。
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Improved
 Fixed
 已修正
 
-Colors
-顏色
-
 The last option you changed made lumbak fail, so it has been undone
 你最後變更的選項導致 lumbak 失敗，因此已復原
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-背景、強調色、圓角和字型。
-
 Bar and apps
 工作列和應用程式
 
@@ -3579,9 +3558,6 @@ Clock and tray
 
 The time, the calendar and the status panel.
 時間、行事曆和狀態面板。
-
-Menus and assistant
-功能表與助理
 
 Results
 結果
@@ -4942,9 +4918,6 @@ The bar is there when you sign in.
 Width
 寬度
 
-Shape and font
-形狀與字型
-
 Let Windows' Start and search rest
 讓 Windows 的開始與搜尋保持休眠
 
@@ -5426,3 +5399,56 @@ Shut down the PC now?
 
 Move to the Recycle Bin
 移到資源回收筒
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+整體外觀、圓角和字型。
+
+Colors and background
+色彩和背景
+
+The accent, and the glass of the bar, its panels and menus.
+強調色，以及工作列、面板和選單的玻璃。
+
+Ready-made packs, their color and design, and each app's own.
+現成的圖示包、色彩和設計，以及每個應用程式自己的圖示。
+
+Menus
+選單
+
+Keyboard shortcuts
+鍵盤快速鍵
+
+What Alt + Tab, Win + Tab and Win + C open.
+Alt + Tab、Win + Tab 和 Win + C 會開啟什麼。
+
+Corners and font
+圓角和字型
+
+Glass
+玻璃
+
+Color and design
+色彩和設計
+
+This color and design. The pack is always seen there.
+此色彩和設計。圖示包在那裡一律可見。
+
+Each app's own
+各應用程式自帶
+
+A folder of yours…
+自己的資料夾…
+
+It couldn't be downloaded. Check the connection and try again.
+無法下載。請檢查網路連線後再試一次。
+
+Icons by
+圖示來自
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+選擇後才會下載。圖示包中沒有的應用程式會保留自己的圖示。
+
+Downloading…
+正在下載…

@@ -624,17 +624,11 @@ Personnalisation
 Style
 Style
 
-How the bar, its menus and its panels look.
-L’apparence de la barre, de ses menus et de ses panneaux.
-
 Taskbar
 Barre des tâches
 
 Icons
 Icônes
-
-Change the look of all the icons, or of a single app's.
-Modifiez l’aspect de toutes les icônes ou d’une seule application.
 
 Extra information on the bar.
 Informations supplémentaires sur la barre.
@@ -644,9 +638,6 @@ Menu Démarrer
 
 Choose the Start menu and what it shows.
 Choisissez le menu Démarrer et ce qu’il affiche.
-
-How you switch between windows.
-Comment passer d’une fenêtre à l’autre.
 
 System
 Système
@@ -830,9 +821,6 @@ Calendar
 Calendrier
 
 # ---- Settings: Icons
-
-All icons
-Toutes les icônes
 
 One app or folder
 Une application ou un dossier
@@ -1795,9 +1783,6 @@ Désinstaller
 
 In the Start menu too
 Aussi dans le menu Démarrer
-
-Uses these icons in the Start menu as well.
-Utilise ces mêmes icônes dans le menu Démarrer.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Amélioré
 Fixed
 Corrigé
 
-Colors
-Couleurs
-
 The last option you changed made lumbak fail, so it has been undone
 La dernière option modifiée faisait échouer lumbak, elle a donc été annulée.
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-Le fond, l’accent, les coins et la police.
-
 Bar and apps
 Barre et applications
 
@@ -3579,9 +3558,6 @@ Horloge et icônes
 
 The time, the calendar and the status panel.
 L’heure, le calendrier et le panneau d’état.
-
-Menus and assistant
-Menus et assistant
 
 Results
 Résultats
@@ -4942,9 +4918,6 @@ La barre est là dès la connexion.
 Width
 Largeur
 
-Shape and font
-Forme et police
-
 Let Windows' Start and search rest
 Laisser en repos le Démarrer et la recherche de Windows
 
@@ -5426,3 +5399,56 @@ Arrêter le PC maintenant ?
 
 Move to the Recycle Bin
 Mettre à la corbeille
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+L'apparence de tout, les coins et la police.
+
+Colors and background
+Couleurs et fond
+
+The accent, and the glass of the bar, its panels and menus.
+La couleur d'accent et le verre de la barre, des panneaux et des menus.
+
+Ready-made packs, their color and design, and each app's own.
+Des packs prêts, leur couleur et leur style, et celui de chaque appli.
+
+Menus
+Menus
+
+Keyboard shortcuts
+Raccourcis clavier
+
+What Alt + Tab, Win + Tab and Win + C open.
+Ce qu'ouvrent Alt + Tab, Win + Tab et Win + C.
+
+Corners and font
+Coins et police
+
+Glass
+Verre
+
+Color and design
+Couleur et style
+
+This color and design. The pack is always seen there.
+Cette couleur et ce style. Le pack y est toujours visible.
+
+Each app's own
+Ceux de chaque appli
+
+A folder of yours…
+Votre dossier…
+
+It couldn't be downloaded. Check the connection and try again.
+Téléchargement impossible. Vérifiez la connexion et réessayez.
+
+Icons by
+Icônes de
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Téléchargés quand vous en choisissez un. Une appli absente garde la sienne.
+
+Downloading…
+Téléchargement…

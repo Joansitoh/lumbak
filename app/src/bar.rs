@@ -57,6 +57,7 @@ mod menu;
 mod music;
 mod notice;
 pub mod own_icons;
+mod packs;
 mod plans;
 mod peek_controls;
 mod pull;

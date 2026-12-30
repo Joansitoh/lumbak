@@ -624,17 +624,11 @@ Personalisatie
 Style
 Stijl
 
-How the bar, its menus and its panels look.
-Hoe de balk, de menu's en de panelen eruitzien.
-
 Taskbar
 Taakbalk
 
 Icons
 Pictogrammen
-
-Change the look of all the icons, or of a single app's.
-Wijzig het uiterlijk van alle pictogrammen of van één app.
 
 Extra information on the bar.
 Extra informatie op de balk.
@@ -644,9 +638,6 @@ Startmenu
 
 Choose the Start menu and what it shows.
 Kies het startmenu en wat het toont.
-
-How you switch between windows.
-Hoe je tussen vensters wisselt.
 
 System
 Systeem
@@ -830,9 +821,6 @@ Calendar
 Agenda
 
 # ---- Settings: Icons
-
-All icons
-Alle pictogrammen
 
 One app or folder
 Eén app of map
@@ -1795,9 +1783,6 @@ Verwijderen
 
 In the Start menu too
 Ook in het startmenu
-
-Uses these icons in the Start menu as well.
-Gebruikt deze pictogrammen ook in het startmenu.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Verbeterd
 Fixed
 Opgelost
 
-Colors
-Kleuren
-
 The last option you changed made lumbak fail, so it has been undone
 De laatste optie die je wijzigde zorgde dat lumbak vastliep, dus die is ongedaan gemaakt.
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-De achtergrond, de accentkleur, de hoeken en het lettertype.
-
 Bar and apps
 Balk en apps
 
@@ -3579,9 +3558,6 @@ Klok en systeemvak
 
 The time, the calendar and the status panel.
 De tijd, de agenda en het statuspaneel.
-
-Menus and assistant
-Menu's en assistent
 
 Results
 Resultaten
@@ -4942,9 +4918,6 @@ De balk is er bij het aanmelden.
 Width
 Breedte
 
-Shape and font
-Vorm en lettertype
-
 Let Windows' Start and search rest
 Het startmenu en het zoeken van Windows met rust laten
 
@@ -5426,3 +5399,56 @@ De pc nu afsluiten?
 
 Move to the Recycle Bin
 Naar de prullenbak verplaatsen
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+Het uiterlijk van alles, de hoeken en het lettertype.
+
+Colors and background
+Kleuren en achtergrond
+
+The accent, and the glass of the bar, its panels and menus.
+De accentkleur en het glas van balk, panelen en menu's.
+
+Ready-made packs, their color and design, and each app's own.
+Kant-en-klare pakketten, kleur en ontwerp, en dat van elke app.
+
+Menus
+Menu's
+
+Keyboard shortcuts
+Sneltoetsen
+
+What Alt + Tab, Win + Tab and Win + C open.
+Wat Alt + Tab, Win + Tab en Win + C openen.
+
+Corners and font
+Hoeken en lettertype
+
+Glass
+Glas
+
+Color and design
+Kleur en ontwerp
+
+This color and design. The pack is always seen there.
+Deze kleur en dit ontwerp. Het pakket is daar altijd te zien.
+
+Each app's own
+Die van elke app
+
+A folder of yours…
+Een eigen map…
+
+It couldn't be downloaded. Check the connection and try again.
+Downloaden is mislukt. Controleer de verbinding en probeer het opnieuw.
+
+Icons by
+Pictogrammen van
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Ze worden gedownload als je er een kiest. Een app die ontbreekt houdt de zijne.
+
+Downloading…
+Downloaden…

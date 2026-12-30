@@ -624,17 +624,11 @@ Personalization
 Style
 样式
 
-How the bar, its menus and its panels look.
-任务栏、菜单和面板的外观。
-
 Taskbar
 任务栏
 
 Icons
 图标
-
-Change the look of all the icons, or of a single app's.
-更改所有图标或单个应用图标的外观。
 
 Extra information on the bar.
 任务栏上的额外信息。
@@ -644,9 +638,6 @@ Start menu
 
 Choose the Start menu and what it shows.
 选择开始菜单及其显示内容。
-
-How you switch between windows.
-如何在窗口之间切换。
 
 System
 系统
@@ -830,9 +821,6 @@ Calendar
 日历
 
 # ---- Settings: Icons
-
-All icons
-所有图标
 
 One app or folder
 一个应用或文件夹
@@ -1795,9 +1783,6 @@ Uninstall
 
 In the Start menu too
 同时在开始菜单中
-
-Uses these icons in the Start menu as well.
-开始菜单中同样使用这些图标。
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Improved
 Fixed
 已修复
 
-Colors
-颜色
-
 The last option you changed made lumbak fail, so it has been undone
 你最后更改的选项导致 lumbak 出错，已撤销
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-背景、强调色、圆角和字体。
-
 Bar and apps
 任务栏和应用
 
@@ -3579,9 +3558,6 @@ Clock and tray
 
 The time, the calendar and the status panel.
 时间、日历和状态面板。
-
-Menus and assistant
-菜单和助手
 
 Results
 结果
@@ -4942,9 +4918,6 @@ The bar is there when you sign in.
 Width
 宽度
 
-Shape and font
-形状和字体
-
 Let Windows' Start and search rest
 让 Windows 的开始菜单和搜索保持休眠
 
@@ -5426,3 +5399,56 @@ Shut down the PC now?
 
 Move to the Recycle Bin
 移到回收站
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+整体外观、圆角和字体。
+
+Colors and background
+颜色和背景
+
+The accent, and the glass of the bar, its panels and menus.
+强调色，以及任务栏、面板和菜单的玻璃。
+
+Ready-made packs, their color and design, and each app's own.
+现成的图标包、颜色和设计，以及每个应用自己的图标。
+
+Menus
+菜单
+
+Keyboard shortcuts
+键盘快捷键
+
+What Alt + Tab, Win + Tab and Win + C open.
+Alt + Tab、Win + Tab 和 Win + C 打开什么。
+
+Corners and font
+圆角和字体
+
+Glass
+玻璃
+
+Color and design
+颜色和设计
+
+This color and design. The pack is always seen there.
+此颜色和设计。图标包在那里始终可见。
+
+Each app's own
+各应用自带
+
+A folder of yours…
+自己的文件夹…
+
+It couldn't be downloaded. Check the connection and try again.
+无法下载。请检查网络连接后重试。
+
+Icons by
+图标来自
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+选择后才会下载。图标包中没有的应用保留自己的图标。
+
+Downloading…
+正在下载…

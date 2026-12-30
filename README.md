@@ -203,6 +203,7 @@ you return, unless you tick the box to delete them.
 | **Your mail server** | If you add a mailbox. It reads, and marks, archives or bins only the message you say; and the password stays in the Credential Manager |
 | **Your Bitwarden server** | If you connect your vault. It is opened on your PC, and changed only when you press Save or move something yourself; your master password is kept nowhere |
 | **The AI you choose for Lumbi** | If you choose one |
+| **[jsDelivr](https://www.jsdelivr.com)**, or GitHub | Only when you choose an icon pack in the settings, once for each. It is asked for the pictures and sent nothing |
 | **[LRCLIB](https://lrclib.net)** | Only while you look at a song's lyrics. It is sent the song's title, artist and length |
 
 Logitech G HUB and your devices are read on your own PC, never online.

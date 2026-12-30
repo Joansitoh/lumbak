@@ -624,17 +624,11 @@ Personalização
 Style
 Estilo
 
-How the bar, its menus and its panels look.
-A aparência da barra, de seus menus e painéis.
-
 Taskbar
 Barra de tarefas
 
 Icons
 Ícones
-
-Change the look of all the icons, or of a single app's.
-Mude a aparência de todos os ícones ou de um só app.
 
 Extra information on the bar.
 Informações extras na barra.
@@ -644,9 +638,6 @@ Menu Iniciar
 
 Choose the Start menu and what it shows.
 Escolha o menu Iniciar e o que ele mostra.
-
-How you switch between windows.
-Como você alterna entre janelas.
 
 System
 Sistema
@@ -830,9 +821,6 @@ Calendar
 Calendário
 
 # ---- Settings: Icons
-
-All icons
-Todos os ícones
 
 One app or folder
 Um app ou pasta
@@ -1795,9 +1783,6 @@ Desinstalar
 
 In the Start menu too
 Também no menu Iniciar
-
-Uses these icons in the Start menu as well.
-Usa estes mesmos ícones no menu Iniciar.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Melhorado
 Fixed
 Corrigido
 
-Colors
-Cores
-
 The last option you changed made lumbak fail, so it has been undone
 A última opção que você mudou fazia o lumbak falhar e foi desfeita
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-O fundo, a cor de destaque, os cantos e a fonte.
-
 Bar and apps
 Barra e apps
 
@@ -3579,9 +3558,6 @@ Relógio e bandeja
 
 The time, the calendar and the status panel.
 A hora, o calendário e o painel de status.
-
-Menus and assistant
-Menus e assistente
 
 Results
 Resultados
@@ -4942,9 +4918,6 @@ A barra está lá ao entrar.
 Width
 Largura
 
-Shape and font
-Forma e fonte
-
 Let Windows' Start and search rest
 Deixar o Iniciar e a pesquisa do Windows em repouso
 
@@ -5426,3 +5399,56 @@ Desligar o PC agora?
 
 Move to the Recycle Bin
 Mover para a lixeira
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+A aparência de tudo, os cantos e a fonte.
+
+Colors and background
+Cores e fundo
+
+The accent, and the glass of the bar, its panels and menus.
+O destaque e o vidro da barra, dos painéis e dos menus.
+
+Ready-made packs, their color and design, and each app's own.
+Pacotes prontos, a cor e o design deles, e o de cada app.
+
+Menus
+Menus
+
+Keyboard shortcuts
+Atalhos de teclado
+
+What Alt + Tab, Win + Tab and Win + C open.
+O que Alt + Tab, Win + Tab e Win + C abrem.
+
+Corners and font
+Cantos e fonte
+
+Glass
+Vidro
+
+Color and design
+Cor e design
+
+This color and design. The pack is always seen there.
+Esta cor e este design. O pacote sempre aparece lá.
+
+Each app's own
+Os de cada app
+
+A folder of yours…
+Uma pasta sua…
+
+It couldn't be downloaded. Check the connection and try again.
+Não foi possível baixar. Verifique a conexão e tente de novo.
+
+Icons by
+Ícones de
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+São baixados quando você escolhe um. O app que não estiver nele mantém o seu.
+
+Downloading…
+Baixando…

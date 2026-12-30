@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 /// The pictures a pack may have. With two of the same name the first kind here counts: an .ico may have been
 /// drawn for the small sizes too.
-const KINDS: [&str; 7] = ["ico", "png", "webp", "jpg", "jpeg", "bmp", "gif"];
+const KINDS: [&str; 8] = ["ico", "svg", "png", "webp", "jpg", "jpeg", "bmp", "gif"];
 const APPS: &str = r"shell:AppsFolder\";
 /// Between an app and its file in a line of the state's. No path can have one.
 const BETWEEN: char = '|';

@@ -33,6 +33,7 @@ pub mod gesture;
 pub mod hide;
 pub mod hook;
 pub mod icon_look;
+pub mod icon_packs;
 pub mod install;
 pub mod json;
 pub mod keys;

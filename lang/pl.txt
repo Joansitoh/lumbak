@@ -624,17 +624,11 @@ Personalizacja
 Style
 Styl
 
-How the bar, its menus and its panels look.
-Wygląd paska, jego menu i paneli.
-
 Taskbar
 Pasek zadań
 
 Icons
 Ikony
-
-Change the look of all the icons, or of a single app's.
-Zmień wygląd wszystkich ikon albo jednej aplikacji.
 
 Extra information on the bar.
 Dodatkowe informacje na pasku.
@@ -644,9 +638,6 @@ Menu Start
 
 Choose the Start menu and what it shows.
 Wybierz menu Start i to, co pokazuje.
-
-How you switch between windows.
-Jak przełączasz między oknami.
 
 System
 System
@@ -830,9 +821,6 @@ Calendar
 Kalendarz
 
 # ---- Settings: Icons
-
-All icons
-Wszystkie ikony
 
 One app or folder
 Jedna aplikacja lub folder
@@ -1795,9 +1783,6 @@ Odinstaluj
 
 In the Start menu too
 Także w menu Start
-
-Uses these icons in the Start menu as well.
-Używa tych samych ikon w menu Start.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Ulepszone
 Fixed
 Naprawione
 
-Colors
-Kolory
-
 The last option you changed made lumbak fail, so it has been undone
 Ostatnia zmieniona opcja powodowała awarię lumbak, więc została cofnięta.
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-Tło, akcent, rogi i czcionka.
-
 Bar and apps
 Pasek i aplikacje
 
@@ -3579,9 +3558,6 @@ Zegar i zasobnik
 
 The time, the calendar and the status panel.
 Godzina, kalendarz i panel stanu.
-
-Menus and assistant
-Menu i asystent
 
 Results
 Wyniki
@@ -4942,9 +4918,6 @@ Pasek jest tam po zalogowaniu.
 Width
 Szerokość
 
-Shape and font
-Kształt i czcionka
-
 Let Windows' Start and search rest
 Pozwól, by Start i wyszukiwanie Windows odpoczywały
 
@@ -5426,3 +5399,56 @@ Wyłączyć komputer teraz?
 
 Move to the Recycle Bin
 Przenieś do kosza
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+Wygląd całości, rogi i czcionka.
+
+Colors and background
+Kolory i tło
+
+The accent, and the glass of the bar, its panels and menus.
+Kolor akcentu oraz szkło paska, paneli i menu.
+
+Ready-made packs, their color and design, and each app's own.
+Gotowe pakiety, ich kolor i styl oraz ikona każdej aplikacji.
+
+Menus
+Menu
+
+Keyboard shortcuts
+Skróty klawiszowe
+
+What Alt + Tab, Win + Tab and Win + C open.
+Co otwierają Alt + Tab, Win + Tab i Win + C.
+
+Corners and font
+Rogi i czcionka
+
+Glass
+Szkło
+
+Color and design
+Kolor i styl
+
+This color and design. The pack is always seen there.
+Ten kolor i styl. Pakiet zawsze jest tam widoczny.
+
+Each app's own
+Własne aplikacji
+
+A folder of yours…
+Twój folder…
+
+It couldn't be downloaded. Check the connection and try again.
+Nie udało się pobrać. Sprawdź połączenie i spróbuj ponownie.
+
+Icons by
+Ikony:
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Pobierają się po wybraniu. Aplikacja spoza pakietu zachowuje swoją ikonę.
+
+Downloading…
+Pobieranie…

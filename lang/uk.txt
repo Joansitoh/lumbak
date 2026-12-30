@@ -624,17 +624,11 @@ Personalization
 Style
 Стиль
 
-How the bar, its menus and its panels look.
-Вигляд панелі, її меню і панелей.
-
 Taskbar
 Панель завдань
 
 Icons
 Піктограми
-
-Change the look of all the icons, or of a single app's.
-Змініть вигляд усіх піктограм або однієї програми.
 
 Extra information on the bar.
 Додаткова інформація на панелі.
@@ -644,9 +638,6 @@ Start menu
 
 Choose the Start menu and what it shows.
 Виберіть меню «Пуск» і що в ньому показувати.
-
-How you switch between windows.
-Як перемикатися між вікнами.
 
 System
 Система
@@ -830,9 +821,6 @@ Calendar
 Календар
 
 # ---- Settings: Icons
-
-All icons
-Усі піктограми
 
 One app or folder
 Одна програма або папка
@@ -1795,9 +1783,6 @@ Uninstall
 
 In the Start menu too
 Також у меню «Пуск»
-
-Uses these icons in the Start menu as well.
-Використовувати ці піктограми й у меню «Пуск».
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Improved
 Fixed
 Виправлено
 
-Colors
-Кольори
-
 The last option you changed made lumbak fail, so it has been undone
 Остання опція, яку ви змінили, зробила lumbak несправним, тож її скасовано
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-Фон, акцент, кути і шрифт.
-
 Bar and apps
 Панель і програми
 
@@ -3579,9 +3558,6 @@ Clock and tray
 
 The time, the calendar and the status panel.
 Час, календар і панель стану.
-
-Menus and assistant
-Меню і асистент
 
 Results
 Результати
@@ -4942,9 +4918,6 @@ The bar is there when you sign in.
 Width
 Ширина
 
-Shape and font
-Форма і шрифт
-
 Let Windows' Start and search rest
 Залишати в спокої «Пуск» і пошук Windows
 
@@ -5426,3 +5399,56 @@ Shut down the PC now?
 
 Move to the Recycle Bin
 Перемістити до кошика
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+Вигляд усього, кути й шрифт.
+
+Colors and background
+Кольори й тло
+
+The accent, and the glass of the bar, its panels and menus.
+Колір акценту та скло панелі, віконець і меню.
+
+Ready-made packs, their color and design, and each app's own.
+Готові набори, їхній колір і стиль та значок кожної програми.
+
+Menus
+Меню
+
+Keyboard shortcuts
+Сполучення клавіш
+
+What Alt + Tab, Win + Tab and Win + C open.
+Що відкривають Alt + Tab, Win + Tab і Win + C.
+
+Corners and font
+Кути й шрифт
+
+Glass
+Скло
+
+Color and design
+Колір і стиль
+
+This color and design. The pack is always seen there.
+Цей колір і стиль. Набір видно там завжди.
+
+Each app's own
+Власні програм
+
+A folder of yours…
+Своя папка…
+
+It couldn't be downloaded. Check the connection and try again.
+Не вдалося завантажити. Перевірте з'єднання та спробуйте ще раз.
+
+Icons by
+Значки:
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Завантажуються під час вибору. Програма, якої в наборі немає, збереже свій.
+
+Downloading…
+Завантаження…

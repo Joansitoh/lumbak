@@ -624,17 +624,11 @@ Personalització
 Style
 Estil
 
-How the bar, its menus and its panels look.
-Com es veuen la barra, els seus menús i els seus panells.
-
 Taskbar
 Barra de tasques
 
 Icons
 Icones
-
-Change the look of all the icons, or of a single app's.
-Canvia l’aspecte de totes les icones o el d’una sola aplicació.
 
 Extra information on the bar.
 Informació extra a la barra.
@@ -644,9 +638,6 @@ Menú Inici
 
 Choose the Start menu and what it shows.
 Tria el menú Inici i què mostra.
-
-How you switch between windows.
-Com canvies d’una finestra a una altra.
 
 System
 Sistema
@@ -830,9 +821,6 @@ Calendar
 Calendari
 
 # ---- Settings: Icons
-
-All icons
-Totes les icones
 
 One app or folder
 Una aplicació o carpeta
@@ -1795,9 +1783,6 @@ Desinstal·la
 
 In the Start menu too
 També al menú Inici
-
-Uses these icons in the Start menu as well.
-Fa servir aquestes mateixes icones també al menú Inici.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Millorat
 Fixed
 Corregit
 
-Colors
-Colors
-
 The last option you changed made lumbak fail, so it has been undone
 L’última opció que has canviat feia fallar lumbak, i s’ha desfet
 
@@ -3562,9 +3544,6 @@ D’acord
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-El fons, l’accent, els cantons i el tipus de lletra.
-
 Bar and apps
 Barra i aplicacions
 
@@ -3579,9 +3558,6 @@ Rellotge i safata
 
 The time, the calendar and the status panel.
 L’hora, el calendari i el panell d’estat.
-
-Menus and assistant
-Menús i assistent
 
 Results
 Resultats
@@ -4942,9 +4918,6 @@ La barra hi és en iniciar la sessió.
 Width
 Amplada
 
-Shape and font
-Forma i tipus de lletra
-
 Let Windows' Start and search rest
 Deixa en repòs l’Inici i la cerca de Windows
 
@@ -5426,3 +5399,56 @@ Vols apagar el PC ara?
 
 Move to the Recycle Bin
 Mou a la paperera de reciclatge
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+L'aspecte de tot, les cantonades i la lletra.
+
+Colors and background
+Colors i fons
+
+The accent, and the glass of the bar, its panels and menus.
+L'accent, i el vidre de la barra, els taulers i els menús.
+
+Ready-made packs, their color and design, and each app's own.
+Paquets a punt, el seu color i disseny, i el de cada app.
+
+Menus
+Menús
+
+Keyboard shortcuts
+Dreceres de teclat
+
+What Alt + Tab, Win + Tab and Win + C open.
+Què obren Alt + Tab, Win + Tab i Win + C.
+
+Corners and font
+Cantonades i lletra
+
+Glass
+Vidre
+
+Color and design
+Color i disseny
+
+This color and design. The pack is always seen there.
+Aquest color i disseny. El paquet sempre s'hi veu.
+
+Each app's own
+Els de cada app
+
+A folder of yours…
+Una carpeta teva…
+
+It couldn't be downloaded. Check the connection and try again.
+No s'ha pogut baixar. Comprova la connexió i torna-ho a provar.
+
+Icons by
+Icones de
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Es baixen en triar-ne un. L'app que no hi sigui conserva la seva.
+
+Downloading…
+S'està baixant…

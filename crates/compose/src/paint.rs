@@ -1124,6 +1124,43 @@ pub fn marked(layers: &[Layer], side: u32) -> Result<Vec<u8>> {
     Ok(bgra)
 }
 
+/// A whole drawing of SVG as a picture of `side` by `side`, BGRA, premultiplied: it keeps its shape and is in the middle. As [`marked`], for any
+/// thread with COM. The file is somebody else's: what Direct2D doesn't draw of it (words, filters, scripts, what is elsewhere) isn't there.
+pub fn drawing(svg: &[u8], side: u32) -> Result<Vec<u8>> {
+    let mut bgra = vec![0; (side * side * 4) as usize];
+    unsafe {
+        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let on = wic.CreateBitmap(side, side, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad)?;
+        let file = wic.CreateStream()?;
+        file.InitializeFromMemory(svg)?;
+        let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+        let how = D2D1_RENDER_TARGET_PROPERTIES { r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE, dpiX: 96.0, dpiY: 96.0, ..Default::default() };
+        let dc: ID2D1DeviceContext5 = factory.CreateWicBitmapRenderTarget(&on, &how)?.cast()?;
+        let whole = side as f32;
+        let drawing = dc.CreateSvgDocument(&file, D2D_SIZE_F { width: whole, height: whole })?;
+        let root = drawing.GetRoot()?;
+        // (With a size of its own and no box of its drawing, that size is the box. Without the size it fills what it is given.)
+        let boxed = root.IsAttributeSpecified(w!("viewBox"), None).as_bool();
+        let own = |name| {
+            let mut long = D2D1_SVG_LENGTH::default();
+            root.GetAttributeValue2(name, D2D1_SVG_ATTRIBUTE_POD_TYPE_LENGTH, (&raw mut long).cast(), size_of_val(&long) as u32).ok().map(|_| long.value)
+        };
+        if let (false, Some(width), Some(height)) = (boxed, own(w!("width")), own(w!("height"))) {
+            let own = D2D1_SVG_VIEWBOX { x: 0.0, y: 0.0, width, height };
+            root.SetAttributeValue2(w!("viewBox"), D2D1_SVG_ATTRIBUTE_POD_TYPE_VIEWBOX, (&raw const own).cast(), size_of_val(&own) as u32)?;
+        }
+        for name in [w!("width"), w!("height")] {
+            _ = root.RemoveAttribute(name);
+        }
+        dc.BeginDraw();
+        dc.Clear(None);
+        dc.DrawSvgDocument(&drawing);
+        dc.EndDraw(None, None)?;
+        on.CopyPixels(std::ptr::null(), side * 4, &mut bgra)?;
+    }
+    Ok(bgra)
+}
+
 /// A logo filled with `tint`, its drawing of 24 by 24 as wide as `wide` with its top left corner at `x`, `y`: `path` is an
 /// outline of SVG (`lumbak_core::svg`), where what is inside twice is out. It is paint like any other: drawn once where it
 /// goes, sharp at every size, and read again only if that is painted again.

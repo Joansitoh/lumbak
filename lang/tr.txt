@@ -624,17 +624,11 @@ Kişiselleştirme
 Style
 Stil
 
-How the bar, its menus and its panels look.
-Çubuğun, menülerinin ve panellerinin görünümü.
-
 Taskbar
 Görev çubuğu
 
 Icons
 Simgeler
-
-Change the look of all the icons, or of a single app's.
-Tüm simgelerin ya da tek bir uygulamanın görünümünü değiştirin.
 
 Extra information on the bar.
 Çubukta ek bilgi.
@@ -644,9 +638,6 @@ Başlat menüsü
 
 Choose the Start menu and what it shows.
 Başlat menüsünü ve neler göstereceğini seçin.
-
-How you switch between windows.
-Pencereler arasında nasıl geçiş yaparsınız.
 
 System
 Sistem
@@ -830,9 +821,6 @@ Calendar
 Takvim
 
 # ---- Settings: Icons
-
-All icons
-Tüm simgeler
 
 One app or folder
 Bir uygulama ya da klasör
@@ -1795,9 +1783,6 @@ Kaldır
 
 In the Start menu too
 Başlat menüsünde de
-
-Uses these icons in the Start menu as well.
-Başlat menüsünde de bu simgeleri kullanır.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Improved
 Fixed
 Düzeltildi
 
-Colors
-Renkler
-
 The last option you changed made lumbak fail, so it has been undone
 Son değiştirdiğiniz seçenek lumbak'ın hata vermesine neden oldu, bu yüzden geri alındı
 
@@ -3562,9 +3544,6 @@ Tamam
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-Arka plan, vurgu, köşeler ve yazı tipi.
-
 Bar and apps
 Çubuk ve uygulamalar
 
@@ -3579,9 +3558,6 @@ Saat ve tepsi
 
 The time, the calendar and the status panel.
 Saat, takvim ve durum paneli.
-
-Menus and assistant
-Menüler ve asistan
 
 Results
 Sonuçlar
@@ -4942,9 +4918,6 @@ Oturum açtığınızda çubuk oradadır.
 Width
 Genişlik
 
-Shape and font
-Şekil ve yazı tipi
-
 Let Windows' Start and search rest
 Windows'un Başlat'ını ve aramasını dinlendir
 
@@ -5426,3 +5399,56 @@ Bilgisayar şimdi kapatılsın mı?
 
 Move to the Recycle Bin
 Geri Dönüşüm Kutusu'na taşı
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+Her şeyin görünümü, köşeler ve yazı tipi.
+
+Colors and background
+Renkler ve arka plan
+
+The accent, and the glass of the bar, its panels and menus.
+Vurgu rengi ve çubuğun, panellerin, menülerin camı.
+
+Ready-made packs, their color and design, and each app's own.
+Hazır paketler, renkleri, tasarımları ve her uygulamanınki.
+
+Menus
+Menüler
+
+Keyboard shortcuts
+Klavye kısayolları
+
+What Alt + Tab, Win + Tab and Win + C open.
+Alt + Tab, Win + Tab ve Win + C ne açar.
+
+Corners and font
+Köşeler ve yazı tipi
+
+Glass
+Cam
+
+Color and design
+Renk ve tasarım
+
+This color and design. The pack is always seen there.
+Bu renk ve tasarım. Paket orada her zaman görünür.
+
+Each app's own
+Uygulamalarınki
+
+A folder of yours…
+Kendi klasörün…
+
+It couldn't be downloaded. Check the connection and try again.
+İndirilemedi. Bağlantıyı kontrol edip yeniden dene.
+
+Icons by
+Simgeler:
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Birini seçince indirilir. Pakette olmayan uygulama kendi simgesini korur.
+
+Downloading…
+İndiriliyor…

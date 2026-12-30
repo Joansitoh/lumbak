@@ -624,17 +624,11 @@ Personalization
 Style
 Стиль
 
-How the bar, its menus and its panels look.
-Вид панели, её меню и панелей.
-
 Taskbar
 Панель задач
 
 Icons
 Значки
-
-Change the look of all the icons, or of a single app's.
-Изменить вид всех значков или одного приложения.
 
 Extra information on the bar.
 Доп. сведения на панели.
@@ -644,9 +638,6 @@ Start menu
 
 Choose the Start menu and what it shows.
 Меню «Пуск» и что в нём выводится.
-
-How you switch between windows.
-Как переключаться между окнами.
 
 System
 Система
@@ -830,9 +821,6 @@ Calendar
 Календарь
 
 # ---- Settings: Icons
-
-All icons
-Все значки
 
 One app or folder
 Одно приложение или папка
@@ -1795,9 +1783,6 @@ Uninstall
 
 In the Start menu too
 Также в меню «Пуск»
-
-Uses these icons in the Start menu as well.
-Использует эти же значки в меню «Пуск».
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Improved
 Fixed
 Исправлено
 
-Colors
-Цвета
-
 The last option you changed made lumbak fail, so it has been undone
 Последний изменённый параметр приводил к сбоям lumbak, поэтому он отменён
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-Фон, акцент, углы и шрифт.
-
 Bar and apps
 Панель и приложения
 
@@ -3579,9 +3558,6 @@ Clock and tray
 
 The time, the calendar and the status panel.
 Время, календарь и панель состояния.
-
-Menus and assistant
-Меню и помощник
 
 Results
 Результаты
@@ -4942,9 +4918,6 @@ The bar is there when you sign in.
 Width
 Ширина
 
-Shape and font
-Форма и шрифт
-
 Let Windows' Start and search rest
 Оставить в покое «Пуск» и поиск Windows
 
@@ -5426,3 +5399,56 @@ Shut down the PC now?
 
 Move to the Recycle Bin
 Переместить в корзину
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+Вид всего, углы и шрифт.
+
+Colors and background
+Цвета и фон
+
+The accent, and the glass of the bar, its panels and menus.
+Цвет акцента и стекло панели, окошек и меню.
+
+Ready-made packs, their color and design, and each app's own.
+Готовые наборы, их цвет и стиль и свой значок у приложения.
+
+Menus
+Меню
+
+Keyboard shortcuts
+Сочетания клавиш
+
+What Alt + Tab, Win + Tab and Win + C open.
+Что открывают Alt + Tab, Win + Tab и Win + C.
+
+Corners and font
+Углы и шрифт
+
+Glass
+Стекло
+
+Color and design
+Цвет и стиль
+
+This color and design. The pack is always seen there.
+Этот цвет и стиль. Набор виден там всегда.
+
+Each app's own
+Свои у приложений
+
+A folder of yours…
+Своя папка…
+
+It couldn't be downloaded. Check the connection and try again.
+Не удалось скачать. Проверьте соединение и попробуйте ещё раз.
+
+Icons by
+Значки:
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Скачиваются при выборе. Приложение, которого в наборе нет, сохранит свой значок.
+
+Downloading…
+Скачивание…

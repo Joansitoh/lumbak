@@ -13,6 +13,7 @@ use lumbak_core::tint::ground;
 use lumbak_core::own_icons as own;
 use lumbak_core::accent::{Accent as Chosen, OWN, PRESETS};
 use lumbak_platform::colours;
+use lumbak_core::icon_packs::{READY, Ready};
 use own_icons::{Ask, Change, Own};
 
 /// The sample: its pill, an icon in it, and what is between two.
@@ -352,10 +353,21 @@ impl Plan<'_> {
         let (between, air) = (self.px(26.0), self.px(14.0));
         let (sample, end) = self.sample(x, y, w, own)?;
 
-        let top = self.part("\u{E71D}", say("All icons", "Todos los iconos"), x, end + between, w, false)?;
+        let top = self.part("\u{E7B8}", say("Icon pack", "Paquete de iconos"), x, end + between, w, false)?;
+        let end = self.packs(x, top, w, chosen)?;
+
+        let top = self.part("\u{E790}", say("Color and design", "Color y diseño"), x, end + between, w, false)?;
         let mut rows = Plan { free: self.free, row: self.row, ..Plan::new(self.texts, self.scale) };
         let high = rows.all_rows(w, chosen)?;
         let end = self.card_of(x, top, w, (rows, high), None);
+        let mut rows = Plan::new(self.texts, self.scale);
+        let high = rows.lines(0.0, 0.0, w, &[(
+            say("In the Start menu too", "También en el menú Inicio"),
+            say("This color and design. The pack is always seen there.", "Este color y este diseño. El paquete siempre se ve allí."),
+            Control::Switch(chosen.icons_in_start, Some(Settings { icons_in_start: !chosen.icons_in_start, ..chosen.clone() })),
+            true,
+        )], false)?;
+        let end = self.card_of(x, end + air, w, (rows, high), None);
 
         let one = end + between;
         let top = self.part("\u{E70F}", say("One app or folder", "Una app o carpeta"), x, one, w, false)?;
@@ -388,7 +400,7 @@ impl Plan<'_> {
         let rows = if own::is_plain(&own.plain, app) {
             let mut rows = Plan { free: self.free, row: self.row, ..Plan::new(self.texts, self.scale) };
             let to = |look| Act::Icons(Ask::Do(Change::Given(app.into(), look, true)));
-            let more = rows.look_rows(w, own::own_look(&own.looks, app), Whose::App, &to, Vec::new(), true)?;
+            let more = rows.look_rows(w, own::own_look(&own.looks, app), Whose::App, &to, true)?;
             Some((rows, more))
         } else {
             None
@@ -427,32 +439,109 @@ impl Plan<'_> {
         Ok((Board { at, side, icons, dots: Vec::new() }, y + high))
     }
 
-    /// The look of them all, and the pack, from the card's corner. Where they end.
-    fn all_rows(&mut self, w: f32, chosen: &Settings) -> Result<f32> {
+    /// The packs there are, each on a card, and where the one in use is from. Where they end.
+    fn packs(&mut self, x: f32, y: f32, w: f32, chosen: &Settings) -> Result<f32> {
         let say = crate::say::<&'static str>;
-        let pack = chosen.icon_pack.trim_end_matches('\\');
-        let folder = if pack.is_empty() { say("A folder with a picture for each app, named like it.", "Una carpeta con una imagen por app, con su mismo nombre.") } else { pack.rsplit('\\').next().unwrap_or(pack) };
-        let choose = [(say("Choose…", "Elegir…"), Some(Ask::Pack)), (say("Take away", "Quitar"), (!pack.is_empty()).then_some(Ask::Do(Change::Pack(None))))];
-        let pack = (say("Icon pack", "Paquete de iconos"), folder, Control::Icons(&choose), true);
-        let start = (
-            say("In the Start menu too", "También en el menú Inicio"),
-            say("Uses these icons in the Start menu as well.", "Usa estos mismos iconos en el menú Inicio."),
-            Control::Switch(chosen.icons_in_start, Some(Settings { icons_in_start: !chosen.icons_in_start, ..chosen.clone() })),
-            true,
-        );
-        let to = |look| Act::Become(Settings { icon_look: look, ..chosen.clone() });
-        self.look_rows(w, chosen.icon_look, Whose::All, &to, vec![start, pack], false)
+        let ready = packs::of(&chosen.icon_pack);
+        let coming = packs::coming();
+        let folder = chosen.icon_pack.trim_end_matches('\\').rsplit('\\').next().unwrap_or_default();
+        let on_its_way = |one: &Ready| coming.as_ref().and_then(|(id, how)| (*id == one.id).then_some(how));
+        let names = READY.each_ref().map(|one| match on_its_way(one) {
+            Some(packs::How::Coming(part)) => format!("{} · {part} %", one.name),
+            _ => one.name.to_string(),
+        });
+        let mut all = vec![(None, say("Each app's own", "Los de cada app"), Act::Icons(Ask::Do(Change::Pack(None))), chosen.icon_pack.is_empty())];
+        all.extend(READY.iter().zip(&names).map(|(one, name)| (Some(one.id), &name[..], Act::Icons(Ask::Ready(one)), ready == Some(one))));
+        all.push((Some(""), if ready.is_none() && !folder.is_empty() { folder } else { say("A folder of yours…", "Una carpeta tuya…") }, Act::Icons(Ask::Pack), ready.is_none() && !folder.is_empty()));
+        let end = self.cards_that((x, y, w), &all, Plan::pack, true)?;
+        let said = match (&coming, ready) {
+            (Some((_, packs::How::Failed)), _) => say("It couldn't be downloaded. Check the connection and try again.", "No se ha podido descargar. Revisa la conexión y vuelve a intentarlo.").to_string(),
+            (Some((id, _)), _) => format!("{} {}", say("Downloading…", "Descargando…"), READY.iter().find(|one| one.id == *id).map_or("", |one| one.by)),
+            (None, Some(one)) => format!("{} {}", say("Icons by", "Iconos de"), one.by),
+            (None, None) if folder.is_empty() => say("They are downloaded when you choose one. An app that isn't in it keeps its own.", "Se descargan al elegir uno. La app que no esté en él conserva el suyo.").to_string(),
+            (None, None) => say("A folder with a picture for each app, named like it.", "Una carpeta con una imagen por app, con su mismo nombre.").to_string(),
+        };
+        self.note(&said, x + self.px(4.0), end, w - self.px(8.0))
     }
 
-    /// A look in rows, from the card's corner, and one `more`. `to`: what a click that makes it another does. What would
+    /// Four icons as those of that pack are: none of them is one of its own. (None: each app's; an empty one: a folder.)
+    fn pack(&mut self, which: Option<&'static str>, at: Shape) {
+        let px = |v: f32| (v * self.scale).round();
+        let (side, gap) = (px(24.0), px(10.0));
+        let (x, y) = (at.x + ((at.w - 4.0 * side - 3.0 * gap) / 2.0).round(), at.y + ((at.h - side) / 2.0).round());
+        let tints = [[255, 185, 0], [16, 137, 62], [0, 120, 215], [232, 17, 35]].map(colour);
+        let light = |a| Color { A: a, ..WHITE };
+        for (n, tint) in tints.into_iter().enumerate() {
+            let x = x + n as f32 * (side + gap);
+            let mut put = |dx: f32, dy: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: x + px(dx), y: y + px(dy), w: px(w), h: px(h), r: px(r) }, tint));
+            match which {
+                // Each of its own shape.
+                None => match n {
+                    0 => put(0.0, 4.0, 24.0, 16.0, 3.0, tint),
+                    1 => put(0.0, 0.0, 24.0, 24.0, 12.0, tint),
+                    2 => put(2.0, 2.0, 20.0, 20.0, 5.0, tint),
+                    _ => put(4.0, 0.0, 16.0, 24.0, 4.0, tint),
+                },
+                Some("macos") => {
+                    put(0.0, 0.0, 24.0, 24.0, 6.5, if n % 2 == 0 { light(240) } else { tint });
+                    put(6.0, 6.0, 12.0, 12.0, 6.0, if n % 2 == 0 { tint } else { light(240) });
+                }
+                Some("windows-10") => match n {
+                    0 => {
+                        put(0.0, 3.0, 11.0, 6.0, 2.0, Color { A: 255, R: 214, G: 146, B: 0 });
+                        put(0.0, 6.0, 24.0, 15.0, 2.0, tint);
+                    }
+                    1 => {
+                        put(0.0, 0.0, 24.0, 24.0, 12.0, tint);
+                        put(7.0, 7.0, 10.0, 10.0, 5.0, light(240));
+                    }
+                    2 => {
+                        put(5.0, 1.0, 19.0, 22.0, 2.0, Color { A: 255, R: 80, G: 170, B: 240 });
+                        put(0.0, 6.0, 13.0, 13.0, 2.0, tint);
+                    }
+                    _ => {
+                        put(1.0, 1.0, 22.0, 22.0, 3.0, tint);
+                        put(5.0, 6.0, 14.0, 2.5, 1.0, light(230));
+                        put(5.0, 11.0, 14.0, 2.5, 1.0, light(230));
+                    }
+                },
+                Some("windows-81") => {
+                    put(0.0, 0.0, 24.0, 24.0, 0.0, tint);
+                    put(7.0, 7.0, 10.0, 10.0, if n % 2 == 0 { 0.0 } else { 5.0 }, light(255));
+                }
+                Some("windows-7") => {
+                    put(0.0, 0.0, 24.0, 24.0, 4.0, Color { A: 255, R: tint.R / 2, G: tint.G / 2, B: tint.B / 2 });
+                    put(1.0, 1.0, 22.0, 22.0, 3.0, tint);
+                    put(7.0, 7.0, 10.0, 10.0, if n % 2 == 0 { 2.0 } else { 5.0 }, light(245));
+                    put(1.0, 1.0, 22.0, 11.0, 3.0, light(95));
+                }
+                // A folder, with one's own in it.
+                _ if n == 0 => {
+                    put(34.0, -8.0, 24.0, 12.0, 4.0, light(90));
+                    put(34.0, -2.0, 58.0, 36.0, 5.0, light(60));
+                    put(44.0, 9.0, 14.0, 14.0, 4.0, light(200));
+                    put(66.0, 9.0, 14.0, 14.0, 7.0, light(200));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The look of them all, from the card's corner. Where they end.
+    fn all_rows(&mut self, w: f32, chosen: &Settings) -> Result<f32> {
+        let to = |look| Act::Become(Settings { icon_look: look, ..chosen.clone() });
+        self.look_rows(w, chosen.icon_look, Whose::All, &to, false)
+    }
+
+    /// A look in rows, from the card's corner. `to`: what a click that makes it another does. What would
     /// change nothing now is asleep. Where they end.
-    fn look_rows(&mut self, w: f32, look: IconLook, whose: Whose, to: &dyn Fn(IconLook) -> Act, more: Vec<Row>, under: bool) -> Result<f32> {
+    fn look_rows(&mut self, w: f32, look: IconLook, whose: Whose, to: &dyn Fn(IconLook) -> Act, under: bool) -> Result<f32> {
         let say = crate::say::<&'static str>;
         let colours = |which: Which, first, greys: &[Rgb]| swatches(first, greys, which.of(&look), self.free == Some(Hue::Icons(whose, which)), |tint| to(which.with(tint, look)), Act::Free(Hue::Icons(whose, which)));
         let (tints, plates, borders) = (colours(Which::Tint, Swatch::Own, &[[255; 3]]), colours(Which::Plate, Swatch::Nothing, &[icon_look::DARK, icon_look::LIGHT]), colours(Which::Border, Swatch::Nothing, &[[255; 3]]));
         let slider = |part: Part| Control::Slider(Dial::Icons(whose, part), part.of(look));
         let (plate, border) = (look.plate != Tint::Own, look.plate != Tint::Own && look.border != Tint::Own);
-        let mut rows = vec![
+        let rows = [
             (say("Color", "Color"), say("Tints the icons with one color.", "Tiñe los iconos de un solo color."), Control::Swatches(&tints), true),
             (say("Strength", "Intensidad"), say("How much the color shows.", "Cuánto se nota el color."), slider(Part::Strength), look.tint != Tint::Own),
             (say("Background", "Fondo"), say("A shape behind the icon.", "Una forma detrás del icono."), Control::Swatches(&plates), true),
@@ -462,7 +551,6 @@ impl Plan<'_> {
             (say("Outer glow", "Brillo exterior"), say("The border shines like a neon light.", "El borde brilla como un neón."), slider(Part::Glow), border),
             (say("Size", "Tamaño"), "", slider(Part::Size), true),
         ];
-        rows.extend(more);
         self.lines(0.0, 0.0, w, &rows, under)
     }
 
@@ -543,7 +631,7 @@ impl Plan<'_> {
 
 impl<'a> Plan<'a> {
     /// A card with what was laid on it from its own corner, and what comes out from under that. Where it ends.
-    fn card_of(&mut self, x: f32, y: f32, w: f32, (mut head, high): (Plan<'a>, f32), rows: Option<(Plan<'a>, f32)>) -> f32 {
+    pub(super) fn card_of(&mut self, x: f32, y: f32, w: f32, (mut head, high): (Plan<'a>, f32), rows: Option<(Plan<'a>, f32)>) -> f32 {
         let (mut rows, more) = rows.map_or((None, 0.0), |(rows, high)| (Some(rows), high));
         // What is clicked goes by its place in the page.
         for (plan, top) in [(Some(&mut head), y), (rows.as_mut(), y + high)] {
@@ -689,7 +777,10 @@ impl Sheet {
                 at.into_iter().for_each(|at| send(message, 1, across(at, part)));
             };
             match hand {
-                own_icons::Hand::All => self.body.roll(0.0)?,
+                own_icons::Hand::All => {
+                    let top = body.page.leaf.cards.first().map_or(0.0, |card| card.ground.to().y);
+                    self.body.roll(top)?;
+                },
                 own_icons::Hand::App => {
                     let rows = body.page.leaf.icons.as_ref().map(|places| places.rows);
                     rows.map_or(Ok(()), |rows| self.bring_in_sight(rows))?;
@@ -820,8 +911,8 @@ mod tests {
                         assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}");
                     }
                     // The plate of the row is the last of its card, on the one it has.
-                    let lit = plan.cards[1].head.moving.last().unwrap();
-                    let first = plan.cards[1].at;
+                    let lit = plan.cards[2].head.moving.last().unwrap();
+                    let first = plan.cards[2].at;
                     let on = plan.spots.iter().find(|(at, _)| at.x == lit.at.x + first.x && at.y == lit.at.y + first.y).unwrap();
                     assert!(lit.opacity == 1.0 && on.1 == Act::Icons(Ask::Do(Change::Sign(key.clone(), own.folders[n].sign))));
                     Ok(())
@@ -946,7 +1037,7 @@ mod tests {
     fn a_trial_shows_each_half_of_the_page_at_once() -> Result<()> {
         laid(&some(), Some(&app(3)), &Settings::default(), |plan, _| {
             let (all, places) = (plan.cards[0].at, plan.icons.as_ref().unwrap());
-            for high in [all.y + all.h, places.rows.1 - places.rows.0] {
+            for high in [all.h, places.rows.1 - places.rows.0] {
                 assert!(HEAD + high + EDGE <= TALL, "it takes {}", HEAD + high + EDGE);
             }
             Ok(())

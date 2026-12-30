@@ -878,7 +878,7 @@ behind, blurred (always blurred: the liquid look belongs to a monitor's window).
 control drags it. Its cross, Esc or Alt+F4 close it, and then nothing of it is left. (Windows' own loops for moving a window and for its
 menu drop what is posted to our thread, so the window never enters them: the drag is ours.)
 
-Down its left side the pages in groups: Personalization (Style, Colors, Icons), Taskbar (Bar and apps, Notifications, Clock and tray, Widgets), Menus and assistant (Start menu, Alt + Tab, Lumbi), and System and
+Down its left side the pages in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Notifications, Clock and tray, Widgets), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts, Lumbi), and System and
 Performance (`--settings <n>` opens one by its place there, from 0). An option goes where one would look for it by what it changes, not by what part of the program does it: where the bar is, with the bar and
 not with its colors; all that is of notifications on one page. A page of more than one matter has a name over each.
 Over them there is a box to search all of it (`app/src/bar/sheet/seek.rs`): any letter typed on a page that takes none goes there, and so does Ctrl + F. What can be found is what the pages say of themselves as they are
@@ -1151,7 +1151,7 @@ the user's. It is three numbers of the process, ours and a flat bar's two, and a
 
 `--fake-accent` goes through them by itself in some 17 s; with `--settings 1` the row that chooses it goes along.
 
-**The dye** (`compose::cloth`; the rules, with tests, in `core::tint::Dye`) is the colour of all our glass, chosen in Settings > Colors
+**The dye** (`compose::cloth`; the rules, with tests, in `core::tint::Dye`) is the colour of all our glass, chosen in Settings > Colors and background
 (`bar_tint`, `bar_tint_strength`): the bar's, the panels', the menus', the previews', the card of a notification, Start's and our Alt+Tab's.
 `accent::tell` says it once, with the accent, for it may be of it.
 
@@ -1238,6 +1238,13 @@ puts it away. A second menu is the same glass sent to the new place while its wo
 turn of the loop after the menu is told (asking Windows for it takes a while) and given back on leaving. `--trial` tries
 it without risk on a PC in use: it takes no keyboard, and what an item would do is said, except Settings, the pins, a widget's and the
 icons (with made-up pictures), written down only with a `--data` of its own.
+
+**The packs that are ready** (`lumbak_core::icon_packs`: which there are, whose, and where each app's picture is; `app/src/bar/packs.rs` fetches them).
+None comes with lumbak. A click on one in Settings > Icons fetches its pictures, from jsDelivr and as they were at one commit, into `icon packs` in
+lumbak's folder, with whose they are and their licence beside them; and that folder is then the `icon_pack`, as the user's own would be. It comes to
+a folder on the side and gets its name whole, so half a pack is never one. Only sets with an open licence are offered: a system's own icons are its
+maker's. macOS' and Windows 10's are sets as they come; Windows 8.1's and 7's are plain marks that are put on a tile here, flat or under a glass.
+They are SVG, which Direct2D draws at the size asked (`lumbak_compose::drawing`), so a pack or an icon of the user's may be too.
 
 **The user's own icons** (`app/src/bar/own_icons.rs`; whose each file is, `lumbak_core::own_icons`, with tests). An app shows
 the picture chosen for it (in the settings' Icons page, where "Customize icon…" in its menu goes; `app_icons` in `state.toml`, a line `app|file` for each), else its file in

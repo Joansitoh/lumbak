@@ -624,17 +624,11 @@ Personalization
 Style
 스타일
 
-How the bar, its menus and its panels look.
-작업 표시줄, 메뉴, 패널의 모양을 설정해요.
-
 Taskbar
 작업 표시줄
 
 Icons
 아이콘
-
-Change the look of all the icons, or of a single app's.
-모든 아이콘이나 앱 하나의 아이콘 모양을 바꿔요.
 
 Extra information on the bar.
 작업 표시줄에 표시할 추가 정보예요.
@@ -644,9 +638,6 @@ Start menu
 
 Choose the Start menu and what it shows.
 시작 메뉴와 표시할 내용을 골라요.
-
-How you switch between windows.
-창을 전환하는 방식이에요.
 
 System
 시스템
@@ -830,9 +821,6 @@ Calendar
 달력
 
 # ---- Settings: Icons
-
-All icons
-모든 아이콘
 
 One app or folder
 앱이나 폴더 하나
@@ -1795,9 +1783,6 @@ Uninstall
 
 In the Start menu too
 시작 메뉴에도
-
-Uses these icons in the Start menu as well.
-시작 메뉴에도 같은 아이콘을 써요.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Improved
 Fixed
 수정됨
 
-Colors
-색
-
 The last option you changed made lumbak fail, so it has been undone
 마지막으로 바꾼 옵션 때문에 lumbak이 실패해서 되돌렸어요.
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-배경, 강조색, 모서리, 글꼴이에요.
-
 Bar and apps
 작업 표시줄과 앱
 
@@ -3579,9 +3558,6 @@ Clock and tray
 
 The time, the calendar and the status panel.
 시간, 달력, 상태 패널이에요.
-
-Menus and assistant
-메뉴와 도우미
 
 Results
 결과
@@ -4942,9 +4918,6 @@ The bar is there when you sign in.
 Width
 너비
 
-Shape and font
-모양과 글꼴
-
 Let Windows' Start and search rest
 Windows 시작과 검색은 쉬게 두기
 
@@ -5426,3 +5399,56 @@ Shut down the PC now?
 
 Move to the Recycle Bin
 휴지통으로 이동
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+전체 모양, 모서리, 글꼴.
+
+Colors and background
+색과 배경
+
+The accent, and the glass of the bar, its panels and menus.
+강조색과 막대, 패널, 메뉴의 유리.
+
+Ready-made packs, their color and design, and each app's own.
+준비된 팩, 색과 디자인, 그리고 앱별 설정.
+
+Menus
+메뉴
+
+Keyboard shortcuts
+바로 가기 키
+
+What Alt + Tab, Win + Tab and Win + C open.
+Alt + Tab, Win + Tab, Win + C로 여는 것.
+
+Corners and font
+모서리와 글꼴
+
+Glass
+유리
+
+Color and design
+색과 디자인
+
+This color and design. The pack is always seen there.
+이 색과 디자인입니다. 팩은 항상 보입니다.
+
+Each app's own
+각 앱의 아이콘
+
+A folder of yours…
+내 폴더…
+
+It couldn't be downloaded. Check the connection and try again.
+다운로드하지 못했습니다. 연결을 확인하고 다시 시도하세요.
+
+Icons by
+아이콘:
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+하나를 고르면 다운로드됩니다. 팩에 없는 앱은 원래 아이콘을 유지합니다.
+
+Downloading…
+다운로드 중…

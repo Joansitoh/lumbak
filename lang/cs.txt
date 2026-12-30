@@ -624,17 +624,11 @@ Přizpůsobení
 Style
 Styl
 
-How the bar, its menus and its panels look.
-Vzhled hlavního panelu, jeho nabídek a panelů.
-
 Taskbar
 Hlavní panel
 
 Icons
 Ikony
-
-Change the look of all the icons, or of a single app's.
-Změňte vzhled všech ikon nebo jedné aplikace.
 
 Extra information on the bar.
 Další údaje na hlavním panelu.
@@ -644,9 +638,6 @@ Nabídka Start
 
 Choose the Start menu and what it shows.
 Vyberte nabídku Start a co zobrazuje.
-
-How you switch between windows.
-Jak přepínáte mezi okny.
 
 System
 Systém
@@ -830,9 +821,6 @@ Calendar
 Kalendář
 
 # ---- Settings: Icons
-
-All icons
-Všechny ikony
 
 One app or folder
 Jedna aplikace nebo složka
@@ -1795,9 +1783,6 @@ Odinstalovat
 
 In the Start menu too
 Také v nabídce Start
-
-Uses these icons in the Start menu as well.
-Používá tytéž ikony i v nabídce Start.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Vylepšeno
 Fixed
 Opraveno
 
-Colors
-Barvy
-
 The last option you changed made lumbak fail, so it has been undone
 Poslední změněná volba způsobila pád lumbak, a tak byla vrácena.
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-Pozadí, zvýraznění, rohy a písmo.
-
 Bar and apps
 Panel a aplikace
 
@@ -3579,9 +3558,6 @@ Hodiny a ikony
 
 The time, the calendar and the status panel.
 Čas, kalendář a panel stavu.
-
-Menus and assistant
-Nabídky a asistent
 
 Results
 Výsledky
@@ -4942,9 +4918,6 @@ Hlavní panel je tu při přihlášení.
 Width
 Šířka
 
-Shape and font
-Tvar a písmo
-
 Let Windows' Start and search rest
 Nechat Start a hledání Windows v klidu
 
@@ -5426,3 +5399,56 @@ Vypnout počítač hned?
 
 Move to the Recycle Bin
 Přesunout do koše
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+Vzhled všeho, rohy a písmo.
+
+Colors and background
+Barvy a pozadí
+
+The accent, and the glass of the bar, its panels and menus.
+Barva zvýraznění a sklo lišty, panelů a nabídek.
+
+Ready-made packs, their color and design, and each app's own.
+Hotové balíčky, jejich barva a vzhled i vlastní ikona každé aplikace.
+
+Menus
+Nabídky
+
+Keyboard shortcuts
+Klávesové zkratky
+
+What Alt + Tab, Win + Tab and Win + C open.
+Co otevře Alt + Tab, Win + Tab a Win + C.
+
+Corners and font
+Rohy a písmo
+
+Glass
+Sklo
+
+Color and design
+Barva a vzhled
+
+This color and design. The pack is always seen there.
+Tato barva a vzhled. Balíček je tam vidět vždy.
+
+Each app's own
+Vlastní každé aplikace
+
+A folder of yours…
+Vaše složka…
+
+It couldn't be downloaded. Check the connection and try again.
+Stažení se nezdařilo. Zkontrolujte připojení a zkuste to znovu.
+
+Icons by
+Ikony:
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Stáhnou se, až si vyberete. Aplikace, která v balíčku není, si nechá svou.
+
+Downloading…
+Stahování…

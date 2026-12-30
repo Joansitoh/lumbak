@@ -2435,7 +2435,7 @@ fn run() -> Result<()> {
         fake_calls::begin();
     }
     // (A trial with no folder of its own draws and writes nothing.)
-    bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), fake!("--fake-icons"));
+    bar::own_icons::begin(&mut pins, &chosen, (trial && has("--data")).then_some(&*data), (!trial || has("--data")).then_some(&*data), fake!("--fake-icons"));
     start.look_in(&chosen.search);
     let fake_switch = fake!("--fake-switch");
     let fake_run = [("--fake-switch-docked", fake_switch::Run::Docked), ("--fake-switch-carousel", fake_switch::Run::Carousel), ("--fake-switch-pace", fake_switch::Run::Pace), ("--fake-switch-options", fake_switch::Run::Options)].into_iter().find(|(flag, _)| has(flag)).map(|(_, run)| run);

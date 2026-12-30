@@ -624,17 +624,11 @@ Personalization
 Style
 スタイル
 
-How the bar, its menus and its panels look.
-バー、メニュー、パネルの見た目です。
-
 Taskbar
 タスクバー
 
 Icons
 アイコン
-
-Change the look of all the icons, or of a single app's.
-すべてのアイコン、または1つのアプリのアイコンの見た目を変更します。
 
 Extra information on the bar.
 バーの追加情報です。
@@ -644,9 +638,6 @@ Start menu
 
 Choose the Start menu and what it shows.
 スタート メニューと表示内容を選びます。
-
-How you switch between windows.
-ウィンドウの切り替え方法です。
 
 System
 システム
@@ -830,9 +821,6 @@ Calendar
 カレンダー
 
 # ---- Settings: Icons
-
-All icons
-すべてのアイコン
 
 One app or folder
 1つのアプリまたはフォルダー
@@ -1795,9 +1783,6 @@ Uninstall
 
 In the Start menu too
 スタート メニューにも
-
-Uses these icons in the Start menu as well.
-スタート メニューでも同じアイコンを使います。
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Improved
 Fixed
 修正
 
-Colors
-色
-
 The last option you changed made lumbak fail, so it has been undone
 最後に変更した設定でlumbakが失敗したため、元に戻されました
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-背景、アクセント、角、フォント。
-
 Bar and apps
 バーとアプリ
 
@@ -3579,9 +3558,6 @@ Clock and tray
 
 The time, the calendar and the status panel.
 時刻、カレンダー、状態パネルです。
-
-Menus and assistant
-メニューとアシスタント
 
 Results
 結果
@@ -4942,9 +4918,6 @@ The bar is there when you sign in.
 Width
 幅
 
-Shape and font
-形状とフォント
-
 Let Windows' Start and search rest
 Windowsのスタートと検索を停止
 
@@ -5427,3 +5400,56 @@ PCを今すぐシャットダウンしますか？
 
 Move to the Recycle Bin
 ごみ箱に移動
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+全体の見た目、角、フォント。
+
+Colors and background
+色と背景
+
+The accent, and the glass of the bar, its panels and menus.
+アクセントと、バー・パネル・メニューのガラス。
+
+Ready-made packs, their color and design, and each app's own.
+用意されたパック、色とデザイン、アプリごとの設定。
+
+Menus
+メニュー
+
+Keyboard shortcuts
+キーボード ショートカット
+
+What Alt + Tab, Win + Tab and Win + C open.
+Alt + Tab、Win + Tab、Win + C で開くもの。
+
+Corners and font
+角とフォント
+
+Glass
+ガラス
+
+Color and design
+色とデザイン
+
+This color and design. The pack is always seen there.
+この色とデザイン。パックは常に表示されます。
+
+Each app's own
+各アプリのもの
+
+A folder of yours…
+自分のフォルダー…
+
+It couldn't be downloaded. Check the connection and try again.
+ダウンロードできませんでした。接続を確認して、もう一度お試しください。
+
+Icons by
+アイコン:
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+選ぶとダウンロードされます。含まれないアプリは元のアイコンのままです。
+
+Downloading…
+ダウンロード中…

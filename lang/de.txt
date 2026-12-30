@@ -624,17 +624,11 @@ Personalisierung
 Style
 Stil
 
-How the bar, its menus and its panels look.
-Aussehen von Leiste, Menüs und Panels.
-
 Taskbar
 Taskleiste
 
 Icons
 Symbole
-
-Change the look of all the icons, or of a single app's.
-Aussehen aller Symbole oder einer einzelnen App ändern.
 
 Extra information on the bar.
 Zusatzinfos auf der Leiste.
@@ -644,9 +638,6 @@ Startmenü
 
 Choose the Start menu and what it shows.
 Startmenü und seinen Inhalt wählen.
-
-How you switch between windows.
-Wechsel zwischen Fenstern.
 
 System
 System
@@ -830,9 +821,6 @@ Calendar
 Kalender
 
 # ---- Settings: Icons
-
-All icons
-Alle Symbole
 
 One app or folder
 Eine App oder ein Ordner
@@ -1795,9 +1783,6 @@ Deinstallieren
 
 In the Start menu too
 Auch im Startmenü
-
-Uses these icons in the Start menu as well.
-Nutzt diese Symbole auch im Startmenü.
 
 # ---- Windows 7's and Windows 8.1's panels
 
@@ -3542,9 +3527,6 @@ Verbessert
 Fixed
 Behoben
 
-Colors
-Farben
-
 The last option you changed made lumbak fail, so it has been undone
 Die zuletzt geänderte Option ließ lumbak abstürzen, daher wurde sie rückgängig gemacht.
 
@@ -3562,9 +3544,6 @@ OK
 
 # ---- The settings' pages and their search
 
-The background, the accent, the corners and the font.
-Hintergrund, Akzent, Ecken und Schrift.
-
 Bar and apps
 Leiste und Apps
 
@@ -3579,9 +3558,6 @@ Uhr und Infobereich
 
 The time, the calendar and the status panel.
 Uhrzeit, Kalender und Statuspanel.
-
-Menus and assistant
-Menüs und Assistent
 
 Results
 Ergebnisse
@@ -4942,9 +4918,6 @@ Die Leiste ist beim Anmelden da.
 Width
 Breite
 
-Shape and font
-Form und Schrift
-
 Let Windows' Start and search rest
 Windows-Start und -Suche ruhen lassen
 
@@ -5426,3 +5399,56 @@ Den PC jetzt herunterfahren?
 
 Move to the Recycle Bin
 In den Papierkorb verschieben
+
+# ---- Settings: the packs of icons, and the pages as they are now
+
+The look of it all, its corners and its font.
+Das Aussehen von allem, Ecken und Schrift.
+
+Colors and background
+Farben und Hintergrund
+
+The accent, and the glass of the bar, its panels and menus.
+Die Akzentfarbe und das Glas von Leiste, Panels und Menüs.
+
+Ready-made packs, their color and design, and each app's own.
+Fertige Pakete, Farbe und Design, und das Eigene jeder App.
+
+Menus
+Menüs
+
+Keyboard shortcuts
+Tastenkürzel
+
+What Alt + Tab, Win + Tab and Win + C open.
+Was Alt + Tab, Win + Tab und Win + C öffnen.
+
+Corners and font
+Ecken und Schrift
+
+Glass
+Glas
+
+Color and design
+Farbe und Design
+
+This color and design. The pack is always seen there.
+Diese Farbe und dieses Design. Das Paket ist dort immer zu sehen.
+
+Each app's own
+Die der Apps
+
+A folder of yours…
+Eigener Ordner…
+
+It couldn't be downloaded. Check the connection and try again.
+Download fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.
+
+Icons by
+Symbole von
+
+They are downloaded when you choose one. An app that isn't in it keeps its own.
+Sie werden beim Auswählen geladen. Apps, die fehlen, behalten ihr Symbol.
+
+Downloading…
+Wird geladen…

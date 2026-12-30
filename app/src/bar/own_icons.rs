@@ -20,6 +20,7 @@ use super::*;
 use crate::{TRIAL, WM_OWN_ICONS, WM_PLAY_ICONS, icons_came, post};
 use lumbak_core::folder_face;
 use lumbak_core::folders::Folder;
+use lumbak_core::icon_packs::Ready;
 use lumbak_core::icon_look::{DARK, IconLook, LIGHT, Rgb, Tint};
 use lumbak_core::mail::marks;
 use lumbak_core::own_icons::{self as own, Pack};
@@ -62,6 +63,8 @@ pub enum Ask {
     App(String),
     Start,
     Pack,
+    /// That one of those ready to be had: fetched first, if it isn't here.
+    Ready(&'static Ready),
     /// And a folder for the Start menu's search: to look in, or to leave out (true).
     Folder(bool),
     Do(Change),
@@ -285,10 +288,13 @@ pub fn anew(pins: &State, chosen: &Settings, icons: &mut Icons, start: &mut Star
     }
 }
 
-/// Before the first icon is read. `trial`: the folder of a trial that has one; and there, with `play`, a made-up
+/// Before the first icon is read. `keep`: the folder of what lumbak keeps, for the packs that are fetched. `trial`: the folder of a trial that has one; and there, with `play`, a made-up
 /// app is on the bar too.
-pub fn begin(pins: &mut State, chosen: &Settings, trial: Option<&Path>, play: bool) {
+pub fn begin(pins: &mut State, chosen: &Settings, trial: Option<&Path>, keep: Option<&Path>, play: bool) {
     PLAYS.store(play, Relaxed);
+    if let Some(dir) = keep {
+        _ = packs::KEPT.set(dir.join("icon packs"));
+    }
     if let Some(dir) = trial {
         _ = MADE_UP.set(dir.join("made-up icons"));
         if play {
@@ -392,6 +398,18 @@ fn raw(app: &str, px: u32) -> Option<Arc<Icon>> {
     icon
 }
 
+/// The picture in that file, a drawing of SVG too.
+fn picture(file: &Path, px: u32) -> Option<Icon> {
+    /// An icon drawn in more than this is none.
+    const MOST: u64 = 2 << 20;
+    if !file.extension().is_some_and(|kind| kind.eq_ignore_ascii_case("svg")) {
+        return lumbak_platform::icons::picture(file.to_str()?, px);
+    }
+    let svg = std::fs::metadata(file).ok().filter(|about| about.is_file() && about.len() <= MOST).and_then(|_| std::fs::read(file).ok())?;
+    let bgra = lumbak_compose::drawing(&svg, px).ok()?;
+    bgra.iter().any(|b| *b > 0).then_some(Icon { w: px, h: px, bgra })
+}
+
 fn find(app: &str, px: u32) -> Option<Icon> {
     use lumbak_platform::icons;
     // (New mail has its provider's mark, which is ours and no app's: nobody is asked for it.)
@@ -399,10 +417,10 @@ fn find(app: &str, px: u32) -> Option<Icon> {
         return Some(Icon { w: px, h: px, bgra: lumbak_compose::marked(marks::of(app)?, px).ok()? });
     }
     if let Some(file) = app.strip_prefix(PICTURE) {
-        return icons::picture(file, px);
+        return picture(Path::new(file), px);
     }
     let files = files(app);
-    let found = files.iter().enumerate().find_map(|(n, file)| Some((n, icons::picture(file.to_str()?, px)?)));
+    let found = files.iter().enumerate().find_map(|(n, file)| Some((n, picture(file, px)?)));
     if found.as_ref().is_none_or(|f| f.0 > 0) {
         // (The first is the one chosen for it, if one was: the settings say that it is gone.)
         let own = &mut KNOWN.lock().unwrap().own;
@@ -500,8 +518,16 @@ impl Bar {
 /// Do that, or have the user choose what for: over `owner`, or over nothing (a null one). One dialog at a time.
 pub fn ask(ask: Ask, owner: HWND) {
     static ASKING: AtomicBool = AtomicBool::new(false);
-    if let Ask::Do(change) = ask {
-        return tell(change);
+    match ask {
+        Ask::Do(change) => {
+            // (Another pack, or none: the one that was coming isn't wanted.)
+            if matches!(change, Change::Pack(_)) {
+                packs::stop();
+            }
+            return tell(change);
+        }
+        Ask::Ready(ready) => return packs::want(ready),
+        _ => {}
     }
     if TRIAL.load(Relaxed) {
         return made_up_answer(ask);
@@ -513,7 +539,7 @@ pub fn ask(ask: Ask, owner: HWND) {
     std::thread::spawn(move || {
         let picture = |of: &str| {
             let title = format!("{}: {of}", crate::say("Icon", "Icono"));
-            pick::pick(owner, &title, Some((crate::say("Pictures and programs", "Imágenes y programas"), "*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.exe;*.dll")))
+            pick::pick(owner, &title, Some((crate::say("Pictures and programs", "Imágenes y programas"), "*.png;*.ico;*.svg;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.exe;*.dll")))
         };
         let chosen = match &ask {
             Ask::App(app) => picture(&called(app)),
@@ -535,12 +561,15 @@ fn answered(ask: Ask, chosen: String) -> Change {
         Ask::App(app) => Change::App(app, Some(chosen)),
         Ask::Start => Change::Start(chosen),
         Ask::Folder(out) => Change::Folder(out, chosen),
-        _ => Change::Pack(Some(chosen)),
+        _ => {
+            packs::stop();
+            Change::Pack(Some(chosen))
+        }
     }
 }
 
 /// A note for the loop, from any thread.
-fn tell(change: Change) {
+pub(super) fn tell(change: Change) {
     CHANGES.lock().unwrap().push(change);
     post(WM_OWN_ICONS);
 }
