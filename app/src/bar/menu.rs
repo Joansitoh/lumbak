@@ -9,6 +9,7 @@ use super::*;
 use lumbak_compose::{Piece, Stand, rise};
 use lumbak_core::folders;
 use lumbak_core::offers;
+use lumbak_core::quick::Tile;
 use lumbak_core::settings::Widget;
 use std::borrow::Cow;
 use std::time::{Duration, Instant};
@@ -89,6 +90,10 @@ pub enum Act {
     Vault(super::vault_view::Act),
     /// Of a message of the mail.
     Mail(super::mail_view::Act),
+    /// That tile goes among the tray's icons, or off them.
+    Tray(Tile, bool),
+    /// Its shortcut is chosen.
+    Keys(Tile),
 }
 
 /// Something a menu offers that is told by who asks for it.

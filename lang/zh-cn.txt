@@ -5196,3 +5196,12 @@ Places at the other edges
 
 Drag the system widget off the bar to hook it to one.
 将系统小组件拖出任务栏，即可把它固定到某个边缘。
+
+Pin to the tray
+固定到托盘
+
+Unpin from the tray
+从托盘取消固定
+
+Choose a shortcut…
+选择快捷键…

@@ -5196,3 +5196,12 @@ Places at the other edges
 
 Drag the system widget off the bar to hook it to one.
 시스템 위젯을 막대 밖으로 끌어 가장자리에 붙이세요.
+
+Pin to the tray
+트레이에 고정
+
+Unpin from the tray
+트레이에서 제거
+
+Choose a shortcut…
+바로 가기 키 선택…

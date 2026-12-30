@@ -1222,7 +1222,7 @@ mod tests {
         let (step, all) = (t.pins()[1].at.y - t.pins()[0].at.y, t.seen.bar.start_at().unwrap());
         assert_eq!((all.w, all.h), WHOLE);
         let from = |t: &Tried| t.seen.bar.pins_lane().unwrap().from();
-        let mut pull = |t: &mut Tried, key: Key, by: (f32, f32), name: &str| -> Result<Shape> {
+        let pull = |t: &mut Tried, key: Key, by: (f32, f32), name: &str| -> Result<Shape> {
             let (at, (x, y)) = (t.pins().iter().find(|p| p.key == key).unwrap().at, from(t));
             let corner = (x + at.x + at.w - 6.0, y + at.y + at.h - 6.0);
             t.seen.bar.point(Some(corner))?;

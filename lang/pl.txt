@@ -5196,3 +5196,12 @@ Miejsca przy innych krawędziach
 
 Drag the system widget off the bar to hook it to one.
 Przeciągnij widżet systemu poza pasek, aby przypiąć go do krawędzi.
+
+Pin to the tray
+Przypnij do zasobnika
+
+Unpin from the tray
+Odepnij z zasobnika
+
+Choose a shortcut…
+Wybierz skrót…

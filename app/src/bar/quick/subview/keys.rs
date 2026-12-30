@@ -1,8 +1,9 @@
-//! The keys of a tile, given to it in the panel: a click on one of the user's in the edit mode, or the right button on one outside it, and
+//! The keys of a tile, given to it in the panel: a click on one of the user's in the edit mode, or its menu outside it, and
 //! this is what the panel says. A field where the keys that are held show as they go down; the first combination that can be one is kept
 //! at once; and under it, in a line, what that does or why it can't be. What can be one is `lumbak_core::shortcut`'s; Windows is asked for
 //! them, and the keys come here, by `crate::shortcuts`. (What is pressed here is said nowhere but on the screen.)
 use super::*;
+use crate::bar::menu::{self, About, Of, Offer};
 use crate::bar::widget::AMBER;
 use lumbak_core::shortcut::{self, ALT, CTRL, No, SHIFT, Shortcut, WIN};
 
@@ -257,6 +258,19 @@ impl Bar {
         }
     }
 
+    /// The menu of a tile, there or among the tray's icons (`pinned`: it is one of them).
+    pub fn tile_menu(&mut self, engine: &Engine, painter: &Painter, on: Option<Hit>, tile: Option<Tile>, pinned: bool, point: (f32, f32)) -> Result<bool> {
+        let (Some(on), Some(tile)) = (on, tile) else { return Ok(false) };
+        let say = crate::say::<&'static str>;
+        let offer = |act, sign, name: &str| Offer { act, sign, name: name.into() };
+        let mut offers = vec![if pinned { offer(menu::Act::Tray(tile, false), "\u{E77A}", say("Unpin from the tray", "Desanclar de la bandeja")) } else { offer(menu::Act::Tray(tile, true), "\u{E718}", say("Pin to the tray", "Anclar a la bandeja")) }];
+        // (They are chosen in the panel.)
+        if matches!(on, Hit::Quick(..)) {
+            offers.push(offer(menu::Act::Keys(tile), KEYED, say("Choose a shortcut…", "Elegir un atajo…")));
+        }
+        self.menu(engine, painter, point, Some(&About { on, name: name(tile), of: Of::Offers(&[offers]) })).map(|()| true)
+    }
+
     /// The button came up on one of the user's tiles, in the edit mode, without having moved it.
     pub fn tile_pressed(&mut self) -> Option<Tile> {
         self.quick.taken.take_if(|taken| !taken.moves && taken.home.is_some()).map(|taken| taken.tile)
@@ -456,6 +470,52 @@ mod tests {
         assert!(desk.says == Says::How && desk.shows == Shows::Kept);
         assert_eq!([desk.key(0x11, CTRL, None, &made_up()), desk.key(0x12, CTRL | ALT, None, &made_up()), desk.key(usize::from(M) | UP, CTRL | ALT, None, &made_up())], [None; 3]);
         assert!(desk.says == Says::Used && desk.shows == Shows::Tried(MAIL));
+    }
+
+    /// From its menu it goes among the tray's icons, a click there is for it and not for a program, and with what it opens open
+    /// the same point puts that away.
+    #[test]
+    fn a_tile_is_pinned_to_the_tray() -> Result<()> {
+        use lumbak_core::state::State;
+        for look in [Look::Islands, Look::Base, Look::Windows10] {
+            let chosen = Settings { look, quick_small: vec![Tile::Mail, Tile::Vault, Tile::Ai, Tile::Notes], ..Settings::default() };
+            let mut t = if look.flat() { Seen::on(chosen, 1.5, (1400, 1200))? } else { open(chosen, 1.5, (1400, 1200))? };
+            let mut state = State::default();
+            if !look.flat() {
+                let (x, y) = at(&t.bar, Spot::Tile(Tile::Mail)).or_else(|| at(&t.bar, Spot::View(Tile::Mail))).unwrap();
+                assert_eq!(t.bar.tile_beneath(x, y), Some(Tile::Mail));
+                let on = t.bar.hit(x, y);
+                assert!(t.bar.tile_menu(&t.engine, &t.painter, on, Some(Tile::Mail), false, (x, y))?);
+                assert_eq!(t.bar.acts().iter().map(|(act, _)| *act).collect::<Vec<_>>(), [menu::Act::Tray(Tile::Mail, true), menu::Act::Keys(Tile::Mail)]);
+                looked_at(&t, &format!("tray-{look:?}-menu"))?;
+                t.bar.menu_away()?;
+                t.bar.open(None)?;
+            }
+            let all = [Tile::Mail, Tile::Vault, Tile::Ai, Tile::Devices, Tile::Notes, Tile::Calc, Tile::Dark];
+            all.iter().for_each(|tile| crate::signs::pin(&mut state, *tile, true, None));
+            let mut sign = |t: &mut Seen, state: &mut State| crate::signs::sign(std::slice::from_mut(&mut t.bar), &t.painter, "\u{E839}\u{E767}", state);
+            let known = sign(&mut t, &mut state)?;
+            // (What only our own panel has is on no bar of Windows' looks.)
+            let there: Vec<Tile> = (0..known.len()).filter_map(|n| crate::signs::tile(&known, n)).collect();
+            assert_eq!(there, if look.flat() { vec![Tile::Dark] } else { all.to_vec() });
+            looked_at(&t, &format!("tray-{look:?}-pinned"))?;
+            if look.flat() {
+                continue;
+            }
+            let icon = t.bar.tray_box(1);
+            let (x, y) = ((icon.left + icon.right) as f32 / 2.0 - t.bar.screen.rect.left as f32, (icon.top + icon.bottom) as f32 / 2.0 - t.bar.screen.rect.top as f32);
+            assert_eq!(t.bar.hit(x, y), Some(Hit::Tray(1)));
+            t.bar.quick_view(Tile::Notes);
+            t.bar.open(Some(Panel::Quick))?;
+            tell(&mut t, 3)?;
+            looked_at(&t, &format!("tray-{look:?}-open"))?;
+            // (The panel may stand on the pill's own place: a click there puts it away.)
+            assert!(matches!(t.bar.hit(x, y), Some(Hit::Tray(1))) || t.bar.hit(x, y) == Some(Hit::System) && t.bar.on_row((x, y)), "{look:?}");
+            crate::signs::pin(&mut state, Tile::Vault, false, None);
+            let known = sign(&mut t, &mut state)?;
+            assert!(known.len() == 6 && !crate::signs::has(&state, Tile::Vault));
+        }
+        Ok(())
     }
 
     /// The panel on what the user has, told again after each thing.

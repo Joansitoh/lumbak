@@ -5196,3 +5196,12 @@ Places at the other edges
 
 Drag the system widget off the bar to hook it to one.
 將系統小工具拖出工作列，即可把它固定到某個邊緣。
+
+Pin to the tray
+釘選到系統匣
+
+Unpin from the tray
+從系統匣取消釘選
+
+Choose a shortcut…
+選擇快速鍵…

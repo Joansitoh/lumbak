@@ -5196,3 +5196,12 @@ Posti sugli altri bordi
 
 Drag the system widget off the bar to hook it to one.
 Trascina il widget di sistema fuori dalla barra per agganciarlo a uno.
+
+Pin to the tray
+Aggiungi all'area di notifica
+
+Unpin from the tray
+Rimuovi dall'area di notifica
+
+Choose a shortcut…
+Scegli una scorciatoia…

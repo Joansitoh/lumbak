@@ -5197,3 +5197,12 @@ Places at the other edges
 
 Drag the system widget off the bar to hook it to one.
 システムのウィジェットをバーの外へドラッグすると、端に取り付けられます。
+
+Pin to the tray
+トレイにピン留めする
+
+Unpin from the tray
+トレイからピン留めを外す
+
+Choose a shortcut…
+ショートカットを選ぶ…

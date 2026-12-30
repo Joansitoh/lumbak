@@ -79,6 +79,11 @@ pub fn put(s: &mut State, id: &str, group: Group, before: Option<&str>) {
     list.insert(at, id.to_string());
 }
 
+/// The user took `id` off: it is in no group.
+pub fn drop(s: &mut State, id: &str) {
+    [&mut s.tray_shown, &mut s.tray_hidden, &mut s.tray_gone].into_iter().for_each(|list| list.retain(|x| !x.eq_ignore_ascii_case(id)));
+}
+
 /// Where icon `i` of a group goes while one of them is in the user's hand (`taken`) and the others make room
 /// for it (`hole`, counted among the others). None: it is the one in the hand.
 pub fn slot(i: usize, taken: Option<usize>, hole: Option<usize>) -> Option<usize> {
@@ -116,6 +121,14 @@ mod tests {
         meet(&mut s, "c", true);
         meet(&mut s, "d", false);
         assert_eq!(s, state(&["a", "c"], &["b", "d"]));
+    }
+
+    #[test]
+    fn one_taken_off_is_in_no_group() {
+        let mut s = state(&["a", "lumbak:mail"], &["b"]);
+        drop(&mut s, "Lumbak:Mail");
+        assert_eq!(s, state(&["a"], &["b"]));
+        assert!(!knows(&s, "lumbak:mail"));
     }
 
     #[test]

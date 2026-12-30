@@ -4,6 +4,7 @@
 use super::*;
 use bar::{Stowed, Sign};
 use lumbak_core::drawer;
+use lumbak_core::quick::Tile;
 use tray::Button;
 
 /// An icon as shown: what tells it from any other, what it says of itself (nothing if its program shows that by
@@ -14,13 +15,55 @@ pub struct Known {
     id: String,
 }
 
+/// What a tile of the quick settings is remembered by, when the user has it among the tray's icons: it is there if one of the three lists names it.
+fn id_of(tile: Tile) -> String {
+    let name = Tile::ALL.iter().find(|one| one.0 == tile).map_or("", |one| one.1);
+    format!("lumbak:{name}")
+}
+
+/// Icon `n` is that tile, and no program's.
+pub fn tile(known: &[Known], n: usize) -> Option<Tile> {
+    let id = &known.get(n)?.id;
+    Tile::ALL.iter().map(|one| one.0).find(|tile| id_of(*tile).eq_ignore_ascii_case(id))
+}
+
+pub fn has(state: &State, tile: Tile) -> bool {
+    drawer::knows(state, &id_of(tile))
+}
+
+/// That tile goes among the tray's icons, next to the system's signs, or off them.
+pub fn pin(state: &mut State, tile: Tile, on: bool, keep: Option<&std::path::Path>) {
+    let id = id_of(tile);
+    if on { drawer::put(state, &id, drawer::Group::Bar, None) } else { drawer::drop(state, &id) }
+    if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| state.save(dir))) {
+        eprintln!("lumbak: the tray's icons weren't saved: {e}");
+    }
+}
+
+/// The tiles the user has there, as icons. (Those only our own panel has aren't on a bar of Windows' looks: a click would open nothing.)
+fn tiles(state: &State, px: u32, flat: bool) -> Vec<tray::Item> {
+    // (The same picture as last time, for it not to be painted again.)
+    static MADE: Mutex<Vec<(Tile, u32, Arc<Icon>)>> = Mutex::new(Vec::new());
+    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut picture = |tile| {
+        if let Some(one) = made.iter().find(|one| (one.0, one.1) == (tile, px)) {
+            return Some(one.2.clone());
+        }
+        let icon = Arc::new(lumbak_platform::icons::sign(bar::tile_told(tile).0.chars().next()?, px)?);
+        made.push((tile, px, icon.clone()));
+        Some(icon)
+    };
+    let mine = Tile::ALL.iter().map(|one| one.0).filter(|tile| has(state, *tile) && !(flat && tile.is_ours()));
+    mine.filter_map(|tile| Some(tray::Item { key: id_of(tile), id: id_of(tile), tip: bar::tile_told(tile).1.into(), own_tip: false, icon: picture(tile)?, hidden: false, hwnd: 0, callback: 0 })).collect()
+}
+
 /// The status pill of every bar: the tray's icons (ours only while we are the taskbar), those kept away, and the
 /// glyphs. It answers the icons in the order `Hit::Tray` counts them. One never seen is given its place.
 pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State) -> Result<Vec<Known>> {
     let mut known = Vec::new();
     for bar in bars {
         // Each monitor asks for its own size. Those their program hides show nowhere, as in Windows.
-        let mut items: Vec<Option<tray::Item>> = items(bar.small()).into_iter().filter(|i| !i.hidden).map(Some).collect();
+        let mut items: Vec<Option<tray::Item>> = items(bar.small()).into_iter().chain(tiles(state, bar.small(), bar.flat())).filter(|i| !i.hidden).map(Some).collect();
         let ids: Vec<String> = items.iter().flatten().map(|i| i.id.clone()).collect();
         // (Not written down yet: that is for when the user moves one. Until then the same rule says the same.)
         if ids.iter().any(|id| !drawer::knows(state, id)) {

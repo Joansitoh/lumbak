@@ -5196,3 +5196,12 @@ Plaatsen aan de andere randen
 
 Drag the system widget off the bar to hook it to one.
 Sleep de systeemwidget van de balk om hem aan een rand vast te maken.
+
+Pin to the tray
+Vastmaken aan het systeemvak
+
+Unpin from the tray
+Losmaken van het systeemvak
+
+Choose a shortcut…
+Sneltoets kiezen…

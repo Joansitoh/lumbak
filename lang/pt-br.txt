@@ -5196,3 +5196,12 @@ Lugares nas outras bordas
 
 Drag the system widget off the bar to hook it to one.
 Arraste o widget do sistema para fora da barra para prendê-lo em um deles.
+
+Pin to the tray
+Fixar na bandeja
+
+Unpin from the tray
+Desafixar da bandeja
+
+Choose a shortcut…
+Escolher um atalho…

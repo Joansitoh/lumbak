@@ -5196,3 +5196,12 @@ Places at the other edges
 
 Drag the system widget off the bar to hook it to one.
 Перетягніть системний віджет із панелі, щоб закріпити його біля краю.
+
+Pin to the tray
+Закріпити в області сповіщень
+
+Unpin from the tray
+Відкріпити від області сповіщень
+
+Choose a shortcut…
+Вибрати сполучення клавіш…

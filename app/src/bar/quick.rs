@@ -603,7 +603,7 @@ struct Told {
 }
 
 /// A tile's glyph and its name, for the panel and for the settings window.
-pub(super) fn told(tile: Tile) -> (&'static str, &'static str) {
+pub fn told(tile: Tile) -> (&'static str, &'static str) {
     let say = crate::say::<&'static str>;
     match tile {
         Tile::Network => ("\u{E701}", say("Network", "Red")),

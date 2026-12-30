@@ -5196,3 +5196,12 @@ Místa na ostatních okrajích
 
 Drag the system widget off the bar to hook it to one.
 Přetáhněte systémový widget mimo panel a přichyťte ho k některému.
+
+Pin to the tray
+Připnout do oznamovací oblasti
+
+Unpin from the tray
+Odepnout z oznamovací oblasti
+
+Choose a shortcut…
+Vybrat zkratku…

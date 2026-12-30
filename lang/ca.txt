@@ -5196,3 +5196,12 @@ Llocs a les altres vores
 
 Drag the system widget off the bar to hook it to one.
 Arrossega el widget de sistema fora de la barra per enganxar-lo en un.
+
+Pin to the tray
+Ancora a la safata
+
+Unpin from the tray
+Desancora de la safata
+
+Choose a shortcut…
+Tria una drecera…

@@ -5196,3 +5196,12 @@ Diğer kenarlardaki yerler
 
 Drag the system widget off the bar to hook it to one.
 Sistem widget'ını çubuktan dışarı sürükleyerek bir kenara takın.
+
+Pin to the tray
+Tepsiye sabitle
+
+Unpin from the tray
+Tepsiden kaldır
+
+Choose a shortcut…
+Kısayol seç…

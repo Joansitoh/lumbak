@@ -4005,6 +4005,14 @@ fn run() -> Result<()> {
                             vault_does(&mut bars, i, act, &mut *vaults, &mut opened)?;
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
                         }
+                        (Act::Tray(tile, on), _) => {
+                            signs::pin(&mut pins, tile, on, (!trial || has("--data")).then_some(&*data));
+                            tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
+                        }
+                        (Act::Keys(tile), _) => {
+                            bars[i].keys_open(tile);
+                            tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                        }
                         (Act::Mail(act), _) => {
                             if let mail_view::Asked::Web(page) = bars[i].mail_does(act, &mut mails, &mut chosen) {
                                 start_away(&mut bars, i, &mut opened, false)?;
@@ -4622,6 +4630,12 @@ fn run() -> Result<()> {
                                 }
                                 continue;
                             }
+                            // (One of the quick settings' tiles: as with its keys. Again, and what it opened goes.)
+                            Some(Hit::Tray(n)) if let Some(tile) = signs::tile(&tray_keys, n) => {
+                                clicks.dismiss();
+                                shortcuts.press(tile, &mut tuning);
+                                continue;
+                            }
                             Some(Hit::Tray(n)) if bars[i].in_drawer(n) => {
                                 clicks.click(&bars[i], &tray_keys, n, false, trial);
                                 continue;
@@ -5105,18 +5119,16 @@ fn run() -> Result<()> {
                     }
                     // Our menu, for the app there or for the bar. (A right click on it does nothing.)
                     Event::Menu(_, x, y) if bars[i].on_menu(x, y) => {}
-                    // The right button on a tile of the status panel: its keys.
-                    Event::Menu(_, x, y) if bars[i].tile_beneath(x, y).is_some() => {
-                        dismiss(&mut bars, &mut opened)?;
-                        if let Some(tile) = bars[i].tile_beneath(x, y) {
-                            bars[i].keys_open(tile);
-                            tune(&mut bars, &painter, heard, &tuned, leaving)?;
-                        }
-                    }
                     Event::Menu(h, x, y) => {
                         let started = Instant::now();
                         let beneath = bars[i].beneath(x, y);
+                        // (One of the quick settings' tiles, in their panel or among the tray's icons.)
+                        let tile = match beneath {
+                            Some(Hit::Tray(n)) if !bars[i].sorting() => signs::tile(&tray_keys, n),
+                            _ => bars[i].tile_beneath(x, y),
+                        };
                         let app = match beneath {
+                            _ if tile.is_some() => None,
                             Some(on @ (Hit::App(_) | Hit::Inside(_))) => apps.under(&bars[i], i, on).map(|b| (on, b)),
                             // The program's own menu.
                             Some(Hit::Tray(n)) if !bars[i].sorting() => {
@@ -5171,7 +5183,7 @@ fn run() -> Result<()> {
                             _ => bars[i].note_at_hand(beneath).and_then(|note| mind.menu_of(note)),
                         });
                         // (An entry of the passwords has its own, and a message.)
-                        if over.is_some() || !bars[i].vault_menu(&engine, &painter, beneath, Some((x, y)))? && !bars[i].mail_menu(&engine, &painter, beneath, (x, y))? {
+                        if over.is_some() || !bars[i].vault_menu(&engine, &painter, beneath, Some((x, y)))? && !bars[i].mail_menu(&engine, &painter, beneath, (x, y))? && !bars[i].tile_menu(&engine, &painter, beneath, tile, tile.is_some_and(|tile| signs::has(&pins, tile)), (x, y))? {
                             bars[i].menu(&engine, &painter, (x, y), over.as_ref())?;
                         }
                         about = app.map(|(_, b)| b.clone());

@@ -5196,3 +5196,12 @@ Plätze an den anderen Rändern
 
 Drag the system widget off the bar to hook it to one.
 Zieh das System-Widget aus der Leiste, um es an einem festzumachen.
+
+Pin to the tray
+An den Infobereich anheften
+
+Unpin from the tray
+Vom Infobereich lösen
+
+Choose a shortcut…
+Tastenkombination wählen…
