@@ -120,7 +120,7 @@ impl<'a> Plan<'a> {
                     After::Hours4 => "4 h",
                     After::Windows => say("With Windows", "Con Windows"),
                 };
-                (name, Some(Settings { vault_lock: after, ..chosen.clone() }), after == chosen.vault_lock)
+                (name, with(chosen, |s| s.vault_lock = after), after == chosen.vault_lock)
             });
             let row = (say("Lock the passwords", "Cerrar las contraseñas"), say("After this long unused. If Windows locks, always.", "Tras ese tiempo sin usarlas. Si se bloquea Windows, siempre."), Control::Words(&words), true);
             self.under(parts, "vault lock", |plan| plan.lines(0.0, 0.0, w, &[row], true))?;

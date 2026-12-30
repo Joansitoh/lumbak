@@ -205,7 +205,7 @@ impl Plan<'_> {
 pub(super) fn place(scale: f32, mac: bool) -> Shape {
     let px = |v: f32| (v * scale).round();
     if mac {
-        return super::system::seek(scale);
+        return super::macos::seek(scale);
     }
     Shape { x: px(12.0), y: px(14.0), w: px(SIDE - 24.0), h: px(34.0), r: px(10.0) }
 }

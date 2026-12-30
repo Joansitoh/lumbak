@@ -16,6 +16,13 @@ use lumbak_platform::colours;
 use lumbak_core::icon_packs::{READY, Ready};
 use own_icons::{Ask, Change, Own};
 
+mod swatches;
+mod faces;
+use swatches::{COLOURS, swatches};
+pub(in crate::bar::sheet) use swatches::{Hue, Swatch, accents, grounds, quick_tints, start_tints};
+use faces::Board;
+pub(in crate::bar::sheet) use faces::{Faces, Places};
+
 /// The sample: its pill, an icon in it, and what is between two.
 const SAMPLE: f32 = 72.0;
 const BIG: f32 = 40.0;
@@ -29,12 +36,6 @@ const GAP: f32 = 4.0;
 const AROUND: f32 = 12.0;
 /// How much is seen of the plate under the tile chosen: the icon is to be told on it.
 const CHOSEN: f32 = 0.4;
-
-/// Colours that are told apart on glass, and light enough for a mark in them to be read there.
-const COLOURS: [Rgb; 6] = [[108, 184, 255], [95, 214, 168], [255, 196, 92], [255, 140, 122], [245, 138, 194], [176, 150, 255]];
-
-/// And those of the bar's glass, dark for white to be read on them: black and two greys; and a blue, a green, a red and a violet.
-const GROUNDS: [Rgb; 7] = [[0, 0, 0], [42, 44, 50], [28, 40, 62], [16, 38, 92], [6, 62, 60], [88, 22, 40], [56, 32, 102]];
 
 /// Whose look a control is about: that of them all, or the one the app chosen has of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,26 +67,6 @@ impl Which {
             Which::Plate => IconLook { plate: to, ..look },
             Which::Border => IconLook { border: to, ..look },
         }
-    }
-}
-
-/// What a colour is picked by hand for.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Hue {
-    Accent,
-    /// The bar's glass.
-    Ground,
-    /// What is on in the status panel.
-    Quick,
-    /// The mark of Start's tile.
-    Start,
-    Icons(Whose, Which),
-}
-
-impl Hue {
-    /// Whose look it is about.
-    pub fn whose(self) -> Whose {
-        if let Hue::Icons(whose, _) = self { whose } else { Whose::All }
     }
 }
 
@@ -125,49 +106,6 @@ impl Part {
             Part::Glow => &mut look.glow,
             Part::Size => &mut look.scale,
         }
-    }
-}
-
-/// What a swatch shows.
-#[derive(Clone, Copy)]
-pub(super) enum Swatch {
-    /// Each icon's own colours.
-    Own,
-    Nothing,
-    /// None in particular: as it is when nobody chooses.
-    Auto,
-    Paint(Color),
-    /// One that may change while it is looked at: the accent, or Windows'.
-    Live(super::Tint),
-    /// A colour of the user's: that one, when it is the one chosen.
-    Free(Option<Color>),
-}
-
-/// Icons side by side in one picture: where it is in the page, how big each is, and whose, with its corner in it.
-#[derive(PartialEq)]
-struct Board {
-    at: Shape,
-    side: f32,
-    icons: Vec<(String, f32, f32)>,
-    /// A dot in it for each that has something of its own.
-    dots: Vec<Shape>,
-}
-
-/// Where the icons go in the page.
-pub(super) struct Places {
-    boards: [Board; 2],
-    /// From where to where what is about one app is, and of it what is under the grid; and which app.
-    pub one: (f32, f32),
-    pub rows: (f32, f32),
-    pub app: Option<String>,
-    /// How far down the page itself has something painted: under that, all is on cards.
-    pub paper: f32,
-}
-
-impl Places {
-    /// The pictures of the icons have the same ones in the same places.
-    pub fn same(one: Option<&Places>, other: Option<&Places>) -> bool {
-        one.map(|p| &p.boards) == other.map(|p| &p.boards)
     }
 }
 
@@ -254,51 +192,6 @@ impl Card {
 
 use accent::colour;
 
-/// The swatches of a colour that `is` chosen: none of them (`first`), its `greys`, those there are for all, and one of
-/// the user's own, which is also the one chosen while it is being picked (`free`). `to`: what a click on one does; `pick`, on
-/// the last.
-fn swatches(first: Swatch, greys: &[Rgb], is: Tint, free: bool, to: impl Fn(Tint) -> Act, pick: Act) -> Vec<(Swatch, Act, bool)> {
-    let fixed = |c| (Swatch::Paint(colour(c)), Tint::Fixed(c));
-    let offered = std::iter::once((first, Tint::Own)).chain(greys.iter().copied().map(fixed)).chain([(Swatch::Live(accent::LIVE), Tint::Accent)]).chain(COLOURS.map(fixed));
-    let all = offered.map(|(swatch, tint)| (swatch, to(tint), !free && tint == is)).collect();
-    with_free(all, is.colour(accent::rgb()), pick)
-}
-
-/// And after them the one of the user's own, which is the one chosen if none of `all` is: then it is that colour.
-fn with_free(mut all: Vec<(Swatch, Act, bool)>, is: Option<Rgb>, pick: Act) -> Vec<(Swatch, Act, bool)> {
-    let free = all.iter().all(|(.., lit)| !lit);
-    all.push((Swatch::Free(is.filter(|_| free).map(colour)), pick, free));
-    all
-}
-
-/// The swatches of the accent: lumbak's own, Windows', the ready ones and the free one. (`free`: it is being picked.)
-pub(super) fn accents(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)> {
-    let (paint, windows) = (|c| Swatch::Paint(colour(c)), colours::read().accent);
-    let offered = [(paint(OWN), Chosen::Own), (Swatch::Live(colour(windows).into()), Chosen::Windows)].into_iter().chain(PRESETS.map(|c| (paint(c), Chosen::Fixed(c))));
-    let all = offered.map(|(swatch, to)| (swatch, Act::Become(Settings { accent: to, ..chosen.clone() }), !free && to == chosen.accent)).collect();
-    with_free(all, Some(chosen.accent.colour(windows)), Act::Free(Hue::Accent))
-}
-
-/// Those of the bar's glass: its own colour, the dark ones, the accent and the free one, which is seen as dark as the bar has it.
-pub(super) fn grounds(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)> {
-    let paint = |c| (Swatch::Paint(colour(c)), Tint::Fixed(c));
-    let (greys, colours) = GROUNDS.split_at(3);
-    let offered = std::iter::once((Swatch::Auto, Tint::Own)).chain(greys.iter().copied().map(paint)).chain([(Swatch::Live(accent::LIVE), Tint::Accent)]).chain(colours.iter().copied().map(paint));
-    let all = offered.map(|(swatch, tint)| (swatch, Act::Become(Settings { bar_tint: tint, ..chosen.clone() }), !free && tint == chosen.bar_tint)).collect();
-    with_free(all, chosen.bar_tint.colour(accent::rgb()).map(ground), Act::Free(Hue::Ground))
-}
-
-/// Those of the status panel: its theme's own, or any other.
-pub(super) fn quick_tints(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)> {
-    let own = lumbak_core::theme::named(chosen.quick_theme).accent.map_or(Swatch::Live(accent::LIVE), |own| Swatch::Paint(colour(own)));
-    swatches(own, &[], chosen.quick_accent, free, |tint| Act::Become(Settings { quick_accent: tint, ..chosen.clone() }), Act::Free(Hue::Quick))
-}
-
-/// Those of the mark of Start's tile: white, as it is, or any other.
-pub(super) fn start_tints(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bool)> {
-    swatches(Swatch::Paint(WHITE), &[], chosen.start_tint, free, |tint| Act::Become(Settings { start_tint: tint, ..chosen.clone() }), Act::Free(Hue::Start))
-}
-
 /// What the switch under the looks does; or how what it asked for goes.
 pub(super) fn with_looks() -> String {
     let say = crate::say::<&'static str>;
@@ -363,24 +256,21 @@ impl Plan<'_> {
         let (between, air) = (self.px(26.0), self.px(14.0));
         let (sample, end) = self.sample(x, y, w, own)?;
 
-        let top = self.part("\u{E7B8}", say("Icon pack", "Paquete de iconos"), x, end + between, w, false)?;
+        let top = self.part("\u{E7B8}", say("Icon pack", "Paquete de iconos"), x, end + between)?;
         let end = self.packs(x, top, w, chosen)?;
 
-        let top = self.part("\u{E790}", say("Color and design", "Color y diseño"), x, end + between, w, false)?;
+        let top = self.part("\u{E790}", say("Color and design", "Color y diseño"), x, end + between)?;
         let mut rows = Plan { free: self.free, row: self.row, ..Plan::new(self.texts, self.scale) };
         let high = rows.all_rows(w, chosen)?;
         let end = self.card_of(x, top, w, (rows, high), None);
         let mut rows = Plan::new(self.texts, self.scale);
-        let high = rows.lines(0.0, 0.0, w, &[(
-            say("In the Start menu too", "También en el menú Inicio"),
-            say("This color and design. The pack is always seen there.", "Este color y este diseño. El paquete siempre se ve allí."),
-            Control::Switch(chosen.icons_in_start, Some(Settings { icons_in_start: !chosen.icons_in_start, ..chosen.clone() })),
-            true,
-        )], false)?;
+        let high = rows.lines(0.0, 0.0, w, &[
+            switch(chosen, |s| &mut s.icons_in_start, say("In the Start menu too", "También en el menú Inicio"), say("This color and design. The pack is always seen there.", "Este color y este diseño. El paquete siempre se ve allí."), true),
+        ], false)?;
         let end = self.card_of(x, end + air, w, (rows, high), None);
 
         let one = end + between;
-        let top = self.part("\u{E70F}", say("One app or folder", "Una app o carpeta"), x, one, w, false)?;
+        let top = self.part("\u{E70F}", say("One app or folder", "Una app o carpeta"), x, one)?;
         let all = own.all();
         // (One is always chosen, the first if no other: the page has the same rows whichever it is.)
         let picked = self.picked.as_deref().and_then(|picked| all.iter().position(|app| own::same(app, picked))).or((!all.is_empty()).then_some(0));
@@ -658,115 +548,6 @@ impl<'a> Plan<'a> {
     }
 }
 
-/// The page's icons, while it shows.
-pub(super) struct Faces {
-    icons: Icons,
-    /// What they were last asked for with (`own_icons::turn`), and whether it has changed since, while they were read.
-    turn: u32,
-    stale: bool,
-    /// Some came that are not painted yet.
-    fresh: bool,
-    /// The accent the dots were last painted in.
-    tint: Color,
-    /// All of them came once: one read again keeps its place meanwhile, a letter too.
-    read: bool,
-}
-
-impl Faces {
-    /// While there are some, an icon read from the disk is kept (`own_icons::keep`): a slider that is held has them
-    /// dressed again and again, and none read twice.
-    pub fn new() -> Faces {
-        own_icons::keep(true);
-        Faces { icons: Icons::new(), turn: own_icons::turn(), stale: false, fresh: false, tint: accent::now(), read: false }
-    }
-
-    /// Have those of `places` read, or read again if what they are to be like has changed.
-    fn want(&mut self, places: &Places) {
-        for board in &places.boards {
-            for (app, ..) in &board.icons {
-                _ = self.icons.dressed(app, board.side as u32);
-            }
-        }
-        if std::mem::replace(&mut self.turn, own_icons::turn()) != self.turn {
-            self.stale = true;
-        }
-        if self.stale && self.icons.asked.iter().eq(&self.icons.wanted) {
-            self.again();
-        }
-        self.icons.fetch(crate::sheet_icons_came);
-    }
-
-    fn again(&mut self) {
-        self.stale = false;
-        self.icons.again(|_| true, crate::sheet_icons_came);
-    }
-
-    /// Icons came. True once all that were asked for are here.
-    // ponytail: one that never comes (a file on a drive that doesn't answer) keeps the rest from showing, as on the bar.
-    pub fn came(&mut self) -> bool {
-        self.fresh |= self.icons.arrived();
-        if !self.icons.asked.is_empty() {
-            return false;
-        }
-        self.read = true;
-        if self.stale {
-            self.again();
-        }
-        true
-    }
-
-    /// The two pictures of `places` in `there`, as the icons are now, if they are not. Those they come through, on their
-    /// way out: `quick`ly under a slider that is held, to keep up with the hand.
-    pub fn show(&mut self, painter: &Painter, places: &Places, there: &mut Option<[Surface; 2]>, letter: &Text, under: &Surface, quick: bool) -> Result<Option<[Surface; 2]>> {
-        self.want(places);
-        let recoloured = std::mem::replace(&mut self.tint, accent::now()) != self.tint;
-        if there.is_some() && !self.fresh && !recoloured {
-            return Ok(None);
-        }
-        self.fresh = false;
-        let new = [self.paint(painter, &places.boards[0], letter)?, self.paint(painter, &places.boards[1], letter)?];
-        let inside = under.visual().Children()?;
-        new.iter().try_for_each(|new| inside.InsertAtTop(new.visual()))?;
-        for (new, old) in new.iter().zip(there.iter().flatten()) {
-            new.cross(old, if quick { 70 } else { 220 })?;
-        }
-        Ok(there.replace(new))
-    }
-
-    /// (One that is being read for the first time leaves its place empty.)
-    fn paint(&mut self, painter: &Painter, board: &Board, letter: &Text) -> Result<Surface> {
-        let there = Surface::new(painter, board.at.w as u32, board.at.h as u32)?;
-        there.place(board.at.x, board.at.y)?;
-        there.paint(|dc| {
-            for (app, x, y) in &board.icons {
-                let waits = !self.read && self.icons.waits(app, board.side as u32, true);
-                match self.icons.dressed(app, board.side as u32) {
-                    None if waits => {}
-                    // As big as it was read: a glow hangs out of its place.
-                    Some(p) => {
-                        let at = |v: f32, long: u32| v + ((board.side - long as f32) / 2.0).round();
-                        picture(dc, &p.bgra, (p.w, p.h), (at(*x, p.w), at(*y, p.h)), (p.w as f32, p.h as f32))?;
-                    }
-                    None => crate::switch::emblem(dc, None, app, (*x, *y), board.side, letter)?,
-                }
-            }
-            board.dots.iter().try_for_each(|dot| fill(dc, *dot, self.tint))
-        })?;
-        Ok(there)
-    }
-
-    /// Others are to be painted in the places there are.
-    pub fn moved(&mut self) {
-        self.fresh = true;
-    }
-}
-
-impl Drop for Faces {
-    fn drop(&mut self) {
-        own_icons::keep(false);
-    }
-}
-
 impl Sheet {
     /// A trial's hand on this page ([`own_icons::Hand`]), by messages to the window itself, as a real one's come.
     pub fn play(&mut self) -> Result<()> {
@@ -815,257 +596,4 @@ impl Sheet {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use lumbak_core::folders::Folder;
-
-    /// The page for those apps, with the window's own letters.
-    fn laid<T>(own: &Own, picked: Option<&str>, chosen: &Settings, with: impl FnOnce(&Plan, f32) -> Result<T>) -> Result<T> {
-        let engine = Engine::new()?;
-        let painter = Painter::new(&engine)?;
-        let texts = [(19.0, 600), (13.0, 600), (13.0, 400), (GLYPH, 400), (12.0, 600), (13.0, 600), (13.0, 400)].map(|(size, weight)| Text::new(&painter, size, weight, WHITE).unwrap());
-        let mut plan = Plan { picked: picked.map(str::to_string), ..Plan::new(&texts, 1.0) };
-        let end = plan.icons(EDGE, 0.0, SIZE.0 - SIDE - 2.0 * EDGE, chosen, own)?;
-        with(&plan, end)
-    }
-
-    fn app(n: usize) -> String {
-        format!(r"C:\made-up\App {n}.exe")
-    }
-
-    /// Twelve on the bar; the first has a picture, the second one that is gone, the third is left out of the look, the
-    /// fourth has one of its own, and one that isn't on the bar has a picture too.
-    fn some() -> Own {
-        let picture = |n| (app(n), r"C:\made-up\a picture.png".to_string());
-        Own { apps: (0..12).map(app).collect(), chosen: vec![picture(0), picture(1), picture(40)], plain: vec![app(2), app(3)], looks: vec![(app(3), FULL)], gone: vec![app(1)], ..Own::default() }
-    }
-
-    /// The same with two folders among them, the first with a sign.
-    fn folded() -> (Own, [String; 2]) {
-        let folder = |id, sign, n: usize| Folder { id, name: String::new(), sign, apps: vec![app(n), app(n + 1)] };
-        let folders = vec![folder(1, Some(folding::SIGNS[2]), 0), folder(4, None, 5)];
-        let keys = [folders[0].key(), folders[1].key()];
-        (Own { folders, keys: keys.to_vec(), ..some() }, keys)
-    }
-
-    /// With all of it awake, and colours that aren't among those offered.
-    const FULL: IconLook = IconLook { tint: Tint::Fixed([1, 2, 3]), plate: Tint::Fixed([7, 8, 9]), border: Tint::Fixed([4, 5, 6]), glow: 50, ..IconLook::NONE };
-
-    fn with(icon_look: IconLook) -> Settings {
-        Settings { icon_look, ..Settings::default() }
-    }
-
-    fn acts(plan: &Plan, of: impl Fn(&Act) -> bool) -> usize {
-        plan.spots.iter().filter(|(_, act)| of(act)).count()
-    }
-
-    /// What is laid on the cards, a card after another.
-    fn parts<'p>(plan: &'p Plan) -> impl Iterator<Item = &'p Plan<'p>> {
-        plan.cards.iter().flat_map(|card| std::iter::once(&card.head).chain(&card.rows))
-    }
-
-    #[test]
-    fn whatever_is_chosen_its_texts_fit_and_nothing_is_over_another() -> Result<()> {
-        for (language, ..) in crate::lang::measured() {
-            crate::lang::choose(language);
-            for (own, picked) in [(Own::default(), None), (some(), None), (some(), Some(0)), (some(), Some(1)), (some(), Some(2)), (some(), Some(3)), (some(), Some(40)), (some(), Some(99))] {
-                for look in [IconLook::NONE, FULL] {
-                    laid(&own, picked.map(app).as_deref(), &with(look), |plan, end| {
-                        let news = plan.news.iter().flat_map(|(_, news)| &news.words);
-                        for (pen, what, _, _, room) in plan.words.iter().chain(news).chain(parts(plan).flat_map(|part| &part.words)) {
-                            assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}");
-                        }
-                        let mut cards: Vec<_> = plan.fills.iter().filter(|(s, _)| s.r == 16.0).map(|(s, _)| *s).chain(plan.cards.iter().map(|card| card.at)).chain(plan.news.iter().map(|news| news.0)).collect();
-                        cards.sort_by(|a, b| a.y.total_cmp(&b.y));
-                        assert!(cards.windows(2).all(|two| two[1].y >= two[0].y + two[0].h));
-                        assert!(cards.iter().all(|card| card.y + card.h <= end));
-                        // (All that the page itself paints is over where its paper ends.)
-                        let paper = plan.icons.as_ref().unwrap().paper;
-                        assert!(plan.fills.iter().all(|(s, _)| s.y + s.h <= paper) && plan.words.iter().all(|w| w.3 < paper));
-                        Ok(())
-                    })?;
-                }
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn every_app_has_a_tile_and_those_with_something_of_their_own_a_dot() -> Result<()> {
-        laid(&some(), Some(&app(0)), &Settings::default(), |plan, _| {
-            let places = plan.icons.as_ref().unwrap();
-            assert_eq!(acts(plan, |act| matches!(act, Act::Pick(_))), 13);
-            assert_eq!(places.boards[1].icons.len(), 13);
-            // (As many as fit in the sample, and each inside its picture.)
-            assert!((8..=12).contains(&places.boards[0].icons.len()));
-            for board in &places.boards {
-                assert!(board.icons.iter().all(|(_, x, y)| *x >= 0.0 && *y >= 0.0 && x + board.side <= board.at.w && y + board.side <= board.at.h));
-            }
-            assert_eq!((places.boards[0].dots.len(), places.boards[1].dots.len()), (0, 5));
-            Ok(())
-        })
-    }
-
-    #[test]
-    fn a_folder_is_one_more_with_a_row_of_signs() -> Result<()> {
-        let (own, keys) = folded();
-        let signs = |act: &Act| matches!(act, Act::Icons(Ask::Do(Change::Sign(..))));
-        for (language, ..) in crate::lang::measured() {
-            crate::lang::choose(language);
-            for (n, key) in keys.iter().enumerate() {
-                laid(&own, Some(key), &Settings::default(), |plan, _| {
-                    let places = plan.icons.as_ref().unwrap();
-                    assert_eq!((places.app.as_ref(), acts(plan, |act| matches!(act, Act::Pick(_))), acts(plan, signs)), (Some(key), 15, 1 + folding::SIGNS.len()));
-                    // (The first has a dot, for its sign.)
-                    assert_eq!(places.boards[1].dots.len(), 6);
-                    for (pen, what, _, _, room) in parts(plan).flat_map(|part| &part.words) {
-                        assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}");
-                    }
-                    // The plate of the row is the last of its card, on the one it has.
-                    let lit = plan.cards[2].head.moving.last().unwrap();
-                    let first = plan.cards[2].at;
-                    let on = plan.spots.iter().find(|(at, _)| at.x == lit.at.x + first.x && at.y == lit.at.y + first.y).unwrap();
-                    assert!(lit.opacity == 1.0 && on.1 == Act::Icons(Ask::Do(Change::Sign(key.clone(), own.folders[n].sign))));
-                    Ok(())
-                })?;
-            }
-        }
-        laid(&own, Some(&app(0)), &Settings::default(), |plan, _| {
-            assert_eq!(acts(plan, signs), 0);
-            Ok(())
-        })
-    }
-
-    #[test]
-    fn what_would_do_nothing_is_asleep() -> Result<()> {
-        let its_own = |act: &Act| matches!(act, Act::Icons(Ask::Do(Change::App(_, None))));
-        let back = |act: &Act| *act == Act::Icons(Ask::Do(Change::AllBack));
-        let awake = |own: &Own, picked| laid(own, Some(&app(picked)), &Settings::default(), |plan, _| Ok([acts(plan, its_own), acts(plan, back)]));
-        let bare = Own { apps: vec![app(5)], ..Own::default() };
-        assert_eq!([awake(&bare, 5)?, awake(&some(), 0)?, awake(&some(), 2)?], [[0, 0], [1, 1], [0, 1]]);
-        Ok(())
-    }
-
-    /// The sliders that have a say, and the border's colours: with a colour, with a plate, with a border on it.
-    #[test]
-    fn a_row_wakes_with_what_it_is_about() -> Result<()> {
-        let plate = IconLook { plate: Tint::Fixed(icon_look::DARK), ..IconLook::NONE };
-        for (look, parts, border) in [
-            (IconLook::NONE, vec![Part::Size], 0),
-            (IconLook { tint: Tint::Accent, border: Tint::Accent, ..IconLook::NONE }, vec![Part::Strength, Part::Size], 0),
-            (plate, vec![Part::Corners, Part::Size], 1),
-            (IconLook { border: Tint::Accent, ..plate }, vec![Part::Corners, Part::Width, Part::Glow, Part::Size], 1),
-        ] {
-            // The same for the look of all and for an app's own.
-            let own = Own { looks: vec![(app(3), look)], ..some() };
-            for whose in [Whose::All, Whose::App] {
-                laid(&own, Some(&app(3)), &with(if whose == Whose::All { look } else { IconLook::NONE }), |plan, _| {
-                    let awake: Vec<Part> = Part::ALL.into_iter().filter(|part| acts(plan, |act| *act == Act::Slide(Dial::Icons(whose, *part))) == 1).collect();
-                    assert_eq!((awake, acts(plan, |act| *act == Act::Free(Hue::Icons(whose, Which::Border)))), (parts.clone(), border), "{look:?}");
-                    Ok(())
-                })?;
-            }
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn an_apps_own_look_is_there_only_left_out_of_that_of_all() -> Result<()> {
-        let own = |act: &Act| matches!(act, Act::Slide(Dial::Icons(Whose::App, _)) | Act::Icons(Ask::Do(Change::Given(..))) | Act::Free(Hue::Icons(Whose::App, _)));
-        let there = |picked| laid(&some(), Some(&app(picked)), &with(FULL), |plan, _| Ok((acts(plan, own), plan.cards.iter().filter(|card| card.rows.is_some()).count())));
-        assert_eq!(there(0)?, (0, 0));
-        // Three rows of colours, each with a free one (the background's with a dark and a light), and five sliders.
-        assert_eq!(there(3)?, (10 + 11 + 10 + 5, 1));
-        Ok(())
-    }
-
-    /// A click on a colour of an app's own look changes that look, and nothing of the look of all.
-    #[test]
-    fn a_click_changes_the_look_it_is_about() -> Result<()> {
-        laid(&some(), Some(&app(3)), &with(FULL), |plan, _| {
-            let given: Vec<IconLook> = plan.spots.iter().filter_map(|(_, act)| if let Act::Icons(Ask::Do(Change::Given(of, look, true))) = act { (*of == app(3)).then_some(*look) } else { None }).collect();
-            let all: Vec<IconLook> = plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { (!to.icons_in_start).then_some(to.icon_look) } else { None }).collect(); // (not the Start menu's switch)
-            assert!(given == all && given.contains(&IconLook { border: Tint::Accent, ..FULL }) && given.contains(&IconLook { tint: Tint::Own, ..FULL }) && given.contains(&IconLook { plate: Tint::Fixed(icon_look::DARK), ..FULL }));
-            Ok(())
-        })
-    }
-
-    /// A colour that isn't offered is the free one: that one is seen, and in its colour. One being picked is it too,
-    /// though it be like another.
-    #[test]
-    fn a_colour_of_the_users_is_the_free_one() -> Result<()> {
-        let told = |all: Vec<(Swatch, Act, bool)>| {
-            let lit: Vec<usize> = (0..all.len()).filter(|n| all[*n].2).collect();
-            (lit, all.last().and_then(|last| if let Swatch::Free(is) = last.0 { is } else { None }))
-        };
-        let lit = |is, free| told(swatches(Swatch::Own, &[[255; 3]], is, free, |_| Act::Update, Act::Update));
-        assert_eq!(lit(Tint::Own, false), (vec![0], None));
-        assert_eq!(lit(Tint::Fixed(COLOURS[0]), false), (vec![3], None));
-        assert_eq!(lit(Tint::Fixed([1, 2, 3]), false), (vec![9], Some(colour([1, 2, 3]))));
-        assert_eq!(lit(Tint::Fixed(COLOURS[0]), true), (vec![9], Some(colour(COLOURS[0]))));
-        // The accent's the same: ours, Windows', the ready ones and the free one.
-        let lit = |accent, free| told(accents(&Settings { accent, ..Settings::default() }, free));
-        assert_eq!((lit(Chosen::Own, false), lit(Chosen::Windows, false)), ((vec![0], None), (vec![1], None)));
-        assert_eq!(lit(Chosen::Fixed(PRESETS[6]), false), (vec![8], None));
-        assert_eq!(lit(Chosen::Fixed([1, 2, 3]), false), (vec![9], Some(colour([1, 2, 3]))));
-        assert_eq!(lit(Chosen::Own, true), (vec![9], Some(colour(OWN))));
-        Ok(())
-    }
-
-    /// What is offered for the bar is of that very colour on it; and what is picked is seen as the bar has it.
-    #[test]
-    fn a_colour_for_the_bar_is_seen_as_it_will_be() {
-        assert_eq!(GROUNDS.map(ground), GROUNDS);
-        let of = |tint| grounds(&Settings { bar_tint: tint, ..Settings::default() }, false).pop().map(|last| if let (Swatch::Free(is), .., true) = last { is } else { None });
-        assert_eq!((of(Tint::Own), of(Tint::Fixed([255, 230, 0]))), (Some(None), Some(Some(colour(ground([255, 230, 0]))))));
-    }
-
-    /// The plates go by their order: whichever app is chosen, and whatever the look is. And under a slider or a colour
-    /// that is held nothing on a card is painted: its boxes and its words are the same ones.
-    #[test]
-    fn choosing_moves_the_plates_and_brings_none() -> Result<()> {
-        type Painted = (Vec<(Shape, Color)>, Vec<(Pen, String, f32, f32, f32)>);
-        let page = |own: &Own, picked: usize, look| {
-            laid(own, Some(&app(picked)), &with(look), |plan, _| {
-                let plates: Vec<_> = std::iter::once(plan).chain(parts(plan)).map(|part| (part.moving.iter().map(|m| m.knob).collect::<Vec<_>>(), part.dots.len(), part.numbers.len())).collect();
-                let painted: Vec<Painted> = std::iter::once(plan).chain(parts(plan)).map(|part| (part.fills.clone(), part.words.clone())).collect();
-                Ok((plates, painted))
-            })
-        };
-        let first = page(&some(), 0, IconLook::NONE)?;
-        let other = page(&some(), 7, IconLook { tint: Tint::Accent, ..FULL })?;
-        assert!(first.0 == other.0 && first.0 == page(&some(), 0, FULL)?.0);
-        // The page itself is never painted again; nor a card's other parts.
-        assert!(first.1[0] == other.1[0]);
-        let held = IconLook { tint: Tint::Fixed([200, 0, 99]), plate: Tint::Fixed([0, 99, 200]), strength: 20, round: 90, border: Tint::Fixed([7, 7, 7]), thick: 14, glow: 3, scale: 61, ..FULL };
-        assert!(page(&some(), 3, FULL)?.1 == page(&some(), 3, held)?.1);
-        assert!(page(&some(), 3, FULL)?.1 == page(&Own { looks: vec![(app(3), held)], ..some() }, 3, FULL)?.1);
-        Ok(())
-    }
-
-    /// The trial's window shows whole the look of all, and then all that is about an app with a look of its own.
-    #[test]
-    fn a_trial_shows_each_half_of_the_page_at_once() -> Result<()> {
-        laid(&some(), Some(&app(3)), &Settings::default(), |plan, _| {
-            let (all, places) = (plan.cards[0].at, plan.icons.as_ref().unwrap());
-            for high in [all.h, places.rows.1 - places.rows.0] {
-                assert!(HEAD + high + EDGE <= TALL, "it takes {}", HEAD + high + EDGE);
-            }
-            Ok(())
-        })
-    }
-
-    #[test]
-    fn a_slider_says_what_it_changes_and_only_when_it_does() {
-        assert!(entries()[Sheet::ICONS].tab == Tab::Icons && entries().len() == Sheet::PAGES);
-        let from = Settings::default();
-        for dial in Part::ALL.map(|part| Dial::Icons(Whose::All, part)).into_iter().chain([Dial::Corners]) {
-            let (least, most, _) = dial.range();
-            assert!((least..=most).contains(&dial.of(&from)));
-            assert!(matches!(dial.to(dial.of(&from), &from, true), Said::Nothing));
-            let to = if dial.of(&from) == most { least } else { most };
-            let Said::Chosen(chosen, true) = dial.to(to, &from, true) else { panic!("nothing said") };
-            assert!(dial.of(&chosen) == to && chosen != from && chosen.icon_look == chosen.icon_look.within());
-        }
-    }
-}
+mod tests;
