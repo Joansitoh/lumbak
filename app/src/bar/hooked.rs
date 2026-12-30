@@ -400,10 +400,8 @@ impl Bar {
         if self.joined() && self.tab_holds(Part::Status) {
             row[Part::Clock as usize] = self.clock_of(row[Part::Status as usize]);
         }
-        // (A bar's ground is where its apps would be.)
-        if tab.whole {
-            row[Part::Apps as usize] = self.tab_place((0.0, 0.0), high);
-        }
+        // (It has no apps, but what comes out of a bar counts from where they are: the ground, the words over a thing, the hidden icons.)
+        row[Part::Apps as usize] = self.tab_place((0.0, 0.0), high);
         Some(row)
     }
 
@@ -1210,6 +1208,12 @@ mod tests {
             let (grounds, shed) = tab(&trial);
             assert!(grounds == 1 && shed[Part::Load as usize] && shed[Part::Clock as usize] && !shed[Part::Pill as usize]);
             trial.film("there", &[600])?;
+            // What says what a thing is comes out of it, and isn't over it.
+            let tab = &trial.tabs[0];
+            for on in [Hit::System, Hit::Clock, Hit::Pill, Hit::Widget(Widget::Load)] {
+                let tip = tab.screen.lay(tab.peek_at(on, (90.0, 28.0, 8.0)));
+                assert!(tip.y + tip.h <= tab.screen.deep() - tab.px(tab.high()) && tip.y > 0.0, "{edge:?}: {tip:?}");
+            }
             // Its panel is all of the piece; and what is one with it is back after.
             let shut = trial.tabs[0].shapes();
             trial.open()?;
