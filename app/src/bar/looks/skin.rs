@@ -1,6 +1,7 @@
 //! What tells one flat look from another where only sizes and paint do: a [`Skin`] for each Windows. The bar and what
 //! comes out of it ask for theirs ([`Bar::skin`]) and know no look by its name; what only one of them has is in files of
 //! its own (`marks81.rs`, `aero.rs`, `titles.rs`), and is there if its skin says so.
+use super::{CLEAR, ink};
 use crate::bar::*;
 use crate::bar::looks::flat::{BOARD, GROUND, MENU, NOTE, RIM};
 use lumbak_compose::{Coat, DOWN, Page, Rise, Shade, Sheet};
@@ -145,11 +146,10 @@ pub(in crate::bar) struct Skin {
     side: Stuff,
 }
 
-const fn ink(a: u8, rgb: u32) -> Color {
-    Color { A: a, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
+/// A sheet of Windows 7's glass, or Vista's.
+const fn glass(much: u8, coat: &'static Coat) -> Stuff {
+    Stuff { tint: Tint::Window(much), coat: Some(coat), round: 6.0, ink: WHITE }
 }
-
-const CLEAR: Color = ink(0, 0);
 
 /// A sheet of one plain colour, with that written on it.
 const fn plain(tint: Tint, ink: Color) -> Stuff {
@@ -277,9 +277,6 @@ impl Skin {
     };
 
     pub const WINDOWS7: Skin = {
-        const fn glass(much: u8, coat: &'static Coat) -> Stuff {
-            Stuff { tint: Tint::Window(much), coat: Some(coat), round: 6.0, ink: WHITE }
-        }
         Skin {
             look: settings::Look::Windows7,
             sizes: Measures::WINDOWS7,
@@ -314,9 +311,6 @@ impl Skin {
     };
 
     pub const VISTA: Skin = {
-        const fn glass(much: u8, coat: &'static Coat) -> Stuff {
-            Stuff { tint: Tint::Window(much), coat: Some(coat), round: 6.0, ink: WHITE }
-        }
         Skin {
             look: settings::Look::WindowsVista,
             sizes: Measures::VISTA,

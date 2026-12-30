@@ -613,6 +613,14 @@ impl Bar {
         self.quick.style.theme.small.round.min(ROUND)
     }
 
+    /// Where in a row its circle, its name and the line under it are. `circle`: how far it is from the left, and its size; `words`: how far
+    /// they are from the left, and from the right.
+    fn row_places(&self, row: Shape, circle: (f32, f32), words: (f32, f32)) -> Result<[Shape; 3]> {
+        let (left, side, nh, uh) = (self.px(words.0), self.px(circle.1), self.face.measure("0")?.1, self.dim.measure("0")?.1);
+        let (top, w) = (((row.h - nh - uh) / 2.0).round(), row.w - left - self.px(words.1));
+        Ok([Shape { x: self.px(circle.0), y: ((row.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, Shape { x: left, y: top, w, h: nh, r: 0.0 }, Shape { x: left, y: top + nh, w, h: uh, r: 0.0 }])
+    }
+
     /// Its rows say this, if it is one with rows: what is new comes in, if it was seen already.
     fn tell_rows(&mut self, painter: &Painter, body: &mut Body, items: Vec<Item>, shows: bool) -> Result<()> {
         let scale = self.screen.scale;

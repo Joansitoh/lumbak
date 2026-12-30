@@ -131,8 +131,7 @@ fn paint_sender(dc: &Context, icon: Option<&Icon>, glyph: &Text, at: Shape, rais
         // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
         None => {
             fill(dc, at, raised)?;
-            let (w, h) = glyph.measure("\u{EA8F}")?;
-            glyph.draw(dc, "\u{EA8F}", ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+            amid(dc, glyph, "\u{EA8F}", (at.w, at.h))
         }
     }
 }
@@ -572,8 +571,7 @@ impl Bar {
             }
             let what = "\u{E711}";
             let glyph = &card.cross;
-            let (w, h) = glyph.measure(what)?;
-            glyph.draw(dc, what, ((cross - w) / 2.0).round(), ((cross - h) / 2.0).round(), f32::MAX)
+            amid(dc, glyph, what, (cross, cross))
         })?;
         if code.is_some() {
             self.copy_key(&mut told, (id, copied), (wide - edge - key, foot), key, face)?;
@@ -637,8 +635,7 @@ impl Bar {
             let mark = Surface::new(painter, side as u32, side as u32)?;
             mark.paint(|dc| {
                 fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, UNDER_CROSS)?;
-                let (w, h) = cross.measure("\u{E711}")?;
-                cross.draw(dc, "\u{E711}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+                amid(dc, &cross, "\u{E711}", (side, side))
             })?;
             mark.visual().SetOpacity(0.0)?;
             Some(mark)

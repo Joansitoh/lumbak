@@ -187,8 +187,7 @@ impl Bar {
         told.show(Key::Clear, (at.x, y), (high, high), String::new(), &mut |dc, spots| {
             spots.push((Shape { x: 0.0, y: 0.0, ..at }, Spot::Clear));
             let cross = Text::glyphs(painter, px(11.0), WHITE)?;
-            let (w, h) = cross.measure("\u{E711}")?;
-            cross.draw(dc, "\u{E711}", ((high - w) / 2.0).round(), ((high - h) / 2.0).round(), f32::MAX)
+            amid(dc, &cross, "\u{E711}", (high, high))
         })
     }
 

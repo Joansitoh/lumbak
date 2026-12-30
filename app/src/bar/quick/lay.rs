@@ -289,9 +289,8 @@ impl Layout<'_> {
             let mark = self.bar.quick.cross();
             // (macOS' is a line.)
             let what = if self.style.theme.loose { "\u{E738}" } else { "\u{E711}" };
-            let (w, h) = mark.measure(what)?;
             fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 235, ..WHITE })?;
-            mark.draw(dc, what, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+            amid(dc, &mark, what, (at.w, at.h))
         }).map(drop)
     }
 
@@ -334,10 +333,9 @@ impl Layout<'_> {
     fn empty(&mut self, section: Section, at: Place) -> Result<()> {
         let at = self.shape(Place { h: at.h.min(self.px(CARD)), ..at }, self.style.theme.tiles(section == Section::Wide).round);
         let (dim, what) = (&self.style.state, hollow(section));
-        let (w, h) = dim.measure(what)?;
         self.laying.piece(Key::Empty(section), at, |dc| {
             fill(dc, Shape { x: 0.0, y: 0.0, ..at }, HOLLOW)?;
-            dim.draw(dc, what, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+            amid(dc, dim, what, (at.w, at.h))
         }).map(drop)
     }
 

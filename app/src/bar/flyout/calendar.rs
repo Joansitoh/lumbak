@@ -284,8 +284,7 @@ impl Calendar {
         let mut arrow = |(n, what): (f32, &str), spot: Spot| -> Result<Surface> {
             let at = Shape { x: px(left) + px(cell.0) * n + ((px(cell.0) - side) / 2.0).round(), y: px(page.month), w: side, h: side, r: 0.0 };
             let on = Surface::new(painter, side as u32, side as u32)?;
-            let (w, h) = sign.measure(what)?;
-            on.paint(|dc| sign.draw(dc, what, ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX))?;
+            on.paint(|dc| amid(dc, &sign, what, (side, side)))?;
             on.place(at.x, at.y)?;
             body.hold(on.visual())?;
             spots.push((at, spot));

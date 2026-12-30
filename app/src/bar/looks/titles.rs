@@ -4,6 +4,7 @@
 //! Which button has which windows is told to the loop ([`split`]), for its clicks, menus and pictures go by what is there. The
 //! frames are plates on the bar, as Windows 7's are; a title is painted once, on what goes about with its icon, and again only
 //! when it says something else or has another room.
+use super::{CLEAR, ink};
 use crate::bar::looks::flat::Flat;
 use crate::bar::*;
 use lumbak_compose::{Coat, DOWN, logo, shaded};
@@ -11,11 +12,6 @@ use lumbak_core::flat::{Measures, Row as Places};
 use std::cell::RefCell;
 use windows::Win32::Foundation::HWND;
 
-const fn ink(a: u8, rgb: u32) -> Color {
-    Color { A: a, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
-}
-
-const CLEAR: Color = ink(0, 0);
 /// How long a frame takes to come or go, and one that is pressed, ms; and a title to be another.
 const LIT: i64 = 250;
 const FAST: i64 = 100;

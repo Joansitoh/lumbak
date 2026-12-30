@@ -119,8 +119,7 @@ impl Bar {
         laying.spots.push((at, Spot::Vault(act)));
         let pen = if sign == AWAY || sign == PLUS { self.quick.style.mark.tinted(WHITE) } else { self.glyph.clone() };
         laying.piece(key(Bit::Press(act, on)), at, |dc| {
-            let (w, h) = pen.measure(sign)?;
-            pen.draw(dc, sign, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+            amid(dc, &pen, sign, (at.w, at.h))
         }).map(drop)
     }
 
@@ -139,8 +138,7 @@ impl Bar {
             laying.spots.push((at, Spot::Vault(Act::Copy(field))));
             laying.piece(key(Bit::Tick(copied.n)), at, |dc| {
                 let mark = self.quick.style.mark.tinted(WHITE);
-                let (w, h) = mark.measure(TICK)?;
-                mark.draw(dc, TICK, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+                amid(dc, &mark, TICK, (at.w, at.h))
             })?;
             let side = px(DIAL + 4.0);
             self.vault_rest(painter, laying, copied, (at.x + ((at.w - side) / 2.0).round(), at.y + ((at.h - side) / 2.0).round(), side))?;

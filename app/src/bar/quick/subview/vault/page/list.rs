@@ -43,10 +43,7 @@ impl Bar {
 
     /// Where in an entry's row its circle, its name and its user are.
     fn vault_places(&self, row: Shape) -> Result<[Shape; 3]> {
-        let px = |v: f32| self.px(v);
-        let (left, side, nh, uh) = (px(WORDS), px(CIRCLE), self.face.measure("0")?.1, self.dim.measure("0")?.1);
-        let (top, w) = (((row.h - nh - uh) / 2.0).round(), row.w - left - px(12.0));
-        Ok([Shape { x: px(12.0), y: ((row.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, Shape { x: left, y: top, w, h: nh, r: 0.0 }, Shape { x: left, y: top + nh, w, h: uh, r: 0.0 }])
+        self.row_places(row, (12.0, CIRCLE), (WORDS, 12.0))
     }
 
     /// What of the vaults there is to say or to do before anything else: those locked, and those that want something.

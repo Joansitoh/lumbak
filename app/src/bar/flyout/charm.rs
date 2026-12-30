@@ -255,8 +255,7 @@ impl Charm {
         }
         let (on, pen, mut one) = (Surface::new(painter, side as u32, side as u32)?, Text::plain_glyphs(painter, (16.0 * self.scale).round(), ink)?, [0; 4]);
         let what = &*sign.encode_utf8(&mut one);
-        let (w, h) = pen.measure(what)?;
-        on.paint(|dc| pen.draw(dc, what, ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX))?;
+        on.paint(|dc| amid(dc, &pen, what, (side, side)))?;
         on.place(((at.w - side) / 2.0).round(), ((LINE.1 + SPEAKER / 2.0) * self.scale).round() - side / 2.0)?;
         view.visual().Children()?.InsertAtTop(on.visual())?;
         let new = speaker.says == ' ';

@@ -140,8 +140,7 @@ impl Bar {
         let ink = self.glyph.tinted(accent::ink(accent, accent::WORDS));
         if board.told { board.add_lit.go(add)? } else { board.add_lit.put(add)? }
         let i = board.thing(0, What::Add, (high, high), format!("{accent:?}"), old, |dc| {
-            let (w, h) = ink.measure("\u{E710}")?;
-            ink.draw(dc, "\u{E710}", ((high - w) / 2.0).round(), ((high - h) / 2.0).round(), f32::MAX)
+            amid(dc, &ink, "\u{E710}", (high, high))
         })?;
         board.goes(i, add.x, add.y, (0.0, 0.0))?;
         if shows {

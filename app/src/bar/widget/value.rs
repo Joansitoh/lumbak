@@ -188,6 +188,9 @@ pub fn go<T: PartialEq>(levels: &mut Vec<(T, Level)>, painter: &Painter, of: T, 
     levels[n].1.go(part)
 }
 
+/// What is painted of a thing: its mark, its numbers, its ring and its chart, as an [`Item`] has them.
+type Parts<'a> = (&'a Surface, &'a [(Digits, f32, bool, f32)], &'a Option<Ring>, &'a Option<(Surface, Vec<Been>, Color)>);
+
 impl Bar {
     pub(super) fn item(&self, widget: Widget, painter: &Painter, value: &Value, look: ValueLook) -> Result<Item> {
         if self.stands() {
@@ -260,26 +263,32 @@ impl Bar {
             (Some((chart, Vec::new(), WHITE)), wide + self.px(TO) + w, wide)
         };
         let name = Surface::new(painter, 1, 1)?;
-        name.visual().SetOpacity(seen(value.old))?;
-        let inside = name.visual().Children()?;
-        inside.InsertAtTop(tag.visual())?;
-        counts.iter().try_for_each(|(count, ..)| inside.InsertAtTop(count.visual()))?;
-        if let Some(ring) = &ring {
-            inside.InsertAtTop(ring.visual())?;
-        }
-        if let Some((chart, ..)) = &chart {
-            inside.InsertAtTop(chart.visual())?;
-        }
-        let pin = Pin::new(painter, (wide, h))?;
-        pin.visual().Children()?.InsertAtTop(name.visual())?;
-        if self.grown(widget) && !self.apart() {
-            pin.visual().SetOpacity(0.0)?;
-        }
-        pin.on(&self.widgets[widget as usize].glass, h)?;
+        let pin = self.pinned(painter, (widget, value.old), &name, (&tag, &counts, &ring, &chart), ((wide, h), h))?;
         let item = Item { mark: value.mark.clone(), mold: value.mold(), look, pin, name, tag, counts, _ring: ring, chart, at, wide, slim, old: value.old, stands: false };
         if self.fit.narrow[widget as usize] {
             item.fold(true)?;
         }
         Ok(item)
+    }
+
+    /// The parts of one, held by its name; and that by its pin, on the widget's glass. `size`: of the pin; `across`: how far the glass goes across.
+    pub(super) fn pinned(&self, painter: &Painter, (widget, old): (Widget, bool), name: &Surface, (tag, counts, ring, chart): Parts, (size, across): ((f32, f32), f32)) -> Result<Pin> {
+        name.visual().SetOpacity(seen(old))?;
+        let inside = name.visual().Children()?;
+        inside.InsertAtTop(tag.visual())?;
+        counts.iter().try_for_each(|(count, ..)| inside.InsertAtTop(count.visual()))?;
+        if let Some(ring) = ring {
+            inside.InsertAtTop(ring.visual())?;
+        }
+        if let Some((chart, ..)) = chart {
+            inside.InsertAtTop(chart.visual())?;
+        }
+        let pin = Pin::new(painter, size)?;
+        pin.visual().Children()?.InsertAtTop(name.visual())?;
+        if self.grown(widget) && !self.apart() {
+            pin.visual().SetOpacity(0.0)?;
+        }
+        pin.on(&self.widgets[widget as usize].glass, across)?;
+        Ok(pin)
     }
 }

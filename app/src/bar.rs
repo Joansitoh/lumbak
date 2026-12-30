@@ -112,6 +112,12 @@ fn tidy_soon() {
     TIDY.store(unsafe { SetTimer(None, TIDY.load(Relaxed), 500, None) }, Relaxed);
 }
 
+/// That, a sign or a word, painted in the middle of a box of that size.
+pub fn amid(dc: &Context, pen: &Text, what: &str, (wide, high): (f32, f32)) -> Result<()> {
+    let (w, h) = pen.measure(what)?;
+    pen.draw(dc, what, ((wide - w) / 2.0).round(), ((high - h) / 2.0).round(), f32::MAX)
+}
+
 pub const WHITE: Color = Color { A: 255, R: 255, G: 255, B: 255 };
 const TINT: Color = Color { A: 120, R: 22, G: 26, B: 34 };
 

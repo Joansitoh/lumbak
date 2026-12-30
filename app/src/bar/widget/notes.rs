@@ -236,8 +236,7 @@ impl Bar {
             surface.paint(|dc| match picture {
                 Some(icon) => home::image(dc, icon, 0.0, 0.0, side),
                 None => {
-                    let (w, h) = self.glyph.measure("\u{EA8F}")?;
-                    self.glyph.draw(dc, "\u{EA8F}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+                    amid(dc, &self.glyph, "\u{EA8F}", (side, side))
                 }
             })?;
             others = true;

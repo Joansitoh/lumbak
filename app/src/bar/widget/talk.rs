@@ -475,8 +475,7 @@ impl Bar {
         let icon = Surface::new(painter, side as u32, side as u32)?;
         icon.paint(|dc| {
             fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: self.round(6.0) }, REST)?;
-            let (w, h) = self.glyph.measure(TAKE)?;
-            self.glyph.draw(dc, TAKE, ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+            amid(dc, &self.glyph, TAKE, (side, side))
         })?;
         let (x, y) = at(0.0, (side, side));
         icon.place(x, y)?;
@@ -538,8 +537,7 @@ impl Bar {
             Ok::<_, windows::core::Error>(sheet)
         };
         let middle = |dc: &Context, sign: &str| {
-            let (w, h) = self.glyph.measure(sign)?;
-            self.glyph.draw(dc, sign, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+            amid(dc, &self.glyph, sign, (at.w, at.h))
         };
         let signs = match face {
             Face::Mutes(What::Microphone) => MICROPHONE.iter().map(|sign| sheet(&|dc| middle(dc, sign))).collect::<Result<Vec<_>>>()?,

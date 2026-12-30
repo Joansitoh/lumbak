@@ -50,8 +50,7 @@ impl Rows {
         let sign = |n: usize| -> Result<Surface> {
             let (w, h) = edge.pair((places::arrows(scale), (high / 2.0).floor()));
             let sign = Surface::new(painter, w as u32, h as u32)?;
-            let (gw, gh) = glyph.measure(signs[n])?;
-            sign.paint(|dc| glyph.draw(dc, signs[n], ((w - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX))?;
+            sign.paint(|dc| amid(dc, &glyph, signs[n], (w, h)))?;
             sign.visual().SetOpacity(0.0)?;
             ground.hold(sign.visual())?;
             Ok(sign)

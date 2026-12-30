@@ -92,10 +92,7 @@ impl Bar {
 
     /// Where in a message's row its circle, who it is from and its subject are.
     pub(super) fn mail_places(&self, row: Shape) -> Result<[Shape; 3]> {
-        let px = |v: f32| self.px(v);
-        let (left, side, nh, sh) = (px(WORDS), px(ROUND), self.face.measure("0")?.1, self.dim.measure("0")?.1);
-        let (top, w) = (((row.h - nh - sh) / 2.0).round(), row.w - left - px(10.0));
-        Ok([Shape { x: px(14.0), y: ((row.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, Shape { x: left, y: top, w, h: nh, r: 0.0 }, Shape { x: left, y: top + nh, w, h: sh, r: 0.0 }])
+        self.row_places(row, (14.0, ROUND), (WORDS, 10.0))
     }
 
     /// The messages, a card for each day.

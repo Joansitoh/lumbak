@@ -4,6 +4,7 @@
 //!
 //! The orb and the flag are painted, once; all the rest are gradients of the compositor's on boxes it moves and fades. A
 //! move of the pointer is one new target for a spring, and nothing is painted for it.
+use super::{CLEAR, ink};
 use crate::bar::looks::flat::Flat;
 use crate::bar::looks::skin::Skin;
 use crate::bar::*;
@@ -11,11 +12,6 @@ use lumbak_compose::{ACROSS, Coat, DOWN, Glow, ball, logo, shaded};
 use lumbak_core::aero::{FRAMES, frames};
 use lumbak_core::flat::Row as Places;
 
-const fn ink(a: u8, rgb: u32) -> Color {
-    Color { A: a, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
-}
-
-const CLEAR: Color = ink(0, 0);
 /// How long a light takes to come or go, and a frame, ms.
 const LIT: i64 = 250;
 const FAST: i64 = 100;
