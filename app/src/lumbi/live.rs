@@ -12,7 +12,7 @@ use lumbak_platform::live::{Talk, Word};
 use std::collections::VecDeque;
 
 /// Who hears it left word.
-pub(super) const SPOKE: u32 = WM_APP + 113;
+pub(super) const SPOKE: u32 = WM_APP + 115;
 /// How many sentences and how many steps may wait for their turn.
 const TURNS: usize = 8;
 const CALLS: usize = 8;

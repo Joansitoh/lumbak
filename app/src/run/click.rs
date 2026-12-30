@@ -93,7 +93,7 @@ impl App {
         // Nor was it if a tray icon was dragged: it stays where it was let go.
         if let Some((key, dropped)) = self.bars[i].tray_up() {
             if let Some(dropped) = dropped {
-                signs::moved(&mut self.pins, &self.tray_keys, &dropped, &self.args.data);
+                signs::moved(&mut self.pins, &self.tray_keys, &dropped, self.keep.as_deref());
             }
             self.sign()?;
             if self.bars[i].drawer_done(&key) {
@@ -158,7 +158,7 @@ impl App {
             // (While that is chosen, on the bar too: no program hears of it.)
             Some(Hit::Tray(n) | Hit::Choice(n)) if self.bars[i].sorting() => {
                 if let Some(there) = self.bars[i].to_the_other(n) {
-                    signs::moved(&mut self.pins, &self.tray_keys, &there, &self.args.data);
+                    signs::moved(&mut self.pins, &self.tray_keys, &there, self.keep.as_deref());
                     self.sign()?;
                 }
                 return Ok(true);

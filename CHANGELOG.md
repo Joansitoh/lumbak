@@ -56,6 +56,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- Talking to Lumbi in a live talk no longer opens the Win+C bar.
 - On Windows 10, lumbak closed and started again on opening the Style, Start menu, Bar and apps or Keyboard shortcuts page of the settings, and Win+Tab could do the same. (#26)
 - What you open from lumbak is no longer counted as part of it in Task Manager, which showed a game's memory as lumbak's.
 - As Alt+Tab closed over a maximized window, the switcher could blink for an instant on some graphics cards.

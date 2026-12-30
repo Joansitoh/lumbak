@@ -87,17 +87,14 @@ pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State
 }
 
 /// The user let an icon go somewhere: from now on it is there.
-pub fn moved(state: &mut State, known: &[Known], dropped: &Stowed, data: &std::path::Path) {
+pub fn moved(state: &mut State, known: &[Known], dropped: &Stowed, keep: Option<&std::path::Path>) {
     let id = |key: &str| known.iter().find(|k| k.key == key).map(|k| &k.id[..]);
     let Some(one) = id(&dropped.key) else { return };
     drawer::put(state, one, dropped.group, dropped.before.as_deref().and_then(id));
     if faked() {
         return eprintln!("  kept: on the bar {:?}, in the drawer {:?}, hidden {:?}", state.tray_shown, state.tray_hidden, state.tray_gone);
     }
-    _ = std::fs::create_dir_all(data);
-    if let Err(e) = state.save(data) {
-        eprintln!("lumbak: the tray's order wasn't saved: {e}");
-    }
+    write_down(keep, "the tray's order wasn't saved", |dir| state.save(dir));
 }
 
 /// The last icon clicked and when, whether its program's menu may be up, and the timer (0: none) of the drawer

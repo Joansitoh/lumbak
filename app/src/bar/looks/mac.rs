@@ -77,7 +77,7 @@ pub(in crate::bar) struct Mac {
     rules: [Plate; 2],
     /// The card of a volume that is being turned (`bar/looks/hud.rs`).
     pub(in crate::bar) hud: crate::bar::looks::hud::Hud,
-    /// The apps' panel opens next as a search alone (`start_pad.rs`). And the pointer is on the magnifier.
+    /// The apps' panel opens next as a search alone (`start/pad.rs`). And the pointer is on the magnifier.
     pub(in crate::bar) seek: bool,
     glass_lit: bool,
 }

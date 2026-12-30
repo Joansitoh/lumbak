@@ -62,10 +62,7 @@ impl App {
             self.settling = ring_in(260);
         }
         if last {
-            _ = std::fs::create_dir_all(&self.args.data);
-            if let Err(e) = self.chosen.save(&self.args.data) {
-                eprintln!("lumbak: the settings weren't saved: {e}");
-            }
+            write_down(self.keep.as_deref(), "the settings weren't saved", |dir| self.chosen.save(dir));
             self.again.want(&self.chosen, &mut self.mind.state);
         }
         accent::tell(&self.painter, &self.chosen, last)?;

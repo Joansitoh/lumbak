@@ -92,8 +92,9 @@ pub const WM_FAKE_JOINED: u32 = WM_APP + 80;
 /// Posted when what the last session left open has been read; and by its trial, with its step (see `resume`).
 pub const WM_RESUME: u32 = WM_APP + 75;
 pub const WM_PLAY_RESUME: u32 = WM_APP + 76;
-/// Posted when there is something about working with administrators' windows; and by its trial, with its step (see `admin`). (The one before
-/// them, `WM_APP + 81`, is what the helper posts: a key, `lumbak_platform::admin::WM_KEY`.)
+/// Posted when there is something about working with administrators' windows; and by its trial, with its step (see `admin`).
+/// (Two numbers are said elsewhere: `WM_APP + 81`, a key the helper posts, `lumbak_platform::admin::WM_KEY`; and `WM_APP + 115`,
+/// something of Lumbi's live talk, `lumbi::live::SPOKE`.)
 pub const WM_ADMIN: u32 = WM_APP + 82;
 pub const WM_PLAY_ADMIN: u32 = WM_APP + 83;
 /// Posted when the code of a notification is in the clipboard; the notification is its `LPARAM`.
