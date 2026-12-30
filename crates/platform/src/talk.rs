@@ -11,13 +11,14 @@
 // ponytail: an app that hears the microphone out of a call (its settings' test of it, one that never lets go of it) counts as
 // one, and one that lets go of it when muted from within has ended it after the grace. Windows says no more than this.
 
+use lumbak_core::held;
 use crate::discord::Discord;
 use crate::sessions::{OnCreated, OnSession, Say};
 use crate::{status, tray, wins};
 use lumbak_core::sounds::{self, Sound};
 use lumbak_core::talk::{Calls, Owed, Says, What, mutes_itself, talks};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow, IAudioSessionControl2, IAudioSessionEvents, IAudioSessionManager2, IAudioSessionNotification, IMMDevice,
@@ -70,13 +71,9 @@ static THERE: Mutex<Option<Sender<Say>>> = Mutex::new(None);
 
 /// A sound device came or went. (Inside Windows' call: it only leaves word.)
 pub(crate) fn again() {
-    if let Some(to) = &*lock(&THERE) {
+    if let Some(to) = &*held(&THERE) {
         _ = to.send(Say::Others);
     }
-}
-
-fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Follow {
@@ -85,7 +82,7 @@ impl Follow {
     pub fn new(on: bool, owed: &[String], tell: fn()) -> Self {
         let ((to, from), (ends, over)) = (channel(), channel::<()>());
         let shared = Arc::new(Mutex::new(Shared { on, heard: Heard { owed: owed.to_vec(), ..Heard::default() }, ..Shared::default() }));
-        *lock(&THERE) = Some(to.clone());
+        *held(&THERE) = Some(to.clone());
         let (callbacks, there, owed) = (to.clone(), shared.clone(), Owed::from_lines(owed));
         std::thread::spawn(move || {
             run(callbacks, from, &there, owed, tell);
@@ -95,12 +92,12 @@ impl Follow {
     }
 
     pub fn take(&self) -> Heard {
-        lock(&self.shared).heard.clone()
+        held(&self.shared).heard.clone()
     }
 
     /// Calls are told from now on, or not: then what was muted is given back.
     pub fn turn(&self, on: bool) {
-        lock(&self.shared).on = on;
+        held(&self.shared).on = on;
         _ = self.to.send(Say::Moved);
     }
 
@@ -111,7 +108,7 @@ impl Follow {
 
     /// Whether somebody sees a bar: with nobody there, no app is asked how it is.
     pub fn seen(&self, seen: bool) {
-        if std::mem::replace(&mut lock(&self.shared).unseen, !seen) == seen {
+        if std::mem::replace(&mut held(&self.shared).unseen, !seen) == seen {
             _ = self.to.send(Say::Moved);
         }
     }
@@ -119,7 +116,7 @@ impl Follow {
     /// Mute that of the app in a call, or let it be heard again. Returns at once; it has been written down before, unless the
     /// app mutes itself ([`Now::own`]).
     pub fn mute(&self, what: What, app: &str, muted: bool) {
-        lock(&self.shared).asked.push((what, app.to_string(), muted));
+        held(&self.shared).asked.push((what, app.to_string(), muted));
         _ = self.to.send(Say::Moved);
     }
 
@@ -133,7 +130,7 @@ impl Follow {
 
 impl Drop for Follow {
     fn drop(&mut self) {
-        *lock(&THERE) = None;
+        *held(&THERE) = None;
         _ = self.to.send(Say::End);
     }
 }
@@ -150,7 +147,7 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
             microphones = open(eCapture, &events);
         }
         let (on, seen, asked) = {
-            let mut shared = lock(shared);
+            let mut shared = held(shared);
             (shared.on && !ends, !shared.unseen, std::mem::take(&mut shared.asked))
         };
         if on {
@@ -232,7 +229,7 @@ fn run(to: Sender<Say>, from: Receiver<Say>, shared: &Mutex<Shared>, mut owed: O
             Now { app: call.app.clone(), began: call.began, microphone: says(What::Microphone), sound: says(What::Sound), own: discord.as_ref().is_some_and(Discord::has_keys) }
         });
         let now = Heard { call, owed: owed.lines(), done };
-        let news = std::mem::replace(&mut lock(shared).heard, now.clone()) != now;
+        let news = std::mem::replace(&mut held(shared).heard, now.clone()) != now;
         if ends {
             return;
         }
@@ -357,9 +354,9 @@ mod tests {
     fn answers_and_ends() {
         static TOLD: Mutex<Option<Sender<()>>> = Mutex::new(None);
         let (to, from) = channel();
-        *lock(&TOLD) = Some(to);
+        *held(&TOLD) = Some(to);
         let owed = [r"microphone|C:\Made up\that is not there\Discord.exe".to_string()];
-        let follow = Follow::new(false, &owed, || _ = lock(&TOLD).as_ref().map(|to| to.send(())));
+        let follow = Follow::new(false, &owed, || _ = held(&TOLD).as_ref().map(|to| to.send(())));
         from.recv_timeout(Duration::from_secs(20)).expect("it told");
         let heard = follow.take();
         assert_eq!((heard.call, &heard.owed[..], heard.done), (None, &owed[..], 0));

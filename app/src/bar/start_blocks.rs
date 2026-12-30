@@ -322,10 +322,6 @@ fn placed(b: &Block, cells: (f32, f32), apart: f32, r: f32) -> Shape {
     Shape { x: b.x as f32 * cells.0, y: b.y as f32 * cells.1, w: b.w as f32 * cells.0 - apart, h: b.h as f32 * cells.1 - apart, r }
 }
 
-fn within(s: Shape, x: f32, y: f32) -> bool {
-    x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h
-}
-
 /// What a block is called.
 pub(super) fn named(kind: Kind) -> &'static str {
     let say = crate::say::<&'static str>;
@@ -540,7 +536,7 @@ impl Grid {
     /// What is at that point of the grid's view.
     fn under(&self, x: f32, y: f32) -> Option<Hit> {
         let y = y + self.roll.to();
-        let tile = self.tiles.iter().rev().find(|t| within(t.at, x, y))?;
+        let tile = self.tiles.iter().rev().find(|t| t.at.has(x, y))?;
         let (x, y) = (x - tile.at.x, y - tile.at.y);
         if self.edit.is_some() {
             let zone = self.zone();
@@ -558,7 +554,7 @@ impl Grid {
         }
         let y = y + inside.roll().to();
         match &inside.has {
-            Has::List(page, _) => page.places.iter().position(|p| p.can_be_chosen() && within(p.at, x, y)).map(|i| Hit::Found(Some(Pick::Grid(Touch::Thing(tile.kind, i))))),
+            Has::List(page, _) => page.places.iter().position(|p| p.can_be_chosen() && p.at.has(x, y)).map(|i| Hit::Found(Some(Pick::Grid(Touch::Thing(tile.kind, i))))),
             Has::Home(.., spots) => home::spot_at(spots, x, y).map(|(spot, _)| Hit::Home(spot)),
             Has::Mix(_, sliders) => home::spot_at(&sliders.spots, x, y).map(|(spot, part)| Hit::Quick(spot, part)),
             Has::Lines(..) | Has::Rings(..) => None,
@@ -712,7 +708,7 @@ impl Open {
     /// What is at that point, with the glass at `at`: in the blocks, or in the menu around them.
     pub fn over(&self, at: Shape, x: f32, y: f32) -> Option<Hit> {
         let Some(grid) = self.grid() else { return self.pick(at, x, y).map(|pick| Hit::Found(Some(pick))) };
-        let within = |s: &Shape| within(*s, x - at.x, y - at.y - at.h);
+        let within = |s: &Shape| s.has(x - at.x, y - at.y - at.h);
         // (The name under a block to add is part of it, though the light is only on its box.)
         let named = |s: &Shape, pick: &Pick| if matches!(pick, Pick::Grid(Touch::Add(_))) { Shape { h: s.h + (NAMED - BOX) * grid.scale, ..*s } } else { *s };
         if let Some((_, pick)) = self.doors.iter().find(|(s, pick)| within(&named(s, pick))) {
@@ -1725,7 +1721,7 @@ impl Bar {
         if let Some(grid) = &mut open.grid {
             let (x, y) = (at.0 - left, at.1 - top + grid.roll.to());
             let editing = grid.edit.is_some();
-            let over = grid.tiles.iter_mut().find(|t| within(t.at, x, y) && !editing).and_then(|t| t.inside.as_mut()).filter(|i| i.long > i.size.1);
+            let over = grid.tiles.iter_mut().find(|t| t.at.has(x, y) && !editing).and_then(|t| t.inside.as_mut()).filter(|i| i.long > i.size.1);
             if let Some(inside) = over {
                 let was = inside.roll().to();
                 inside.roll().go((was - by).min(inside.long - inside.size.1).max(0.0))?;
@@ -1880,7 +1876,7 @@ impl Bar {
 
     /// The Start menu is open in blocks, and that point is on it.
     pub fn on_blocks(&self, x: f32, y: f32) -> bool {
-        self.start_at().is_some_and(|at| within(at, x, y)) && self.start.as_ref().is_some_and(|open| open.grid().is_some())
+        self.start_at().is_some_and(|at| at.has(x, y)) && self.start.as_ref().is_some_and(|open| open.grid().is_some())
     }
 
     /// Where a line held in a block is, on the screen: how far along what is playing is, or how loud an app is.

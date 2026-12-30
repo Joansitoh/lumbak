@@ -9,7 +9,7 @@ use lumbak_core::settings::{Load, Settings, Widget};
 use lumbak_platform::{media, notes};
 use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, PostMessageW, PostThreadMessageW, WM_APP, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT};
@@ -77,7 +77,7 @@ pub fn look(bars: &mut [Bar], room: Room) -> Result<()> {
     // What the widgets' blocks are told is told by who tells the bar's widgets, and read as if the bar had them.
     // ponytail: a change of the settings while the menu is open asks for the bar's alone, until the menu opens again.
     let shown = bars.iter().map(Bar::widgets_seen).fold([false; 4], |all, one| [0, 1, 2, 3].map(|i| all[i] || one[i]));
-    let mut lent = LENT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut lent = lumbak_core::held(&LENT);
     if lines || shown != *lent {
         let mut with = chosen.clone();
         if shown[3] {
@@ -132,7 +132,7 @@ static PLACES: Mutex<Vec<(On, (f32, f32))>> = Mutex::new(Vec::new());
 /// `WM_BLOCKS`: the run asked for them.
 pub fn tell(bar: &Bar) {
     let inside = INSIDE.into_iter().filter_map(|spot| bar.block_spot(spot).map(|s| (On::Block(spot), (s.x + s.w / 2.0, s.y + s.h / 2.0))));
-    *PLACES.lock().unwrap_or_else(PoisonError::into_inner) = bar.touches().into_iter().map(|(touch, at)| (On::Grid(touch), at)).chain(inside).collect();
+    *lumbak_core::held(&PLACES) = bar.touches().into_iter().map(|(touch, at)| (On::Grid(touch), at)).chain(inside).collect();
 }
 
 /// What the run does, by messages to the bar's own window. (Which keys are down can't be posted: those with Ctrl and Shift are
@@ -155,7 +155,7 @@ enum Does {
 pub fn pretend(bar: HWND, scale: f32, wide: bool) {
     use Does::*;
     let note = |id: u32| notes::Note { id, app: String::new(), app_name: "Trial".into(), title: format!("Made-up notification {id}"), text: "Nothing of the user's".into(), when: std::time::SystemTime::now(), extra: Default::default() };
-    *NOTES.lock().unwrap_or_else(PoisonError::into_inner) = Some((1..5).map(note).collect());
+    *lumbak_core::held(&NOTES) = Some((1..5).map(note).collect());
     let song = media::Track {
         title: "Made-up song".into(),
         artist: "Nobody".into(),
@@ -169,7 +169,7 @@ pub fn pretend(bar: HWND, scale: f32, wide: bool) {
         rate: 1.0,
         read: Instant::now(),
     };
-    *MEDIA.lock().unwrap_or_else(PoisonError::into_inner) = (Some(song), None);
+    *lumbak_core::held(&MEDIA) = (Some(song), None);
     post(WM_NOTES_READ);
     post(WM_MEDIA_READ);
     let mut at = RECT::default();
@@ -235,7 +235,7 @@ pub fn pretend(bar: HWND, scale: f32, wide: bool) {
         let find = |of: On| {
             post(WM_BLOCKS);
             wait(120);
-            PLACES.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|p| p.0 == of).map(|p| p.1)
+            lumbak_core::held(&PLACES).iter().find(|p| p.0 == of).map(|p| p.1)
         };
         wait(2500);
         for (what, does, after) in if wide { widths } else if std::env::args().any(|arg| arg == "--opens") { opens } else { all } {

@@ -111,14 +111,14 @@ impl<'a> Plan<'a> {
     /// Lift one rectangle out of the plan. Hit testing stays on the original plan, even during a spring.
     fn take_area(&mut self, area: Shape) -> Plan<'a> {
         let mut part = Plan::new(self.texts, self.scale);
-        let here = |at: Shape| inside(&area, at.x, at.y);
+        let here = |at: Shape| area.has(at.x, at.y);
         let local = |at: Shape| Shape { x: at.x - area.x, y: at.y - area.y, ..at };
         part.fills.extend(self.fills.extract_if(.., |(at, _)| here(*at)).map(|(at, tint)| (local(at), tint)));
         part.desks.extend(self.desks.extract_if(.., |desk| here(desk.at)).map(|desk| desks::Laid { at: local(desk.at), ..desk }));
         part.over.extend(self.over.extract_if(.., |(at, _)| here(*at)).map(|(at, tint)| (local(at), tint)));
-        part.words.extend(self.words.extract_if(.., |word| inside(&area, word.2, word.3)).map(|(pen, what, x, y, room)| (pen, what, x - area.x, y - area.y, room)));
+        part.words.extend(self.words.extract_if(.., |word| area.has(word.2, word.3)).map(|(pen, what, x, y, room)| (pen, what, x - area.x, y - area.y, room)));
         part.moving.extend(self.moving.extract_if(.., |m| here(m.at)).map(|m| Moving { at: local(m.at), ..m }));
-        part.logos.extend(self.logos.extract_if(.., |logo| inside(&area, logo.1.0, logo.1.1)).map(|(what, (x, y), wide, seen)| (what, (x - area.x, y - area.y), wide, seen)));
+        part.logos.extend(self.logos.extract_if(.., |logo| area.has(logo.1.0, logo.1.1)).map(|(what, (x, y), wide, seen)| (what, (x - area.x, y - area.y), wide, seen)));
         part.dots.extend(self.dots.extract_if(.., |d| here(d.at)).map(|d| Dot { at: local(d.at), ..d }));
         part
     }

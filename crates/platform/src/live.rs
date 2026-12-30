@@ -16,7 +16,7 @@ use lumbak_core::lumbi::wire::{Call, Outcome};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
@@ -71,7 +71,7 @@ impl Shared {
 static NOW: Mutex<Weak<Shared>> = Mutex::new(Weak::new());
 
 pub(crate) fn again() {
-    let Some(shared) = NOW.lock().unwrap_or_else(PoisonError::into_inner).upgrade() else { return };
+    let Some(shared) = lumbak_core::held(&NOW).upgrade() else { return };
     shared.again.store(true, SeqCst);
     shared.wake();
 }
@@ -91,7 +91,7 @@ impl Talk {
     pub fn new(hears: Hears, spanish: bool, chosen: String, tell: fn()) -> Option<Self> {
         let wakes = unsafe { CreateEventW(None, false, false, None) }.ok()?;
         let shared = Arc::new(Shared { over: AtomicBool::new(false), muted: AtomicBool::new(false), again: AtomicBool::new(false), talking: AtomicBool::new(false), sounds: AtomicBool::new(false), wakes });
-        *NOW.lock().unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(&shared);
+        *lumbak_core::held(&NOW) = Arc::downgrade(&shared);
         let ((send, words), (does, asked), of) = (channel(), channel(), shared.clone());
         std::thread::Builder::new().name("live".into()).spawn(move || {
             let say = |word| if send.send(word).is_ok() { tell() };

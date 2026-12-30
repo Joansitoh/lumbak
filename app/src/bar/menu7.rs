@@ -5,12 +5,9 @@
 //!
 //! What there is in them, and where each goes on the screen, is menu.rs's. They fade where they are: another one asked for
 //! comes as the first goes.
+use lumbak_compose::rgb;
 use super::*;
 use lumbak_compose::{Coat, DOWN};
-
-const fn ink(rgb: u32) -> Color {
-    Color { A: 255, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
-}
 
 /// How narrow and how wide one is: a jump list, and a plain one.
 const JUMP: (f32, f32) = (261.0, 380.0);
@@ -35,16 +32,16 @@ const GAP: f32 = 7.0;
 const ROUND: f32 = 3.0;
 /// In a list of windows: their names, and the light.
 const WINDOWS_AT: f32 = 29.0;
-const BLUE_LIT: Coat = Coat { ramp: &[(0.0, ink(0x6E9CC4)), (0.48, ink(0x3F74A6)), (0.481, ink(0x1D5A92)), (1.0, ink(0x3B93CE))], to: DOWN, line: ink(0x0C1C2C), inner: Color { A: 110, ..WHITE }, page: None };
+const BLUE_LIT: Coat = Coat { ramp: &[(0.0, rgb(0x6E9CC4)), (0.48, rgb(0x3F74A6)), (0.481, rgb(0x1D5A92)), (1.0, rgb(0x3B93CE))], to: DOWN, line: rgb(0x0C1C2C), inner: Color { A: 110, ..WHITE }, page: None };
 
-pub(in crate::bar) const BLUE: Color = ink(0x003399);
+pub(in crate::bar) const BLUE: Color = rgb(0x003399);
 /// The signs, as in the Start menu's icons without a picture.
-const SIGNED: Color = ink(0x3A5A80);
-const FAINT: Color = ink(0xA0A0A0);
-pub(in crate::bar) const RULE: Color = ink(0xAABBDE);
+const SIGNED: Color = rgb(0x3A5A80);
+const FAINT: Color = rgb(0xA0A0A0);
+pub(in crate::bar) const RULE: Color = rgb(0xAABBDE);
 /// The band, and the line over it; and in a plain one the two of a line.
-const BAND: [Color; 2] = [ink(0xF1F5FB), ink(0xCCD9EA)];
-const LINES: [Color; 2] = [ink(0xE2E3E3), WHITE];
+const BAND: [Color; 2] = [rgb(0xF1F5FB), rgb(0xCCD9EA)];
+const LINES: [Color; 2] = [rgb(0xE2E3E3), WHITE];
 
 /// Where all goes: each item, and how high it is.
 struct Plan {

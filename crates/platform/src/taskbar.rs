@@ -14,6 +14,7 @@
 //! for a process to start: that thread too. The rest answers at once: `explorer_tray`,
 //! `begin_display_change`, `strip`, `strip_of`, `on_a_monitor`.
 
+use lumbak_core::held;
 use lumbak_core::line_up::LineUp;
 use lumbak_core::edge::Edge;
 use std::collections::BTreeMap;
@@ -24,7 +25,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 use windows::Win32::Foundation::{COLORREF, HANDLE, HWND, LPARAM, RECT, WAIT_ABANDONED, WAIT_OBJECT_0};
@@ -155,12 +156,12 @@ static LIVE: Mutex<Option<(PathBuf, State)>> = Mutex::new(None);
 
 /// We own the taskbar. Not once the file is gone: someone (`--restore`) gave it back.
 fn owned() -> bool {
-    lock(&LIVE).as_ref().is_some_and(|(dir, _)| state_file(dir).exists())
+    held(&LIVE).as_ref().is_some_and(|(dir, _)| state_file(dir).exists())
 }
 
 /// Change what must be put back, on disk first. False: it couldn't be written down.
 fn record(change: impl FnOnce(&mut State)) -> bool {
-    let mut live = lock(&LIVE);
+    let mut live = held(&LIVE);
     let Some((dir, state)) = live.as_mut().filter(|(dir, _)| state_file(dir).exists()) else { return false };
     let mut new = state.clone();
     change(&mut new);
@@ -177,11 +178,6 @@ fn record(change: impl FnOnce(&mut State)) -> bool {
 // Locks. None of the process's own is ever held over a call to Explorer: it may be waiting on the
 // thread that wants it.
 // ---------------------------------------------------------------------------------------------
-
-/// A panic elsewhere doesn't make the taskbar ours for good: poison is ignored.
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// `lock`, for `restore`: a panic's hook comes there, maybe on the very thread that holds it. Half a
 /// second, then on without it.
@@ -353,7 +349,7 @@ fn veil() {
     if !owned() {
         return;
     }
-    let running = lock(&VEIL).replace(Instant::now() + Duration::from_secs(3)).is_some();
+    let running = held(&VEIL).replace(Instant::now() + Duration::from_secs(3)).is_some();
     see_through_all(true);
     if !owned() {
         // `restore` went by on another thread (a panic's hook): it may have cleared them before we were done.
@@ -364,7 +360,7 @@ fn veil() {
     }
     let wait = thread::Builder::new().name("veil".into()).spawn(|| {
         loop {
-            let mut until = lock(&VEIL);
+            let mut until = held(&VEIL);
             let Some(left) = until.map(|t| t.saturating_duration_since(Instant::now())) else { return };
             if left.is_zero() {
                 *until = None;
@@ -376,7 +372,7 @@ fn veil() {
         see_through_all(false);
     });
     if wait.is_err() {
-        *lock(&VEIL) = None;
+        *held(&VEIL) = None;
         see_through_all(false);
     }
 }
@@ -438,7 +434,7 @@ pub fn hide(state_dir: &Path) -> io::Result<()> {
     };
     let state = State { owner: std::process::id(), autohide, bars: Vec::new(), work: Vec::new() };
     write_state(state_dir, &state)?;
-    *lock(&LIVE) = Some((state_dir.to_path_buf(), state));
+    *held(&LIVE) = Some((state_dir.to_path_buf(), state));
     watch();
     // Auto-hide frees the work area so maximized windows reach the bottom edge.
     set_autohide(ABS_AUTOHIDE);
@@ -485,7 +481,7 @@ pub fn sync_explorer(recreated: bool) {
         return;
     }
     if recreated {
-        lock(&BARS).clear();
+        held(&BARS).clear();
         bypass(|| {
             if appbar(ABM_GETSTATE, 0) & ABS_AUTOHIDE == 0 {
                 appbar(ABM_SETSTATE, ABS_AUTOHIDE);
@@ -817,7 +813,7 @@ pub fn keep_work_areas() {
     }
     unstack();
     let mut set = Vec::new();
-    for w in lock(&WORK).values_mut() {
+    for w in held(&WORK).values_mut() {
         let mi = monitor_info(unsafe { MonitorFromRect(&w.want.monitor, MONITOR_DEFAULTTONEAREST) });
         let Some(mi) = mi.filter(|mi| mi.rcMonitor == w.want.monitor) else {
             continue; // the monitor changed: the bar is being rebuilt
@@ -871,14 +867,14 @@ fn gap(r: RECT, m: RECT, at: Edge) -> i32 {
 /// edge asks again, and registers anew when there is room further out (only ever closer to the
 /// edge: it ends).
 fn unstack() {
-    let stacked: Vec<(isize, RECT, Edge, RECT)> = lock(&WORK)
+    let stacked: Vec<(isize, RECT, Edge, RECT)> = held(&WORK)
         .iter()
         .filter(|(_, w)| gap(w.strip, w.want.monitor, w.want.at) > 0)
         .map(|(&bar, w)| (bar, w.want.monitor, w.want.at, w.strip))
         .collect();
     // Outside the locks: the appbar messages go to Explorer, which may send back to the bars.
     for (bar, monitor, at, strip) in stacked {
-        let Some((_, thickness)) = lock(&BARS).get(&bar).copied() else { continue };
+        let Some((_, thickness)) = held(&BARS).get(&bar).copied() else { continue };
         let hwnd = HWND(bar as _);
         let mut moved = None;
         bypass(|| unsafe {
@@ -893,7 +889,7 @@ fn unstack() {
             SHAppBarMessage(ABM_NEW, &mut data);
             moved = Some(place(&mut data, at, thickness));
         });
-        if let (Some(rc), Some(w)) = (moved, lock(&WORK).get_mut(&bar)) {
+        if let (Some(rc), Some(w)) = (moved, held(&WORK).get_mut(&bar)) {
             w.strip = rc;
         }
     }
@@ -986,7 +982,7 @@ pub fn reserve(bar: HWND, monitor: RECT, at: Edge, thickness: i32) {
             s.bars.push(key);
         }
     });
-    let last = lock(&BARS).insert(key, (at, thickness));
+    let last = held(&BARS).insert(key, (at, thickness));
     let first = last.is_none();
     let changed = last != Some((at, thickness));
     if changed {
@@ -1013,7 +1009,7 @@ pub fn reserve(bar: HWND, monitor: RECT, at: Edge, thickness: i32) {
         record(|s| s.work.retain(|f| !set.contains(f)));
     }
     {
-        let mut work = lock(&WORK);
+        let mut work = held(&WORK);
         let (forced, tries) = work.get(&key).filter(|w| w.want == want).map_or((None, 0), |w| (w.forced, w.tries));
         work.insert(key, Work { want, strip, forced, tries });
     }
@@ -1025,20 +1021,20 @@ pub fn strip(bar: HWND) -> Option<(Edge, i32)> {
     if CHANGING.load(Ordering::Acquire) {
         return None;
     }
-    lock(&BARS).get(&(bar.0 as isize)).copied()
+    held(&BARS).get(&(bar.0 as isize)).copied()
 }
 
 /// The work areas we set on that side of that monitor: a bar that changed thickness left more than one.
 fn forced(monitor: RECT, at: Edge) -> Vec<Forced> {
-    let live = lock(&LIVE);
+    let live = held(&LIVE);
     live.iter().flat_map(|(_, s)| &s.work).filter(|f| f.monitor == monitor && f.at == at).copied().collect()
 }
 
 /// Drop one bar's appbar when its window is going away.
 pub fn unreserve(bar: HWND) {
     let key = bar.0 as isize;
-    let registered = lock(&BARS).remove(&key).is_some();
-    let work = lock(&WORK).remove(&key);
+    let registered = held(&BARS).remove(&key).is_some();
+    let work = held(&WORK).remove(&key);
     let set = work.map_or_else(Vec::new, |w| forced(w.want.monitor, w.want.at));
     release(if registered { std::slice::from_ref(&key) } else { &[] }, &set);
     // Done, and only now off the list.

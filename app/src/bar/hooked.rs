@@ -1276,7 +1276,7 @@ mod tests {
                 trial.film("offer", &[60, 500])?;
                 let reach = trial.tabs[0].offer_reach().expect("it is offered");
                 let way = (on.x + on.w + 2.0, on.y + on.h / 2.0);
-                assert!(within(reach, way) && trial.tabs[0].hit(way.0, way.1) != Some(Hit::Far));
+                assert!(reach.has(way.0, way.1) && trial.tabs[0].hit(way.0, way.1) != Some(Hit::Far));
                 trial.tabs[0].point(Some(way))?;
                 let button = (reach.x + reach.w - 20.0, reach.y + reach.h / 2.0);
                 trial.tabs[0].point(Some(button))?;
@@ -1305,10 +1305,6 @@ mod tests {
             }
         }
         Ok(())
-    }
-
-    fn within(at: Shape, (x, y): (f32, f32)) -> bool {
-        x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h
     }
 
     /// Esc with it in the hand leaves everything as it was, and with the bar locked it can't be taken.

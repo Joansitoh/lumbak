@@ -4,7 +4,7 @@
 use super::*;
 use lumbak_core::lumbi::chats::{Chats, Told, Turn};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 /// What is to be written: only the last there is. And whoever writes does it alone.
 static WAITS: Mutex<Option<(PathBuf, Told)>> = Mutex::new(None);
@@ -12,9 +12,9 @@ static WRITES: Mutex<()> = Mutex::new(());
 
 /// What waits is written, here and now. (What can't be, a full disk, waits for the next time.)
 pub fn flush() {
-    let _alone = WRITES.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some((dir, told)) = WAITS.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
-    if told.save(&dir).is_err() { WAITS.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert((dir, told)); }
+    let _alone = lumbak_core::held(&WRITES);
+    let Some((dir, told)) = lumbak_core::held(&WAITS).take() else { return };
+    if told.save(&dir).is_err() { lumbak_core::held(&WAITS).get_or_insert((dir, told)); }
 }
 
 #[derive(Default)]
@@ -40,7 +40,7 @@ impl Kept {
             if read.unread { return }
             self.all.joins(read);
         }
-        *WAITS.lock().unwrap_or_else(PoisonError::into_inner) = Some((dir.clone(), self.all.told()));
+        *lumbak_core::held(&WAITS) = Some((dir.clone(), self.all.told()));
         if std::thread::Builder::new().spawn(flush).is_err() { flush(); }
     }
 

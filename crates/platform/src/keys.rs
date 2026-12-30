@@ -17,7 +17,7 @@ use lumbak_core::rolled::{Answer as First, OVERLAP, Rolled};
 use lumbak_core::switch::{ALT, Answer, Ask, NOTHING, Switch, TAB, Takes};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::SeqCst};
-use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
+use std::sync::{Mutex, OnceLock, mpsc};
 use std::thread::{self, JoinHandle};
 use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -109,13 +109,13 @@ pub fn start(wants: Wants, on_action: fn(Action)) -> Result<()> {
         }
     })?;
     let id = rx.recv().unwrap_or(Err(E_FAIL.into()))?;
-    *RUNNING.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, thread));
+    *lumbak_core::held(&RUNNING) = Some((id, thread));
     Ok(())
 }
 
 /// Gives the keys back to Windows. The hook is out when it returns. Not from `on_action`.
 pub fn stop() {
-    let running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let running = lumbak_core::held(&RUNNING).take();
     if let Some((id, thread)) = running {
         unsafe { _ = PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)) };
         _ = thread.join();
@@ -317,7 +317,7 @@ pub fn switcher(takes: Takes, asked: fn(Ask)) {
     if was != takes.on {
         crate::admin::others();
     }
-    if let Some((id, _)) = &*RUNNING.lock().unwrap_or_else(PoisonError::into_inner) {
+    if let Some((id, _)) = &*lumbak_core::held(&RUNNING) {
         unsafe { _ = PostThreadMessageW(*id, FOLLOW, WPARAM(0), LPARAM(0)) };
     }
 }
@@ -330,7 +330,7 @@ static HEARD: AtomicU32 = AtomicU32::new(0);
 /// Windows' own switcher came in front. If it did in place of ours, the hook wasn't called: a fresh one goes in at once, before
 /// everybody else's. It only leaves word: at any time, from any event.
 pub fn theirs_came() {
-    if let Some((id, _)) = &*RUNNING.lock().unwrap_or_else(PoisonError::into_inner) {
+    if let Some((id, _)) = &*lumbak_core::held(&RUNNING) {
         unsafe { _ = PostThreadMessageW(*id, THEIRS, WPARAM(0), LPARAM(0)) };
     }
 }
@@ -354,7 +354,7 @@ pub(crate) fn ours_are_tabs() -> bool {
 
 /// Alt+Tab was pressed over an administrator's window, says the helper, which took it: the rest is as when it comes as a hot key.
 pub fn tabbed(back: bool) {
-    if let Some((id, _)) = &*RUNNING.lock().unwrap_or_else(PoisonError::into_inner) {
+    if let Some((id, _)) = &*lumbak_core::held(&RUNNING) {
         unsafe { _ = PostThreadMessageW(*id, TABBED, WPARAM(back as usize), LPARAM((TAB as isize) << 16)) };
     }
 }

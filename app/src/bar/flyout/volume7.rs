@@ -1,6 +1,7 @@
 //! The volume as Windows 7 has it (docs/WINDOWS7.md, section 2): where the sound goes at the top, a button; a slider that
 //! stands, with a wedge beside it that is wider the louder; the speaker, which mutes; and the mixer. The button brings the
 //! outputs there are at its left, in a wider panel that comes in this one's place: the slider stays where it was.
+use lumbak_compose::rgb;
 use super::frame7::{self, BAND, BLACK, CHOSEN, Foot, GREY, Hover, INSIDE, LINE, WORDS};
 use super::white::Tall;
 use super::*;
@@ -23,10 +24,6 @@ const OVER: f32 = 34.0;
 const MOST: usize = 6;
 /// Where its link goes.
 pub const MIXER: &str = "sndvol.exe";
-
-const fn ink(rgb: u32) -> Color {
-    Color { A: 255, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
-}
 
 pub(super) struct Volume {
     scale: f32,
@@ -59,11 +56,11 @@ impl Volume {
             frame7::speaker(dc, (px(MIDDLE) - px(PICTURE / 2.0), px(DEVICE) - px(PICTURE / 2.0)), px(PICTURE))?;
             let (top, long, thin) = (px(LONG.0), px(LONG.1), px(1.0).max(1.0));
             let (groove, w) = (px(TRACK) - px(2.5), px(5.0));
-            fill(dc, Shape { x: groove, y: top, w, h: long, r: 0.0 }, ink(0xC3C6CA))?;
-            fill(dc, Shape { x: groove + thin, y: top + thin, w: w - 2.0 * thin, h: long - 2.0 * thin, r: 0.0 }, ink(0xEDEFF1))?;
+            fill(dc, Shape { x: groove, y: top, w, h: long, r: 0.0 }, rgb(0xC3C6CA))?;
+            fill(dc, Shape { x: groove + thin, y: top + thin, w: w - 2.0 * thin, h: long - 2.0 * thin, r: 0.0 }, rgb(0xEDEFF1))?;
             // (Its outline is drawn in a box of 24, here as wide as the slider is long.)
-            logo(dc, "M0 0H2.6L0 24z", (px(TRACK + 4.0), top), long, ink(0xD3DDE8))?;
-            (0..3).try_for_each(|n| fill(dc, Shape { x: px(TRACK + 6.0), y: top + ((long - thin) * n as f32 / 2.0).round(), w: px(14.0), h: thin, r: 0.0 }, ink(0xCDD1D5)))
+            logo(dc, "M0 0H2.6L0 24z", (px(TRACK + 4.0), top), long, rgb(0xD3DDE8))?;
+            (0..3).try_for_each(|n| fill(dc, Shape { x: px(TRACK + 6.0), y: top + ((long - thin) * n as f32 / 2.0).round(), w: px(14.0), h: thin, r: 0.0 }, rgb(0xCDD1D5)))
         })?;
         still.place(left, 0.0)?;
         body.hold(still.visual())?;
@@ -71,16 +68,16 @@ impl Volume {
         // (Its knob is the same drawing, in 7's glass.)
         slider.knob.paint(|dc| {
             let k = 24.0 * scale;
-            logo(dc, "M1 0H14L20 6L14 12H1z", (0.0, 0.0), k, ink(0x2A84B8))?;
-            logo(dc, "M2 1H13.6L18.6 6L13.6 11H2z", (0.0, 0.0), k, ink(0xE4F8FE))?;
-            logo(dc, "M3 6H17.2L13.2 10H3z", (0.0, 0.0), k, ink(0x8FDDF6))
+            logo(dc, "M1 0H14L20 6L14 12H1z", (0.0, 0.0), k, rgb(0x2A84B8))?;
+            logo(dc, "M2 1H13.6L18.6 6L13.6 11H2z", (0.0, 0.0), k, rgb(0xE4F8FE))?;
+            logo(dc, "M3 6H17.2L13.2 10H3z", (0.0, 0.0), k, rgb(0x8FDDF6))
         })?;
         body.hold(slider.knob.visual())?;
         let wide = left + px(WIDE);
         let foot = Foot::new(painter, scale, body, (wide, px(HIGH)), BAND, &[(crate::say("Mixer", "Mezclador"), MIXER)])?;
         let names = outputs.map(|all| Self::list(painter, scale, all, body)).transpose()?;
         let outputs = outputs.unwrap_or_default().iter().take(MOST).map(|(id, name, _)| (id.to_string(), name.to_string())).collect();
-        Ok(Volume { scale, left, sign: Text::plain_glyphs(painter, px(16.0), ink(0x1B62C4))?, speaker: Said { says: ' ', on: Surface::new(painter, 1, 1)? }, slider, hover, outputs, mark, turns: false, _still: (still, names), foot, spots: Vec::new() })
+        Ok(Volume { scale, left, sign: Text::plain_glyphs(painter, px(16.0), rgb(0x1B62C4))?, speaker: Said { says: ' ', on: Surface::new(painter, 1, 1)? }, slider, hover, outputs, mark, turns: false, _still: (still, names), foot, spots: Vec::new() })
     }
 
     /// The outputs' names, and the line between them and the slider.

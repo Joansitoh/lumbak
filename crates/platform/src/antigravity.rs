@@ -13,8 +13,9 @@
 //! The sign-in's file is the program's: lumbak looks whether it is there, and never opens it nor copies it. An account is left by deleting its
 //! folder: the program isn't told, since nothing says that its own way out keeps to the file. What it says, the link and the code go
 //! nowhere: not to stderr, nor into a panic. All here blocks: on a thread of its own.
+use lumbak_core::held;
 use crate::brain;
-use crate::claude::{Ended, SIGN_IN, Stop, delete, folder, said, turn_of};
+use crate::claude::{Ended, SIGN_IN, Stop, delete, folder, said};
 use crate::wins;
 use lumbak_core::ai::{Account, Fail, Usage, antigravity_page, antigravity_usage};
 use std::ffi::OsStr;
@@ -65,7 +66,7 @@ pub fn signed(number: u8) -> Option<Fail> {
 
 /// How much is used of the plan of that account of lumbak's.
 pub fn ask(number: u8) -> Usage {
-    let _turn = turn_of(&TURN);
+    let _turn = held(&TURN);
     match Own::here() {
         Some(own) => own.ask(number),
         None => Usage::failed(Account::default(), Fail::SignedOut),
@@ -83,7 +84,7 @@ pub fn sign_in(number: u8, stop: &Stop, opened: &dyn Fn()) -> Result<(), Ended> 
 
 /// That account (2 to 9) is gone from this PC, with its folder. False if something of it is left.
 pub fn sign_out(number: u8) -> bool {
-    let _turn = turn_of(&TURN);
+    let _turn = held(&TURN);
     OURS.get().is_none_or(|ours| delete(ours, number))
 }
 
@@ -129,7 +130,7 @@ pub(crate) fn dress(command: &mut Command, home: &Path) -> bool {
 fn knows(exe: &Path) -> bool {
     static LAST: Mutex<Option<(PathBuf, u64, SystemTime)>> = Mutex::new(None);
     let Some(now) = exe.metadata().ok().and_then(|of| Some((exe.to_path_buf(), of.len(), of.modified().ok()?))) else { return false };
-    let mut last = turn_of(&LAST);
+    let mut last = held(&LAST);
     if last.as_ref() == Some(&now) {
         return true;
     }
@@ -221,7 +222,7 @@ impl Own {
         listen(child.stdout.take(), &heard);
         listen(child.stderr.take(), &heard);
         stop.takes(child.stdin.take());
-        let words = || String::from_utf8_lossy(&turn_of(&heard)).into_owned();
+        let words = || String::from_utf8_lossy(&held(&heard)).into_owned();
         // (What it says of a code that isn't its page's.)
         let refused = || words().contains("invalid_grant");
         let (until, mut opened) = (Instant::now() + within, false);
@@ -260,7 +261,7 @@ fn listen(from: Option<impl Read + Send + 'static>, to: &Arc<Mutex<Vec<u8>>>) {
     _ = std::thread::Builder::new().spawn(move || {
         let mut some = [0; 4096];
         while let Ok(n @ 1..) = from.read(&mut some) {
-            let mut all = turn_of(&to);
+            let mut all = held(&to);
             // (More than that is no sign-in: it is read, so that it doesn't wait for us, and not kept.)
             if all.len() < SAID { all.extend_from_slice(&some[..n]); }
         }

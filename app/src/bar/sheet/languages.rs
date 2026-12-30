@@ -6,7 +6,7 @@
 //!
 //! It is painted once, as it comes out: the light goes from one to another and the list rolls by the compositor.
 // ponytail: no box to filter by, a letter is enough for some thirty names. `Field`, as in the free colour's, past that.
-use super::colour::{ground, place, within};
+use super::colour::{ground, place};
 use super::*;
 use crate::lang::tongue;
 use lumbak_compose::FLAG;
@@ -155,7 +155,7 @@ impl List {
         let (x, y) = (x - self.at.x - pad, y - self.at.y - pad);
         let seen = Shape { x: 0.0, y: 0.0, w: size.X, h: size.Y, r: 0.0 };
         let n = ((y + self.roll.to()) / (HIGH * self.scale).round()) as usize;
-        (within(seen, x, y) && n < self.all.len()).then_some(n)
+        (seen.has(x, y) && n < self.all.len()).then_some(n)
     }
 
     fn place_of(&self, n: usize) -> Shape {
@@ -255,7 +255,7 @@ impl Sheet {
             Event::Press(_, x, y) => {
                 self.pointer = Some((x, y));
                 list.down = list.row_at(x, y);
-                if within(list.at, x, y) {
+                if list.at.has(x, y) {
                     list.point((x, y))?;
                 } else {
                     self.put_list_away()?;

@@ -81,17 +81,6 @@ impl Mote {
         self.visual().StartAnimation(h!("TransformMatrix._42"), &path)
     }
 
-    /// Be seen in full all of a sudden, and go out slowly: a flash, `ms` in all.
-    pub fn flash(&self, ms: u32) -> Result<()> {
-        let comp = self.visual().Compositor()?;
-        let fade = comp.CreateScalarKeyFrameAnimation()?;
-        fade.InsertKeyFrame(0.0, 0.0)?;
-        fade.InsertKeyFrame(0.08, 1.0)?;
-        fade.InsertKeyFrameWithEasingFunction(1.0, 0.0, &comp.CreateCubicBezierEasingFunction(Vector2 { X: 0.33, Y: 1.0 }, Vector2 { X: 0.68, Y: 1.0 })?)?;
-        fade.SetDuration(TimeSpan { Duration: i64::from(ms) * 10_000 })?;
-        self.visual().StartAnimation(h!("Opacity"), &fade)
-    }
-
     /// Have `opacity` (0 to 1) in `ms`.
     pub fn show(&self, opacity: f32, ms: u32) -> Result<()> {
         let fade = self.visual().Compositor()?.CreateScalarKeyFrameAnimation()?;

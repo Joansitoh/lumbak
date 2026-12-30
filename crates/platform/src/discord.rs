@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
@@ -23,8 +23,8 @@ use windows::Win32::UI::Accessibility::{
     IUIAutomationPropertyChangedEventHandler_Impl, IUIAutomationTogglePattern, ToggleState_On, TreeScope_Descendants, TreeScope_Element, UIA_AutomationIdPropertyId,
     UIA_IsTogglePatternAvailablePropertyId, UIA_NamePropertyId, UIA_PROPERTY_ID, UIA_TogglePatternId, UIA_ToggleToggleStatePropertyId,
 };
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsHungAppWindow};
-use windows::core::{BOOL, Ref, Result, implement};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, IsHungAppWindow};
+use windows::core::{Ref, Result, implement};
 
 /// How long Discord has to answer, ms.
 const PATIENCE: u32 = 1_000;
@@ -203,20 +203,15 @@ fn on(state: &VARIANT) -> Option<bool> {
 
 /// The windows its keys may be in.
 fn windows(app: &str) -> Vec<HWND> {
-    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
-        let (its, all) = unsafe { &mut *(out.0 as *mut (Vec<u32>, Vec<HWND>)) };
-        let mut pid = 0;
-        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
-        if its.contains(&pid) && ITS_WINDOWS.contains(&&wins::class(h)[..]) && !unsafe { IsHungAppWindow(h) }.as_bool() {
-            all.push(h);
-        }
-        true.into()
-    }
     let processes = wins::processes();
     let is = |id: u32| wins::same_key(&wins::key_of(&processes, sounds::root(&processes, id)), app);
-    let mut found = (processes.iter().filter(|p| mutes_itself(&p.name) && is(p.id)).map(|p| p.id).collect::<Vec<_>>(), Vec::new());
-    _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut found as isize)) };
-    found.1
+    let its: Vec<u32> = processes.iter().filter(|p| mutes_itself(&p.name) && is(p.id)).map(|p| p.id).collect();
+    let of = |h: HWND| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        pid
+    };
+    wins::every().into_iter().filter(|h| its.contains(&of(*h)) && ITS_WINDOWS.contains(&&wins::class(*h)[..]) && !unsafe { IsHungAppWindow(*h) }.as_bool()).collect()
 }
 
 #[cfg(test)]

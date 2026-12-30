@@ -30,13 +30,7 @@ static PRESSED: Mutex<Option<(Flyout, Instant)>> = Mutex::new(None);
 /// A click is over well within this: later, what the press closed no longer matters.
 const CLICK: Duration = Duration::from_secs(2);
 
-/// Quick Settings, as a click on Windows' network, sound or battery icon. A second click closes it (the
-/// press did: [`press`]).
-pub fn quick_settings() {
-    open(Flyout::QuickSettings, w!("ms-controlcenter:"));
-}
-
-/// The notification center. A second click closes it, as [`quick_settings`].
+/// The notification center. A second click closes it (the press did: [`press`]).
 ///
 /// By its URI, never Win+N typed as keys: where the shell doesn't take that chord (Windows 10 has none,
 /// or Explorer is busy) the "n" went to the app in front.
@@ -45,7 +39,7 @@ pub fn notification_center() {
     open(Flyout::Notifications, w!("ms-actioncenter:"));
 }
 
-/// Windows' own Start, as a click on its button. A second click closes it, as [`quick_settings`].
+/// Windows' own Start, as a click on its button. A second click closes it, as [`notification_center`].
 ///
 /// It has no address: the Windows key, typed, is how it is asked for (v1's way). Our own hook knows the key
 /// for ours and lets it by.

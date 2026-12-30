@@ -336,12 +336,7 @@ impl TaskView {
     }
 
     fn wait(&mut self, ms: u32) {
-        unsafe {
-            if self.timer != 0 {
-                _ = KillTimer(None, self.timer);
-            }
-            self.timer = if ms == 0 { 0 } else { SetTimer(None, 0, ms, None) };
-        }
+        super::ring(&mut self.timer, ms);
     }
 
     /// Win+Tab: it comes, or it goes; and one that is going comes back from where it is.
@@ -740,7 +735,7 @@ impl TaskView {
             }
             return Ok(true);
         }
-        if !within(open.tables[t].free, x, y) {
+        if !open.tables[t].free.has(x, y) {
             if matches!(e, Event::Press(..) | Event::Menu(..)) {
                 self.close(room)?;
             } else if !std::mem::replace(&mut open.on_bar, true) {
@@ -800,10 +795,6 @@ impl TaskView {
         }
         Ok(true)
     }
-}
-
-fn within(s: Shape, x: f32, y: f32) -> bool {
-    x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h
 }
 
 /// Where a window is on that bar's monitor.
@@ -1545,18 +1536,18 @@ impl Open {
             if let Some(chip) = self.strip.as_ref().and_then(|strip| strip.spot(x, y, &kit)) {
                 return chip.map_or(Spot::Glass, Spot::Chip);
             }
-            if [self.search.as_ref().map(|s| &s.glass), self.none.as_ref().map(|n| &n.glass)].into_iter().flatten().any(|glass| within(glass.to(), x, y)) {
+            if [self.search.as_ref().map(|s| &s.glass), self.none.as_ref().map(|n| &n.glass)].into_iter().flatten().any(|glass| glass.to().has(x, y)) {
                 return Spot::Glass;
             }
         }
         // (The X first: it may be over the edge of its cell.)
         let marked = self.list.chosen().and_then(|card| self.of(card.window)).filter(|w| w.on == t && !self.tables[t].mac);
         if let Some((w, place)) = marked.and_then(|w| Some((w, w.place?)))
-            && within(cross_at(place, &kit), x, y)
+            && cross_at(place, &kit).has(x, y)
         {
             return Spot::Cross(w.window);
         }
-        let over = |w: &&Window| w.on == t && w.place.is_some_and(|p| within(shape(p.cell, 0.0), x, y));
+        let over = |w: &&Window| w.on == t && w.place.is_some_and(|p| shape(p.cell, 0.0).has(x, y));
         self.windows.iter().find(over).map_or(Spot::Nothing, |w| Spot::Window(w.window))
     }
 
@@ -2091,7 +2082,7 @@ mod tests {
             assert!(desk.now().hand.is_some());
             desk.event(Event::Move(on, to.0, to.1))?;
             let small = desk.now().of(taken).unwrap().face.as_ref().unwrap().to();
-            assert!(within(small, to.0, to.1) && small.w < from.w, "under the pointer: {small:?}");
+            assert!(small.has(to.0, to.1) && small.w < from.w, "under the pointer: {small:?}");
             desk.event(Event::Click(on, to.0, to.1))?;
             desk.rest()?;
             let desks = (DOOR.desks)();
@@ -2135,7 +2126,7 @@ mod tests {
             let (cards, _) = desk.cards();
             desk.over(middle(cards[n]))?;
             let cross = desk.cards().1.expect("it has its X");
-            assert!(within(cards[n], cross.x, cross.y) && within(cards[n], cross.x + cross.w, cross.y + cross.h));
+            assert!(cards[n].has(cross.x, cross.y) && cards[n].has(cross.x + cross.w, cross.y + cross.h));
             // (Its windows came here: one more there is.)
             let kept: Vec<Win> = desk.windows[..2].to_vec();
             THERE.set(kept);
@@ -2187,10 +2178,10 @@ mod tests {
                 let (cards, _) = desk.cards();
                 for w in &desk.now().windows {
                     let c = w.place.expect("shows").cell;
-                    assert!(within(free, c.x, c.y) && within(free, c.x + c.w - 1.0, c.y + c.h - 1.0), "{look:?} {position:?}: {c:?} in {free:?}");
+                    assert!(free.has(c.x, c.y) && free.has(c.x + c.w - 1.0, c.y + c.h - 1.0), "{look:?} {position:?}: {c:?} in {free:?}");
                     assert!(c.y + c.h < cards[0].y && c.y > free.y + 58.0 * 1.25, "{look:?} {position:?}: {c:?} is over the desktops or under what is typed");
                 }
-                assert!(cards.iter().all(|c| within(free, c.x, c.y) && within(free, c.x + c.w, c.y + c.h)));
+                assert!(cards.iter().all(|c| free.has(c.x, c.y) && free.has(c.x + c.w, c.y + c.h)));
             }
         }
         Ok(())
@@ -2311,7 +2302,7 @@ mod tests {
             assert!(free.w * free.h < 1920.0 * 1080.0 * 0.95 && cards[0].y < 200.0, "{free:?}");
             for w in &desk.now().windows {
                 let c = w.place.expect("shows").cell;
-                assert!(within(free, c.x, c.y) && within(free, c.x + c.w - 1.0, c.y + c.h - 1.0) && c.y > cards[0].y + cards[0].h, "{position:?}: {c:?} in {free:?}");
+                assert!(free.has(c.x, c.y) && free.has(c.x + c.w - 1.0, c.y + c.h - 1.0) && c.y > cards[0].y + cards[0].h, "{position:?}: {c:?} in {free:?}");
             }
             desk.ask(Ask::Next)?;
             desk.ask(Ask::Type('t'))?;

@@ -45,7 +45,7 @@ thread_local! {
 static BROUGHT: Mutex<Vec<Came>> = Mutex::new(Vec::new());
 
 fn bring(came: Came) {
-    BROUGHT.lock().unwrap_or_else(PoisonError::into_inner).push(came);
+    lumbak_core::held(&BROUGHT).push(came);
     post(WM_ADMIN);
 }
 
@@ -117,7 +117,7 @@ impl Admin {
 
     /// Something came. True: the pill may have something else to say.
     pub fn heard(&mut self, chosen: &Settings, pins: &mut State, state: &mut pill::State) -> bool {
-        for came in std::mem::take(&mut *BROUGHT.lock().unwrap_or_else(PoisonError::into_inner)) {
+        for came in std::mem::take(&mut *lumbak_core::held(&BROUGHT)) {
             match came {
                 Came::News(News::Refused) => self.offer(chosen, pins, state),
                 Came::Answer(yes) => self.answer(yes, pins, state),

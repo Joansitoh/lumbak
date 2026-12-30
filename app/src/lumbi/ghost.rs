@@ -7,7 +7,6 @@ use lumbak_compose::{Pointer, scale_at};
 use lumbak_core::gesture;
 use lumbak_platform::hands::Shown;
 use std::sync::Mutex;
-use std::sync::PoisonError;
 use std::sync::mpsc::{SyncSender, sync_channel};
 
 /// The hands are about to do something somewhere.
@@ -18,7 +17,7 @@ static ASKED: Mutex<Vec<(Shown, SyncSender<Duration>)>> = Mutex::new(Vec::new())
 
 pub(super) fn ask(what: Shown) -> std::sync::mpsc::Receiver<Duration> {
     let (send, receive) = sync_channel(1);
-    ASKED.lock().unwrap_or_else(PoisonError::into_inner).push((what, send));
+    lumbak_core::held(&ASKED).push((what, send));
     crate::post(CALLS);
     receive
 }
@@ -52,7 +51,7 @@ impl Drop for Ghost {
 impl Lumbi {
     /// At the end of each turn of the loop: what the hands asked for, and its way back once there is nothing more to do.
     pub(super) fn haunts(&mut self, bars: &[Bar], painter: &Painter) -> Result<()> {
-        let asked = std::mem::take(&mut *ASKED.lock().unwrap_or_else(PoisonError::into_inner));
+        let asked = std::mem::take(&mut *lumbak_core::held(&ASKED));
         let (phase, now) = (self.task.phase(), Instant::now());
         let stays = self.enabled && self.mind.is_some() && matches!(phase, Phase::Thinking | Phase::Acting | Phase::Asking);
         for (what, answer) in asked.into_iter().filter(|_| stays) {

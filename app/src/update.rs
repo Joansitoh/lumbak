@@ -19,7 +19,7 @@ use lumbak_platform::update::{self as platform, Asker, Files, Found, MARK, Troub
 use lumbak_platform::wins;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
@@ -85,7 +85,7 @@ enum News {
 #[cfg(not(test))]
 fn news<T>(ask: impl FnOnce(&mut News) -> T) -> T {
     static NOW: Mutex<News> = Mutex::new(News::Unpublished);
-    ask(&mut NOW.lock().unwrap_or_else(PoisonError::into_inner))
+    ask(&mut lumbak_core::held(&NOW))
 }
 
 /// The tests run at once, each in its thread: what one says is only its own.
@@ -202,7 +202,7 @@ impl Updater {
         let (data, channel, tried, before) = (self.data.clone(), chosen.update_channel, state.update_tried.clone(), state.update_asked);
         std::thread::spawn(move || {
             let (is, answered) = look(&data, channel, &tried, by_hand, ask, before);
-            *BROUGHT.lock().unwrap_or_else(PoisonError::into_inner) = Some((channel, is, answered));
+            *lumbak_core::held(&BROUGHT) = Some((channel, is, answered));
             post(WM_UPDATE);
         });
     }
@@ -235,7 +235,7 @@ impl Updater {
 
     /// If a look is over, what it brought is what there is to say.
     fn brought(&mut self, chosen: &Settings, state: &mut State) {
-        let Some((channel, is, answered)) = BROUGHT.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
+        let Some((channel, is, answered)) = lumbak_core::held(&BROUGHT).take() else { return };
         self.busy = false;
         // (It was asked for the channel there was before.)
         if channel != chosen.update_channel {

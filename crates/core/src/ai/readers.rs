@@ -156,24 +156,9 @@ pub fn kept(files: &[Option<String>], _now: i64) -> (Account, Result<Key, Fail>)
 /// only to say whose it is and until when.
 pub(crate) fn claims(token: &str) -> Option<String> {
     let part = token.split('.').nth(1)?.trim_end_matches('=');
-    let (mut bytes, mut held, mut bits) = (Vec::with_capacity(part.len() * 3 / 4), 0u32, 0);
-    for letter in part.bytes() {
-        let six = match letter {
-            b'A'..=b'Z' => letter - b'A',
-            b'a'..=b'z' => letter - b'a' + 26,
-            b'0'..=b'9' => letter - b'0' + 52,
-            b'-' => 62,
-            b'_' => 63,
-            _ => return None,
-        };
-        held = held << 6 | u32::from(six);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            bytes.push((held >> bits) as u8);
-        }
-    }
-    String::from_utf8(bytes).ok()
+    // (A mail's letters, but for two; and any other is no token.)
+    let letters: Option<Vec<u8>> = part.bytes().map(|b| match b { b'-' => Some(b'+'), b'_' => Some(b'/'), b if b.is_ascii_alphanumeric() => Some(b), _ => None }).collect();
+    String::from_utf8(crate::mail::header::base64(&letters?)).ok()
 }
 
 /// The user's address, as their token says it.

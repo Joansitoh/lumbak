@@ -38,7 +38,7 @@ enum Word {
 static WORDS: Mutex<Vec<Word>> = Mutex::new(Vec::new());
 
 fn leave_word(word: Word) {
-    let mut words = WORDS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut words = lumbak_core::held(&WORDS);
     // (Of where it is, only the last matters.)
     if let (Word::Drag(now, Drag::Over { .. }), Some(Word::Drag(was, Drag::Over { .. }))) = (&word, words.last())
         && now == was
@@ -74,7 +74,7 @@ pub struct Drops {
 impl Drops {
     /// The words there are.
     pub fn come(&mut self, room: &mut Room) -> Result<()> {
-        let words = std::mem::take(&mut *WORDS.lock().unwrap_or_else(PoisonError::into_inner));
+        let words = std::mem::take(&mut *lumbak_core::held(&WORDS));
         words.into_iter().try_for_each(|word| self.hear(word, room))
     }
 

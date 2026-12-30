@@ -620,7 +620,7 @@ impl Body {
         (0..PARTS).rev().find_map(|n| {
             let at = Body::at(n, self.scale, self.size);
             let y = if n == STEP { y - self.shift } else { y };
-            self.leaves[n].spots.iter().position(|(spot, _)| inside(spot, x - at.x, y - at.y)).map(|i| (n, i))
+            self.leaves[n].spots.iter().position(|(spot, _)| spot.has(x - at.x, y - at.y)).map(|i| (n, i))
         })
     }
 }
@@ -944,7 +944,7 @@ impl Welcome {
                 let at = frame.spots[i].0;
                 self.glass = self.step == Step::Colour && at.h > ROW * self.body.scale;
                 if self.body.moves {
-                    if let Some((_, part)) = frame.pieces.iter().find(|(area, _)| inside(area, at.x, at.y)) {
+                    if let Some((_, part)) = frame.pieces.iter().find(|(area, _)| area.has(at.x, at.y)) {
                         part.back.bounce(0)?;
                     }
                     if let Some(puppet) = &self.puppet {
@@ -1174,7 +1174,7 @@ mod tests {
             assert!(on.w > 0.0 && on.h > 0.0 && on.x >= 0.0 && on.y >= 0.0 && on.x + on.w <= w && on.y + on.h <= h, "{look:?} {position:?}: {on:?}");
             let [stands, into] = landing(on, 1.0, position, w);
             let [left, _, right, _] = stands.takes();
-            assert!(inside(&on, into.mid, into.foot) && left >= 0.0 && right <= w && stands.foot > stands.side * 0.4 && stands.foot <= h, "{look:?} {position:?}: {stands:?}");
+            assert!(on.has(into.mid, into.foot) && left >= 0.0 && right <= w && stands.foot > stands.side * 0.4 && stands.foot <= h, "{look:?} {position:?}: {stands:?}");
             let open = |t: &Seen| -> Result<Welcome> {
                 let mut tour = Welcome::new(&t.engine, &t.painter, &chosen, RECT { left: 0, top: 0, right: w as i32, bottom: h as i32 })?;
                 tour.stand(&t.painter, &chosen)?;
@@ -1227,7 +1227,7 @@ mod tests {
                         for (pen, word, x, y, room) in &plan.words {
                             let (w, h) = texts[*pen as usize].measure(word)?;
                             assert!(crate::lang::fits(word, w, *room) && *y > 153.0 * scale, "{scale} {look:?} {language:?} {word}");
-                            let room = areas.iter().filter(|a| inside(a, *x, *y) && y + h <= a.y + a.h).map(|a| a.x + a.w - x).fold(0.0, f32::max);
+                            let room = areas.iter().filter(|a| a.has(*x, *y) && y + h <= a.y + a.h).map(|a| a.x + a.w - x).fold(0.0, f32::max);
                             assert!(room > 0.0 && crate::lang::fits(word, w, room), "{scale} {look:?} {language:?} {word} outside its piece");
                         }
                         assert!(plan.spots.iter().all(|(at, _)| at.y > 153.0 * scale));

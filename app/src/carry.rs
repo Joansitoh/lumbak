@@ -102,7 +102,7 @@ fn home() -> String {
 }
 
 fn came(what: Came) {
-    CAME.lock().unwrap_or_else(PoisonError::into_inner).push(what);
+    lumbak_core::held(&CAME).push(what);
     post(WM_CARRY);
 }
 
@@ -185,7 +185,7 @@ fn read(path: &Path) -> std::io::Result<String> {
 /// settings are answered.
 pub fn bring(chosen: &Settings, pins: &mut State, keep: Option<&Path>) -> Option<Settings> {
     let mut now = None;
-    for what in std::mem::take(&mut *CAME.lock().unwrap_or_else(PoisonError::into_inner)) {
+    for what in std::mem::take(&mut *lumbak_core::held(&CAME)) {
         let (text, back) = match what {
             Came::Kept(done) => {
                 TOLD.set(if done { Told::Kept } else { Told::NotKept });

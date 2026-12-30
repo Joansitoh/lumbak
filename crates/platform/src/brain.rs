@@ -372,12 +372,12 @@ pub fn relay(pipe: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Mutex, PoisonError};
+    use std::sync::Mutex;
 
     fn words() -> (Arc<Mutex<Vec<String>>>, impl Fn(Word) + Clone) {
         let all = Arc::new(Mutex::new(Vec::new()));
         let to = all.clone();
-        (all, move |word| to.lock().unwrap_or_else(PoisonError::into_inner).push(match word {
+        (all, move |word| lumbak_core::held(&to).push(match word {
             Word::Text(t) => t,
             Word::Tool(name, args, out) => { _ = out.send("Done.".into()); format!("{name} {args}") }
             Word::Models(all, _) => all.into_iter().map(|m| m.0).collect::<Vec<_>>().join(" "),

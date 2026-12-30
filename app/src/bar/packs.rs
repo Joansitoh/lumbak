@@ -10,7 +10,7 @@ use lumbak_core::icon_packs::{READY, Picture, Ready};
 use lumbak_platform::http;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 /// Where they are kept. (None: a trial with no folder of its own.)
@@ -32,12 +32,12 @@ pub(super) enum How {
 }
 
 pub(super) fn coming() -> Option<(&'static str, How)> {
-    *NOW.lock().unwrap_or_else(PoisonError::into_inner)
+    *lumbak_core::held(&NOW)
 }
 
 /// It is so now, if `turn` still is the last thing chosen; and the settings' page says it.
 fn say(turn: u32, now: Option<(&'static str, How)>) -> bool {
-    let mut there = NOW.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut there = lumbak_core::held(&NOW);
     let same = TURN.load(Relaxed) == turn;
     if same && *there != now {
         *there = now;

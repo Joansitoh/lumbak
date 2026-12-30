@@ -1,5 +1,6 @@
 //! The scenes of what is new: likenesses of the bar's own things, painted here and brought in by the compositor one after
 //! another. All in them is made up. Measures are at 100 %, from the scene's corner.
+use lumbak_compose::rgb;
 use super::*;
 use lumbak_compose::{Swing, ball, shaded};
 
@@ -31,10 +32,6 @@ impl Ink {
             little: Text::glyphs(painter, px(11.0), WHITE)?,
         })
     }
-}
-
-const fn rgb(hex: u32) -> Color {
-    Color { A: 255, R: (hex >> 16) as u8, G: (hex >> 8) as u8, B: hex as u8 }
 }
 
 const fn pale(part: u8) -> Color {

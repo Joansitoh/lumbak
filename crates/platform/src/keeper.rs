@@ -19,7 +19,7 @@ use std::os::windows::fs::MetadataExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Storage::FileSystem::{
@@ -69,7 +69,7 @@ impl Keeper {
     pub fn new(data: &Path, places: &Search) -> Option<Keeper> {
         let file = data.join(NAME);
         if places.folders.is_empty() {
-            let _held = MAPPED.lock().unwrap_or_else(PoisonError::into_inner);
+            let _held = lumbak_core::held(&MAPPED);
             _ = fs::remove_file(file);
             return None;
         }
@@ -113,7 +113,7 @@ pub struct View {
 impl View {
     /// None if there is no list.
     pub fn open(data: &Path) -> Option<View> {
-        let held = MAPPED.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = lumbak_core::held(&MAPPED);
         let file = File::open(data.join(NAME)).ok()?;
         let long = usize::try_from(file.metadata().ok()?.len()).ok().filter(|long| *long > 0)?;
         unsafe {
@@ -334,7 +334,7 @@ fn listen(ears: &mut Vec<Ear>, folders: &[String]) {
 fn replace(new: &Path, file: &Path, stop: HANDLE) {
     // (They wait for us then: no longer behind everybody.)
     unsafe { _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END) };
-    let held = MAPPED.lock().unwrap_or_else(PoisonError::into_inner);
+    let held = lumbak_core::held(&MAPPED);
     if !over(stop) {
         _ = fs::rename(new, file);
     }

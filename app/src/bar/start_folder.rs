@@ -739,20 +739,19 @@ impl Bar {
 
     /// What of it is at that point: one of its apps, its name, or what closes it. None: it isn't on the menu, or none is open.
     pub(in crate::bar) fn hit_card(&self, x: f32, y: f32) -> Option<Hit> {
-        let within = |at: Shape, x: f32, y: f32| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h;
-        let menu = self.start_at().filter(|menu| within(*menu, x, y))?;
+        let menu = self.start_at().filter(|menu| menu.has(x, y))?;
         let card = self.starts.card.as_ref()?;
         let (left, down) = (x - menu.x - card.at.x, y - menu.y - menu.h - card.at.y);
         if left < 0.0 || left >= card.at.w || down < 0.0 || down >= card.at.h {
             return Some(Hit::Found(Some(Pick::Out)));
         }
-        if within(card.lit.to(), left, down) {
+        if card.lit.to().has(left, down) {
             return Some(if card.field.is_some() { Hit::Head } else { Hit::Found(Some(Pick::Name)) });
         }
         let (side, head) = self.card_in();
         let (left, down) = (left - side, down - head);
         let shows = down >= 0.0 && down < card.shown;
-        Some(Hit::Found(card.places.iter().position(|p| shows && within(p.at, left, down + card.roll.to())).map(Pick::In)))
+        Some(Hit::Found(card.places.iter().position(|p| shows && p.at.has(left, down + card.roll.to())).map(Pick::In)))
     }
 
     /// The pointer is there.

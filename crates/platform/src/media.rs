@@ -14,7 +14,7 @@
 //!   [`Track::position_at`] counts it forward.
 
 use lumbak_core::line_up::LineUp;
-use crate::{icons::Icon, wins};
+use crate::{icons::{self, Icon}, wins};
 use lumbak_core::sources::Sources;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -27,15 +27,9 @@ use windows::Media::Control::{
 };
 use windows::Media::MediaPlaybackAutoRepeatMode as Mode;
 use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
-use windows::Win32::Foundation::{HWND, LPARAM};
-use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICBitmapSource, IWICImagingFactory, WICBitmapInterpolationModeFant,
-    WICConvertBitmapSource, WICDecodeMetadataCacheOnDemand,
-};
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage};
+use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName};
-use windows::Win32::UI::WindowsAndMessaging::EnumWindows;
-use windows::core::{BOOL, Error, HSTRING, Result};
+use windows::core::{Error, HSTRING, Result};
 
 /// What a player does at the end: goes on, begins the list again, or the track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,13 +228,7 @@ fn app(id: &str) -> String {
 
 /// The app of an open window whose program is the one session `id` is named after.
 fn window_app(id: &str) -> Option<String> {
-    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
-        unsafe { &mut *(out.0 as *mut Vec<HWND>) }.push(h);
-        true.into()
-    }
-    let mut all: Vec<HWND> = Vec::new();
-    unsafe { _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
-    let h = all.into_iter().find(|h| wins::is_app_window(*h) && wins::exe_path(*h).is_some_and(|exe| named_after(id, &exe)))?;
+    let h = wins::every().into_iter().find(|h| wins::is_app_window(*h) && wins::exe_path(*h).is_some_and(|exe| named_after(id, &exe)))?;
     wins::app_key(h)
 }
 
@@ -310,7 +298,7 @@ pub fn cover(of: u32, px: u32) -> Option<Arc<Icon>> {
     if let Some(i) = has(c) {
         return Some(i);
     }
-    let i = Arc::new(pixels(&file, px)?);
+    let i = Arc::new(icons::pixels(&file, px)?);
     c.sizes.push((px, i.clone()));
     Some(i)
 }
@@ -326,41 +314,6 @@ fn contents(picture: &IRandomAccessStreamReference) -> Result<Vec<u8>> {
     let mut file = vec![0; size as usize];
     reader.ReadBytes(&mut file)?;
     Ok(file)
-}
-
-/// Decoded by WIC, premultiplied, and scaled down to fit `px` if it is bigger.
-// ponytail: `icons::pixels` over again, which is private there. Make that one `pub(crate)` and this one goes.
-fn pixels(file: &[u8], px: u32) -> Option<Icon> {
-    unsafe {
-        let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
-        let stream = wic.CreateStream().ok()?;
-        stream.InitializeFromMemory(file).ok()?;
-        let decoder = wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand).ok()?;
-        // Premultiplied before scaling: the colour of clear pixels must not leak into the edges.
-        let mut image: IWICBitmapSource = WICConvertBitmapSource(&GUID_WICPixelFormat32bppPBGRA, &decoder.GetFrame(0).ok()?).ok()?;
-        let (mut w, mut h) = (0, 0);
-        image.GetSize(&mut w, &mut h).ok()?;
-        let to = fit(w, h, px)?;
-        if to != (w, h) {
-            (w, h) = to;
-            let scaler = wic.CreateBitmapScaler().ok()?;
-            scaler.Initialize(&image, w, h, WICBitmapInterpolationModeFant).ok()?;
-            image = scaler.into();
-        }
-        let mut bgra = vec![0; w as usize * h as usize * 4];
-        image.CopyPixels(std::ptr::null(), w * 4, &mut bgra).ok()?;
-        Some(Icon { w, h, bgra })
-    }
-}
-
-/// The size of a `w` x `h` picture with `px` on its longer side, or as it is when that would enlarge it.
-fn fit(w: u32, h: u32, px: u32) -> Option<(u32, u32)> {
-    let side = w.max(h);
-    if w == 0 || h == 0 {
-        return None;
-    }
-    let scale = |n: u32| (n as u64 * px as u64 / side as u64).max(1) as u32;
-    Some(if side > px { (scale(w), scale(h)) } else { (w, h) })
 }
 
 
@@ -771,13 +724,13 @@ mod tests {
 
     #[test]
     fn shrunk_never_enlarged() {
-        assert_eq!(fit(640, 640, 64), Some((64, 64)));
-        assert_eq!(fit(1280, 720, 64), Some((64, 36)));
-        assert_eq!(fit(720, 1280, 64), Some((36, 64)));
-        assert_eq!(fit(48, 30, 64), Some((48, 30)));
-        assert_eq!(fit(5000, 3, 64), Some((64, 1)));
-        assert_eq!(fit(100_000, 50_000, 60_000), Some((60_000, 30_000))); // past 32 bits on the way
-        assert_eq!(fit(0, 10, 64), None);
+        assert_eq!(icons::fit(640, 640, 64), Some((64, 64)));
+        assert_eq!(icons::fit(1280, 720, 64), Some((64, 36)));
+        assert_eq!(icons::fit(720, 1280, 64), Some((36, 64)));
+        assert_eq!(icons::fit(48, 30, 64), Some((48, 30)));
+        assert_eq!(icons::fit(5000, 3, 64), Some((64, 1)));
+        assert_eq!(icons::fit(100_000, 50_000, 60_000), Some((60_000, 30_000))); // past 32 bits on the way
+        assert_eq!(icons::fit(0, 10, 64), None);
     }
 
 
@@ -798,11 +751,11 @@ mod tests {
         writer.StoreAsync().unwrap().join().unwrap();
         let read = contents(&RandomAccessStreamReference::CreateFromStream(&given).unwrap().into()).unwrap();
         assert_eq!(read, bmp);
-        let i = pixels(&read, 2).expect("decodes");
+        let i = icons::pixels(&read, 2).expect("decodes");
         assert_eq!((i.w, i.h, i.bgra.len()), (2, 1, 8));
         assert_eq!(i.bgra, [10, 20, 200, 255].repeat(2));
-        let i = pixels(&bmp, 64).expect("decodes");
+        let i = icons::pixels(&bmp, 64).expect("decodes");
         assert_eq!((i.w, i.h), (4, 2));
-        assert!(pixels(b"not a picture", 64).is_none());
+        assert!(icons::pixels(b"not a picture", 64).is_none());
     }
 }

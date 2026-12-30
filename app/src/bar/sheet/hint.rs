@@ -1,7 +1,6 @@
 //! What a button with no words of its own is for, over it once the pointer has rested there: the pages say which have one
 //! ([`Plan::tips`]). It is painted when the pointer comes and seen a while later, which the compositor counts: there is no
 //! timer, and passing over many shows none.
-use super::colour::within;
 use super::*;
 
 /// How long the pointer rests, ms.
@@ -33,7 +32,7 @@ impl Sheet {
         let (side, down) = (body.px(SIDE), body.px(HEAD) - body.page.roll.to());
         let calm = self.held.is_none() && self.picker.is_none() && self.list.is_none();
         let on = self.pointer.filter(|(x, y)| calm && *x >= side && *y >= body.px(HEAD));
-        let tip = on.and_then(|(x, y)| body.page.leaf.tips.iter().find(|(at, _)| within(*at, x - side, y - down)));
+        let tip = on.and_then(|(x, y)| body.page.leaf.tips.iter().find(|(at, _)| at.has(x - side, y - down)));
         if self.hint.as_ref().map(|hint| (&hint.of, &hint.says)) == tip.map(|(at, says)| (at, says)) {
             return Ok(());
         }

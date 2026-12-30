@@ -13,7 +13,7 @@ use lumbak_core::lumbi::wire::base64;
 use lumbak_core::mail::header;
 use lumbak_core::vault::ciphers::Raw;
 use lumbak_core::vault::lock::Real;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 /// Where the key is in Windows' vault, sealed. (No provider is called so.)
 const LOCK: &str = "mail-lock";
@@ -32,7 +32,7 @@ struct Safe {
 static SAFE: Mutex<Safe> = Mutex::new(Safe { on: None, key: None });
 
 fn safe() -> MutexGuard<'static, Safe> {
-    let mut safe = SAFE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut safe = lumbak_core::held(&SAFE);
     safe.on.get_or_insert_with(|| vault::key(LOCK).is_some());
     safe
 }

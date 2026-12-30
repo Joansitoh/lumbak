@@ -799,8 +799,7 @@ impl Open {
     /// What is at that point, with the glass at `at`.
     pub fn pick(&self, at: Shape, x: f32, y: f32) -> Option<Pick> {
         let (x, y) = (x - at.x, y - at.y);
-        let within = |s: &Shape, x: f32, y: f32| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
-        if let Some((_, pick)) = self.doors.iter().find(|(s, _)| within(s, x, y - at.h)) {
+        if let Some((_, pick)) = self.doors.iter().find(|(s, _)| s.has(x, y - at.h)) {
             return Some(*pick);
         }
         let (left, down) = (self.edge, y - self.top);
@@ -811,7 +810,7 @@ impl Open {
             return Some(row);
         }
         let y = down + self.page.roll.to();
-        self.page.places.iter().position(|p| p.can_be_chosen() && within(&p.at, x - left, y)).map(Pick::Thing)
+        self.page.places.iter().position(|p| p.can_be_chosen() && p.at.has(x - left, y)).map(Pick::Thing)
     }
 
     /// Go back into `to`, fading; or only fade, for the pill to say what it says. Keep it until it has gone.

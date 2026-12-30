@@ -155,10 +155,6 @@ pub fn put_away(spot: Spot, held: &[Note]) -> Vec<u32> {
     held.iter().filter(goes).map(|n| n.id).collect()
 }
 
-fn within(at: Shape, x: f32, y: f32) -> bool {
-    x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h
-}
-
 /// The battery's sign among the system's.
 fn of_power(sign: char) -> bool {
     matches!(sign, '\u{EBA0}'..='\u{EBB5}' | '\u{EC02}')
@@ -262,9 +258,9 @@ impl Bar {
 
     /// What of it is at that point of the screen's window.
     pub(super) fn hit_flyout(&self, x: f32, y: f32) -> Option<Hit> {
-        let fly = self.flyout().filter(|fly| within(fly.at, x, y))?;
+        let fly = self.flyout().filter(|fly| fly.at.has(x, y))?;
         let (x, y) = (x - fly.whole.x, y - fly.whole.y);
-        let spot = fly.spots().iter().find(|(at, _)| within(*at, x, y)).map(|(_, spot)| *spot);
+        let spot = fly.spots().iter().find(|(at, _)| at.has(x, y)).map(|(_, spot)| *spot);
         Some(match spot {
             None | Some(Spot::Ground) => Hit::Flyout,
             // What the quick settings have too. (Where the slider is and how far along it the pointer is, `Bar::grab`
@@ -302,7 +298,7 @@ impl Bar {
     pub(super) fn point_flyout(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         let Some(fly) = self.flat.as_mut().and_then(|flat| flat.flyout.as_mut()) else { return Ok(()) };
         fly.under = at;
-        let on = at.filter(|(x, y)| within(fly.at, *x, *y)).and_then(|(x, y)| fly.spots().iter().copied().find(|(at, _)| within(*at, x - fly.whole.x, y - fly.whole.y)));
+        let on = at.filter(|(x, y)| fly.at.has(*x, *y)).and_then(|(x, y)| fly.spots().iter().copied().find(|(at, _)| at.has(x - fly.whole.x, y - fly.whole.y)));
         match &mut fly.what {
             What::Volume(volume) => volume.point(on),
             What::Tall(volume) => volume.point(on),

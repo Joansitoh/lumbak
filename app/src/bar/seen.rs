@@ -1,13 +1,10 @@
 //! For tests: a bar on a monitor that isn't there, as a picture. With `LUMBAK_SHOTS` naming a folder they are kept there, for
 //! somebody to look at.
+use lumbak_compose::rgb;
 use super::*;
 use lumbak_compose::{Look as Look2, Shot, shaded, shot};
 use lumbak_core::settings::{Look, Settings};
 use lumbak_platform::wins::Win;
-
-const fn rgb(v: u32) -> Color {
-    Color { A: 255, R: (v >> 16) as u8, G: (v >> 8) as u8, B: v as u8 }
-}
 
 /// A bar of that look on a main monitor that isn't there, over a made-up desktop, with four made-up apps: a pin, one
 /// with a window, the one in front, and one with three; and a tray.

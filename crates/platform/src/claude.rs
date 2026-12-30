@@ -10,6 +10,7 @@
 //!
 //! What it says, whose the account is and where its folder is go nowhere but to who asks: not to stderr, nor into a panic. All here
 //! blocks: on a thread of its own. (How a sign-in is ended, a program heard and a folder deleted is `crate::antigravity`'s too.)
+use lumbak_core::held;
 use crate::ai::now;
 use crate::brain::{self, Halt};
 use crate::install::linked;
@@ -22,7 +23,7 @@ use std::os::windows::{ffi::OsStrExt, io::AsRawHandle, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::sync_channel;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::JobObjects::*;
@@ -53,11 +54,7 @@ pub fn keeps_in(data: &Path) {
 }
 
 fn turn() -> MutexGuard<'static, ()> {
-    turn_of(&TURN)
-}
-
-pub(crate) fn turn_of<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(PoisonError::into_inner)
+    held(&TURN)
 }
 
 /// Claude Code on this PC, and which version it is.
@@ -121,7 +118,7 @@ impl Stop {
     /// The code is handed to the program, and nothing of it is left here. False: nobody waits for one.
     pub fn give(&self, code: &str) -> bool {
         let line = Secret::new([code, "\n"].concat());
-        turn_of(&self.1).as_mut().is_some_and(|to| to.write_all(line.text().as_bytes()).and_then(|()| to.flush()).is_ok())
+        held(&self.1).as_mut().is_some_and(|to| to.write_all(line.text().as_bytes()).and_then(|()| to.flush()).is_ok())
     }
 
     pub(crate) fn halt(&self) -> &Halt {
@@ -129,7 +126,7 @@ impl Stop {
     }
 
     pub(crate) fn takes(&self, to: Option<ChildStdin>) {
-        *turn_of(&self.1) = to;
+        *held(&self.1) = to;
     }
 
     pub(crate) fn done(&self) {

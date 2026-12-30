@@ -929,15 +929,14 @@ impl Bar {
 
     /// What of the drawer is at that point: an icon, or nothing in particular.
     pub(super) fn hit_drawer(&self, x: f32, y: f32) -> Option<Hit> {
-        let within = |at: Shape, x: f32, y: f32| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h;
-        let d = self.tray.drawer.as_ref().filter(|d| within(d.at, x, y))?;
+        let d = self.tray.drawer.as_ref().filter(|d| d.at.has(x, y))?;
         let (x, y) = (x - d.at.x, y - d.at.y);
-        if within(d.plan.button, x, y) {
+        if d.plan.button.has(x, y) {
             return Some(Hit::Choose(!d.sorts));
         }
         let icon = (self.tray.of(Group::Bar).len()..self.tray.signs.iter().map(Vec::len).sum()).find(|n| {
             let place = self.place_of(*n);
-            d.plan.cell(place.group, place.at).is_some_and(|at| within(at, x, y))
+            d.plan.cell(place.group, place.at).is_some_and(|at| at.has(x, y))
         });
         Some(icon.map_or(Hit::Drawer, |n| if d.sorts { Hit::Choice(n) } else { Hit::Tray(n) }))
     }

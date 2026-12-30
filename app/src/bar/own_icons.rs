@@ -31,7 +31,7 @@ use lumbak_platform::{pick, wins};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use windows::Win32::Foundation::HWND;
 
@@ -153,13 +153,13 @@ fn named(folder: Option<&Folder>, app: &str) -> String {
 
 /// The same, as they are known now. (Windows may have to be asked for a name: not with all this held.)
 pub fn called(app: &str) -> String {
-    let folder = folding::of(&KNOWN.lock().unwrap_or_else(PoisonError::into_inner).own.folders, app).cloned();
+    let folder = folding::of(&lumbak_core::held(&KNOWN).own.folders, app).cloned();
     named(folder.as_ref(), app)
 }
 
 /// What the user calls that folder: nothing, if they haven't named it.
 pub fn name_of(folder: &str) -> String {
-    folding::of(&KNOWN.lock().unwrap_or_else(PoisonError::into_inner).own.folders, folder).map(|f| f.name.clone()).unwrap_or_default()
+    folding::of(&lumbak_core::held(&KNOWN).own.folders, folder).map(|f| f.name.clone()).unwrap_or_default()
 }
 
 static KNOWN: Mutex<Known> = Mutex::new(Known {
@@ -243,7 +243,7 @@ pub fn seat(apps: &[Button], folders: &[Folder]) {
 
 /// A folder has another name: whoever says it asks for it here.
 pub fn renamed(pins: &State) {
-    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut known = lumbak_core::held(&KNOWN);
     known.own.folders.clone_from(&pins.folders);
     drop(known);
     crate::sheet_icons_came();
@@ -471,7 +471,7 @@ impl Icons {
     pub(super) fn folder(&mut self, folder: &str, px: u32) -> Option<&Icon> {
         let id = folding::own(folder);
         let (carries, look, round) = {
-            let known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+            let known = lumbak_core::held(&KNOWN);
             let own = &known.own;
             (own.carries(id), if own::is_plain(&own.plain, id) { own::own_look(&own.looks, id) } else { IconLook::NONE }, known.round)
         };

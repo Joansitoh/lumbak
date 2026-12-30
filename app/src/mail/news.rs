@@ -15,7 +15,7 @@ use lumbak_core::pill::Notification;
 use lumbak_core::toast::{Button, Extra, Go, Tone};
 use lumbak_platform::mail::{Asks, Live};
 use lumbak_platform::notes::Note;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::SystemTime;
 
 /// The first of the ids of ours. (Windows counts its own up from 1.) And that one, only on the pill, stands for several.
@@ -52,7 +52,7 @@ static AWAY: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 pub fn put_away(ids: &[u32]) {
     let ours: Vec<u32> = ids.iter().copied().filter(|id| is(*id)).collect();
     if !ours.is_empty() {
-        AWAY.lock().unwrap_or_else(PoisonError::into_inner).extend(ours);
+        lumbak_core::held(&AWAY).extend(ours);
         crate::post(crate::WM_MAIL);
     }
 }
@@ -195,7 +195,7 @@ impl Mail {
         while let Ok((id, came)) = self.news.heard.1.try_recv() {
             self.hear(id, came);
         }
-        let away = std::mem::take(&mut *AWAY.lock().unwrap_or_else(PoisonError::into_inner));
+        let away = std::mem::take(&mut *lumbak_core::held(&AWAY));
         self.drop_told(|t| away.contains(&t.note.id));
         self.attend();
     }

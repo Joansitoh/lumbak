@@ -4,73 +4,31 @@
 //! **Read only, to the letter.** The program may be running: nothing is written, not even the file by which SQLite shares
 //! a database among several (`readonly_shm`); and one that has a log (its "WAL") and isn't open is read as it lies
 //! (`immutable`), or SQLite would make that log.
-use std::ffi::{CString, c_char, c_int, c_void};
+use crate::sqlite::{READ_ONLY, ROW, sqlite};
+use std::ffi::{CString, c_int};
 use std::io::Read;
 use std::path::Path;
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
-use windows::core::{PCSTR, s, w};
 
-type Open = unsafe extern "system" fn(*const c_char, *mut *mut c_void, c_int, *const c_char) -> c_int;
-type Prepare = unsafe extern "system" fn(*mut c_void, *const c_char, c_int, *mut *mut c_void, *mut *const c_char) -> c_int;
-type Bind = unsafe extern "system" fn(*mut c_void, c_int, *const c_char, c_int, isize) -> c_int;
-type Column = unsafe extern "system" fn(*mut c_void, c_int) -> *const u8;
-type Bytes = unsafe extern "system" fn(*mut c_void, c_int) -> c_int;
-type Of = unsafe extern "system" fn(*mut c_void) -> c_int;
-
-struct Sqlite {
-    open: Open,
-    prepare: Prepare,
-    bind: Bind,
-    step: Of,
-    column: Column,
-    bytes: Bytes,
-    finalize: Of,
-    close: Of,
-}
-
-const READ_ONLY: c_int = 1;
 const BY_ADDRESS: c_int = 0x40;
-const ROW: c_int = 100;
 /// It takes a copy of the text it is given.
 const COPY: isize = -1;
 
-impl Sqlite {
-    fn load() -> Option<Sqlite> {
-        // (Never unloaded: whoever asks once asks again in five minutes.)
-        let dll = unsafe { LoadLibraryExW(w!("winsqlite3.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.ok()?;
-        let of = |name: PCSTR| unsafe { GetProcAddress(dll, name) };
-        // SAFETY: each is the function of that name, as SQLite declares it.
-        unsafe {
-            Some(Sqlite {
-                open: std::mem::transmute::<unsafe extern "system" fn() -> isize, Open>(of(s!("sqlite3_open_v2"))?),
-                prepare: std::mem::transmute::<unsafe extern "system" fn() -> isize, Prepare>(of(s!("sqlite3_prepare_v2"))?),
-                bind: std::mem::transmute::<unsafe extern "system" fn() -> isize, Bind>(of(s!("sqlite3_bind_text"))?),
-                step: std::mem::transmute::<unsafe extern "system" fn() -> isize, Of>(of(s!("sqlite3_step"))?),
-                column: std::mem::transmute::<unsafe extern "system" fn() -> isize, Column>(of(s!("sqlite3_column_blob"))?),
-                bytes: std::mem::transmute::<unsafe extern "system" fn() -> isize, Bytes>(of(s!("sqlite3_column_bytes"))?),
-                finalize: std::mem::transmute::<unsafe extern "system" fn() -> isize, Of>(of(s!("sqlite3_finalize"))?),
-                close: std::mem::transmute::<unsafe extern "system" fn() -> isize, Of>(of(s!("sqlite3_close"))?),
-            })
+fn read(address: &str, key: &str) -> Option<Vec<u8>> {
+    let (sql, address, key) = (sqlite()?, CString::new(address).ok()?, CString::new(key).ok()?);
+    unsafe {
+        let (mut db, mut asked) = (std::ptr::null_mut(), std::ptr::null_mut());
+        let mut found = None;
+        if (sql.open)(address.as_ptr(), &mut db, READ_ONLY | BY_ADDRESS, std::ptr::null()) == 0
+            && (sql.prepare)(db, c"SELECT value FROM ItemTable WHERE key = ?1 LIMIT 1".as_ptr(), -1, &mut asked, std::ptr::null_mut()) == 0
+            && (sql.bind_text)(asked, 1, key.as_ptr(), -1, COPY) == 0
+            && (sql.step)(asked) == ROW
+        {
+            let (at, long) = ((sql.blob)(asked, 0), (sql.bytes)(asked, 0));
+            found = (!at.is_null()).then(|| std::slice::from_raw_parts(at.cast(), long.max(0) as usize).to_vec());
         }
-    }
-
-    fn read(&self, address: &str, key: &str) -> Option<Vec<u8>> {
-        let (address, key) = (CString::new(address).ok()?, CString::new(key).ok()?);
-        unsafe {
-            let (mut db, mut asked) = (std::ptr::null_mut(), std::ptr::null_mut());
-            let mut found = None;
-            if (self.open)(address.as_ptr(), &mut db, READ_ONLY | BY_ADDRESS, std::ptr::null()) == 0
-                && (self.prepare)(db, c"SELECT value FROM ItemTable WHERE key = ?1 LIMIT 1".as_ptr(), -1, &mut asked, std::ptr::null_mut()) == 0
-                && (self.bind)(asked, 1, key.as_ptr(), -1, COPY) == 0
-                && (self.step)(asked) == ROW
-            {
-                let (at, long) = ((self.column)(asked, 0), (self.bytes)(asked, 0));
-                found = (!at.is_null()).then(|| std::slice::from_raw_parts(at, long.max(0) as usize).to_vec());
-            }
-            (self.finalize)(asked);
-            (self.close)(db);
-            found
-        }
+        (sql.finalize)(asked);
+        (sql.close)(db);
+        found
     }
 }
 
@@ -100,13 +58,16 @@ pub fn get(file: &Path, key: &str) -> Option<String> {
     };
     let shut = head[18] == 2 && !(beside("-wal") && beside("-shm"));
     let how = if shut { "?immutable=1" } else { "?mode=ro&readonly_shm=1" };
-    let found = Sqlite::load()?.read(&address(file, how)?, key)?;
+    let found = read(&address(file, how)?, key)?;
     String::from_utf8(found).ok().map(|text| text.replace('\0', ""))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::{c_char, c_int, c_void};
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+    use windows::core::{s, w};
 
     type Exec = unsafe extern "system" fn(*mut c_void, *const c_char, *const c_void, *const c_void, *const c_void) -> c_int;
 
@@ -115,7 +76,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("lumbak2 100% #ñ {}-{name}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("state.vscdb");
-        let sqlite = Sqlite::load().unwrap();
+        let sqlite = sqlite().unwrap();
         unsafe {
             let dll = LoadLibraryExW(w!("winsqlite3.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).unwrap();
             let exec = std::mem::transmute::<unsafe extern "system" fn() -> isize, Exec>(GetProcAddress(dll, s!("sqlite3_exec")).unwrap());

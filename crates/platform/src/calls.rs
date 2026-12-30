@@ -23,6 +23,7 @@
 //!
 //! **Private.** Who has how many messages is kept here in memory and goes nowhere but to the bar: not to stderr, not to a file.
 
+use lumbak_core::held;
 use crate::buttons;
 use crate::icons::Icon;
 use crate::taskbar::{explorer_tray, taskbars};
@@ -33,7 +34,7 @@ use lumbak_core::talk::mutes_itself;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
@@ -91,12 +92,8 @@ static CHANGED: Mutex<Option<fn()>> = Mutex::new(None);
 /// Somebody was told, and hasn't looked yet: a program that copies files says so many times a second.
 static TOLD: AtomicBool = AtomicBool::new(false);
 
-pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 pub(crate) fn tell() {
-    let f = *lock(&CHANGED);
+    let f = *held(&CHANGED);
     if let Some(f) = f
         && !TOLD.swap(true, Relaxed)
     {
@@ -107,7 +104,7 @@ pub(crate) fn tell() {
 /// `changed` is called when some button says something else, on a thread that somebody waits for: it posts a message and
 /// does nothing else. It isn't called again until [`heard`].
 pub fn on_change(changed: fn()) {
-    *lock(&CHANGED) = Some(changed);
+    *held(&CHANGED) = Some(changed);
 }
 
 /// What was told is about to be read.
@@ -117,7 +114,7 @@ pub fn heard() {
 
 /// What app `app` (a key of `wins`) says on its button, with these windows. One without any may have a badge too.
 pub fn of(app: &str, windows: &[isize]) -> Calls {
-    let mut kept = lock(&KEPT);
+    let mut kept = held(&KEPT);
     let all = said(&kept, app, windows);
     let key = app.to_lowercase();
     if all.badge.is_some() {
@@ -154,20 +151,20 @@ fn said(kept: &Kept, app: &str, windows: &[isize]) -> Calls {
 /// These are the notifications there are: the number of each and the key of its app.
 pub fn notes<'a>(all: impl Iterator<Item = (u32, &'a str)>) {
     let all: Vec<(u32, String)> = all.map(|(n, app)| (n, id_in(&app.to_lowercase()).to_string())).collect();
-    lock(&KEPT).waits.told(all.iter().map(|(n, app)| (*n, &app[..])));
+    held(&KEPT).waits.told(all.iter().map(|(n, app)| (*n, &app[..])));
     look();
 }
 
 /// Something in the tray is another. Whether that changes what a button says.
 pub fn tray() -> bool {
     let now = crate::tray::unread();
-    std::mem::replace(&mut lock(&KEPT).unread, now) != now
+    std::mem::replace(&mut held(&KEPT).unread, now) != now
 }
 
 /// The windows that ask for the user (`wins::asking`), and a trial's.
 pub fn asking() -> Vec<isize> {
     let mut all = wins::asking();
-    all.extend(&lock(&KEPT).asks);
+    all.extend(&held(&KEPT).asks);
     all
 }
 
@@ -179,19 +176,19 @@ pub fn pretend(window: isize, change: Change) {
 
 /// The same of what Explorer would say of its badge; "": it has none.
 pub fn pretend_number(window: isize, number: &str) {
-    let said = &mut lock(&KEPT).said.windows;
+    let said = &mut held(&KEPT).said.windows;
     if number.is_empty() { said.remove(&window) } else { said.insert(window, number.into()) };
     tell();
 }
 
 pub fn pretend_asks(windows: Vec<isize>) {
-    lock(&KEPT).asks = windows;
+    held(&KEPT).asks = windows;
     tell();
 }
 
 /// Whether something is different.
 fn hear(window: isize, change: Change) -> bool {
-    let told = &mut lock(&KEPT).told;
+    let told = &mut held(&KEPT).told;
     if !told.contains_key(&window) && told.len() >= MANY {
         told.retain(|w, _| there(*w));
         if told.len() >= MANY {
@@ -235,7 +232,7 @@ pub(crate) fn begin(tray: HWND) {
     let (tx, rx) = channel();
     let own = tx.clone();
     if std::thread::Builder::new().name("badges".into()).spawn(move || listen(own, &rx)).is_ok() {
-        *lock(&READER) = Some(tx);
+        *held(&READER) = Some(tx);
     }
 }
 
@@ -245,7 +242,7 @@ pub(crate) fn end() {
     if h != 0 {
         _ = unsafe { DestroyWindow(HWND(h as _)) };
     }
-    if let Some(reader) = lock(&READER).take() {
+    if let Some(reader) = held(&READER).take() {
         _ = reader.send(Word::End);
     }
 }
@@ -367,7 +364,7 @@ const APART: Duration = Duration::from_secs(1);
 const TRUST: u32 = 20;
 
 fn wake(word: Word) {
-    let sent = lock(&READER).as_ref().is_some_and(|r| r.send(word).is_ok());
+    let sent = held(&READER).as_ref().is_some_and(|r| r.send(word).is_ok());
     if !sent && word == Word::News {
         tell();
     }
@@ -382,7 +379,7 @@ pub fn look() {
 fn listen(own: Sender<Word>, words: &Receiver<Word>) {
     _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let Ok(mut eyes) = Eyes::new(own) else {
-        lock(&READER).take();
+        held(&READER).take();
         return tell(); // (what waited for its number)
     };
     // (Not at once: the taskbar has just been hidden, and programs are saying again what they had said.)
@@ -402,7 +399,7 @@ fn listen(own: Sender<Word>, words: &Receiver<Word>) {
         }
         let said = eyes.read();
         let other = {
-            let mut kept = lock(&KEPT);
+            let mut kept = held(&KEPT);
             kept.told.retain(|w, _| there(*w));
             buttons::tidy();
             let was = (kept.waits.is_empty(), kept.ids.len());
@@ -488,7 +485,7 @@ impl Eyes {
             }
         }
         // (Most of the time there is none, and no window to look for.)
-        if !said.apps.is_empty() || !lock(&KEPT).waits.is_empty() {
+        if !said.apps.is_empty() || !held(&KEPT).waits.is_empty() {
             let listed = wins::listed();
             self.ids.retain(|w, _| listed.contains(w));
             for w in listed {
@@ -596,11 +593,11 @@ mod tests {
 
     #[test]
     fn a_pin_that_does_not_run_has_what_explorer_says() {
-        lock(&KEPT).said.apps.insert("madeup.app_1!app".into(), "7".into());
+        held(&KEPT).said.apps.insert("madeup.app_1!app".into(), "7".into());
         let badge = |app: &str| of(app, &[]).badge.map(|b| b.number);
         assert_eq!(badge(r"shell:AppsFolder\MadeUp.App_1!App").as_deref(), Some("7"));
         assert_eq!(badge(r"C:\Made up\b.exe"), None);
-        lock(&KEPT).said.apps.clear();
+        held(&KEPT).said.apps.clear();
     }
 
     #[test]

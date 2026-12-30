@@ -705,7 +705,7 @@ impl Bar {
 
     /// The wheel turned with the pointer at `at`: true if that was over one of these which has its own use for it.
     pub fn roll(&mut self, painter: &Painter, icons: &mut Icons, at: (f32, f32), notches: f32) -> Result<bool> {
-        let Some(fly) = self.flat.as_mut().and_then(|flat| flat.flyout.as_mut()).filter(|fly| within(fly.at, at.0, at.1)) else { return Ok(false) };
+        let Some(fly) = self.flat.as_mut().and_then(|flat| flat.flyout.as_mut()).filter(|fly| fly.at.has(at.0, at.1)) else { return Ok(false) };
         let gone = match &mut fly.what {
             What::Seven(_) | What::Rows(_) | What::Volume(_) | What::Tall(_) => return Ok(false),
             What::Calendar(_) => return Ok(true),

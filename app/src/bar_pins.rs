@@ -50,7 +50,7 @@ pub fn ask(made_up: bool) {
     }
     std::thread::spawn(move || {
         let pins = if made_up { Some([r"C:\Windows\System32\notepad.exe", r"C:\Windows\System32\charmap.exe"].map(|app| (app.to_string(), app.to_string())).to_vec()) } else { start_pins::of_taskbar() };
-        *CAME.lock().unwrap_or_else(PoisonError::into_inner) = Some(pins);
+        *lumbak_core::held(&CAME) = Some(pins);
         ASKING.store(false, Relaxed);
         post(WM_BAR_PINS);
     });
@@ -58,7 +58,7 @@ pub fn ask(made_up: bool) {
 
 /// They came: `pins` has those it hadn't, written down in `keep` (none: nowhere). Whether there is any.
 pub fn come(pins: &mut State, keep: Option<&Path>) -> bool {
-    let Some(came) = CAME.lock().unwrap_or_else(PoisonError::into_inner).take() else { return false };
+    let Some(came) = lumbak_core::held(&CAME).take() else { return false };
     let told = came.map_or(Told::NotRead, |theirs| Told::Brought(state::bring(pins, &theirs)));
     TOLD.set(told);
     let any = matches!(told, Told::Brought(1..));

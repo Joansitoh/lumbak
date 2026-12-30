@@ -3,7 +3,7 @@
 use crate::{brightness, media, notes, power, programs, radios, status, wins};
 use lumbak_core::lumbi::{Action, App, Page, Switch, Ticket, Tool};
 use lumbak_core::search::{Index, Item, Started, fold};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{HANDLE, HWND};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
@@ -47,7 +47,7 @@ static APPS: Mutex<Option<(u64, Apps)>> = Mutex::new(None);
 pub fn apps() -> Option<Apps> {
     status::com();
     let stamp = programs::stamp();
-    let mut kept = APPS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = lumbak_core::held(&APPS);
     if let Some((of, apps)) = &*kept && *of == stamp { return Some(apps.clone()) }
     let items = programs::apps(Default::default()).ok()?;
     let apps = Arc::new((items.clone(), Index::new(items)));
@@ -56,7 +56,7 @@ pub fn apps() -> Option<Apps> {
 }
 
 pub fn forget_apps() {
-    *APPS.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    *lumbak_core::held(&APPS) = None;
 }
 
 /// The app that is called so: by its whole name or, as in Start, by the one that is found best, a typo included.

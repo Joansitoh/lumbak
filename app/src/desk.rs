@@ -11,7 +11,7 @@ use lumbak_core::notes::{FIRST, NAME, Note, Notes, When};
 use lumbak_core::page::{self, Page};
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::SystemTime;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
@@ -209,7 +209,7 @@ pub fn leave() {
 
 /// A worker has said how it went. True if one had.
 pub fn went() -> bool {
-    let went = std::mem::take(&mut *WENT.lock().unwrap_or_else(PoisonError::into_inner));
+    let went = std::mem::take(&mut *lumbak_core::held(&WENT));
     went.iter().for_each(|well| state(|s| s.wrote(*well)));
     !went.is_empty()
 }
@@ -259,7 +259,7 @@ pub fn end() {
         let State { dir: Some(dir), desk: Some(desk), .. } = &mut *s else { return };
         if desk.changed || desk.writing > 0 {
             // (What a worker is writing is waited for; and one that comes later has nothing newer.)
-            let mut last = WRITTEN.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut last = lumbak_core::held(&WRITTEN);
             *last = next_of_all();
             desk.changed = desk.notes.told().save(dir).is_err();
         }
@@ -285,13 +285,13 @@ impl State {
         let Some(dir) = self.dir.clone() else { return self.wrote(true) };
         let (told, number) = (desk.notes.told(), next_of_all());
         let writes = move || {
-            let mut last = WRITTEN.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut last = lumbak_core::held(&WRITTEN);
             let well = *last > number || told.save(&dir).is_ok();
             if well {
                 *last = number.max(*last);
             }
             drop(last);
-            WENT.lock().unwrap_or_else(PoisonError::into_inner).push(well);
+            lumbak_core::held(&WENT).push(well);
             post(WM_PAD);
         };
         if std::thread::Builder::new().spawn(writes).is_err() {
@@ -513,7 +513,7 @@ mod tests {
     static ALONE: Mutex<()> = Mutex::new(());
 
     fn alone() -> std::sync::MutexGuard<'static, ()> {
-        ALONE.lock().unwrap_or_else(PoisonError::into_inner)
+        lumbak_core::held(&ALONE)
     }
 
     fn dir(name: &str) -> PathBuf {

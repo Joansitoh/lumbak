@@ -9,7 +9,7 @@ use lumbak_core::wins::{Area, Monitor, dropped};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::{path::Path, thread, time::Duration};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HWND, LPARAM, POINT, PROPERTYKEY, RECT, SetLastError, WIN32_ERROR, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
@@ -134,38 +134,41 @@ static ASKING: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
 /// The windows that ask for the user, as of the last snapshot.
 pub fn asking() -> Vec<isize> {
-    ASKING.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    lumbak_core::held(&ASKING).clone()
 }
 
 /// The windows the last snapshot listed.
 pub(crate) fn listed() -> Vec<isize> {
-    LISTED.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    lumbak_core::held(&LISTED).clone()
 }
 
 /// Window `h` flashed. (It does so many times: only the first is news.)
 pub(crate) fn asked(h: isize) {
-    let mut all = ASKING.lock().unwrap_or_else(PoisonError::into_inner);
-    if !all.contains(&h) && LISTED.lock().unwrap_or_else(PoisonError::into_inner).contains(&h) {
+    let mut all = lumbak_core::held(&ASKING);
+    if !all.contains(&h) && lumbak_core::held(&LISTED).contains(&h) {
         all.push(h);
         drop(all);
         tell();
     }
 }
 
+/// Every top-level window, the front-most first.
+pub(crate) fn every() -> Vec<HWND> {
+    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
+        unsafe { &mut *(out.0 as *mut Vec<HWND>) }.push(h);
+        true.into()
+    }
+    let mut all: Vec<HWND> = Vec::new();
+    unsafe { _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
+    all
+}
+
 /// The windows the taskbar would show, with the app key lookup supplied (None leaves the window
 /// out). `list_windows` is the one to use.
 pub fn list_windows_with(mut key: impl FnMut(HWND) -> Option<String>) -> Snapshot {
-    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
-        let out = unsafe { &mut *(out.0 as *mut Vec<HWND>) };
-        if is_app_window(h) {
-            out.push(h);
-        }
-        true.into()
-    }
-    let mut hwnds: Vec<HWND> = Vec::new();
-    unsafe { _ = EnumWindows(Some(each), LPARAM(&mut hwnds as *mut _ as isize)) };
-    let windows: Vec<Win> = hwnds
+    let windows: Vec<Win> = every()
         .into_iter()
+        .filter(|h| is_app_window(*h))
         .filter_map(|h| {
             let title = text(h);
             if title.is_empty() && !show_without_title(h) {
@@ -175,8 +178,8 @@ pub fn list_windows_with(mut key: impl FnMut(HWND) -> Option<String>) -> Snapsho
         })
         .collect();
     let (listed, active) = (windows.iter().map(|w| w.hwnd).collect::<Vec<_>>(), crate::keys::front().0 as isize);
-    lumbak_core::wins::still_asking(&mut ASKING.lock().unwrap_or_else(PoisonError::into_inner), &listed, active);
-    *LISTED.lock().unwrap_or_else(PoisonError::into_inner) = listed;
+    lumbak_core::wins::still_asking(&mut lumbak_core::held(&ASKING), &listed, active);
+    *lumbak_core::held(&LISTED) = listed;
     Snapshot { windows, active }
 }
 
@@ -207,7 +210,7 @@ type Programs = HashMap<String, Option<String>>;
 pub fn join_pins(windows: &mut [Win], pins: &[String], learned: fn()) {
     static KNOWN: Mutex<Option<Programs>> = Mutex::new(None);
     static ASKING: AtomicBool = AtomicBool::new(false);
-    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut known = lumbak_core::held(&KNOWN);
     let known = known.get_or_insert_default();
     let named = |pin: &str| pin.starts_with(APPS) && !pin.contains('!') || pin.to_ascii_lowercase().ends_with(".lnk");
     let new: Vec<String> = pins.iter().filter(|pin| named(pin) && !known.contains_key(*pin)).cloned().collect();
@@ -224,7 +227,7 @@ pub fn join_pins(windows: &mut [Win], pins: &[String], learned: fn()) {
                 (pin, program)
             };
             let asked: Programs = new.into_iter().map(ask).collect();
-            KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_default().extend(asked);
+            lumbak_core::held(&KNOWN).get_or_insert_default().extend(asked);
             ASKING.store(false, Relaxed);
             learned();
         });
@@ -640,28 +643,12 @@ fn is_start_host(h: HWND) -> bool {
 /// Those that would have a button if Windows didn't keep them off the screen, from the front, without the minimised: most are of another
 /// desktop, and some of a Store app that sleeps.
 pub(crate) fn elsewhere() -> Vec<HWND> {
-    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
-        if visible(h) && !owned(h) && cloaked(h) && !unsafe { IsIconic(h) }.as_bool() {
-            unsafe { (*(out.0 as *mut Vec<HWND>)).push(h) };
-        }
-        true.into()
-    }
-    let mut all: Vec<HWND> = Vec::new();
-    unsafe { _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
-    all
+    every().into_iter().filter(|h| visible(*h) && !owned(*h) && cloaked(*h) && !unsafe { IsIconic(*h) }.as_bool()).collect()
 }
 
 /// The dialogs and the like that are on the screen: of some app, with no button of their own.
 pub fn loose() -> Vec<isize> {
-    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
-        if shown(h) && !is_app_window(h) && !unsafe { IsIconic(h) }.as_bool() {
-            unsafe { (*(out.0 as *mut Vec<isize>)).push(h.0 as isize) };
-        }
-        true.into()
-    }
-    let mut all: Vec<isize> = Vec::new();
-    unsafe { _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
-    all
+    every().into_iter().filter(|h| shown(*h) && !is_app_window(*h) && !unsafe { IsIconic(*h) }.as_bool()).map(|h| h.0 as isize).collect()
 }
 
 /// Minimize a window, without waiting for it: it may hang.

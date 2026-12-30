@@ -252,8 +252,6 @@ pub(super) struct Board {
     rows: Rows,
     /// Where each of the rows starts.
     tops: Vec<f32>,
-    /// How many of them are the title's.
-    titled: usize,
     lines: Vec<Line>,
     caret: Plate,
     /// Which note its rows are of, and where its caret was.
@@ -331,7 +329,7 @@ impl Board {
         let [title, body, bold] = [(21.0, 600), (14.0, 400), (14.0, 600)].map(|(size, weight)| Text::new(painter, px(size), weight, WHITE));
         Ok(Board {
             stand, scale, places, holds, sides, reads: false, things: Vec::new(), search, name, book_lit, note_lit, add_lit, _paper: ground, list, text,
-            rows: Rows::default(), tops: Vec::new(), titled: 0, lines: Vec::new(), caret, of: 0, was: 0, title: title?, body: body?, bold: bold?, told: false, drags: false, down: None, _shown: Shown::new(),
+            rows: Rows::default(), tops: Vec::new(), lines: Vec::new(), caret, of: 0, was: 0, title: title?, body: body?, bold: bold?, told: false, drags: false, down: None, _shown: Shown::new(),
         })
     }
 
@@ -812,7 +810,6 @@ impl Bar {
         let was = board.tops.len();
         board.tops.clear();
         let titled = board.rows.all.iter().skip(1).position(|row| row.first).map_or(board.rows.all.len(), |n| n + 1);
-        board.titled = titled;
         for n in 0..board.rows.all.len() {
             board.tops.push(y);
             y += px(if n < titled { TITLE } else { LINE });

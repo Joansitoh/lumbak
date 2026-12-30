@@ -148,10 +148,6 @@ fn level(places: &[Place], y: f32) -> Option<usize> {
     places.iter().enumerate().filter(|p| p.1.can_be_chosen()).min_by_key(|p| far(p.1.at)).map(|p| p.0)
 }
 
-fn within(at: Shape, x: f32, y: f32) -> bool {
-    x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h
-}
-
 // ---- What is on it
 
 /// The light under what is chosen: two plates that take turns.
@@ -242,13 +238,13 @@ impl Pane {
     }
 
     fn holds(&self, x: f32, y: f32) -> bool {
-        within(Shape { x: self.x, y: self.y, w: self.room.wide, h: self.room.high, r: 0.0 }, x, y)
+        Shape { x: self.x, y: self.y, w: self.room.wide, h: self.room.high, r: 0.0 }.has(x, y)
     }
 
     /// What of it is at that point of the menu.
     fn under(&self, x: f32, y: f32) -> Option<usize> {
         let (x, down) = (x - self.x, y - self.y + self.roll.to());
-        self.places.iter().position(|p| p.can_be_chosen() && within(p.at, x, down)).filter(|_| self.holds(x + self.x, y))
+        self.places.iter().position(|p| p.can_be_chosen() && p.at.has(x, down)).filter(|_| self.holds(x + self.x, y))
     }
 
     /// The height, in the menu, of the middle of that place.
@@ -346,9 +342,9 @@ impl Ten {
     fn pick(&self, x: f32, y: f32) -> Option<Spot> {
         if let Some(ways) = &self.ways {
             let (left, down) = (x - ways.at.x, y - ways.at.y);
-            return if within(ways.at, x, y) { (0..3).find(|i| within(ways.way(*i), left, down)).map(Spot::Way) } else { Some(Spot::Shut) };
+            return if ways.at.has(x, y) { (0..3).find(|i| ways.way(*i).has(left, down)).map(Spot::Way) } else { Some(Spot::Shut) };
         }
-        if let Some(i) = (0..DOORS.len()).find(|i| within(self.door(*i), x, y)) {
+        if let Some(i) = (0..DOORS.len()).find(|i| self.door(*i).has(x, y)) {
             return Some(Spot::Door(i));
         }
         if self.searching() {
@@ -481,7 +477,7 @@ impl Bar {
 
     /// What of the menu is at that point of the screen's window.
     pub(in crate::bar) fn hit_ten(&self, x: f32, y: f32) -> Option<Hit> {
-        let ten = self.ten.as_ref().filter(|ten| within(ten.at, x, y))?;
+        let ten = self.ten.as_ref().filter(|ten| ten.at.has(x, y))?;
         Some(Hit::Found(ten.pick(x - ten.at.x, y - ten.at.y).map(Pick::Ten)))
     }
 
@@ -988,7 +984,7 @@ impl Bar {
     pub(super) fn ten_point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         let Some(mut ten) = self.ten.take_if(|ten| ten.near != at) else { return Ok(()) };
         ten.near = at;
-        let over = at.filter(|(x, y)| within(ten.at, *x, *y)).and_then(|(x, y)| ten.pick(x - ten.at.x, y - ten.at.y)).filter(|spot| *spot != Spot::Shut);
+        let over = at.filter(|(x, y)| ten.at.has(*x, *y)).and_then(|(x, y)| ten.pick(x - ten.at.x, y - ten.at.y)).filter(|spot| *spot != Spot::Shut);
         if over.is_some() {
             self.ten_choose(&mut ten, over, false)?;
         } else if !ten.keyed {

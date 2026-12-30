@@ -13,7 +13,8 @@
 //!
 //! **Private.** What they say, in words too, is in memory only and goes to the bar.
 
-use crate::calls::{lock, small, tell, there};
+use lumbak_core::held;
+use crate::calls::{small, tell, there};
 use crate::tray::picture;
 use crate::wins;
 use lumbak_core::buttons::{self, Button, Buttons, Put};
@@ -60,7 +61,7 @@ pub(crate) fn hear(msg: u32, window: isize, block: isize) -> bool {
 }
 
 fn change(window: isize, how: impl FnOnce(&mut Buttons)) -> bool {
-    let mut kept = lock(&KEPT);
+    let mut kept = held(&KEPT);
     if !kept.contains_key(&window) && kept.len() >= MANY {
         kept.retain(|w, _| there(*w));
         if kept.len() >= MANY {
@@ -123,12 +124,12 @@ fn pictures(written: &[u8]) -> Option<Vec<Option<Arc<Picture>>>> {
 
 /// What is known of windows that are no more goes.
 pub(crate) fn tidy() {
-    lock(&KEPT).retain(|w, _| there(*w));
+    held(&KEPT).retain(|w, _| there(*w));
 }
 
 /// Those of that window to be seen, in their order.
 pub fn of(window: isize) -> Vec<Button> {
-    lock(&KEPT).get(&window).map(|k| k.buttons.shown()).unwrap_or_default()
+    held(&KEPT).get(&window).map(|k| k.buttons.shown()).unwrap_or_default()
 }
 
 /// What goes beside the song of `app`, if it is one of the players that have such a button; and in which window.
@@ -136,12 +137,12 @@ pub fn beside(app: &str) -> Option<(isize, Button)> {
     if !buttons::same_player(app, app) {
         return None;
     }
-    let all: Vec<(isize, Option<String>)> = lock(&KEPT).iter().map(|(w, k)| (*w, k.app.clone())).collect();
+    let all: Vec<(isize, Option<String>)> = held(&KEPT).iter().map(|(w, k)| (*w, k.app.clone())).collect();
     all.into_iter().filter(|(w, _)| there(*w)).find_map(|(w, key)| {
         // (Asked once of each window, and not with the lock: a program may be waiting for it.)
         let key = key.unwrap_or_else(|| {
             let key = wins::app_key(HWND(w as _)).unwrap_or_default();
-            lock(&KEPT).entry(w).and_modify(|k| k.app = Some(key.clone()));
+            held(&KEPT).entry(w).and_modify(|k| k.app = Some(key.clone()));
             key
         });
         Some((w, buttons::beside(app, &of(w)).filter(|_| buttons::same_player(app, &key))?))
@@ -250,7 +251,7 @@ mod tests {
         }
         let other = hear(msg, wp.0 as isize, lp.0);
         let answer = unsafe { SendMessageW(HWND(EXPLORER.load(Relaxed) as _), msg, Some(wp), Some(lp)) };
-        lock(&ANSWERS).push((msg, other, answer.0));
+        held(&ANSWERS).push((msg, other, answer.0));
         answer
     }
 
@@ -357,7 +358,7 @@ mod tests {
         _ = theirs.wait();
         let (_, shown) = asked.join().unwrap();
 
-        let answers = lock(&ANSWERS).clone();
+        let answers = held(&ANSWERS).clone();
         assert_eq!(answers.iter().map(|a| (a.0, a.1)).collect::<Vec<_>>(), [(PICTURES, true), (ADD, true), (UPDATE, true)]);
         assert!(answers[0].2 > 4 && answers[1].2 == 4 + 3 * 0x21C && answers[2].2 == 4 + 0x21C, "Explorer reads the same block: {answers:?}");
         assert_eq!(shown.iter().map(|b| (b.id, &*b.tip, b.on)).collect::<Vec<_>>(), [(11, "Quitar", false), (12, "", true)]);

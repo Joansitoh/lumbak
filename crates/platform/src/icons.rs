@@ -493,7 +493,7 @@ fn decode(file: &[u8], px: u32) -> Option<Icon> {
 }
 
 /// Decoded by WIC, premultiplied, and scaled down to fit `px` if it is bigger.
-fn pixels(file: &[u8], px: u32) -> Option<Icon> {
+pub(crate) fn pixels(file: &[u8], px: u32) -> Option<Icon> {
     unsafe {
         let wic: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
         let stream = wic.CreateStream().ok()?;
@@ -503,20 +503,27 @@ fn pixels(file: &[u8], px: u32) -> Option<Icon> {
         let mut image: IWICBitmapSource = WICConvertBitmapSource(&GUID_WICPixelFormat32bppPBGRA, &decoder.GetFrame(0).ok()?).ok()?;
         let (mut w, mut h) = (0, 0);
         image.GetSize(&mut w, &mut h).ok()?;
-        let side = w.max(h);
-        if side == 0 {
-            return None;
-        }
-        if side > px {
-            (w, h) = ((w * px / side).max(1), (h * px / side).max(1));
+        let to = fit(w, h, px)?;
+        if to != (w, h) {
+            (w, h) = to;
             let scaler = wic.CreateBitmapScaler().ok()?;
             scaler.Initialize(&image, w, h, WICBitmapInterpolationModeFant).ok()?;
             image = scaler.into();
         }
-        let mut bgra = vec![0; (w * h * 4) as usize];
+        let mut bgra = vec![0; w as usize * h as usize * 4];
         image.CopyPixels(std::ptr::null(), w * 4, &mut bgra).ok()?;
         Some(Icon { w, h, bgra })
     }
+}
+
+/// The size of a `w` x `h` picture with `px` on its longer side, or as it is when that would enlarge it.
+pub(crate) fn fit(w: u32, h: u32, px: u32) -> Option<(u32, u32)> {
+    let side = w.max(h);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let scale = |n: u32| (n as u64 * px as u64 / side as u64).max(1) as u32;
+    Some(if side > px { (scale(w), scale(h)) } else { (w, h) })
 }
 
 #[cfg(test)]

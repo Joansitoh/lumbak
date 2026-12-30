@@ -725,11 +725,6 @@ impl Text {
         Self::of(painter, family.into(), "Segoe UI", size, weight, colour)
     }
 
-    /// The same, or that other one where there is no such typeface.
-    pub fn either(painter: &Painter, family: &str, or: &str, size: f32, weight: u16, colour: Color) -> Result<Self> {
-        Self::of(painter, family.into(), or, size, weight, colour)
-    }
-
     fn of(painter: &Painter, family: HSTRING, or: &str, size: f32, weight: u16, colour: Color) -> Result<Self> {
         Self::cut(painter, family, or, size, weight, DWRITE_FONT_STYLE_NORMAL, colour)
     }
@@ -999,6 +994,11 @@ fn graded(dc: &Context, at: Shape, to: Vector2, colours: &[(f32, Color)]) -> Res
         dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect, radiusX: r, radiusY: r }, &brush);
     }
     Ok(())
+}
+
+/// The colour of that number: 0xRRGGBB.
+pub const fn rgb(of: u32) -> Color {
+    Color { A: 255, R: (of >> 16) as u8, G: (of >> 8) as u8, B: of as u8 }
 }
 
 /// The ellipse that fits in `at`, its colours from `light` (where in it, 0 to 1 across and down) to its edge.

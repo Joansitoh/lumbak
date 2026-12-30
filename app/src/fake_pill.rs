@@ -37,7 +37,7 @@ pub fn note(id: u32, app: &str, name: &str, title: &str, text: &str, extra: Extr
 }
 
 pub fn hold(all: &[notes::Note]) {
-    *NOTES.lock().unwrap_or_else(PoisonError::into_inner) = Some(all.to_vec());
+    *lumbak_core::held(&NOTES) = Some(all.to_vec());
     post(WM_NOTES_READ);
 }
 
@@ -60,7 +60,7 @@ pub fn begin() {
         };
         let song = |on: bool| {
             let track = media::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: String::new(), playing: true, position: None, length: None, can_next: true, can_previous: true, can_seek: false, shuffle: None, repeat: None, rate: 1.0, read: Instant::now() };
-            *MEDIA.lock().unwrap_or_else(PoisonError::into_inner) = (on.then_some(track), None);
+            *lumbak_core::held(&MEDIA) = (on.then_some(track), None);
             post(WM_MEDIA_READ);
         };
         hold(&[]);

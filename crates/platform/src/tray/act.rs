@@ -1,6 +1,7 @@
 //! Clicks and the pointer, told to the program that owns the icon the way Explorer does.
 
-use super::{ICONS, NOTIFY, OURS, lock, pid_of, point};
+use lumbak_core::held;
+use super::{ICONS, NOTIFY, OURS, pid_of, point};
 use crate::wins;
 use std::sync::atomic::Ordering::Relaxed;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
@@ -51,7 +52,7 @@ pub fn click(key: &str, button: Button, at: Option<RECT>) {
     let pt = cursor();
     // Copied out, the lock let go: the program may ask for the rect (our window, on its thread) meanwhile.
     let (hwnd, version, uid, callback) = {
-        let mut icons = lock(&ICONS);
+        let mut icons = held(&ICONS);
         let Some(i) = icons.iter_mut().find(|i| i.key() == key) else { return };
         i.rect = Some(at.unwrap_or(RECT { left: pt.x - 12, top: pt.y - 12, right: pt.x + 12, bottom: pt.y + 12 }));
         (i.hwnd, i.version, i.uid, i.callback)
@@ -72,7 +73,7 @@ pub fn click(key: &str, button: Button, at: Option<RECT>) {
 /// `at` as in `click` (None: where it was). `Rest`: true when the program shows something of its own there, so no
 /// tooltip of ours. Only posts, never waits on the program.
 pub fn hover(key: &str, what: Hover, at: Option<RECT>) -> bool {
-    let mut icons = lock(&ICONS);
+    let mut icons = held(&ICONS);
     let Some(i) = icons.iter_mut().find(|i| i.key() == key) else { return false };
     let msg = match what {
         Hover::Over => WM_MOUSEMOVE,

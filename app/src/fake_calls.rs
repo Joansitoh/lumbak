@@ -18,7 +18,7 @@ fn app(n: usize) -> String {
 
 /// The apps are the made-up ones while it plays.
 pub fn fill(apps: &mut Apps) {
-    let Some(front) = *FRONT.lock().unwrap_or_else(PoisonError::into_inner) else { return };
+    let Some(front) = *lumbak_core::held(&FRONT) else { return };
     let window = |n: usize| wins::Win { hwnd: n as isize + 1, title: format!("Made-up window {}", n + 1), app: app(n), minimized: false };
     let mut all: Vec<wins::Button> = (0..APPS.len()).map(|n| wins::Button { app: app(n), windows: vec![window(n)], recent: n as isize + 1 }).collect();
     let folder = Folder { id: 1, name: String::new(), sign: None, apps: vec![app(6), app(7)] };
@@ -32,10 +32,10 @@ pub fn fill(apps: &mut Apps) {
 /// The play, on a thread of its own.
 pub fn begin() {
     let bring = |window: isize| {
-        *FRONT.lock().unwrap_or_else(PoisonError::into_inner) = Some(window);
+        *lumbak_core::held(&FRONT) = Some(window);
         wins_changed();
     };
-    *FRONT.lock().unwrap_or_else(PoisonError::into_inner) = Some(1);
+    *lumbak_core::held(&FRONT) = Some(1);
     calls::on_change(|| post(WM_CALLS));
     std::thread::spawn(move || {
         let from = Instant::now();

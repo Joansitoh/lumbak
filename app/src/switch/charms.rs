@@ -103,10 +103,6 @@ pub struct Charms {
     own_start: bool,
 }
 
-fn within(s: Shape, x: f32, y: f32) -> bool {
-    x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h
-}
-
 impl Charms {
     pub fn new(trial: bool) -> Self {
         Charms { open: None, timer: 0, trial, own_start: false }
@@ -118,12 +114,7 @@ impl Charms {
     }
 
     fn wait(&mut self, ms: u32) {
-        unsafe {
-            if self.timer != 0 {
-                _ = KillTimer(None, self.timer);
-            }
-            self.timer = if ms == 0 { 0 } else { SetTimer(None, 0, ms, None) };
-        }
+        super::ring(&mut self.timer, ms);
     }
 
     /// Win+C: it comes, or it goes; and one that is going comes back from where it is, if it is on the monitor the pointer is on.
@@ -261,10 +252,10 @@ impl Charms {
             }
             return Ok(false);
         }
-        if !within(open.at, x, y) {
+        if !open.at.has(x, y) {
             open.choose(None)?;
             // (A click on the bar is the bar's too.)
-            let on_bar = room.on(h).is_some_and(|kit| !within(kit.bar.leaves(), x, y));
+            let on_bar = room.on(h).is_some_and(|kit| !kit.bar.leaves().has(x, y));
             if presses {
                 self.close(room)?;
             }
@@ -386,7 +377,7 @@ impl Open {
 
     fn item(&self, x: f32, y: f32) -> Option<usize> {
         let (x, y) = (x - self.at.x, y - self.at.y);
-        (0..ALL.len()).find(|n| within(Shape { y: self.cell.y + *n as f32 * self.cell.h, ..self.cell }, x, y))
+        (0..ALL.len()).find(|n| Shape { y: self.cell.y + *n as f32 * self.cell.h, ..self.cell }.has(x, y))
     }
 
     /// The light goes to that one, or away.

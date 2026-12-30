@@ -5,6 +5,7 @@
 //! leaves word for the loop. Locking waits for none of them: what comes after is let go of ([`Turn`]), and it is at once also in the middle of a call of Windows' ([`hears`]).
 //!
 //! A trial has no vault (`lock::Real`), and nothing here says anything on stderr.
+use lumbak_core::held;
 use lumbak_core::line_up::LineUp;
 use crate::bar::vault_view::Holds;
 use lumbak_core::vault::ciphers::Raw;
@@ -19,7 +20,7 @@ use lumbak_platform::{ai, awake, vault_file, vaults as asked};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
@@ -86,10 +87,6 @@ struct Watch {
 }
 
 static WATCH: Watch = Watch::new();
-
-fn held<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 impl Watch {
     const fn new() -> Watch {

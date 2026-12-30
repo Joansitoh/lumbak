@@ -97,7 +97,7 @@ impl Chat {
         };
         // (Several made at once, at first, and Windows gives an error for all but one.)
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let one = lumbak_core::held(&ONE);
         let eyes = Eyes::new(ways).unwrap();
         drop(one);
         // (With every test at once it may take its time; and pressing takes no keyboard to it.)

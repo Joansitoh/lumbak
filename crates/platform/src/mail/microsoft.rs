@@ -11,7 +11,7 @@ use lumbak_core::mail::oauth::{self, Tokens, Trip};
 use lumbak_core::mail::{Fail, Mailbox, Secret};
 use lumbak_core::vault::ciphers::Raw;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// How long the user has for it.
@@ -57,13 +57,13 @@ static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
 static RENEWS: Mutex<()> = Mutex::new(());
 
 fn held() -> MutexGuard<'static, Vec<Held>> {
-    HELD.lock().unwrap_or_else(PoisonError::into_inner)
+    lumbak_core::held(&HELD)
 }
 
 /// What opens that mailbox now, and whether it is new: another is asked for if the one there was is ending, or is the one that was `refused`.
 pub(super) fn token(of: &Mailbox, refused: Option<&Secret>) -> Result<(Secret, bool), Fail> {
     let client = oauth::client().ok_or(Fail::Microsoft)?;
-    let _one = RENEWS.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = lumbak_core::held(&RENEWS);
     let good = |one: &&Held| of.is(&one.address) && one.until > Instant::now() && refused.is_none_or(|refused| refused.text() != one.access.text());
     if let Some(one) = held().iter().find(good) {
         return Ok((Secret::new(one.access.text().into()), false));

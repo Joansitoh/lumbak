@@ -292,14 +292,14 @@ impl Strip {
     /// What is at that point of the monitor: none, it isn't on the glass; and on this, one of the cards or none.
     pub fn spot(&self, x: f32, y: f32, kit: &Kit) -> Option<Option<Chip>> {
         let at = self.glass.to();
-        if !within(at, x, y) {
+        if !at.has(x, y) {
             return None;
         }
         let (x, y) = (x - at.x, y - at.y);
-        let n = self.plan.cards.iter().position(|cell| within(shape(*cell, 0.0), x, y));
+        let n = self.plan.cards.iter().position(|cell| shape(*cell, 0.0).has(x, y));
         Some(n.map(|n| match n {
             n if n == self.cards.len() => Chip::New,
-            n if self.cards.len() > 1 && within(self.cross_at(n, kit), x, y) => Chip::Close(n),
+            n if self.cards.len() > 1 && self.cross_at(n, kit).has(x, y) => Chip::Close(n),
             n => Chip::Desk(n),
         }))
     }

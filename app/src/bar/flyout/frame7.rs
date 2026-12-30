@@ -1,18 +1,15 @@
 //! What Windows 7's panels share (docs/WINDOWS7.md, section 2): the links in the band at their foot, what lights up under
 //! the pointer, and the pictures at their top, drawn from boxes, balls and gradients. Their frame of glass with the white
 //! sheet in it is a coat of the skin's; they fade in and out where they are.
+use lumbak_compose::rgb;
 use super::*;
 use lumbak_compose::{Coat, DOWN, ball, shaded};
 
-const fn ink(rgb: u32) -> Color {
-    Color { A: 255, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
-}
-
-pub const BLACK: Color = ink(0);
-pub const GREY: Color = ink(0x6D6D6D);
-pub const LINK: Color = ink(0x0066CC);
+pub const BLACK: Color = rgb(0);
+pub const GREY: Color = rgb(0x6D6D6D);
+pub const LINK: Color = rgb(0x0066CC);
 /// The line between two parts of a sheet.
-pub const LINE: Color = ink(0xD6E5F5);
+pub const LINE: Color = rgb(0xD6E5F5);
 const CLEAR: Color = Color { A: 0, R: 255, G: 255, B: 255 };
 
 /// From the panel's edge to its sheet; the band at its foot, with one link and with two; and from one link to the next.
@@ -26,9 +23,9 @@ pub const ROUND: f32 = 3.0;
 pub const WORDS: f32 = 12.0;
 
 /// Under the pointer, and behind what is chosen; and a button of pictures under the pointer.
-pub const HOT: Coat = Coat { ramp: &[(0.0, ink(0xFAFBFD)), (1.0, ink(0xEBF3FD))], to: DOWN, line: ink(0xB8D6FB), inner: CLEAR, page: None };
-pub const CHOSEN: Coat = Coat { ramp: &[(0.0, ink(0xDCEBFC)), (1.0, ink(0xC1DBFC))], to: DOWN, line: ink(0x7DA2CE), inner: ink(0xEBF4FD), page: None };
-pub const BUTTON: Coat = Coat { ramp: &[(0.0, ink(0xF9F9F9)), (0.48, ink(0xF4F4F4)), (0.481, ink(0xE8E8E8)), (1.0, ink(0xF1F1F1))], to: DOWN, line: ink(0xB4B4B4), inner: ink(0xFCFCFC), page: None };
+pub const HOT: Coat = Coat { ramp: &[(0.0, rgb(0xFAFBFD)), (1.0, rgb(0xEBF3FD))], to: DOWN, line: rgb(0xB8D6FB), inner: CLEAR, page: None };
+pub const CHOSEN: Coat = Coat { ramp: &[(0.0, rgb(0xDCEBFC)), (1.0, rgb(0xC1DBFC))], to: DOWN, line: rgb(0x7DA2CE), inner: rgb(0xEBF4FD), page: None };
+pub const BUTTON: Coat = Coat { ramp: &[(0.0, rgb(0xF9F9F9)), (0.48, rgb(0xF4F4F4)), (0.481, rgb(0xE8E8E8)), (1.0, rgb(0xF1F1F1))], to: DOWN, line: rgb(0xB4B4B4), inner: rgb(0xFCFCFC), page: None };
 
 /// The words at its foot that lead somewhere.
 pub struct Foot {
@@ -119,12 +116,12 @@ pub fn speaker(dc: &Context, (x, y): (f32, f32), side: f32) -> Result<()> {
     let at = |l: f32, t: f32, w: f32, h: f32| Shape { x: x + l * k, y: y + t * k, w: w * k, h: h * k, r: 0.0 };
     ball(dc, at(2.0, 19.5, 20.0, 4.0), (0.5, 0.5), &[(0.0, Color { A: 90, ..BLACK }), (1.0, Color { A: 0, ..BLACK })])?;
     // Its side, its front, and the light on the front's edge.
-    logo(dc, "M15 1.5L21 4.5V18.5L15 22.5z", (x, y), side, ink(0x39424C))?;
-    logo(dc, "M2.5 4L15 1.5V22.5L2.5 19.5z", (x, y), side, ink(0x8E9BA8))?;
-    logo(dc, "M3.3 4.7L14.2 2.5V21.4L3.3 18.8z", (x, y), side, ink(0x66727F))?;
-    ball(dc, at(3.9, 6.6, 10.2, 11.6), (0.35, 0.3), &[(0.0, ink(0xFFFFFF)), (0.55, ink(0xB9C2CB)), (0.85, ink(0x7C8894)), (1.0, ink(0x3C4650))])?;
-    ball(dc, at(6.0, 8.9, 6.0, 7.0), (0.6, 0.65), &[(0.0, ink(0xDCE2E8)), (0.7, ink(0x8894A0)), (1.0, ink(0x4B5560))])?;
-    ball(dc, at(7.6, 10.7, 2.8, 3.3), (0.35, 0.3), &[(0.0, ink(0xFFFFFF)), (1.0, ink(0x9AA6B2))])
+    logo(dc, "M15 1.5L21 4.5V18.5L15 22.5z", (x, y), side, rgb(0x39424C))?;
+    logo(dc, "M2.5 4L15 1.5V22.5L2.5 19.5z", (x, y), side, rgb(0x8E9BA8))?;
+    logo(dc, "M3.3 4.7L14.2 2.5V21.4L3.3 18.8z", (x, y), side, rgb(0x66727F))?;
+    ball(dc, at(3.9, 6.6, 10.2, 11.6), (0.35, 0.3), &[(0.0, rgb(0xFFFFFF)), (0.55, rgb(0xB9C2CB)), (0.85, rgb(0x7C8894)), (1.0, rgb(0x3C4650))])?;
+    ball(dc, at(6.0, 8.9, 6.0, 7.0), (0.6, 0.65), &[(0.0, rgb(0xDCE2E8)), (0.7, rgb(0x8894A0)), (1.0, rgb(0x4B5560))])?;
+    ball(dc, at(7.6, 10.7, 2.8, 3.3), (0.35, 0.3), &[(0.0, rgb(0xFFFFFF)), (1.0, rgb(0x9AA6B2))])
 }
 
 /// Two screens and the world, in a square of `side` px; grey when it isn't reached.
@@ -132,14 +129,14 @@ pub fn network(dc: &Context, (x, y): (f32, f32), side: f32, reached: bool) -> Re
     let k = side / 24.0;
     let at = |l: f32, t: f32, w: f32, h: f32| Shape { x: x + l * k, y: y + t * k, w: w * k, h: h * k, r: k };
     let screen = |l: f32, t: f32| -> Result<()> {
-        shaded(dc, at(l + 4.5, t + 9.5, 4.5, 2.5), &[(0.0, ink(0x8A949E)), (1.0, ink(0xC6CDD4))])?;
-        shaded(dc, at(l + 2.5, t + 11.6, 8.5, 1.4), &[(0.0, ink(0xE2E6EA)), (1.0, ink(0x98A2AC))])?;
-        shaded(dc, at(l, t, 13.5, 10.0), &[(0.0, ink(0xF2F4F6)), (1.0, ink(0x8C97A2))])?;
-        shaded(dc, Shape { r: 0.0, ..at(l + 1.0, t + 1.0, 11.5, 8.0) }, &[(0.0, ink(0x9FDCFF)), (0.48, ink(0x3F9FE6)), (0.481, ink(0x1C74C8)), (1.0, ink(0x4FC0F4))])
+        shaded(dc, at(l + 4.5, t + 9.5, 4.5, 2.5), &[(0.0, rgb(0x8A949E)), (1.0, rgb(0xC6CDD4))])?;
+        shaded(dc, at(l + 2.5, t + 11.6, 8.5, 1.4), &[(0.0, rgb(0xE2E6EA)), (1.0, rgb(0x98A2AC))])?;
+        shaded(dc, at(l, t, 13.5, 10.0), &[(0.0, rgb(0xF2F4F6)), (1.0, rgb(0x8C97A2))])?;
+        shaded(dc, Shape { r: 0.0, ..at(l + 1.0, t + 1.0, 11.5, 8.0) }, &[(0.0, rgb(0x9FDCFF)), (0.48, rgb(0x3F9FE6)), (0.481, rgb(0x1C74C8)), (1.0, rgb(0x4FC0F4))])
     };
     screen(1.0, 1.5)?;
     screen(7.5, 8.0)?;
-    let (light, dark, land) = if reached { (ink(0xC8F0FF), ink(0x1766B8), ink(0x4CB04A)) } else { (ink(0xF4F4F4), ink(0x8A8A8A), ink(0xB4B4B4)) };
+    let (light, dark, land) = if reached { (rgb(0xC8F0FF), rgb(0x1766B8), rgb(0x4CB04A)) } else { (rgb(0xF4F4F4), rgb(0x8A8A8A), rgb(0xB4B4B4)) };
     ball(dc, at(1.0, 12.5, 10.5, 10.5), (0.35, 0.28), &[(0.0, light), (0.45, Color { A: 255, R: (light.R / 2) + dark.R / 2, G: light.G / 2 + dark.G / 2, B: light.B / 2 + dark.B / 2 }), (1.0, dark)])?;
     logo(dc, "M4 14.6C5.4 13.6 7 13.5 7.6 14.4C8 15.2 6.6 15.6 6.4 16.4C6.2 17.3 5 17.2 4.4 18C3.4 17.8 2.6 16.4 4 14.6zM8 17.6C9.2 17 10.4 17.2 10.6 18.2C10.4 19.8 9.6 21 8.6 21.6C7.8 21 8 20 7.4 19.2C7.2 18.4 7.4 18 8 17.6z", (x, y), side, Color { A: 220, ..land })
 }
@@ -148,30 +145,30 @@ pub fn network(dc: &Context, (x, y): (f32, f32), side: f32, reached: bool) -> Re
 pub fn battery(dc: &Context, (x, y): (f32, f32), side: f32, percent: u8) -> Result<()> {
     let k = side / 24.0;
     let at = |l: f32, t: f32, w: f32, h: f32, r: f32| Shape { x: x + l * k, y: y + t * k, w: w * k, h: h * k, r: r * k };
-    let across = [(0.0, ink(0xF6F7F8)), (0.35, ink(0xD5D9DD)), (1.0, ink(0x8B939B))];
+    let across = [(0.0, rgb(0xF6F7F8)), (0.35, rgb(0xD5D9DD)), (1.0, rgb(0x8B939B))];
     shaded(dc, at(9.5, 1.0, 5.0, 3.0, 1.0), &across)?;
-    shaded(dc, at(5.5, 3.0, 13.0, 20.0, 3.0), &[(0.0, ink(0x9AA2AA)), (1.0, ink(0x5C656E))])?;
+    shaded(dc, at(5.5, 3.0, 13.0, 20.0, 3.0), &[(0.0, rgb(0x9AA2AA)), (1.0, rgb(0x5C656E))])?;
     shaded(dc, at(6.5, 4.0, 11.0, 18.0, 2.2), &across)?;
     let most = 16.0;
     let high = (most * f32::from(percent.min(100)) / 100.0).max(1.5);
-    let full = if percent > 10 { [(0.0, ink(0xB8F58C)), (0.5, ink(0x4CC61E)), (1.0, ink(0x2C9410))] } else { [(0.0, ink(0xFFB9A0)), (0.5, ink(0xE8481C)), (1.0, ink(0xA82208))] };
+    let full = if percent > 10 { [(0.0, rgb(0xB8F58C)), (0.5, rgb(0x4CC61E)), (1.0, rgb(0x2C9410))] } else { [(0.0, rgb(0xFFB9A0)), (0.5, rgb(0xE8481C)), (1.0, rgb(0xA82208))] };
     shaded(dc, at(7.5, 5.0 + most - high, 9.0, high, 1.4), &full)?;
     // The light along its left side.
     fill(dc, at(8.3, 5.0, 2.0, most, 1.0), Color { A: 110, ..WHITE })
 }
 
 /// The hands' colour.
-pub const HAND: Color = ink(0x2B4A56);
+pub const HAND: Color = rgb(0x2B4A56);
 
 /// The face of the clock, `side` px across: a ring of metal, a mark for each minute, and glass over all.
 pub fn face(dc: &Context, side: f32) -> Result<()> {
     let k = side / 24.0;
     let round = |by: f32| Shape { x: by * k, y: by * k, w: side - 2.0 * by * k, h: side - 2.0 * by * k, r: side };
     for (by, colours) in [
-        (0.0, [(0.0, ink(0x9BA5AC)), (1.0, ink(0x6E7A82))]),
-        (0.2, [(0.0, ink(0xFFFFFF)), (1.0, ink(0xA9B4BB))]),
-        (0.9, [(0.0, ink(0x8E9AA2)), (1.0, ink(0xF4F7F8))]),
-        (1.2, [(0.0, ink(0xD3DCE0)), (1.0, ink(0xFBFCFD))]),
+        (0.0, [(0.0, rgb(0x9BA5AC)), (1.0, rgb(0x6E7A82))]),
+        (0.2, [(0.0, rgb(0xFFFFFF)), (1.0, rgb(0xA9B4BB))]),
+        (0.9, [(0.0, rgb(0x8E9AA2)), (1.0, rgb(0xF4F7F8))]),
+        (1.2, [(0.0, rgb(0xD3DCE0)), (1.0, rgb(0xFBFCFD))]),
     ] {
         shaded(dc, round(by), &colours)?;
     }
@@ -183,7 +180,7 @@ pub fn face(dc: &Context, side: f32) -> Result<()> {
         let at = |far: f32, aside: f32| format!("{:.3} {:.3}", 12.0 + sin * far + cos * aside, 12.0 - cos * far + sin * aside);
         marks += &format!("M{}L{}L{}L{}z", at(10.0, -half), at(10.0, half), at(10.0 - long, half), at(10.0 - long, -half));
     }
-    logo(dc, &marks, (0.0, 0.0), side, ink(0x4B7D92))?;
+    logo(dc, &marks, (0.0, 0.0), side, rgb(0x4B7D92))?;
     // The light on the glass: all of it but what a curve cuts from the left's middle to the right's.
     logo(dc, "M1.4 12.6A10.6 10.6 0 0 1 22.6 11C17 8.6 8 9.4 1.4 12.6z", (0.0, 0.0), side, Color { A: 120, ..WHITE })
 }
@@ -194,7 +191,7 @@ pub fn bars(dc: &Context, (x, y): (f32, f32), side: f32, good: u8) -> Result<()>
     (0..5u8).try_for_each(|n| {
         let high = 5.0 + 4.5 * f32::from(n);
         let at = Shape { x: x + (1.0 + 4.6 * f32::from(n)) * k, y: y + (23.0 - high) * k, w: 3.6 * k, h: high * k, r: 0.0 };
-        let [top, end] = if n <= good { [ink(0x8FD88A), ink(0x2C8C34)] } else { [ink(0xE8E8E8), ink(0xBDBDBD)] };
+        let [top, end] = if n <= good { [rgb(0x8FD88A), rgb(0x2C8C34)] } else { [rgb(0xE8E8E8), rgb(0xBDBDBD)] };
         shaded(dc, at, &[(0.0, top), (1.0, end)])
     })
 }

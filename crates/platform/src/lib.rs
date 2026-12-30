@@ -62,6 +62,7 @@ pub mod seek;
 pub mod sessions;
 mod socket;
 mod sound;
+mod sqlite;
 pub mod start_pins;
 pub mod status;
 pub mod stream;

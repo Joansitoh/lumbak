@@ -43,7 +43,7 @@ use lumbak_platform::hello::Click;
 use std::cell::{Cell, RefCell};
 use std::hash::RandomState;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex};
 use std::time::SystemTime;
 
 /// Who holds the user's vaults.
@@ -1236,7 +1236,7 @@ impl Seen {
             due.recipe = Some(recipe().line());
         }
         if !views {
-            *PASTED.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            *lumbak_core::held(&PASTED) = None;
         }
         if !std::mem::replace(&mut self.views, views) && views {
             vaults.used();
@@ -1364,7 +1364,7 @@ impl Bar {
         }
         let slot = desk.form.on;
         desk.hear(told);
-        let mut pasted = PASTED.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut pasted = lumbak_core::held(&PASTED);
         // (For another line it came too late, and isn't kept.)
         if let Some((_, text)) = pasted.take().filter(|(of, _)| *of == slot)
             && let Some(line) = desk.writes()
@@ -1416,7 +1416,7 @@ impl Bar {
         let most = if desk.line(slot).is_kept() { lumbak_core::vault::draft::most(NOTES) } else { PASSWORD };
         std::thread::spawn(move || {
             let text = if made_up { Some("demo".to_string()) } else { lumbak_platform::clipboard::text(most) };
-            *PASTED.lock().unwrap_or_else(PoisonError::into_inner) = text.map(|text| (slot, Secret::new(text)));
+            *lumbak_core::held(&PASTED) = text.map(|text| (slot, Secret::new(text)));
             crate::post(crate::WM_VAULT);
         });
     }

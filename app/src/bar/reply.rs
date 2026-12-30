@@ -216,13 +216,13 @@ static WORDS: std::sync::Mutex<Vec<Word>> = std::sync::Mutex::new(Vec::new());
 
 /// From any thread.
 pub fn tell(word: Word) {
-    WORDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(word);
+    lumbak_core::held(&WORDS).push(word);
     crate::post(crate::WM_REPLY);
 }
 
 /// What they have said since the last time.
 pub fn words() -> Vec<Word> {
-    std::mem::take(&mut *WORDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    std::mem::take(&mut *lumbak_core::held(&WORDS))
 }
 
 /// Whoever sent the notification `id`, which is being answered, may go on: then Windows has another of theirs, in place of that one or

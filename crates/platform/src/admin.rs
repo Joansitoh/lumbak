@@ -18,7 +18,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::{Mutex, OnceLock, PoisonError, mpsc};
+use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 use windows::Win32::Foundation::{ERROR_CANCELLED, ERROR_PIPE_BUSY, HANDLE, HWND};
@@ -144,7 +144,7 @@ pub fn look() {
 
 /// These keys are the bar's from now on, over an administrator's window too.
 pub fn keys(wants: Wants) {
-    *WANTS.lock().unwrap_or_else(PoisonError::into_inner) = wants;
+    *lumbak_core::held(&WANTS) = wants;
     others();
 }
 
@@ -156,7 +156,7 @@ pub(crate) fn others() {
 }
 
 fn greeting() -> Ask {
-    let wants = *WANTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let wants = *lumbak_core::held(&WANTS);
     Ask::Keys(Wants { tabs: crate::keys::ours_are_tabs(), ..wants }, crate::keys::ours_is_volume())
 }
 
@@ -190,7 +190,7 @@ pub(crate) fn instead(what: Do, window: isize) {
 /// can't be made to answer isn't asked again.
 fn ask(what: Ask) -> Option<Answer> {
     static ONE: Mutex<()> = Mutex::new(());
-    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = lumbak_core::held(&ONE);
     if !ON.load(SeqCst) {
         return None;
     }

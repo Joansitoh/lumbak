@@ -1,7 +1,7 @@
 //! The themes of the quick settings. In all of them the panel is lumbak's: its letters, its corners and its sizes. A theme says its
 //! colours, and which of a few forms its tiles and its sliders have. It is a small file of `crates/core/themes`, in the TOML the
 //! settings use, and nothing else: docs/THEMES.md says what can be in one. Where everything goes is `panel`'s, which asks this.
-use crate::accent::{self, contrast};
+use crate::accent::contrast;
 use crate::icon_look::Rgb;
 use crate::quick::{Place, Section};
 use crate::store::{self, Value};
@@ -391,11 +391,6 @@ impl Theme {
         // (What our glass is with something dark and something light behind it.)
         let glass = [[20, 23, 31], [52, 56, 68]];
         self.ground.map_or(glass.to_vec(), |own| own.into_iter().flat_map(|own| glass.map(|glass| over(own, glass))).collect())
-    }
-
-    /// What is written on the accent.
-    pub fn on_accent(accent: Rgb) -> Rgb {
-        accent::ink(accent, accent::SIGNS)
     }
 
     /// The order its sections go in: the user's, if they have changed it; else the theme's.

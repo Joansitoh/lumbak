@@ -242,7 +242,7 @@ use lumbak_platform::{autostart, awake, banners, brightness, buttons, calls, cli
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, Once, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, Once, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
@@ -785,7 +785,7 @@ fn read_status() {
             false => format!("{} {:.0}%", say("Volume", "Volumen"), s.volume * 100.0),
         }));
         words.extend(battery.map(|b| format!("{} {}%", say("Battery", "Batería"), b.percent)));
-        *quick::AROUND.lock().unwrap_or_else(PoisonError::into_inner) = (network, battery);
+        *lumbak_core::held(&quick::AROUND) = (network, battery);
         *SYSTEM.lock().unwrap() = (glyphs, sound, words.join(BETWEEN));
         post(WM_STATUS_READ);
     });
@@ -1031,7 +1031,7 @@ fn tune(bars: &mut [Bar], painter: &Painter, heard: Option<status::Sound>, tuned
 fn tune_one(bar: &mut Bar, painter: &Painter, heard: Option<status::Sound>, tuned: &Tuned, leaving: bool) -> Result<()> {
     let outputs: Vec<(&str, &str, bool)> = tuned.outputs.iter().map(|o| (&o.id[..], &o.name[..], o.is_default)).collect();
     let screens: Vec<(&str, &str, u8)> = tuned.screens.iter().filter_map(|s| Some((&s.id[..], &s.name[..], s.percent?))).collect();
-    let (network, battery) = quick::AROUND.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let (network, battery) = lumbak_core::held(&quick::AROUND).clone();
     let apps = mixer::playing();
     let quick = Quick {
         apps: apps.as_deref(),
@@ -3516,7 +3516,7 @@ fn run() -> Result<()> {
                     }
                     // While the volume's slider is held the pointer says how loud: what was read is a moment old.
                     let held = bars.iter().any(|b| b.holds(Spot::Volume));
-                    let through = quick::AROUND.lock().unwrap_or_else(PoisonError::into_inner).0.clone();
+                    let through = lumbak_core::held(&quick::AROUND).0.clone();
                     mails.moved(through.internet.then_some(through.name));
                     heard = match (heard, now) {
                         (Some(shown), Some(s)) if held => Some(status::Sound { volume: shown.volume, ..s }),

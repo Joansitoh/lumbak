@@ -106,7 +106,7 @@ pub fn begin() {
 
 /// The loop's part of a step.
 pub fn play(n: usize, chosen: &mut Settings, bars: &mut [Bar], painter: &Painter, start: &mut Start, mind: &mut Mind, icons: &mut Icons) -> Result<()> {
-    let mut before = BEFORE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut before = lumbak_core::held(&BEFORE);
     let (news, calendar) = *before.get_or_insert((chosen.notifications, chosen.calendar_on_clock));
     let (Some(step), Some(bar)) = (STEPS.get(n), bars.first_mut()) else { return Ok(()) };
     match *step {

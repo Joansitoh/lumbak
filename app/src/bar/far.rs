@@ -48,10 +48,6 @@ impl Offer {
     }
 }
 
-fn within(at: Shape, (x, y): (f32, f32)) -> bool {
-    x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h
-}
-
 impl Bar {
     fn offer(&self) -> Option<&Offer> {
         self.tab()?.offer.as_ref()
@@ -63,7 +59,7 @@ impl Bar {
     }
 
     pub(super) fn on_offer(&self, at: (f32, f32)) -> bool {
-        self.offer().and_then(|offer| offer.out).is_some_and(|out| within(out.0, at))
+        self.offer().and_then(|offer| offer.out).is_some_and(|out| out.0.has(at.0, at.1))
     }
 
     /// What of it takes the pointer, up to what it is beside: on its way there that goes from one to the other.
@@ -93,8 +89,8 @@ impl Bar {
     pub(super) fn point_offer(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         let Some(out) = self.offer().map(|offer| offer.out) else { return Ok(()) };
         let free = self.open.is_none() && self.menu.is_none() && !self.out() && self.movable();
-        let wanted = at.filter(|_| free).and_then(|at| out.filter(|out| within(out.1, at) || within(out.0, at)).or_else(|| self.offer_at(at)));
-        let hot = wanted.zip(at).is_some_and(|(out, at)| within(out.0, at));
+        let wanted = at.filter(|_| free).and_then(|at| out.filter(|out| out.1.has(at.0, at.1) || out.0.has(at.0, at.1)).or_else(|| self.offer_at(at)));
+        let hot = wanted.zip(at).is_some_and(|(out, at)| out.0.has(at.0, at.1));
         let low = |at: Shape| self.screen.turn(Shape { y: self.screen.deep() + self.px(2.0), ..self.screen.lay(at) });
         let Some(offer) = self.offer() else { return Ok(()) };
         match (out, wanted) {

@@ -73,7 +73,7 @@ struct Shared {
 
 impl Shared {
     fn asked(&self) -> std::sync::MutexGuard<'_, Asked> {
-        self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+        lumbak_core::held(&self.asked)
     }
 
     /// What is being looked for is no longer wanted.
@@ -110,7 +110,7 @@ impl Seeker {
 
     /// The last answer, if there is one nobody has had.
     pub fn found(&self) -> Option<Found> {
-        self.0.found.lock().unwrap_or_else(PoisonError::into_inner).take()
+        lumbak_core::held(&self.0.found).take()
     }
 }
 
@@ -151,7 +151,7 @@ fn seek(shared: &Shared, options: &Options, started: &Started, tell: fn()) {
         };
         let answer = |settings, files, more| {
             if !shared.stale() {
-                *shared.found.lock().unwrap_or_else(PoisonError::into_inner) = Some(Found { typed: typed.clone(), settings, files, more });
+                *lumbak_core::held(&shared.found) = Some(Found { typed: typed.clone(), settings, files, more });
                 tell();
             }
         };

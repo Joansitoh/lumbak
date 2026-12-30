@@ -7,6 +7,7 @@
 //!
 //! **What is asked opens the user's accounts**, so a run that is tried (`--trial`, any `--fake-…`) never asks: its numbers
 //! are made up, and so are its sign-ins and its keys. And nothing here writes an account, a key or an answer anywhere.
+use lumbak_core::held;
 use crate::bar::{self, Bar, Sheet};
 use lumbak_compose::{Level, PAINTS, Painter, Result};
 use lumbak_core::ai::{Account, Ai, Fail, Limit, MONTH, SESSION, Unit, Usage, WEEK, tail};
@@ -16,7 +17,7 @@ use lumbak_platform::claude::{Ended, Program, Stop};
 use lumbak_platform::{awake, vault};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP};
@@ -59,11 +60,6 @@ static REAL: AtomicBool = AtomicBool::new(false);
 pub struct Known {
     pub account: Account,
     pub fail: Option<Fail>,
-}
-
-/// (Whoever had it and panicked left it whole: each change here is one.)
-fn held<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Not a run that is tried: what there is on this PC may be looked at.
@@ -819,7 +815,7 @@ fn pretend(tell: fn(usize)) {
 
 /// For a test that goes by what is known, which is everybody's: nobody else's while it is kept, and nothing at first.
 #[cfg(test)]
-pub fn alone() -> MutexGuard<'static, ()> {
+pub fn alone() -> std::sync::MutexGuard<'static, ()> {
     static ALONE: Mutex<()> = Mutex::new(());
     let alone = held(&ALONE);
     held(&KNOWN).clear();

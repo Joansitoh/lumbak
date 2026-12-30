@@ -785,6 +785,16 @@ fn middle(lay: &Lay, bar: &Bar) -> Shape {
     Shape { x: ((w - lay.w) / 2.0).round(), y: ((h - lay.h) / 2.0).round(), w: lay.w, h: lay.h, r: 0.0 }
 }
 
+/// A timer set for `ms` from now, in place of what it had; 0, none.
+fn ring(timer: &mut usize, ms: u32) {
+    unsafe {
+        if *timer != 0 {
+            _ = KillTimer(None, *timer);
+        }
+        *timer = if ms == 0 { 0 } else { SetTimer(None, 0, ms, None) };
+    }
+}
+
 pub struct Switcher {
     used: Used,
     open: Option<Open>,
@@ -968,12 +978,7 @@ impl Switcher {
     }
 
     fn wait(&mut self, ms: u32) {
-        unsafe {
-            if self.timer != 0 {
-                _ = KillTimer(None, self.timer);
-            }
-            self.timer = if ms == 0 { 0 } else { SetTimer(None, 0, ms, None) };
-        }
+        ring(&mut self.timer, ms);
     }
 
     /// Its timer rang: it shows, or it looks whether Alt is still down.

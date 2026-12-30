@@ -59,7 +59,7 @@ pub fn begin() {
 
 /// The loop's part of a step.
 pub fn play(n: usize, chosen: &mut Settings, bars: &mut [Bar], painter: &Painter, start: &mut Start, mind: &mut Mind, (heard, tuned): (Option<status::Sound>, &Tuned)) -> Result<()> {
-    let before = *BEFORE.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(chosen.clock_in_status);
+    let before = *lumbak_core::held(&BEFORE).get_or_insert(chosen.clock_in_status);
     if n == 0 {
         bars.iter_mut().for_each(|bar| bar.slower(slow()));
     }

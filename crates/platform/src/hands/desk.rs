@@ -83,13 +83,7 @@ pub(super) fn bring(target: &Target, live: &dyn Fn() -> bool) -> Res<()> {
 
 /// The windows there are for which that holds, front-most first.
 pub(super) fn each(holds: impl Fn(HWND) -> bool) -> Vec<isize> {
-    unsafe extern "system" fn one(h: HWND, out: LPARAM) -> BOOL {
-        unsafe { &mut *(out.0 as *mut Vec<HWND>) }.push(h);
-        true.into()
-    }
-    let mut all: Vec<HWND> = Vec::new();
-    unsafe { _ = EnumWindows(Some(one), LPARAM(&raw mut all as isize)) };
-    all.into_iter().filter(|h| holds(*h)).map(|h| h.0 as isize).collect()
+    wins::every().into_iter().filter(|h| holds(*h)).map(|h| h.0 as isize).collect()
 }
 
 fn apps() -> Vec<isize> { each(|h| wins::is_app_window(h) && !wins::ours(h.0 as isize)) }

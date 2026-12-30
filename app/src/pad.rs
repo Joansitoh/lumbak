@@ -2,7 +2,7 @@
 //! time. What was copied is the user's: it is never said, and in a trial it isn't read.
 use crate::{WM_PAD, only_said, post};
 use lumbak_platform::clipboard;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 /// What a worker has to say; `WM_PAD` says that there is something. (With no `Debug`: it is the user's.)
 pub enum Said {
@@ -14,13 +14,13 @@ pub enum Said {
 static SAID: Mutex<Vec<Said>> = Mutex::new(Vec::new());
 
 fn tell(said: Said) {
-    SAID.lock().unwrap_or_else(PoisonError::into_inner).push(said);
+    lumbak_core::held(&SAID).push(said);
     post(WM_PAD);
 }
 
 /// What there is since the last time.
 pub fn said() -> Vec<Said> {
-    std::mem::take(&mut *SAID.lock().unwrap_or_else(PoisonError::into_inner))
+    std::mem::take(&mut *lumbak_core::held(&SAID))
 }
 
 pub fn copy(text: String) {

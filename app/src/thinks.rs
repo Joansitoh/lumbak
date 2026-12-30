@@ -9,7 +9,7 @@ use lumbak_platform::brain::{self, Brain, Trouble, Word};
 use lumbak_platform::here::{self, State};
 use lumbak_platform::{outputs, vault};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 /// What something is asked by, and called.
 type Named = (String, String);
@@ -30,12 +30,12 @@ static HEARD_BY: Mutex<(Option<Ears>, bool)> = Mutex::new((None, false));
 /// that were told.
 static THERE: Mutex<(Option<Vec<&'static str>>, bool)> = Mutex::new((None, false));
 
-fn found() -> MutexGuard<'static, Option<Found>> { FOUND.lock().unwrap_or_else(PoisonError::into_inner) }
-fn heard_by() -> MutexGuard<'static, (Option<Ears>, bool)> { HEARD_BY.lock().unwrap_or_else(PoisonError::into_inner) }
+fn found() -> MutexGuard<'static, Option<Found>> { lumbak_core::held(&FOUND) }
+fn heard_by() -> MutexGuard<'static, (Option<Ears>, bool)> { lumbak_core::held(&HEARD_BY) }
 
 /// (Where nobody is asked every program is there, and no key but those that are given.)
 fn there() -> MutexGuard<'static, (Option<Vec<&'static str>>, bool)> {
-    let mut there = THERE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut there = lumbak_core::held(&THERE);
     if !crate::ai::real() { there.0.get_or_insert_with(|| MAKERS.iter().filter(|m| m.program()).map(|m| m.id).collect()); }
     there
 }

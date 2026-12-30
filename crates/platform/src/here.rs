@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tinyasr::{Event, Files, Models, Options, Session, Word};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -37,7 +37,7 @@ static TURN: AtomicU32 = AtomicU32::new(0);
 pub fn keep_in(data: &Path) { _ = DATA.set(data.into()); }
 
 fn folder() -> Option<PathBuf> { DATA.get().map(|data| here::folder(data)) }
-fn coming() -> MutexGuard<'static, Option<State>> { COMING.lock().unwrap_or_else(PoisonError::into_inner) }
+fn coming() -> MutexGuard<'static, Option<State>> { lumbak_core::held(&COMING) }
 
 pub fn state() -> State {
     if let Some(state) = *coming() { return state }

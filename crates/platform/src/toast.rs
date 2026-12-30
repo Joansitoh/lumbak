@@ -14,23 +14,23 @@
 // ponytail: its pictures are left out (they would have to be read, scaled and kept for each card). v1 reads the local
 // ones: bring that if the panel is to have them.
 
+use crate::sqlite::{READ_ONLY, ROW, sqlite};
 use crate::{icons, programs};
 use lumbak_core::toast::{Element, Extra, Go, read};
 use std::collections::HashMap;
-use std::ffi::{CString, c_char, c_int, c_void};
+use std::ffi::CString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex};
 use windows::Data::Xml::Dom::{XmlDocument, XmlElement};
 use windows::Foundation::Uri;
 use windows::System::Launcher;
 use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_AppUserModel_ToastActivatorCLSID};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, CoAllowSetForegroundWindow, CoCreateInstance, IPersistFile, STGM_READ};
-use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
 use windows::Win32::System::Registry::{HKEY_CLASSES_ROOT, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::UI::Notifications::{INotificationActivationCallback, NOTIFICATION_USER_INPUT_DATA};
 use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::UI::Shell::ShellLink;
-use windows::core::{GUID, HSTRING, Interface, PCWSTR, Result, s, w};
+use windows::core::{GUID, HSTRING, Interface, PCWSTR, Result, w};
 
 /// The longest toast that is read, in bytes. (Windows takes some 5 KB from an app.)
 const LONG: usize = 64 << 10;
@@ -39,7 +39,7 @@ const LONG: usize = 64 << 10;
 /// among those asked for. Blocks (files, and the first time every shortcut in Start): on a worker thread.
 pub fn extras(held: &[(u32, &str)]) -> HashMap<u32, Arc<Extra>> {
     static KEPT: Mutex<Option<HashMap<u32, Arc<Extra>>>> = Mutex::new(None);
-    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = lumbak_core::held(&KEPT);
     let kept = kept.get_or_insert_default();
     kept.retain(|id, _| held.iter().any(|h| h.0 == *id));
     let new: Vec<&(u32, &str)> = held.iter().filter(|h| !kept.contains_key(&h.0)).collect();
@@ -85,7 +85,7 @@ fn activator(app: &str) -> Option<GUID> {
     if app.is_empty() {
         return None;
     }
-    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut known = lumbak_core::held(&KNOWN);
     let known = known.get_or_insert_default();
     if let Some(class) = known.get(app) {
         return Some(*class);
@@ -123,7 +123,7 @@ fn in_manifest(xml: &str, app: &str) -> Option<GUID> {
 /// A desktop app's, on its shortcut in Start. They are all read at once, and again when something in Start changed.
 fn on_a_shortcut(app: &str) -> Option<GUID> {
     static READ: Mutex<Option<(u64, HashMap<String, GUID>)>> = Mutex::new(None);
-    let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut read = lumbak_core::held(&READ);
     let now = programs::stamp();
     if read.as_ref().is_none_or(|(then, _)| *then != now) {
         *read = Some((now, programs::shortcuts().iter().filter_map(|link| written_on(link)).collect()));
@@ -183,52 +183,8 @@ fn database() -> Option<PathBuf> {
     file.is_file().then_some(file)
 }
 
-/// What is used of SQLite.
-struct Sqlite {
-    open: unsafe extern "system" fn(file: *const c_char, db: *mut *mut c_void, flags: c_int, vfs: *const c_char) -> c_int,
-    timeout: unsafe extern "system" fn(db: *mut c_void, ms: c_int) -> c_int,
-    prepare: unsafe extern "system" fn(db: *mut c_void, sql: *const c_char, bytes: c_int, query: *mut *mut c_void, rest: *mut *const c_char) -> c_int,
-    bind: unsafe extern "system" fn(query: *mut c_void, at: c_int, value: i64) -> c_int,
-    step: unsafe extern "system" fn(query: *mut c_void) -> c_int,
-    reset: unsafe extern "system" fn(query: *mut c_void) -> c_int,
-    blob: unsafe extern "system" fn(query: *mut c_void, column: c_int) -> *const c_void,
-    bytes: unsafe extern "system" fn(query: *mut c_void, column: c_int) -> c_int,
-    finalize: unsafe extern "system" fn(query: *mut c_void) -> c_int,
-    close: unsafe extern "system" fn(db: *mut c_void) -> c_int,
-}
-
-/// Windows' own, from System32 and nowhere else. None: this Windows hasn't it.
-#[expect(clippy::missing_transmute_annotations, reason = "each goes to the type of its field")]
-fn sqlite() -> Option<&'static Sqlite> {
-    static LOADED: OnceLock<Option<Sqlite>> = OnceLock::new();
-    LOADED
-        .get_or_init(|| unsafe {
-            let library = LoadLibraryExW(w!("winsqlite3.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-            macro_rules! function {
-                ($name:literal) => {
-                    std::mem::transmute(GetProcAddress(library, s!($name))?)
-                };
-            }
-            Some(Sqlite {
-                open: function!("sqlite3_open_v2"),
-                timeout: function!("sqlite3_busy_timeout"),
-                prepare: function!("sqlite3_prepare_v2"),
-                bind: function!("sqlite3_bind_int64"),
-                step: function!("sqlite3_step"),
-                reset: function!("sqlite3_reset"),
-                blob: function!("sqlite3_column_blob"),
-                bytes: function!("sqlite3_column_bytes"),
-                finalize: function!("sqlite3_finalize"),
-                close: function!("sqlite3_close"),
-            })
-        })
-        .as_ref()
-}
-
 /// The XML of those toasts that the database has. Nothing, if it isn't as it was when this was written.
 fn payloads(file: &Path, ids: &[u32]) -> Vec<(u32, String)> {
-    const READ_ONLY: c_int = 1;
-    const ROW: c_int = 100;
     let mut found = Vec::new();
     let (Some(sql), Some(file)) = (sqlite(), file.to_str().and_then(|f| CString::new(f).ok())) else { return found };
     unsafe {
@@ -259,6 +215,9 @@ fn payloads(file: &Path, ids: &[u32]) -> Vec<(u32, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::{c_char, c_int, c_void};
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+    use windows::core::{s, w};
     use lumbak_core::toast::Button;
 
     const CLASS: GUID = GUID::from_u128(0xbebd6a5e_1b14_4a57_a195_c772d28b6d15);

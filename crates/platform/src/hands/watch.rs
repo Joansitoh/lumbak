@@ -1,7 +1,7 @@
 //! The person's own hands on the mouse and the keyboard.
 use super::*;
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{HANDLE, LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::*;
@@ -41,7 +41,7 @@ impl Watch {
                 while GetMessageW(&mut m, None, 0, 0).0 > 0 {
                     if m.message == WM_INPUT && let Some(raw) = read(HRAWINPUT(m.lParam.0 as _)) {
                         let what = feels(raw).filter(|what| *what == Felt::Escape || !ours(raw));
-                        let mut held = own.lock().unwrap_or_else(PoisonError::into_inner);
+                        let mut held = lumbak_core::held(&own);
                         held.touched |= what.is_some();
                         if let Some(what) = what.filter(|what| *what == Felt::Escape || held.ticket.is_some()) {
                             // (Told before it is revoked, so that it is known for what it is.)
@@ -61,10 +61,10 @@ impl Watch {
     }
 
     /// That one is revoked at the first touch; none, and nothing is.
-    pub fn hold(&self, ticket: Option<Ticket>) { self.held.lock().unwrap_or_else(PoisonError::into_inner).ticket = ticket; }
+    pub fn hold(&self, ticket: Option<Ticket>) { lumbak_core::held(&self.held).ticket = ticket; }
 
     /// The person has pressed a key or a button of theirs since this was last asked, in a window that isn't ours.
-    pub fn touched(&self) -> bool { std::mem::take(&mut self.held.lock().unwrap_or_else(PoisonError::into_inner).touched) }
+    pub fn touched(&self) -> bool { std::mem::take(&mut lumbak_core::held(&self.held).touched) }
 
     pub fn felt(&self) -> Option<Felt> { self.felt.try_recv().ok() }
 }

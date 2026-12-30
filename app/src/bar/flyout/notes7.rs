@@ -1,6 +1,7 @@
 //! What Windows 7's flag opens (docs/WINDOWS7.md, section 3): the list of `notes.rs` on a white sheet in a frame of glass.
 //! Here is what is over it, how many there are and the way to be rid of them; and the band at its foot, with the way to
 //! Windows' own settings for them.
+use lumbak_compose::rgb;
 use super::frame7::{self, BAND, Foot, Hover, INSIDE, LINE, LINK, WORDS};
 use super::notes::{Below, Page, SEVEN, SIDE};
 use super::*;
@@ -8,15 +9,11 @@ use lumbak_compose::{Coat, DOWN};
 use lumbak_core::settings::Settings;
 use std::any::Any;
 
-const fn ink(rgb: u32) -> Color {
-    Color { A: 255, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
-}
-
 /// The blue of a title, and of the line around a box that is typed in.
-pub const TITLE: Color = ink(0x003399);
-pub const TYPED: Color = ink(0x3C7FB1);
+pub const TITLE: Color = rgb(0x003399);
+pub const TYPED: Color = rgb(0x3C7FB1);
 /// A button of a notification under the pointer.
-pub const PRESS: Coat = Coat { ramp: &[(0.0, ink(0xEAF6FD)), (0.48, ink(0xD9F0FC)), (0.481, ink(0xBEE6FD)), (1.0, ink(0xA7D9F5))], to: DOWN, line: TYPED, inner: Color { A: 0, ..WHITE }, page: None };
+pub const PRESS: Coat = Coat { ramp: &[(0.0, rgb(0xEAF6FD)), (0.48, rgb(0xD9F0FC)), (0.481, rgb(0xBEE6FD)), (1.0, rgb(0xA7D9F5))], to: DOWN, line: TYPED, inner: Color { A: 0, ..WHITE }, page: None };
 /// How big the title is, its middle, and the line under it: from there the list has a little air.
 const SAYS: f32 = 16.0;
 const MIDDLE: f32 = 32.0;

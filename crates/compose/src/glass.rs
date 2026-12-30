@@ -31,6 +31,11 @@ impl Shape {
     pub(crate) fn numbers(&self) -> [(&'static str, f32); 5] {
         [("x", self.x), ("y", self.y), ("w", self.w), ("h", self.h), ("r", self.r)]
     }
+
+    /// Whether that point is in it, its corners as if they were square.
+    pub fn has(&self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
 }
 
 /// What a glass is made of.

@@ -122,7 +122,7 @@ impl Picker {
     }
 
     pub fn holds(&self, x: f32, y: f32) -> bool {
-        within(self.at, x, y)
+        self.at.has(x, y)
     }
 
     /// What of it a press there takes.
@@ -131,10 +131,10 @@ impl Picker {
         // (The strip is thin, and its ring stands out of it: near it is on it.)
         let near = (7.0 * self.scale).round();
         let around = |s: Shape, near: f32| Shape { x: s.x - near, y: s.y - near, w: s.w + 2.0 * near, h: s.h + 2.0 * near, ..s };
-        if within(around(strip, near), x, y) {
+        if around(strip, near).has(x, y) {
             Some(Track::Hues)
         } else {
-            within(around(square, near), x, y).then_some(Track::Shades)
+            around(square, near).has(x, y).then_some(Track::Shades)
         }
     }
 
@@ -202,10 +202,6 @@ fn colour([r, g, b]: Rgb) -> Color {
 pub(super) fn ground(dc: &Context, at: Shape, line: f32) -> Result<()> {
     fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 255, R: 78, G: 81, B: 92 })?;
     fill(dc, Shape { x: line, y: line, w: at.w - 2.0 * line, h: at.h - 2.0 * line, r: at.r - line }, CARD)
-}
-
-pub(super) fn within(s: Shape, x: f32, y: f32) -> bool {
-    x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h
 }
 
 /// The point so far across and down.

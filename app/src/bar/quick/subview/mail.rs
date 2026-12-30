@@ -19,7 +19,7 @@ use lumbak_core::mail::told::{Day, day, hue, letter, short};
 use lumbak_core::mail::{Change, Fail, Mailbox, Provider, Secret, Which, oauth};
 use lumbak_core::month::Date;
 use lumbak_platform::hello::{Click, Refused};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::core::w;
 
@@ -709,7 +709,7 @@ static PASTED: Mutex<Option<(Slot, Secret)>> = Mutex::new(None);
 
 /// It came: into its line, if that is still the one being written. (A password must not end where letters are seen.)
 pub fn pasted(bars: &mut [Bar]) {
-    let Some((slot, text)) = PASTED.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
+    let Some((slot, text)) = lumbak_core::held(&PASTED).take() else { return };
     let form = bars.iter_mut().filter(|bar| bar.mail_writes()).find_map(|bar| bar.quick.mail.form.as_mut()).filter(|form| form.on == slot);
     if let Some(line) = form.and_then(Form::line) {
         line.paste(text.text());
@@ -817,7 +817,7 @@ impl Bar {
         let Some(slot) = self.quick.mail.form.as_ref().map(|form| form.on) else { return };
         std::thread::spawn(move || {
             let text = if made_up { Some(if slot == Slot::Address { "vera@gmail.com" } else { "abcd efgh ijkl mnop" }.to_string()) } else { lumbak_platform::clipboard::text(LONG) };
-            *PASTED.lock().unwrap_or_else(PoisonError::into_inner) = text.map(|text| (slot, Secret::new(text)));
+            *lumbak_core::held(&PASTED) = text.map(|text| (slot, Secret::new(text)));
             crate::post(crate::WM_MAIL);
         });
     }

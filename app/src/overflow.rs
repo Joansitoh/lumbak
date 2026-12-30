@@ -19,7 +19,7 @@ use lumbak_core::ai::Ai;
 use lumbak_core::settings::{Load, LoadDisks, Overflow, Settings, Widget};
 use lumbak_platform::{brightness, outputs, radios};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, PostThreadMessageW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP};
@@ -160,7 +160,7 @@ fn run(flat: bool) -> &'static [(&'static str, Does, u32, u64)] {
 /// What the system says, made up: the sound's volume; and, for the panels, where it can go and the rest.
 fn hear(volume: f32) {
     let sound = status::Sound { volume, muted: false };
-    *SYSTEM.lock().unwrap_or_else(PoisonError::into_inner) = (format!("\u{E701}{}\u{E83F}", status::sound_glyph(&sound)), Some(sound), "Made-up network".into());
+    *lumbak_core::held(&SYSTEM) = (format!("\u{E701}{}\u{E83F}", status::sound_glyph(&sound)), Some(sound), "Made-up network".into());
     post(WM_STATUS_READ);
 }
 
@@ -168,7 +168,7 @@ fn tuned() {
     let outputs = ["Speakers (Made up)", "Headphones (Made up)"].into_iter().enumerate().map(|(n, name)| outputs::Output { id: n.to_string(), name: name.into(), is_default: n == 0 }).collect();
     let screens = vec![brightness::Screen { id: "0".into(), name: "Made-up screen".into(), internal: false, percent: Some(70) }];
     let radios = radios::Radios { wifi: Some(radios::State::On), bluetooth: Some(radios::State::Off) };
-    *TUNED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Tuned { outputs, screens, radios, devices: Vec::new(), quiet: Some(false), dark: Some(true), mode: None, awake: false, read: true });
+    *lumbak_core::held(&TUNED) = Some(Tuned { outputs, screens, radios, devices: Vec::new(), quiet: Some(false), dark: Some(true), mode: None, awake: false, read: true });
     post(WM_QUICK_READ);
 }
 
@@ -196,9 +196,9 @@ pub fn begin(chosen: &mut Settings, side: bool) {
         if side {
             hear(0.30);
             tuned();
-            *NOTES.lock().unwrap_or_else(PoisonError::into_inner) = Some(Vec::new());
+            *lumbak_core::held(&NOTES) = Some(Vec::new());
             post(WM_NOTES_READ);
-            *OURS.lock().unwrap_or_else(PoisonError::into_inner) = [1, 2].map(|n| fake_windows::window(n).0 as isize).to_vec();
+            *lumbak_core::held(&OURS) = [1, 2].map(|n| fake_windows::window(n).0 as isize).to_vec();
         }
         nap(2000); // the widgets have come
         let from = Instant::now();
@@ -265,7 +265,7 @@ pub fn step(n: usize, chosen: &mut Settings, bars: &[Bar]) -> bool {
         Does::Loud(volume) => hear(*volume),
         Does::Note => {
             let note = notes::Note { id: 1, app: r"C:\Windows\explorer.exe".into(), app_name: "Explorer".into(), title: "A made-up notification".into(), text: "Nothing of the user's".into(), when: std::time::SystemTime::now(), extra: Default::default() };
-            *NOTES.lock().unwrap_or_else(PoisonError::into_inner) = Some(vec![note]);
+            *lumbak_core::held(&NOTES) = Some(vec![note]);
             post(WM_NOTES_READ);
         }
     }
@@ -285,7 +285,7 @@ fn point(bar: &Bar, on: Hit, does: &[(u32, usize)]) {
 pub fn fill(apps: &mut Apps) {
     let Some((many, front)) = *APPS.lock().unwrap_or_else(|e| e.into_inner()) else { return };
     let real = ["notepad", "mspaint", "charmap", "mstsc", "taskmgr", "perfmon", "cleanmgr", "dfrgui", "msinfo32", "write", "odbcad32", "magnify", "narrator", "osk", "SndVol", "cmd", "control", "eventvwr", "mmc", "wscript"];
-    let ours = OURS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let ours = lumbak_core::held(&OURS).clone();
     let button = |n: usize| {
         let app = real.get(n).map_or(format!(r"C:\Made up\{}{n}.exe", (b'A' + (n % 26) as u8) as char), |name| format!(r"C:\Windows\System32\{name}.exe"));
         let window = |hwnd: isize| wins::Win { hwnd, title: format!("Made-up window {n}"), app: app.clone(), minimized: false };

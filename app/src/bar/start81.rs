@@ -148,10 +148,6 @@ fn lettered<'a>(px: impl Fn(f32) -> f32, names: impl Iterator<Item = &'a str>, r
     (all.into_iter().map(place).collect(), 2.0 * left + px(COLUMN) * columns as f32)
 }
 
-fn within(at: Shape, x: f32, y: f32) -> bool {
-    x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h
-}
-
 // ---- What is on it
 
 /// The tiles, the apps or what was found: a strip behind a window.
@@ -210,7 +206,7 @@ impl Strip {
 
     fn under(&self, x: f32, y: f32) -> Option<usize> {
         let (left, down) = (x - self.at.x + self.roll.to(), y - self.at.y);
-        self.places.iter().position(|p| p.can_be_chosen() && within(p.at, left, down)).filter(|_| within(self.at, x, y))
+        self.places.iter().position(|p| p.can_be_chosen() && p.at.has(left, down)).filter(|_| self.at.has(x, y))
     }
 
     fn first(&self) -> Option<usize> {
@@ -305,12 +301,12 @@ impl Eight {
     fn pick(&self, x: f32, y: f32) -> Option<Spot> {
         if let Some(ways) = &self.ways {
             let row = |i: usize| Shape { x: ways.at.x, y: ways.at.y + self.px(ENDS) + self.px(WAY) * i as f32, w: ways.at.w, h: self.px(WAY), r: 0.0 };
-            return if within(ways.at, x, y) { (0..3).find(|i| within(row(*i), x, y)).map(Spot::Way) } else { Some(Spot::Shut) };
+            return if ways.at.has(x, y) { (0..3).find(|i| row(*i).has(x, y)).map(Spot::Way) } else { Some(Spot::Shut) };
         }
         if self.seeks {
             return if x >= self.at.w - self.px(PANE) { self.found.under(x, y).map(Spot::Found) } else { Some(Spot::Shut) };
         }
-        if let Some(i) = (0..DOORS).find(|i| within(self.doors[*i], x, y)) {
+        if let Some(i) = (0..DOORS).find(|i| self.doors[*i].has(x, y)) {
             return Some(Spot::Door(i));
         }
         if self.below { self.apps.under(x, y).map(Spot::App) } else { self.pins.under(x, y).map(Spot::Tile) }
@@ -496,7 +492,7 @@ impl Bar {
 
     /// What of it is at that point of the screen's window.
     pub(in crate::bar) fn hit_eight(&self, x: f32, y: f32) -> Option<Hit> {
-        let eight = self.eight.as_ref().filter(|eight| within(eight.at, x, y) && !self.over_start((x, y)))?;
+        let eight = self.eight.as_ref().filter(|eight| eight.at.has(x, y) && !self.over_start((x, y)))?;
         Some(Hit::Found(eight.pick(x - eight.at.x, y - eight.at.y).map(Pick::Eight)))
     }
 
@@ -1054,7 +1050,7 @@ impl Bar {
         let Some(mut eight) = self.eight.take_if(|eight| eight.near != at) else { return Ok(()) };
         grid::points(if corner { grid::Pointer::Corner } else { grid::Pointer::Usual });
         eight.near = at;
-        let over = at.filter(|(x, y)| within(eight.at, *x, *y) && !self.over_start((*x, *y))).and_then(|(x, y)| eight.pick(x - eight.at.x, y - eight.at.y)).filter(|spot| *spot != Spot::Shut);
+        let over = at.filter(|(x, y)| eight.at.has(*x, *y) && !self.over_start((*x, *y))).and_then(|(x, y)| eight.pick(x - eight.at.x, y - eight.at.y)).filter(|spot| *spot != Spot::Shut);
         if over.is_some() {
             self.eight_choose(&mut eight, over, false)?;
         } else if !eight.keyed {

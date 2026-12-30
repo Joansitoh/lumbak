@@ -91,3 +91,8 @@ pub mod usual;
 pub mod vault;
 pub mod waves;
 pub mod wins;
+
+/// What that holds, once it is our turn. A panic elsewhere doesn't keep it for good: each change is whole, so what is there is right.
+pub fn held<T>(what: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}

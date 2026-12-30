@@ -538,7 +538,7 @@ impl Body {
     fn under(&self, (x, y): (f32, f32)) -> Option<(usize, usize)> {
         self.leaves.iter().enumerate().find_map(|(n, leaf)| {
             let at = part_at(n, self.scale, self.size);
-            leaf.spots.iter().position(|(spot, _)| inside(spot, x - at.x, y - at.y)).map(|i| (n, i))
+            leaf.spots.iter().position(|(spot, _)| spot.has(x - at.x, y - at.y)).map(|i| (n, i))
         })
     }
 
@@ -939,7 +939,7 @@ mod tests {
                     assert!(crate::lang::fits(what, w, room.min(at.w - x)) && *x >= 0.0 && *y >= 0.0 && y + h <= at.h, "{language:?}: {what}");
                 }
                 for (spot, _) in &plan.spots {
-                    let inside: f32 = plan.words.iter().filter(|w| super::inside(spot, w.2, w.3)).map(|w| w.2 + texts[w.0 as usize].measure(&w.1).unwrap().0).fold(0.0, f32::max);
+                    let inside: f32 = plan.words.iter().filter(|w| spot.has(w.2, w.3)).map(|w| w.2 + texts[w.0 as usize].measure(&w.1).unwrap().0).fold(0.0, f32::max);
                     assert!(inside <= spot.x + spot.w, "{language:?}: wider than what is clicked");
                 }
             }

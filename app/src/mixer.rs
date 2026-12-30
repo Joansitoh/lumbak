@@ -7,7 +7,7 @@ use lumbak_core::sounds::Sound;
 use lumbak_platform::outputs::Output;
 use lumbak_platform::sessions::{App, Follow};
 use lumbak_platform::wins;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// How big an app's icon is there, px at 100 %.
 pub const ICON: f32 = 16.0;
@@ -32,7 +32,7 @@ struct Mixer {
 static MIXER: Mutex<Mixer> = Mutex::new(Mixer { open: false, follow: None, output: None, playing: None });
 
 fn mixer() -> MutexGuard<'static, Mixer> {
-    MIXER.lock().unwrap_or_else(PoisonError::into_inner)
+    lumbak_core::held(&MIXER)
 }
 
 /// The end of each turn of the loop: whatever opens the mixer or puts it away has nobody to tell.

@@ -20,6 +20,7 @@ mod wire;
 pub use act::{Button, Hover, click, dismiss_menu, hover, menu_open};
 pub use promoted::promoted;
 
+use lumbak_core::held;
 use crate::calls;
 use crate::icons::Icon;
 use crate::taskbar::explorer_tray;
@@ -27,7 +28,7 @@ use crate::wins;
 use lumbak_core::talk::{Says, says};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -132,28 +133,24 @@ pub struct Item {
 
 static ICONS: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// The icons, in the order they came, with their pictures `px` pixels on the longer side; smaller when the program
 /// gave a smaller one (never scaled up). Those without a picture are left out.
 ///
 /// Nothing tells when a program dies without taking its icon out: this drops them, so call it too when a window
 /// closes or the pointer comes over the icons.
 pub fn items(px: u32) -> Vec<Item> {
-    list(&mut lock(&ICONS), px)
+    list(&mut held(&ICONS), px)
 }
 
 /// What Discord says there of the user: that of the apps that are `whose`. (It may have more than one icon, and an old one that says nothing new: the one that says
 /// the most.) None: it says nothing, or we don't have the tray.
 pub fn talks(whose: impl Fn(&str) -> bool) -> Option<Says> {
-    lock(&ICONS).iter().filter(|i| i.gone.is_none() && whose(&i.app)).filter_map(|i| says(&i.icon.as_ref()?.bgra)).max()
+    held(&ICONS).iter().filter(|i| i.gone.is_none() && whose(&i.app)).filter_map(|i| says(&i.icon.as_ref()?.bgra)).max()
 }
 
 /// Whether Discord says there that something waits to be read. None: it is in a call, or isn't there.
 pub(crate) fn unread() -> Option<bool> {
-    lock(&ICONS).iter().filter(|i| i.gone.is_none() && lumbak_core::talk::mutes_itself(&i.app)).filter_map(|i| lumbak_core::talk::unread(&i.icon.as_ref()?.bgra)).max()
+    held(&ICONS).iter().filter(|i| i.gone.is_none() && lumbak_core::talk::mutes_itself(&i.app)).filter_map(|i| lumbak_core::talk::unread(&i.icon.as_ref()?.bgra)).max()
 }
 
 /// Windows' own sound, network and battery, which Explorer adds like any other program: the bar has its own of each.
@@ -331,11 +328,11 @@ fn close_msg() -> u32 {
 
 /// We broadcast TaskbarCreated less than `d` ago: one arriving now is most likely our own.
 fn broadcast_within(d: Duration) -> bool {
-    lock(&BROADCAST).is_some_and(|t| t.elapsed() < d)
+    held(&BROADCAST).is_some_and(|t| t.elapsed() < d)
 }
 
 fn tell() {
-    let f = *lock(&CHANGED);
+    let f = *held(&CHANGED);
     if let Some(f) = f {
         f();
     }
@@ -356,9 +353,9 @@ pub fn start(state_dir: &Path, changed: fn()) -> bool {
     if OURS.load(Relaxed) != 0 {
         return true;
     }
-    *lock(&CHANGED) = Some(changed);
-    lock(&ICONS).extend(kept::read(state_dir, crate::taskbar::falls() > 0));
-    *lock(&KEEP) = Some(state_dir.into());
+    *held(&CHANGED) = Some(changed);
+    held(&ICONS).extend(kept::read(state_dir, crate::taskbar::falls() > 0));
+    *held(&KEEP) = Some(state_dir.into());
     let (tx, rx) = std::sync::mpsc::channel::<isize>();
     _ = std::thread::Builder::new().name("tray".into()).spawn(move || unsafe {
         let Some((h, hook)) = create() else { return };
@@ -441,7 +438,7 @@ pub fn bypass(f: &mut dyn FnMut()) {
     if h.is_invalid() {
         return f();
     }
-    let _away = lock(&AWAY); // `raise` leaves it where it is
+    let _away = held(&AWAY); // `raise` leaves it where it is
     let put = |after| _ = unsafe { SetWindowPos(h, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
     put(HWND_NOTOPMOST);
     put(HWND_BOTTOM);
@@ -511,8 +508,8 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         }
         WM_TIMER if wp.0 == KEEP_TIMER => {
             _ = unsafe { KillTimer(Some(h), KEEP_TIMER) };
-            if let Some(dir) = &*lock(&KEEP) {
-                kept::write(dir, &lock(&ICONS));
+            if let Some(dir) = &*held(&KEEP) {
+                kept::write(dir, &held(&ICONS));
             }
         }
         // (From a program that closes all it finds. Windows would destroy it, and every icon be gone.)
@@ -566,7 +563,7 @@ unsafe fn copydata(h: HWND, wp: WPARAM, lp: LPARAM) -> isize {
     // with where its own hidden taskbar has the icon, far from the bar: answer with where the bar showed it.
     if cds.dwData == 3
         && let Some(ask) = AskRect::parse(bytes)
-        && let Some(r) = lock(&ICONS).iter().find(|i| i.is(ask.guid, ask.hwnd, ask.uid)).and_then(|i| i.rect)
+        && let Some(r) = held(&ICONS).iter().find(|i| i.is(ask.guid, ask.hwnd, ask.uid)).and_then(|i| i.rect)
     {
         return rect_answer(ask.message, r);
     }
@@ -577,7 +574,7 @@ unsafe fn copydata(h: HWND, wp: WPARAM, lp: LPARAM) -> isize {
         && let Some(n) = Notify::parse(bytes)
     {
         let asked = broadcast_within(GRACE);
-        let (applied, changed) = update(&mut lock(&ICONS), asked, &n);
+        let (applied, changed) = update(&mut held(&ICONS), asked, &n);
         if changed {
             tell();
         }

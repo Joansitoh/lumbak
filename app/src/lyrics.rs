@@ -5,7 +5,7 @@ use crate::{WM_LYRICS, fake_player, only_said, post};
 use lumbak_core::lyrics::{self, Lyrics, Song};
 use lumbak_platform::http::{self, Fail};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 /// The folder they are kept in.
@@ -45,7 +45,7 @@ struct Desk {
 static DESK: Mutex<Desk> = Mutex::new(Desk { song: None, said: Said::Looking, asking: false });
 
 fn desk() -> MutexGuard<'static, Desk> {
-    DESK.lock().unwrap_or_else(PoisonError::into_inner)
+    lumbak_core::held(&DESK)
 }
 
 /// Those of `song`: as they are known now. If it is another than the last one, somebody goes to ask, and says so with

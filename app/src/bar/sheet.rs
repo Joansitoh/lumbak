@@ -433,14 +433,14 @@ impl Plan<'_> {
     fn ink(&mut self) {
         if accent::is_light() {
             let lit = self.moving.iter().filter(|m| !m.knob && m.opacity == 1.0).map(|m| m.at);
-            self.inked.extend(lit.filter(|at| self.words.iter().any(|(_, _, x, y, _)| inside(at, *x, *y))));
+            self.inked.extend(lit.filter(|at| self.words.iter().any(|(_, _, x, y, _)| at.has(*x, *y))));
         }
     }
 
     /// The same of the boxes drawn from the `first` on, on the plate just laid.
     fn ink_over(&mut self, first: usize) {
         if let Some(lit) = self.moving.last().filter(|m| accent::is_light() && m.opacity == 1.0) {
-            self.over[first..].iter_mut().filter(|(box_, _)| inside(&lit.at, box_.x, box_.y)).for_each(|(_, tint)| *tint = accent::ink(accent::now(), accent::WORDS));
+            self.over[first..].iter_mut().filter(|(box_, _)| lit.at.has(box_.x, box_.y)).for_each(|(_, tint)| *tint = accent::ink(accent::now(), accent::WORDS));
             self.inked.push(lit.at);
         }
     }
@@ -448,7 +448,7 @@ impl Plan<'_> {
     fn paint_words(&self, dc: &Context) -> Result<()> {
         self.words.iter().try_for_each(|(pen, what, x, y, room)| {
             let pen = &self.texts[*pen as usize];
-            if self.inked.iter().any(|at| inside(at, *x, *y)) {
+            if self.inked.iter().any(|at| at.has(*x, *y)) {
                 return pen.tinted(accent::ink(accent::now(), accent::WORDS)).draw(dc, what, *x, *y, *room);
             }
             pen.draw(dc, what, *x, *y, *room)
@@ -2045,7 +2045,7 @@ impl Leaf {
     /// there. The rest is painted as it was, and isn't seen to be.
     // (One page through the other, whole, is seen as a blink of all of it: two half clear greys make a lighter one.)
     fn rewrite(&mut self, painter: &Painter, plan: &mut Plan, high: f32, gone: &mut Vec<Box<dyn Any>>) -> Result<()> {
-        let dark = |inked: &[Shape], x: f32, y: f32| inked.iter().any(|at| inside(at, x, y));
+        let dark = |inked: &[Shape], x: f32, y: f32| inked.iter().any(|at| at.has(x, y));
         let words = |all: &[Word], inked: &[Shape]| all.iter().map(|word| (word.clone(), dark(inked, word.2, word.3))).collect::<Vec<_>>();
         let (old, new) = (words(&self.words, &self.inked), words(&plan.words, &plan.inked));
         let part = |all: &[(Word, bool)], of: &[(Word, bool)], in_both: bool| all.iter().filter(|word| of.contains(word) == in_both).map(|word| word.0.clone()).collect::<Vec<_>>();
@@ -2280,21 +2280,20 @@ impl Body {
 
     /// What can be clicked at that point.
     fn at(&self, x: f32, y: f32) -> Option<Place> {
-        let within = |s: Shape, x: f32, y: f32| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
         // (A circle is small: what is around it is its own too.)
         let more = if self.mac { self.px(4.0) } else { 0.0 };
         let around = |s: Shape| Shape { x: s.x - more, y: s.y - more, w: s.w + 2.0 * more, h: s.h + 2.0 * more, r: 0.0 };
-        if let Some(n) = (0..2).find(|n| within(around(self.top(*n)), x, y)) {
+        if let Some(n) = (0..2).find(|n| around(self.top(*n)).has(x, y)) {
             return Some(Place::Top(n));
         }
-        if within(seek::place(self.scale, self.mac), x, y) {
+        if seek::place(self.scale, self.mac).has(x, y) {
             return Some(Place::Seek);
         }
         if x < self.px(SIDE) {
-            return (0..entries().len()).find(|n| within(item(*n, self.scale, self.mac), x, y)).map(Place::Side);
+            return (0..entries().len()).find(|n| item(*n, self.scale, self.mac).has(x, y)).map(Place::Side);
         }
         let (x, down) = (x - self.px(SIDE), y - self.px(HEAD));
-        (down >= 0.0).then(|| self.page.leaf.spots.iter().position(|(s, _)| within(*s, x, down + self.page.roll.to())).map(Place::Page))?
+        (down >= 0.0).then(|| self.page.leaf.spots.iter().position(|(s, _)| s.has(x, down + self.page.roll.to())).map(Place::Page))?
     }
 
     /// Around the knob of the slider at `track`. (No other knob is as big, and that one is on its track.)
@@ -3389,7 +3388,7 @@ mod tests {
         assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 5, 2, 2, 4]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
-        let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();
+        let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| lit.has(at.x, at.y))).collect();
         assert!(!mark.is_empty() && mark.iter().all(|(_, tint)| *tint == dark));
         // And a page that shows goes from one to the other, by itself.
         accent::follow(Accent::Own, true);

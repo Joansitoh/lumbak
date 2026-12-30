@@ -3,6 +3,7 @@
 //!
 //! Nobody is believed: Explorer's `ABN_FULLSCREENAPP` and Windows' own notices only say when to look.
 
+use crate::wins::every;
 use crate::flyouts;
 use crate::wins::{class, is_app_window, shown};
 use lumbak_core::hide::Monitor;
@@ -15,11 +16,11 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, EVENT_OBJECT_REORDER, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetDesktopWindow, GetForegroundWindow, GetPropW, GetWindowLongPtrW,
+    CreateWindowExW, DefWindowProcW, EVENT_OBJECT_REORDER, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetDesktopWindow, GetForegroundWindow, GetPropW, GetWindowLongPtrW,
     GetWindowRect, IsIconic, IsZoomed, RegisterClassW, RegisterShellHookWindow, RegisterWindowMessageW, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WNDCLASSW, WS_CAPTION,
     WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME,
 };
-use windows::core::{BOOL, w};
+use windows::core::w;
 
 /// Who has the monitor that `on` is (or was: it is compared with the bounds it has now, which a game
 /// may have changed). A few calls to Windows, a list of the windows at most.
@@ -35,7 +36,7 @@ pub fn monitor(on: RECT) -> Monitor {
     // monitor, or in something that is no app (a game's dialog, the shell), the order of the windows
     // says who is in front here: a video goes on hiding this bar while its user works on the other.
     let focused = Some(front).filter(|&h| !h.is_invalid() && is_app_window(h)).and_then(|h| seen(h, here, m.rcMonitor));
-    let below = || windows().into_iter().filter(|&h| shown(h)).filter_map(|h| seen(h, here, m.rcMonitor));
+    let below = || every().into_iter().filter(|&h| shown(h)).filter_map(|h| seen(h, here, m.rcMonitor));
     match taken(focused, std::iter::once_with(below).flatten()) {
         false => Monitor::Free,
         true if called(front, here) => Monitor::Called,
@@ -46,7 +47,7 @@ pub fn monitor(on: RECT) -> Monitor {
 /// Whether the window of some app is over any of `on`, whichever is over which.
 pub fn covered(on: RECT) -> bool {
     let over = |r: RECT| r.left < on.right && r.right > on.left && r.top < on.bottom && r.bottom > on.top;
-    windows().into_iter().filter(|h| is_app_window(*h) && !unsafe { IsIconic(*h) }.as_bool()).filter(|h| !matches!(class(*h).as_str(), "Progman" | "WorkerW")).any(|h| crate::wins::place(h.0 as isize).is_some_and(over))
+    every().into_iter().filter(|h| is_app_window(*h) && !unsafe { IsIconic(*h) }.as_bool()).filter(|h| !matches!(class(*h).as_str(), "Progman" | "WorkerW")).any(|h| crate::wins::place(h.0 as isize).is_some_and(over))
 }
 
 /// The window in front and where it is: while both are the same, nobody has moved it.
@@ -73,17 +74,6 @@ fn called(front: HWND, here: HMONITOR) -> bool {
 
 fn nearest(h: HWND) -> HMONITOR {
     unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) }
-}
-
-/// Every top-level window, the front-most first.
-fn windows() -> Vec<HWND> {
-    unsafe extern "system" fn each(h: HWND, out: LPARAM) -> BOOL {
-        unsafe { (*(out.0 as *mut Vec<HWND>)).push(h) };
-        true.into()
-    }
-    let mut all: Vec<HWND> = Vec::new();
-    unsafe { _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
-    all
 }
 
 /// What there is to know of window `h`, which shows. None if it isn't on monitor `here` (whose bounds

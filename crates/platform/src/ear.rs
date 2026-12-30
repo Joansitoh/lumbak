@@ -8,7 +8,7 @@ use lumbak_core::lumbi::{Action, parse, spoken::{ENGLISH, SPANISH, Spoken}};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::SeqCst};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Media::Speech::*;
@@ -51,7 +51,7 @@ pub fn talking() -> bool { TALKING.load(SeqCst) }
 
 /// Windows has other sound devices than before, or another default. From any thread, and it waits for nothing.
 pub(crate) fn again() {
-    let Some(shared) = NOW.lock().unwrap_or_else(PoisonError::into_inner).upgrade() else { return };
+    let Some(shared) = lumbak_core::held(&NOW).upgrade() else { return };
     shared.again.store(true, SeqCst);
     _ = unsafe { SetEvent(shared.changed) };
 }
@@ -104,7 +104,7 @@ impl Ear {
 
     fn on(spanish: bool, wants: u8, apps: impl FnOnce() -> Vec<String> + Send + 'static, tell: impl Fn() + Send + 'static, sound: impl Fn(bool) -> Result<Sound> + Send + 'static) -> Option<Self> {
         let shared = Arc::new(Shared { wants: AtomicU8::new(wants), again: AtomicBool::new(false), changed: unsafe { CreateEventW(None, false, false, None) }.ok()? });
-        *NOW.lock().unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(&shared);
+        *lumbak_core::held(&NOW) = Arc::downgrade(&shared);
         let (send, words) = mpsc::channel();
         let of = shared.clone();
         std::thread::Builder::new().name("ear".into()).spawn(move || {

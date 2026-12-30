@@ -435,24 +435,24 @@ impl Seven {
     fn pick(&self, x: f32, y: f32) -> Option<Spot> {
         if let Some(ways) = &self.ways {
             let (left, down) = (x - ways.at.x, y - ways.at.y);
-            return if within(ways.at, x, y) { (0..ways._words.len()).find(|i| within(ways.way(*i), left, down)).map(Spot::Way) } else { Some(Spot::Away) };
+            return if ways.at.has(x, y) { (0..ways._words.len()).find(|i| ways.way(*i).has(left, down)).map(Spot::Way) } else { Some(Spot::Away) };
         }
-        if let Some(i) = self.doors.iter().position(|at| within(*at, x, y)) {
+        if let Some(i) = self.doors.iter().position(|at| at.has(x, y)) {
             return Some([Spot::Shut, Spot::More, Spot::Lock][i]);
         }
-        if self.searching() && within(self.cross(), x, y) {
+        if self.searching() && self.cross().has(x, y) {
             return Some(Spot::Cross);
         }
         if self.alone() {
             return self.found.under(x, y).map(Spot::App);
         }
-        if within(self.framed, x, y) {
+        if self.framed.has(x, y) {
             return Some(Spot::Face);
         }
-        if !self.searching() && within(self.turn, x, y) {
+        if !self.searching() && self.turn.has(x, y) {
             return Some(Spot::Turn);
         }
-        self.links.iter().position(|at| within(*at, x, y)).map(Spot::Link).or_else(|| self.shown().under(x, y).map(Spot::App))
+        self.links.iter().position(|at| at.has(x, y)).map(Spot::Link).or_else(|| self.shown().under(x, y).map(Spot::App))
     }
 
     /// Its light goes under that, or out.
@@ -712,7 +712,7 @@ impl Bar {
     /// What of the menu is at that point of the screen's window.
     // ponytail: what of the picture is out of the menu's top takes no click: that would need a second place for the pointer.
     pub(in crate::bar) fn hit_seven(&self, x: f32, y: f32) -> Option<Hit> {
-        let seven = self.seven.as_ref().filter(|seven| within(seven.at, x, y))?;
+        let seven = self.seven.as_ref().filter(|seven| seven.at.has(x, y))?;
         Some(Hit::Found(seven.pick(x - seven.at.x, y - seven.at.y).map(Pick::Seven)))
     }
 
@@ -1234,7 +1234,7 @@ impl Bar {
     pub(in crate::bar::start) fn seven_point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
         let Some(mut seven) = self.seven.take_if(|seven| seven.near != at) else { return Ok(()) };
         seven.near = at;
-        let over = at.filter(|(x, y)| within(seven.at, *x, *y)).and_then(|(x, y)| seven.pick(x - seven.at.x, y - seven.at.y));
+        let over = at.filter(|(x, y)| seven.at.has(*x, *y)).and_then(|(x, y)| seven.pick(x - seven.at.x, y - seven.at.y));
         let over = over.filter(|spot| !matches!(spot, Spot::Away | Spot::Cross | Spot::Face));
         if over.is_some() {
             self.seven_choose(&mut seven, over, false)?;

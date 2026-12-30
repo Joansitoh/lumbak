@@ -3,6 +3,7 @@
 //!
 //! All it says is one picture, painted when it says something else: one goes as the other comes. If that takes another
 //! height it is another panel that comes in its place.
+use lumbak_compose::rgb;
 use super::frame7::{self, BAND, BANDS, BLACK, Foot, GREY, Hover, INSIDE, LINE, WORDS};
 use super::*;
 use lumbak_compose::{ball, shaded};
@@ -173,24 +174,20 @@ impl Says {
     }
 }
 
-const fn ink(rgb: u32) -> Color {
-    Color { A: 255, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
-}
-
 /// Windows 7's ring for one of several, and the box of what is on or off.
 fn ring(dc: &Context, at: Shape, on: bool) -> Result<()> {
     let inner = |by: f32| Shape { x: at.x + by, y: at.y + by, w: at.w - 2.0 * by, h: at.h - 2.0 * by, r: at.w };
-    fill(dc, inner(0.0), ink(0x8E8F8F))?;
-    fill(dc, inner(1.0), ink(0xF4F4F4))?;
-    shaded(dc, inner(2.0), &[(0.0, ink(0xCBCFD5)), (1.0, ink(0xF6F6F6))])?;
-    if on { ball(dc, inner((at.w * 0.22).round()), (0.35, 0.3), &[(0.0, ink(0x9FE4FF)), (0.5, ink(0x1E7FC0)), (1.0, ink(0x0C2F55))]) } else { Ok(()) }
+    fill(dc, inner(0.0), rgb(0x8E8F8F))?;
+    fill(dc, inner(1.0), rgb(0xF4F4F4))?;
+    shaded(dc, inner(2.0), &[(0.0, rgb(0xCBCFD5)), (1.0, rgb(0xF6F6F6))])?;
+    if on { ball(dc, inner((at.w * 0.22).round()), (0.35, 0.3), &[(0.0, rgb(0x9FE4FF)), (0.5, rgb(0x1E7FC0)), (1.0, rgb(0x0C2F55))]) } else { Ok(()) }
 }
 
 fn tick(dc: &Context, at: Shape, sign: &Text, on: bool) -> Result<()> {
     let inner = |by: f32| Shape { x: at.x + by, y: at.y + by, w: at.w - 2.0 * by, h: at.h - 2.0 * by, r: 0.0 };
-    fill(dc, inner(0.0), ink(0x8E8F8F))?;
-    fill(dc, inner(1.0), ink(0xF4F4F4))?;
-    shaded(dc, inner(2.0), &[(0.0, ink(0xCBCFD5)), (1.0, ink(0xF6F6F6))])?;
+    fill(dc, inner(0.0), rgb(0x8E8F8F))?;
+    fill(dc, inner(1.0), rgb(0xF4F4F4))?;
+    shaded(dc, inner(2.0), &[(0.0, rgb(0xCBCFD5)), (1.0, rgb(0xF6F6F6))])?;
     if !on {
         return Ok(());
     }
@@ -219,7 +216,7 @@ impl Rows {
     fn new(painter: &Painter, scale: f32, says: Says, body: &Rise) -> Result<Rows> {
         let px = |v: f32| (v * scale).round();
         let word = Text::plain(painter, px(WORDS), 400, BLACK)?;
-        let pens = Pens { bold: Text::plain(painter, px(WORDS), 600, BLACK)?, dim: word.tinted(GREY), word, sign: Text::plain_glyphs(painter, px(10.0), ink(0x21469B))? };
+        let pens = Pens { bold: Text::plain(painter, px(WORDS), 600, BLACK)?, dim: word.tinted(GREY), word, sign: Text::plain_glyphs(painter, px(10.0), rgb(0x21469B))? };
         let hover = Hover::new(painter, scale, body, false)?;
         let on = Self::painted(painter, scale, &pens, &says, body)?;
         let ((w, h), (band, links)) = (says.size(), says.foot());

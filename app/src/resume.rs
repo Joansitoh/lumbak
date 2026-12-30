@@ -117,7 +117,7 @@ impl Again {
             let mut there = there.into_iter();
             found.retain(|_| there.next() == Some(true));
             if !found.is_empty() {
-                *FOUND.lock().unwrap_or_else(PoisonError::into_inner) = found;
+                *lumbak_core::held(&FOUND) = found;
                 post(WM_RESUME);
             }
         });
@@ -125,7 +125,7 @@ impl Again {
 
     /// It has been read: the pill asks, if there is still something to open. Or it is time to look again.
     pub fn came(&mut self, state: &mut pill::State, apps: &mut Apps) {
-        let found = std::mem::take(&mut *FOUND.lock().unwrap_or_else(PoisonError::into_inner));
+        let found = std::mem::take(&mut *lumbak_core::held(&FOUND));
         if !found.is_empty() {
             // (In a trial nothing opens, so nothing is waited for.)
             let wait = if only_said() { Duration::from_millis(1300) } else { rules::WAIT };
@@ -210,12 +210,12 @@ const NO: usize = 3;
 pub fn pretend() {
     let note = notes::Note { id: 1, app: String::new(), app_name: "Trial".into(), title: "Made-up notification".into(), text: "Nothing of the user's".into(), when: std::time::SystemTime::now(), extra: Default::default() };
     let hold = |all: &[notes::Note]| {
-        *NOTES.lock().unwrap_or_else(PoisonError::into_inner) = Some(all.to_vec());
+        *lumbak_core::held(&NOTES) = Some(all.to_vec());
         post(WM_NOTES_READ);
     };
     let ask = || {
         let apps = [r"explorer.exe", r"System32\notepad.exe", r"System32\charmap.exe"];
-        *FOUND.lock().unwrap_or_else(PoisonError::into_inner) = apps.iter().map(|app| App { id: format!(r"C:\Windows\{app}"), places: vec![Place::default()] }).collect();
+        *lumbak_core::held(&FOUND) = apps.iter().map(|app| App { id: format!(r"C:\Windows\{app}"), places: vec![Place::default()] }).collect();
         post(WM_RESUME);
     };
     let does = |step: usize| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_RESUME, WPARAM(step), LPARAM(0)) };

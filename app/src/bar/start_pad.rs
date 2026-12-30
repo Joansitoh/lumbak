@@ -184,7 +184,6 @@ impl Pad {
     }
 
     fn pick(&self, x: f32, y: f32) -> Option<Spot> {
-        let within = |at: Shape, x: f32, y: f32| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h;
         let (x, y) = (x - self.at.x, y - self.at.y);
         if y < self.head {
             return (!self.seek && x >= self.at.w - self.head).then_some(Spot::Every);
@@ -192,8 +191,8 @@ impl Pad {
         let down = y - self.head + self.roll.to();
         // (Of a group's name, the end that says there is more.)
         self.places.iter().enumerate().find_map(|(i, p)| match p.key {
-            Key::Shelf(_, Some(_)) if within(p.at, x, down) && x > p.at.x + 0.7 * p.at.w => Some(Spot::More(i)),
-            _ if p.can_be_chosen() && within(p.at, x, down) => Some(Spot::Thing(i)),
+            Key::Shelf(_, Some(_)) if p.at.has(x, down) && x > p.at.x + 0.7 * p.at.w => Some(Spot::More(i)),
+            _ if p.can_be_chosen() && p.at.has(x, down) => Some(Spot::Thing(i)),
             _ => None,
         })
     }
