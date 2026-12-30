@@ -94,6 +94,7 @@
 //!                           window (see `folders::pretend`)
 //!   --fake-flat             a trial of a flat look, when the settings have one (windows10, windows81, windows7, windowsvista): the pointer goes over all of the bar and opens
 //!                           what comes out of it (see `bar::flat::pretend`)
+//!   --fake-dock             a trial of macOS' look, when the settings have it: the pointer goes along the Dock and out of it (see `bar::pretend_dock`)
 //!   --fake-flyouts          the same of what comes out of its right end: made-up sound, outputs and notifications, and
 //!                           nothing done there reaches Windows (see `bar::flyout::pretend`). Windows 7's has the network's
 //!                           and the battery's too. With the islands, the pill's panel
@@ -2700,6 +2701,9 @@ fn run() -> Result<()> {
         }
         if let (true, Some(bar)) = (fake!("--fake-flat"), bars.first().filter(|bar| bar.flat())) {
             bar::flat::pretend(bar.screen.input(), bar.screen.edge, || post(WM_PLACES));
+        }
+        if let (true, Some(bar)) = (fake!("--fake-dock"), bars.iter().find(|bar| bar.is_dock())) {
+            bar::pretend_dock(bar);
         }
         // The live pictures the pointer asked for (see `ask`), and the timer that waits to show them.
         let (mut wanted, mut waiting) = (None::<(HWND, Option<Hit>)>, 0);

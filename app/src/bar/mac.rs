@@ -375,6 +375,34 @@ pub fn with_apps(bars: &[Bar], on: impl Fn(&Bar) -> bool) -> usize {
     first(&on).or_else(|| first(&|_| true)).unwrap_or(0)
 }
 
+/// The pointer goes along that Dock slowly, fast, and out of it, twice: by messages to its own window, nothing of the real pointer's. What was
+/// painted in each is said on stderr: once the icons are there, nothing.
+pub fn pretend(dock: &Bar) {
+    use std::time::Duration;
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_MOUSEMOVE};
+    // (The middle of the monitor's side: how long the Dock is isn't known until its apps have come.)
+    let (long, foot) = (dock.screen.long(), { let at = dock.screen.lay(dock.shapes()[2]); at.y + at.h / 2.0 });
+    let at = |part: f32| dock.screen.turn(Shape { x: long * part, y: foot, w: 1.0, h: 1.0, r: 0.0 });
+    let way: Vec<(f32, f32)> = (0..=300).map(|n| at(0.25 + n as f32 / 600.0)).map(|at| (at.x, at.y)).collect();
+    let window = dock.screen.input().0 as isize;
+    std::thread::spawn(move || {
+        let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let send = |message, (x, y): (f32, f32)| unsafe { _ = PostMessageW(Some(HWND(window as _)), message, WPARAM(0), LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF))) };
+        wait(3000); // the apps have come
+        for (pace, what) in [(16, "slowly"), (4, "fast"), (16, "slowly"), (4, "fast")] {
+            let before = lumbak_compose::PAINTS.load(std::sync::atomic::Ordering::Relaxed);
+            for at in &way {
+                send(WM_MOUSEMOVE, *at);
+                wait(pace);
+            }
+            send(crate::WM_MOUSELEAVE, (0.0, 0.0));
+            wait(1000);
+            eprintln!("along the Dock, {what}: painted {}", lumbak_compose::PAINTS.load(std::sync::atomic::Ordering::Relaxed) - before);
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::seen::{Seen, looked_at};

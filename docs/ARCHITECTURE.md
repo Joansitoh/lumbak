@@ -1914,6 +1914,8 @@ It is two `Bar`s on each monitor, each by options of its own that `lumbak_core::
 menu bar the look Base at the top with the rest. `Settings::strip` marks those options and is never written; `Bar::set` dresses whatever it is given. `build` makes the
 menu bars first, then the Docks, and what is hooked comes after: so `bars[0]`, the one that tells of what is new and the first bar on a monitor are the ones with the
 panels, and what wants the apps asks for `bar::with_apps`. What is only of this look is in `app/src/bar/mac.rs`, and the rest asks `Bar::is_dock` or `Bar::is_menu`.
+The Dock's magnification is `compose::Swell`: expressions over one property set, with the curve in `lumbak_core::mac::Growth`, which says it both as a number and as an
+expression so that the two can't differ. A move of the pointer sets a number and paints nothing.
 
 **Windows Vista's look** (`look = "windowsvista"`, with the measures of [VISTA.md](VISTA.md)).
 It is Windows 7's with other numbers and coats: `Skin::VISTA`, `start7::VISTA` (a `Cut`), `calendar::VISTA`, `VISTA_FRAMES` (`Bar::glazed`); a bar's height is its

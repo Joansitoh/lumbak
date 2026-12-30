@@ -35,6 +35,23 @@ lumbak has already, and the pictures the numbers were read in are not in the rep
 
 Start is an icon there, the first: a light plate with the mark chosen in the settings (macOS has its "Apps" there: S [APPS]).
 
+**The line** goes after the last pinned app when another that is only open follows it: 1 wide and 44 high, in the gap there is. macOS parts the
+apps from the folders and the bin there, and since 10.14 from the recent ones: S [DOCK].
+
+**Magnification** ([DOCK]: an option there too, with its size). Under the pointer an icon is 50 % bigger as it comes; the option goes from 20 to
+100 %. The curve is one bell of half a cosine, 2.6 icons to each side (**G**: read by eye in pictures of it grown), and each icon is pushed aside by what
+those between it and the pointer grow. What is right under the pointer doesn't move at all, so the icon that answers is always the one that is seen
+there. The Dock's glass gets longer with them and not higher: they stand out of it, on the same foot. The badge goes on the icon's corner, and the dot
+stays as big as it was.
+
+It is at rest while something is dragged, while a panel or a folder is open, and with performance mode or Windows' animations off. With the pointer on
+the pictures that came out of an icon, that one stays big.
+
+**A hop**: an app that starts goes up 30 and down, 560 ms each (**G**), until its window is there. One that asks for attention does it five times, and its
+dot stays amber till it is looked at (P: a Mac's goes on hopping, which is a lot for a chat).
+
+**The name** comes in a bubble over the icon, and live pictures of its windows after it, that a Mac's Dock doesn't have.
+
 With more apps than fit they come closer (down to 52 each), and then they scroll or go on closer, as the option says.
 
 ## 2. The menu bar
@@ -61,8 +78,17 @@ They hang from the menu bar, each under what it is of, but for two that are in t
 
 | | macOS | Mark | Here |
 |---|---|---|---|
-| Control Center | 338 wide, 18 from the bar and from the side; modules of 74 with 14 between, round, or capsules of 162 with a circle of 42 in them; bars of 9 px | M~ [CC] | the quick settings, in the corner |
+| Control Center | 338 wide, 18 from the bar and from the side; modules of 74 with 14 between, round, or capsules of 162 with a circle of 42 in them; bars of 9 px | M~ [CC] | the quick settings, in the corner: with lumbak's own theme, capsules of 64 with a circle of 42 in them, circles of 74 with their name under, and white bars. With a theme of the user's, that one |
 | Notification Center | from the clock, at the right: notifications over the widgets | S [NC] | the month with the notifications over it, in the corner. With the option "On their own" these have their sign |
+| A notification that comes | a card in the top right corner, from the side | S [NC] | the same, and it goes back to the side |
+| Menus | rows of 24, 5 from the sides, corners of 8 in one of 13; the accent under the pointer | M~ | rows of 24, 5 and 8, the accent. The icons at the left of each row are there since macOS 26 |
+| Apps | over the Dock, some 640 × 547: the search on top, five across every 122, icons of 64 with the name under | M~ [APPS] | Start: 638 wide, the same five and the same icons; the pinned ones first, then the most used if they are asked for, and all the rest. What is found is in rows, with what can be done with it beside |
+| Volume and brightness | a small one under the sign since 26 | M~ | in the menu bar, where the main pill speaks |
+| Command and Tab | the icons of the apps in a row, a grey plate under the one chosen and its name under it | M~ | the style "Icons" of our Alt+Tab, with a white plate in place of the accent's. Which style there is stays the user's choice, and Windows' own is what there is if they never chose |
+
+The control centre's sign (two switches, one on and one off) is drawn from boxes, at the end of the system's signs; all of them open the same panel.
+
+A folder among the apps opens over its icon as it does on our other bars. Start's own blocks, if the user has arranged some, are as they made them.
 
 ## 4. What each option does
 
@@ -80,15 +106,27 @@ those have is here too, and what is only of this look asks `Bar::is_dock` or `Ba
 first, then the Docks, then what is hooked: the first bar is the one with the panels. What wants the apps (Start, a folder, Alt+Tab)
 asks for `bar::with_apps`. `Settings::strip` says which of the two some options are for; it is never written.
 
+What grows does it by the compositor alone. A `Swell` has two numbers in a property set (where the pointer is, and how much there is of it), and each
+icon's, dot's and badge's place and size are expressions of those and of where it is at rest. The pointer's move sets one number: nothing is laid out
+or painted, and there is no timer. The clicks need nothing either, for what is under the pointer is what would be there at rest; what stands out of the
+Dock is added to what takes the pointer. Each icon has another picture twice as big over it, that is seen as it grows, so it is sharp at any size.
+
 | Where | What |
 |---|---|
-| `crates/core/src/mac.rs` | The options of each of the two, and the order after a drag |
-| `app/src/bar/mac.rs` | Measures, the mark and the name, the dots, Start's icon |
+| `crates/core/src/mac.rs` | The options of each of the two, the order after a drag, and the curve (`Growth`), with tests |
+| `crates/compose/src/swell.rs` | `Swell`: what grows, is carried along and hops |
+| `app/src/bar/mac.rs` | Measures, the mark and the name, the dots, the line, Start's icon, the control centre's sign |
+
+To see it: `--trial --data <folder> --fake-dock` with `look = "macos"` in the folder's settings: the pointer goes along the Dock, and what was painted is said
+(nothing should be, once the icons are there).
 
 ## 6. Left out
 
 - The menus of the app in front: see above.
 - Minimised windows and the bin in the Dock: Windows' minimised windows stay with their app, and lumbak has no bin on the bar.
+- The window that goes into the Dock as it is minimised: Windows draws that.
+- Light glass with dark words: ours is dark in all our looks, over anything.
+- A number for the badge as sharp as its icon when it has grown: it is made bigger with it.
 
 ## 7. Sources
 
