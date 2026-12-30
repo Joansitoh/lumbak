@@ -5190,3 +5190,9 @@ Vytvořit hlášení pro GitHub
 
 Back to the taskbar
 Zpět na hlavní panel
+
+Places at the other edges
+Místa na ostatních okrajích
+
+Drag the system widget off the bar to hook it to one.
+Přetáhněte systémový widget mimo panel a přichyťte ho k některému.

@@ -24,29 +24,29 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use strip::{Chip, Little, Strip};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_SHIFT};
 
-/// How the pictures travel: seen to be there in some 200 ms. It is asked for many times a day.
-const TRAVEL: (f32, f32) = (0.92, 0.04);
+/// How the pictures travel: seen to be there in some 130 ms. It is asked for many times a day.
+const TRAVEL: (f32, f32) = (0.94, 0.036);
 /// A window in the hand, after the pointer.
 const HELD: (f32, f32) = (1.0, 0.026);
 /// How far the pointer goes with the button down before it takes the window, logical px; and how wide the window is then, for a desktop's small screen.
 const PULL: f32 = 6.0;
 const IN_HAND: f32 = 1.7;
 /// ms it has to go into a card, before Windows is asked to take it: hidden, there is no picture of it.
-const LANDS: u32 = 240;
+const LANDS: u32 = 190;
 /// And the mark, from one to another.
 const STEP: (f32, f32) = (0.92, 0.028);
 /// ms from its opening to the titles, and from these to where all stands still.
-const DRESS: u32 = 100;
-const REST: u32 = 480;
+const DRESS: u32 = 60;
+const REST: u32 = 380;
 /// From one of the pictures made for the size it has there to the next. Each takes Windows some ms: all at once they cost the way its frames.
 const NEXT: u32 = 12;
 /// ms the pictures have to be seen to arrive before anything of glass comes, which costs a blur at each frame that something passes behind
 /// it; and to stand still before any is made for its size.
-const LANDED: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 200 });
-const FLIES: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 280 });
+const LANDED: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 140 });
+const FLIES: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 200 });
 /// ms the pictures have to get home; what is behind them starts to clear when they are nearly there.
-const HOME: u32 = 250;
-const CLEAR: u32 = 95;
+const HOME: u32 = 190;
+const CLEAR: u32 = 70;
 /// ms between a look and the next at whether Windows has done with the desktops what was asked; the most that is waited for; and how long a
 /// desktop just made is seen come before it is gone to.
 const ASKING: u32 = 30;
@@ -435,8 +435,10 @@ impl TaskView {
     fn end(&mut self, room: &mut Room) -> Result<()> {
         self.wait(0);
         let Some(open) = self.open.take() else { return Ok(()) };
-        // (Whoever was brought didn't take it, or nobody was.)
-        open.give_back();
+        // (Whoever was brought didn't take it, or nobody was. But a panel of the bar may have it now, as the Start menu.)
+        if !room.bars.iter().any(|bar| bar.opened().is_some()) {
+            open.give_back();
+        }
         open.lend(false, room)?;
         open.windows.iter().filter_map(|w| w.face.as_ref()).try_for_each(|face| face.show(None, 0.0, 90))?;
         if let Some(bar) = room.bars.first_mut() {
@@ -808,7 +810,7 @@ fn title(words: &Surface, card: &Card, kit: &mut Kit) -> Result<()> {
     let most = w - 2.0 * kit.px(plan::INSET) - besides;
     let (wide, high) = label.measure(&card.title)?;
     let wide = wide.min(most).max(0.0);
-    let at = Shape { x: ((w - wide - besides) / 2.0).round(), y: ((h - tag) / 2.0).round(), w: wide + besides, h: tag, r: kit.bar.round(TAG / 2.0) };
+    let at = Shape { x: ((w - wide - besides) / 2.0).round(), y: ((h - tag) / 2.0).round(), w: wide + besides, h: tag, r: kit.bar.curved(TAG / 2.0) };
     let ground = kit.painter.dyed(PANE);
     let icon = kit.icons.get(&card.app, side as u32);
     words.paint(|dc| {
@@ -913,7 +915,7 @@ impl Window {
         };
         let (swing, p) = (Swing::like(TRAVEL), to.picture);
         if let Some(face) = &self.face {
-            let r = kit.bar.round(PICTURE);
+            let r = kit.bar.curved(PICTURE);
             if self.label.is_some() && (face.to().w, face.to().h) != (p.w, p.h) {
                 self.fine = false;
             }
@@ -949,7 +951,7 @@ fn foot(cell: Cell, kit: &Kit) -> Shape {
 /// Where a window's plate is from there; and an icon in the middle of it.
 fn plate_at(place: Place, kit: &Kit) -> Shape {
     let (from, p) = (foot(place.cell, kit), place.picture);
-    Shape { x: p.x - from.x, y: p.y - from.y, w: p.w, h: p.h, r: kit.bar.round(PICTURE) }
+    Shape { x: p.x - from.x, y: p.y - from.y, w: p.w, h: p.h, r: kit.bar.curved(PICTURE) }
 }
 
 fn middle_of(at: Shape, icon: &Surface) -> (f32, f32) {
@@ -983,7 +985,7 @@ impl Table {
         let cross = badge(kit.px(BADGE), kit)?;
         top.visual().Children()?.InsertAtTop(cross.visual())?;
         screen.under(stage.visual())?;
-        let table = Table { on: screen.input(), corner: (screen.rect.left as f32, screen.rect.top as f32), free: kit.bar.leaves(), head, foot, mark, cross, shadow: Shade::new(painter, kit.px(REACH), DARK, kit.bar.round(PICTURE))?, floor, wall, shade, words, faces, _top: top, _stage: stage };
+        let table = Table { on: screen.input(), corner: (screen.rect.left as f32, screen.rect.top as f32), free: kit.bar.leaves(), head, foot, mark, cross, shadow: Shade::new(painter, kit.px(REACH), DARK, kit.bar.curved(PICTURE))?, floor, wall, shade, words, faces, _top: top, _stage: stage };
         table.behind(0, 1.0)?;
         Ok(table)
     }
@@ -1013,7 +1015,7 @@ fn edges(desks: usize, kit: &Kit) -> (f32, f32) {
 impl Search {
     fn new(free: Shape, kit: &Kit) -> Result<Search> {
         let (w, h) = (kit.px(SEARCH.0).min(free.w - 2.0 * kit.px(ABOVE)), kit.px(SEARCH.1));
-        let glass = pane(Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + kit.px(ABOVE), w, h, r: kit.bar.round(SEARCH.1 / 2.0) }, kit)?;
+        let glass = pane(Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + kit.px(ABOVE), w, h, r: kit.bar.curved(SEARCH.1 / 2.0) }, kit)?;
         let field = Field::new((0.0, 0.0), (w, h), crate::say("Type to find a window", "Escribe para buscar una ventana"), accent::LIVE, kit)?;
         glass.hold(field.line.visual())?;
         Ok(Search { field, glass })
@@ -1035,7 +1037,7 @@ impl Said {
             title.draw(dc, what, middle(tw), around.1 + sh + one, f32::MAX)?;
             dim.draw(dc, besides, middle(bw), around.1 + sh + one + th + two, f32::MAX)
         })?;
-        let glass = pane(Shape { x: (room.x + (room.w - w) / 2.0).round(), y: (room.y + (room.h - h) / 2.0).round(), w, h, r: kit.bar.round(24.0) }, kit)?;
+        let glass = pane(Shape { x: (room.x + (room.w - w) / 2.0).round(), y: (room.y + (room.h - h) / 2.0).round(), w, h, r: kit.bar.curved(24.0) }, kit)?;
         glass.hold(page.visual())?;
         Ok(Said { what, _page: page, glass })
     }
@@ -1231,7 +1233,7 @@ impl Open {
         if let Some(w) = self.windows.iter_mut().find(|w| !w.fine && w.face.is_some() && w.place.is_some()) {
             w.fine = true;
             if let (Some(face), Some(place), Some(kit)) = (&w.face, w.place, room.on(self.tables[w.on].on)) {
-                _ = face.print((place.picture.w, place.picture.h), kit.bar.round(PICTURE), 120); // (its window may have closed this very moment)
+                _ = face.print((place.picture.w, place.picture.h), kit.bar.curved(PICTURE), 120); // (its window may have closed this very moment)
             }
             return Ok(Some(NEXT));
         }
@@ -1484,7 +1486,7 @@ impl Open {
                 table.cross.fade(0.0)?;
                 continue;
             };
-            let (at, cross) = (shape(place.cell, kit.bar.round(ROUND)), cross_at(place, &kit));
+            let (at, cross) = (shape(place.cell, kit.bar.curved(ROUND)), cross_at(place, &kit));
             if table.mark.seen() == 0.0 {
                 table.mark.put(at)?;
                 table.cross.put(cross.x, cross.y)?;

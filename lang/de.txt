@@ -5190,3 +5190,9 @@ Bericht für GitHub erstellen
 
 Back to the taskbar
 Zurück zur Taskleiste
+
+Places at the other edges
+Plätze an den anderen Rändern
+
+Drag the system widget off the bar to hook it to one.
+Zieh das System-Widget aus der Leiste, um es an einem festzumachen.

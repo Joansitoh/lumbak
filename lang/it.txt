@@ -5190,3 +5190,9 @@ Crea un rapporto per GitHub
 
 Back to the taskbar
 Riporta sulla barra delle applicazioni
+
+Places at the other edges
+Posti sugli altri bordi
+
+Drag the system widget off the bar to hook it to one.
+Trascina il widget di sistema fuori dalla barra per agganciarlo a uno.

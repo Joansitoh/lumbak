@@ -5190,3 +5190,9 @@ Create a report for GitHub
 
 Back to the taskbar
 放回任务栏
+
+Places at the other edges
+其他边缘的位置数
+
+Drag the system widget off the bar to hook it to one.
+将系统小组件拖出任务栏，即可把它固定到某个边缘。

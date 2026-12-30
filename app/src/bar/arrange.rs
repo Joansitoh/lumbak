@@ -51,17 +51,18 @@ pub(super) struct Hand {
     onto: Option<(String, Instant)>,
     /// What has Esc heard, while a pill is in it.
     esc: Option<crate::pull::Esc>,
-    /// Where on the screen the pointer went down; and where on the pill, if it is one: from its top left corner.
+    /// Where on the screen the pointer went down.
     press: (f32, f32),
-    grab: (f32, f32),
     /// The pill is off its row (`hooked.rs`).
     free: Option<Free>,
+    /// How far from its row the pointer has it, still in it.
+    up: f32,
 }
 
 impl Hand {
-    /// That pill, by there on it (`off` along the bar), already on its way; and the order of the bar with it.
-    pub fn of(part: Part, (order, cuts): (Order, Cuts), grab: (f32, f32), off: f32, along: f32) -> Hand {
-        Hand { held: Held::Part { part, order, cuts }, from: along, off, moves: true, x: along - off, onto: None, esc: None, press: (0.0, 0.0), grab, free: None }
+    /// That pill, by `off` along it, already on its way; and the order of the bar with it.
+    pub fn of(part: Part, (order, cuts): (Order, Cuts), off: f32, along: f32) -> Hand {
+        Hand { held: Held::Part { part, order, cuts }, from: along, off, moves: true, x: along - off, onto: None, esc: None, press: (0.0, 0.0), free: None, up: 0.0 }
     }
 }
 
@@ -233,11 +234,19 @@ impl Bar {
         }
     }
 
-    /// By where on it the pill in the hand is held; and where on the screen the button went down on one that isn't dragged yet.
-    pub(super) fn held_by(&self) -> Option<(f32, f32)> {
-        self.hand.as_ref().map(|hand| hand.grab)
+    pub(super) fn set_up(&mut self, up: f32) {
+        if let Some(hand) = &mut self.hand {
+            hand.up = up;
+        }
     }
 
+    /// The button is down on a pill that can leave the bar, or on one that did: the pointer is ours all over the screen, for off the pills
+    /// Windows gives it to whoever is under it.
+    pub(super) fn gripped(&self) -> bool {
+        self.hand.as_ref().is_some_and(|hand| matches!(hand.held, Held::Part { part, .. } if lumbak_core::hook::PARTS.contains(&part))) && !self.flat()
+    }
+
+    /// Where on the screen the button went down on a pill that isn't dragged yet.
     pub(super) fn pressed_at(&self) -> Option<(f32, f32)> {
         self.hand.as_ref().filter(|hand| !hand.moves && matches!(hand.held, Held::Part { .. })).map(|hand| hand.press)
     }
@@ -260,8 +269,8 @@ impl Bar {
     pub(super) fn lifted(&self, part: usize, place: Shape) -> Option<Shape> {
         match &self.hand {
             Some(Hand { held: Held::Part { part: held, .. }, moves: true, free: Some(free), .. }) if *held as usize == part => Some(free.at),
-            Some(Hand { held: Held::Part { part: held, .. }, moves: true, x, .. }) if *held as usize == part => {
-                let up = if self.base.is_some() { 0.0 } else { self.px(LIFTED) };
+            Some(Hand { held: Held::Part { part: held, .. }, moves: true, x, up, .. }) if *held as usize == part => {
+                let up = (if self.base.is_some() { 0.0 } else { self.px(LIFTED) }).max(*up);
                 let ((dx, dy), at) = (self.screen.edge.towards(-up), self.with_run(place, (*x, self.run(place).1)));
                 Some(Shape { x: at.x + dx, y: at.y + dy, ..at })
             }
@@ -294,15 +303,17 @@ impl Bar {
             (Some(Hit::Tray(_) | Hit::Peek(_)), _) | (_, None) => return self.hand = None,
             (_, Some(part)) => (Held::Part { part, order: self.order(), cuts: self.cuts() }, self.run(row[part as usize]).0),
         };
-        let grab = part.map_or((0.0, 0.0), |part| (x - row[part as usize].x, y - row[part as usize].y));
-        self.hand = Some(Hand { held, from, off: from - left, moves: false, x: left, onto: None, esc: None, press: (x, y), grab, free: None });
+        self.hand = Some(Hand { held, from, off: from - left, moves: false, x: left, onto: None, esc: None, press: (x, y), free: None, up: 0.0 });
+        if self.gripped() {
+            self.take_pointer(&row);
+        }
     }
 
     /// That app, which has just come onto the bar with the pointer at `x` along it (out of a folder), is in the hand by its middle.
     pub fn take(&mut self, app: String, x: f32) {
         // (As if it had been pressed so far away that the next move takes it.)
         let reach = self.px(TRAVEL);
-        self.hand = Some(Hand { held: Held::App(app), from: x - 2.0 * reach, off: self.px(if self.titled() { self.tile_wide() } else { self.slot() }) / 2.0 - reach, moves: false, x, onto: None, esc: None, press: (0.0, 0.0), grab: (0.0, 0.0), free: None });
+        self.hand = Some(Hand { held: Held::App(app), from: x - 2.0 * reach, off: self.px(if self.titled() { self.tile_wide() } else { self.slot() }) / 2.0 - reach, moves: false, x, onto: None, esc: None, press: (0.0, 0.0), free: None, up: 0.0 });
     }
 
     /// The pointer is there with the button down on a pill that can leave the row: it is taken by going off it too.
@@ -494,7 +505,11 @@ impl Bar {
         let place = self.carried();
         self.ring_off()?;
         let Some(hand) = self.hand.take_if(|h| h.moves || matches!(h.held, Held::Nothing)) else {
+            let gripped = self.gripped();
             self.hand = None;
+            if gripped {
+                self.take_pointer(&self.shapes());
+            }
             return Ok(None);
         };
         let onto = hand.onto.filter(|(app, since)| since.elapsed() >= HOLD && self.shown.iter().any(|s| s.0 == *app));

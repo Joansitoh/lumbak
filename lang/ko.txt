@@ -5190,3 +5190,9 @@ GitHub용 보고서 만들기
 
 Back to the taskbar
 작업 표시줄로 되돌리기
+
+Places at the other edges
+다른 가장자리의 자리 수
+
+Drag the system widget off the bar to hook it to one.
+시스템 위젯을 막대 밖으로 끌어 가장자리에 붙이세요.

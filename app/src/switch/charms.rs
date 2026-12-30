@@ -147,6 +147,9 @@ impl Charms {
             }
         };
         open.come(true)?;
+        if !self.trial {
+            open.keyboard.get_or_insert_with(|| (on, hook::front()));
+        }
         kit.bar.lend(true, false)?;
         if let Some(keyboard) = &mut open.keyboard {
             take_keyboard(keyboard);
@@ -186,7 +189,8 @@ impl Charms {
 
     /// Put it away: whoever had the keyboard has it.
     pub fn close(&mut self, room: &mut Room) -> Result<()> {
-        if let Some(keyboard) = self.open.as_ref().filter(|o| !o.going).and_then(|o| o.keyboard) {
+        // (Once: when it is gone, the same window may have it for the Start menu it opened.)
+        if let Some(keyboard) = self.open.as_mut().filter(|o| !o.going).and_then(|o| o.keyboard.take()) {
             give_keyboard(keyboard);
         }
         self.leave(room)
@@ -297,7 +301,7 @@ impl Open {
         let at = if flat {
             Shape { x: all.0 - wide, y: 0.0, w: wide, h: all.1, r: 0.0 }
         } else {
-            Shape { x: free.x + free.w - wide - kit.px(APART), y: free.y + ((free.h - whole) / 2.0).round(), w: wide, h: whole, r: kit.bar.round(24.0) }
+            Shape { x: free.x + free.w - wide - kit.px(APART), y: free.y + ((free.h - whole) / 2.0).round(), w: wide, h: whole, r: kit.bar.curved(24.0) }
         };
         // (From out of the screen; but with a bar at that edge, only from a little nearer to it.)
         let away = Shape { x: if free.x + free.w < all.0 { at.x + kit.px(APART) } else { all.0 + kit.px(APART) }, ..at };
@@ -316,7 +320,7 @@ impl Open {
             item.paint(|dc| {
                 if charm == Charm::Start {
                     for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
-                        fill(dc, Shape { x: left + x * (side + gap), y: top + ((sh - 2.0 * side - gap) / 2.0).round() + y * (side + gap), w: side, h: side, r: kit.bar.round(2.0) }, tint)?;
+                        fill(dc, Shape { x: left + x * (side + gap), y: top + ((sh - 2.0 * side - gap) / 2.0).round() + y * (side + gap), w: side, h: side, r: kit.bar.curved(2.0) }, tint)?;
                     }
                 } else {
                     sign.draw(dc, charm.sign(), ((wide - sw) / 2.0).round(), top, f32::MAX)?;

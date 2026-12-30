@@ -21,7 +21,7 @@ use crate::accent;
 use crate::bar::{Bar, Icons, WHITE};
 use crate::{Event, fake_switch};
 use carousel::Carousel;
-use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Swing, Text, Thumb, Tint, arrive, fill, leave, picture};
+use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Swing, Text, Thumb, Tint, fill, leave, picture};
 use lumbak_core::choose::{self, Card, List};
 use lumbak_core::deck;
 use lumbak_core::settings::{AltTab, AltTabBehind, Look, Settings};
@@ -36,7 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow,
 
 /// Alt held this long shows it. A quick Alt+Tab is over before and draws nothing: half a fade that turns around is
 /// a flash. (v1 waited 90 ms.)
-const SHOW: u32 = 60;
+const SHOW: u32 = 30;
 /// How often it looks, while it shows, whether Alt is still down: the lock screen, a UAC prompt or a
 /// hook that was late may keep its release from us, and none of them tells.
 const LOOK: u32 = 150;
@@ -73,7 +73,7 @@ const PAD: f32 = 7.0;
 const APART: f32 = 18.0;
 /// How the panel comes and goes, and how the mark steps from one window to the next: quick, for it is used all day long; and it
 /// goes in less than it comes.
-const COMES: (f32, f32) = (0.9, 0.036);
+const COMES: (f32, f32) = (0.92, 0.03);
 const GOES: (f32, f32) = (1.0, 0.026);
 const STEP: (f32, f32) = (0.92, 0.028);
 /// The rest closing in, as `Surface::slide` goes.
@@ -364,7 +364,7 @@ pub fn emblem(dc: &Context, icon: Option<&Icon>, app: &str, (x, y): (f32, f32), 
 impl Open {
     /// So many logical px of a corner: docked, as the bar's other panels have them (none, on a flat bar).
     fn round(&self, v: f32, kit: &Kit) -> f32 {
-        if self.docked { kit.bar.round(v) } else { kit.px(v) }
+        if self.docked || !kit.bar.flat() { kit.bar.curved(v) } else { kit.px(v) }
     }
 
     /// As much of the accent as that.
@@ -657,7 +657,7 @@ impl Open {
     /// Where a panel laid out so goes on that bar's monitor.
     fn place(&self, lay: &Lay, bar: &Bar) -> Shape {
         let r = if self.how.band { BAND } else { ROUND + switch::EDGE };
-        if self.docked { bar.dock((lay.w, lay.h), r) } else { Shape { r: (r * bar.screen.scale).round(), ..middle(lay, bar) } }
+        if self.docked { bar.dock((lay.w, lay.h), r) } else { Shape { r: if bar.flat() { (r * bar.screen.scale).round() } else { bar.curved(r) }, ..middle(lay, bar) } }
     }
 
     /// What people call each app: for one entry an app, and for the search.
@@ -981,7 +981,7 @@ impl Switcher {
                 let middle = to.and_then(wins::place).map(|p| ((p.left + p.right) as f32 / 2.0 - r.left as f32, (p.top + p.bottom) as f32 / 2.0 - r.top as f32));
                 carousel.leave((docked, view.at), middle, bar)?;
             } else {
-                if docked { view.glass.go(bar.dock_from(view.at))? } else { view.glass.go_as(small(view.at), Swing::like(GOES))? }
+                if docked && bar.flat() { view.glass.go(bar.dock_from(view.at))? } else { view.glass.go_as(if docked { bar.dock_from(view.at) } else { small(view.at) }, Swing::like(GOES))? }
             }
             view.glass.fade(0.0)?;
             view.dim.as_ref().map_or(Ok(()), |dim| dim.fade(0.0))?;
@@ -1117,11 +1117,7 @@ impl Open {
         };
         let glass_at = if carousel.is_some() { glass.to() } else { at };
         held.stand.on(&glass)?;
-        if docked && carousel.is_none() {
-            arrive(held.stand.visual())?; // as what the bar's other islands hold
-        } else {
-            held.stand.visual().SetOpacity(1.0)?; // it fades in with the glass
-        }
+        held.stand.visual().SetOpacity(1.0)?; // it fades in with the glass
         // (After the glass has its look: that may put a shadow at the bottom, and the dark goes under it.)
         let dim = if self.dim {
             let r = kit.bar.screen.rect;
@@ -1135,7 +1131,7 @@ impl Open {
             None
         };
         glass.appear()?;
-        if docked || carousel.is_some() { glass.go(glass_at)? } else { glass.go_as(glass_at, Swing::like(COMES))? }
+        if carousel.is_some() || docked && kit.bar.flat() { glass.go(glass_at)? } else { glass.go_as(glass_at, Swing::like(COMES))? }
         kit.bar.lend(true, docked)?;
         if let Some(started) = timing {
             eprintln!("switcher {:.1} ms ({:.1} of them the pictures): {} of {windows} windows, {:?}{}, {} x {} px", started.elapsed().as_secs_f64() * 1e3, kit.pictures.as_secs_f64() * 1e3, carousel.as_ref().map_or(lay.cells.len(), Carousel::made), self.how.style, if docked { ", docked" } else { "" }, lay.w, lay.h);

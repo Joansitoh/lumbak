@@ -126,6 +126,8 @@ pub(crate) const PERIOD: f32 = 0.045;
 /// How much less a swing takes when things move lightly, and what a glass that changes there does ([`Glass::turn`]): the ms in which
 /// it is there, how much of it is seen at once (a click is answered in the next frame), the px it comes from, and the ms in which it goes.
 const QUICKER: f32 = 0.55;
+/// How long everything takes of what its spring says: all of the program goes quicker or slower by this one number.
+const PACE: f32 = 0.75;
 const TURNS: i64 = 130;
 const AT_ONCE: f32 = 0.35;
 const FROM: f32 = 8.0;
@@ -147,7 +149,7 @@ pub struct Swing {
 impl Swing {
     pub(crate) fn new(damping: f32, period: f32) -> Self {
         crate::beat::stir();
-        let (damping, period) = if crate::light() { (1.0, period * QUICKER) } else { (damping, period) };
+        let (damping, period) = if crate::light() { (1.0, period * QUICKER) } else { (damping, period * PACE) };
         Swing { damping, period, now: Instant::now(), wait: Duration::ZERO }
     }
 
@@ -706,6 +708,18 @@ impl Glass {
         Ok(())
     }
 
+    /// Have its corner there now, for one that is in the hand; as big as that it gets on springs.
+    pub fn hold_at(&self, to: Shape) -> Result<()> {
+        let ends = self.in_row(to);
+        self.to.set(Shape { x: ends.x, y: ends.y, ..self.to.get() });
+        // (Rested, not put: it may have been on its way in this same frame.)
+        for (i, (name, v)) in [(h!("x"), ends.x), (h!("y"), ends.y)].into_iter().enumerate() {
+            self.moves.borrow_mut()[i] = Motion::rest(v);
+            crate::rest(&self.comp, &self.props, name, v)?;
+        }
+        if self.to.get() != ends { self.go(to) } else { self.tell_lens(); Ok(()) }
+    }
+
     /// Go from one of those shapes to the next, each at its part of `lasts` (0 to 1); `most` is all that any of them takes.
     pub(crate) fn goes(&self, frames: &[(f32, Shape)], lasts: Duration, most: Shape) -> Result<()> {
         self.be(most)?;
@@ -747,7 +761,7 @@ impl Glass {
         self.out.set(opacity == 0.0);
         let fade = self.comp.CreateScalarKeyFrameAnimation()?;
         fade.InsertKeyFrame(1.0, opacity)?;
-        fade.SetDuration(TimeSpan { Duration: if crate::light() { 800_000 } else { 1_400_000 } })?;
+        fade.SetDuration(TimeSpan { Duration: if crate::light() { 800_000 } else { 1_100_000 } })?;
         self.body.StartAnimation(h!("Opacity"), &fade)?;
         self.tell_lens();
         Ok(())

@@ -1482,8 +1482,10 @@ and with one of ours chosen. The cases, most of them v1's bugs:
 **What is hooked to another edge** (`app/src/bar/hooked.rs`, `app/src/hooks.rs`, `lumbak_core::hook`) is a bar of its own at that edge with one part, no lift and no strip kept from the windows, so its panel,
 its menu and its going out of the way of a full-screen app are those of any bar. Those come after the whole bars in the one list (`hooks::whole` says how many are whole). At the end of each turn of the loop
 `hooks::settle` makes and removes them by the settings. The bar it came from keeps the pill, told and out of sight under the tab, and that pill is what is in the hand from the moment it is 52 px off
-its row, or the tab is pulled. Meanwhile each other edge shows its grid (an even number of steps, the same on edges that face each other) and an outline of where it would go: the nearest edge. Let go, the pill
-and the tab go there as one, on the same spring, while one fades into the other. Two at the same place aren't kept apart yet.
+its row, or the tab is pulled. Nothing is drawn around the screen for it. Off the row it is small and goes with the pointer; within 110 px of an edge it sticks to it: `hooks_wanted` has it too then, so what is
+seen is the tab itself as it is going to stay, on the same spring as the pill while one fades into the other. Along the edge the tab goes from section to section (`hook_sections` of them, the same on edges
+that face each other), and 150 px away the pill takes over again. Let go of in between, it goes to the nearest edge, which a line of the accent has said meanwhile. While the button is down on it the pointer is
+ours all over the screen (`gripped`): the bar is never the window in front, and Windows gives the moves to whoever is under the pointer, captured or not. Two at the same place aren't kept apart yet.
 
 **The charms** (`app/src/switch/charms.rs`) come with Win+C where `charms` is on: a glass at the right edge of the pointer's monitor (in the looks of an older Windows a black strip
 as high as the screen, and the time at the other end), with four things in it. It takes the keyboard and the pointer as the task view does, is one glass that slides, and closed there is nothing

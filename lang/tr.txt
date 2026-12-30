@@ -5190,3 +5190,9 @@ GitHub için rapor oluştur
 
 Back to the taskbar
 Görev çubuğuna geri al
+
+Places at the other edges
+Diğer kenarlardaki yerler
+
+Drag the system widget off the bar to hook it to one.
+Sistem widget'ını çubuktan dışarı sürükleyerek bir kenara takın.

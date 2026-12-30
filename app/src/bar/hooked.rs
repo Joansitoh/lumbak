@@ -5,8 +5,10 @@
 //! its panel, its menu and going out of the way of a full-screen app are those of any bar. Which there are is `crate::hooks`'.
 //!
 //! The bar it came from keeps its pill, told and out of sight right under the tab, and it is that one that is in the hand from the
-//! moment it leaves the row, or the tab is pulled ([`Free`]): the edges show where it can go, and it goes to the nearest one, on a
-//! line of its grid (`lumbak_core::hook`), or back to the row if that is nearer. In the row it is dragged as ever (`arrange.rs`).
+//! moment it leaves the row, or the tab is pulled ([`Free`]). It is small there, and goes with the pointer; near an edge it sticks to it, and
+//! what is seen then is the tab itself, as it is going to stay, which goes along the edge from section to section (`lumbak_core::hook`) and
+//! lets go when it is pulled away. Let go of far from all, it goes to the nearest edge, where a line of the accent says so, or back to the row
+//! if that is nearer. In the row it is dragged as ever (`arrange.rs`).
 use super::arrange::Hand;
 use super::*;
 use lumbak_compose::Swing;
@@ -16,17 +18,16 @@ use lumbak_core::settings::{Look as Style, Settings};
 /// How far from its row a pill in the hand leaves it, and how near it goes back into it.
 const LEAVES: f32 = 52.0;
 const BACK: f32 = 30.0;
-/// How long it takes to come to the pointer once it has left, before it goes with it at once; and how fast.
-const CATCHES: Duration = Duration::from_millis(200);
-const CATCH: f32 = 0.018;
 /// 1/ω of the way between the hand and the edge: the pill that goes and the tab that comes make it as one.
 const HOOKS: f32 = 1.0 / 32.0;
-/// The dots of the grid: how big, how deep the strip is that they are on, and how far from the edge that is.
-const DOT: f32 = 3.0;
-const RAIL: f32 = 8.0;
-const IN: f32 = 5.0;
-/// How much is seen of the grid of the edges it wouldn't go to.
-const OTHER: f32 = 0.35;
+/// How near an edge the pointer is when the pill sticks to it, and how far when it lets go.
+const NEAR: f32 = 110.0;
+const FAR: f32 = 150.0;
+/// The line at the edge that it would go to.
+const LINE: f32 = 3.0;
+/// The pill gets small as it leaves its row in this long, on this spring; after that it goes with the pointer at once.
+const SHRINKS: Duration = Duration::from_millis(110);
+const CATCHES: f32 = 1.0 / 70.0;
 
 /// Of a bar that is one hooked part of another.
 struct Tab {
@@ -37,20 +38,14 @@ struct Tab {
     fresh: bool,
 }
 
-/// What shows where the thing in the hand can hook.
-struct Marks {
-    rails: Vec<(Edge, Surface)>,
-    lit: Option<Edge>,
-    ghost: Plate,
-}
-
 #[derive(Default)]
 pub(super) struct Hooks {
     tab: Option<Tab>,
     /// Of a whole bar: which parts are hooked elsewhere, their pills out of sight; and where the last that went was on the screen.
     off: [bool; Part::ALL.len()],
     from: Option<(Part, Shape)>,
-    marks: Option<Marks>,
+    /// Where the pill in the hand would hook, let go of far from the edges.
+    line: Option<(Edge, Plate)>,
     /// On one bar a pill has no glass of its own: this is under the one in the hand.
     shell: Option<Glass>,
 }
@@ -62,6 +57,8 @@ pub(super) struct Free {
     since: Instant,
     /// Where it would hook, let go now. None: back in the row.
     pub aim: Option<Hook>,
+    /// It is stuck there already: its tab is what is seen.
+    stuck: bool,
 }
 
 fn widget_of(part: Part) -> Option<Widget> {
@@ -95,13 +92,15 @@ impl Bar {
         Ok(bar)
     }
 
-    /// What a tab at that edge leaves free at its ends: some air, or this bar.
+    /// What a tab at that edge leaves free at its ends: some air, the bar, or what may be hooked at the edge beside.
     fn keeps(&self, edge: Edge) -> (f32, f32) {
         let (air, bar) = (self.px(GAP), self.px(self.lift + self.high() + self.margin()) + self.px(GAP));
+        // (The corners are of the edges that lie: what is at a side starts past them.)
+        let corner = if edge.stands() { self.px(standing::high(None, false, false)) + air } else { air };
         match (edge.stands(), self.screen.edge) {
-            (true, Edge::Top) | (false, Edge::Left) => (bar, air),
-            (true, Edge::Bottom) | (false, Edge::Right) => (air, bar),
-            _ => (air, air),
+            (true, Edge::Top) | (false, Edge::Left) => (bar, corner),
+            (true, Edge::Bottom) | (false, Edge::Right) => (corner, bar),
+            _ => (corner, corner),
         }
     }
 
@@ -126,13 +125,14 @@ impl Bar {
         self.tab().map(|hook| own(chosen, hook))
     }
 
-    /// The parts of this bar that are to be hooked now, and where. (With one of them in the hand, not that one.)
+    /// The parts of this bar that are to be hooked now, and where. (One that is in the hand, only if it is stuck to an edge.)
     pub fn hooks_wanted(&self) -> Vec<Hook> {
         if self.is_tab() || self.away.over {
             return Vec::new();
         }
         let there = |hook: &Hook| self.hooked(hook.part) && widget_of(hook.part).is_some_and(|widget| self.chosen.has(widget));
-        self.chosen.hooks.iter().copied().filter(there).collect()
+        let in_hand = self.off_row().filter(|free| free.stuck).and_then(|free| free.aim);
+        self.chosen.hooks.iter().copied().filter(there).chain(in_hand).collect()
     }
 
     /// On the same monitor as that one.
@@ -167,11 +167,18 @@ impl Bar {
     // ---- The tab
 
     /// Where a tab is that is so long and so deep: against its edge.
-    fn tab_box(&self, tab: &Tab, (along, high): (f32, f32)) -> Shape {
-        let (long, deep, (from, to)) = (self.screen.long(), self.screen.deep(), tab.keep);
-        let x = (hook::middle(tab.hook.place, long) - along / 2.0).round().clamp(from, (long - to - along).max(from));
+    fn tab_box(&self, tab: &Tab, size: (f32, f32)) -> Shape {
+        self.spot(tab.hook, tab.keep, size)
+    }
+
+    /// What is so long and so deep, against that edge and in the middle of its section.
+    fn spot(&self, hook: Hook, (from, to): (f32, f32), (along, high): (f32, f32)) -> Shape {
+        let (long, deep) = hook.edge.pair(self.screen.size());
+        let x = from + (long - from - to) * f32::from(hook.place) / f32::from(hook::WHOLE) - along / 2.0;
+        let x = x.round().clamp(from, (long - to - along).max(from));
         let round = if high > self.px(self.high()) { self.px(28.0) } else { high / 2.0 };
-        self.screen.turn(Shape { x, y: deep - high, w: along, h: high, r: self.corner(round) })
+        let [x, y, w, h] = hook.edge.turn([x, deep - high, along, high], deep);
+        Shape { x, y, w, h, r: self.corner(round) }
     }
 
     /// `Bar::laid` of one: all the rest is past the edge.
@@ -237,6 +244,13 @@ impl Bar {
         Ok(())
     }
 
+    /// It was pulled, and is in the hand of the bar it is of from now on.
+    pub fn is_given(&mut self) -> Result<()> {
+        self.hand = None;
+        self.press(None)?;
+        self.lay()
+    }
+
     /// It goes where it is: its pill is in the hand, or back in the row. To be kept until it has faded.
     pub fn tab_leaves(&mut self) -> Result<()> {
         (self.away.over, self.hand) = (true, None);
@@ -283,10 +297,21 @@ impl Bar {
         Ok(())
     }
 
+    fn spread_part(&self, part: Part) -> Result<()> {
+        widget_of(part).map_or(Ok(()), |widget| self.spread(widget, |_| false))
+    }
+
     /// How big its pill is, in the row or not.
     fn pill_size(&self, part: Part) -> (f32, f32) {
         let long = widget_of(part).map_or(0.0, |widget| self.widget_wide(widget) + 2.0 * self.ends());
         self.pair((long, self.px(self.high())))
+    }
+
+    /// How big it is in the hand, off the row: only the first of what it says.
+    fn small_size(&self, part: Part) -> (f32, f32) {
+        let (long, high) = self.pair(self.pill_size(part));
+        let first = widget_of(part).and_then(|widget| self.widgets[widget as usize].first()).map_or(long, |first| first + 2.0 * self.ends());
+        self.pair((first.min(long), high))
     }
 
     /// And its tab at that edge, along it and off it: near enough, where it is told in another way than here.
@@ -312,7 +337,7 @@ impl Bar {
         }
         self.glasses()[part as usize].be(from)?;
         let (w, h) = self.pill_size(part);
-        self.hand = Some(Hand::of(part, (self.order(), self.cuts()), (w / 2.0, h / 2.0), self.pair((w, h)).0 / 2.0, self.along_at(at.0, at.1)));
+        self.hand = Some(Hand::of(part, (self.order(), self.cuts()), self.pair((w, h)).0 / 2.0, self.along_at(at.0, at.1)));
         self.loosen(painter)?;
         self.haul_free(painter, at)?;
         Ok(true)
@@ -327,118 +352,116 @@ impl Bar {
             if off > self.px(if was { BACK } else { LEAVES }) {
                 return self.haul_free(painter, at).map(|()| None);
             }
+            self.set_up(off.max(0.0));
             if was {
                 self.set_free(None);
                 self.unfree(part)?;
-                let now = self.glasses()[part as usize].now();
-                self.haul(painter, self.along_at(at.0, at.1))?;
-                // (It may have been told to go somewhere in this same frame.)
-                let along = self.lifted(part as usize, self.shapes()[part as usize]).map_or(now, |to| self.with_run(now, (self.run(to).0, self.run(now).1)));
-                self.glasses()[part as usize].be(along)?;
-                self.lay()?;
-                return Ok(None);
             }
+            let passed = self.haul(painter, self.along_at(at.0, at.1))?;
+            if let Some(at) = self.lifted(part as usize, self.shapes()[part as usize]) {
+                self.glasses()[part as usize].hold_at(at)?;
+                self.lay()?;
+            }
+            return Ok(passed);
         }
         self.haul(painter, self.along_at(at.0, at.1))
     }
 
     fn haul_free(&mut self, painter: &Painter, (x, y): (f32, f32)) -> Result<()> {
-        let Some((part, grab)) = self.held_part().zip(self.held_by()) else { return Ok(()) };
-        let ((w, h), (wide, high)) = (self.pill_size(part), self.screen.size());
-        let place = |v: f32, off: f32, own: f32, all: f32| (v - off.min(own)).clamp(0.0, (all - own).max(0.0)).round();
-        let at = Shape { x: place(x, grab.0, w, wide), y: place(y, grab.1, h, high), w, h, r: self.corner(w.min(h) / 2.0) };
-        let aim = hook::aims((x, y), (wide, high), self.screen.edge).map(|edge| {
-            let ((long, _), keep, (along, _)) = (edge.pair((wide, high)), self.keeps(edge), edge.pair((x, y)));
-            let half = self.tab_size(part, edge).0 / 2.0;
-            Hook { part, edge, place: hook::snap(along, long, self.screen.scale, (keep.0 + half, long - keep.1 - half)) }
+        let Some(part) = self.held_part() else { return Ok(()) };
+        // (What it was: in the row, in the hand, or stuck to an edge.)
+        let (was, since) = self.off_row().map_or((None, Instant::now()), |free| (Some(free.aim.filter(|_| free.stuck)), free.since));
+        let (size, of) = (self.screen.size(), self.chosen.hook_sections);
+        let aim = hook::aims((x, y), size, self.screen.edge).map(|(edge, far)| {
+            let (long, keep, along) = (edge.pair(size).0, self.keeps(edge), edge.pair((x, y)).0);
+            (Hook { part, edge, place: hook::middle(hook::section((along - keep.0) / (long - keep.0 - keep.1), of), of) }, far)
         });
-        let leaves = self.off_row().is_none();
-        let since = self.off_row().map_or_else(Instant::now, |free| free.since);
-        self.set_free(Some(Free { at, since, aim }));
-        if leaves {
-            self.zones_away()?;
-            self.lay()?; // the row closes in
-            self.show_grids(painter, part)?;
-            if let Some(base) = &self.base {
-                let shell = base.ground.another_new(&self.screen, self.glasses()[part as usize].now(), TINT)?;
-                shell.look(&self.screen, self.look)?;
-                shell.appear()?;
-                self.hooks.shell = Some(shell);
+        let stuck = aim.filter(|aim| aim.1 < self.px(if was.flatten().is_some() { FAR } else { NEAR })).map(|aim| aim.0);
+        let aim = aim.map(|aim| aim.0);
+        let at = match stuck {
+            Some(hook) => self.spot(hook, self.keeps(hook.edge), self.tab_size(part, hook.edge)),
+            None => {
+                let (w, h) = self.small_size(part);
+                let place = |v: f32, own: f32, all: f32| (v - own / 2.0).clamp(0.0, (all - own).max(0.0)).round();
+                Shape { x: place(x, w, size.0), y: place(y, h, size.1), w, h, r: self.corner(w.min(h) / 2.0) }
             }
-            self.glasses()[part as usize].raise()?;
+        };
+        let let_go = was.flatten().is_some() && stuck.is_none();
+        let since = if let_go { Instant::now() } else { since };
+        self.set_free(Some(Free { at, since, aim, stuck: stuck.is_some() }));
+        if was.is_none() {
+            self.spread_part(part)?;
+            self.zones_away()?;
+            self.glasses()[part as usize].go_as(at, Swing::slow(CATCHES))?; // (first: laid out it is told to go there as any other)
+            self.lay()?; // the row closes in
         }
-        for glass in [Some(self.glasses()[part as usize]), self.hooks.shell.as_ref()].into_iter().flatten() {
-            if since.elapsed() < CATCHES { glass.go_as(at, Swing::slow(CATCH))? } else { glass.put(at)? }
+        let glass = self.glasses()[part as usize];
+        match stuck {
+            Some(hook) if was.flatten().is_some_and(|was| was.edge == hook.edge) => glass.hold_at(at)?,
+            // The tab comes out of it (`hooks::settle`), and it is under that, out of sight, for when it is pulled.
+            Some(_) => {
+                let from = glass.now();
+                glass.fade(0.0)?;
+                self.hooks.from = Some((part, from));
+                self.shell_goes(at, Swing::slow(HOOKS))?;
+            }
+            None => {
+                if was.is_none() || let_go {
+                    glass.fade(1.0)?;
+                    if let Some(base) = &self.base {
+                        let shell = base.ground.another_new(&self.screen, glass.now(), TINT)?;
+                        shell.look(&self.screen, self.look)?;
+                        shell.appear()?;
+                        glass.raise()?;
+                        self.hooks.shell = Some(shell);
+                    } else {
+                        glass.raise()?;
+                    }
+                }
+                for glass in [Some(self.glasses()[part as usize]), self.hooks.shell.as_ref()].into_iter().flatten() {
+                    if since.elapsed() < SHRINKS { glass.go_as(at, Swing::slow(CATCHES))? } else { glass.hold_at(at)? }
+                }
+            }
         }
-        self.aim(part, aim)
+        self.point_out(painter, aim, stuck.is_some())
     }
 
     /// It is in the hand no more, or back in the row: what showed where it could go leaves.
     pub(super) fn unfree(&mut self, part: Part) -> Result<()> {
-        if let Some(marks) = self.hooks.marks.take() {
-            marks.rails.iter().try_for_each(|(_, rail)| rail.fade(0.0))?;
-            marks.ghost.show(0.0, 120)?;
-            self.bin(marks);
+        if let Some((_, line)) = self.hooks.line.take() {
+            line.fade(0.0)?;
+            self.bin(line);
         }
+        self.spread_part(part)?;
         // (Hooked, it goes with its pill: `gives`.)
-        if self.hooked(part) { Ok(()) } else { self.shell_goes(self.shapes()[part as usize], Swing::alone()) }
+        if self.hooked(part) {
+            return Ok(());
+        }
+        self.glasses()[part as usize].fade(1.0)?;
+        self.shell_goes(self.shapes()[part as usize], Swing::alone())
     }
 
-    /// The grid of each edge but the bar's.
-    fn show_grids(&mut self, painter: &Painter, part: Part) -> Result<()> {
-        let (size, scale, dot) = (self.screen.size(), self.screen.scale, self.px(DOT));
-        let mut rails = Vec::new();
-        for edge in Edge::ALL.into_iter().filter(|edge| *edge != self.screen.edge) {
-            let ((long, deep), keep, thick) = (edge.pair(size), self.keeps(edge), self.px(RAIL));
-            let (w, h) = edge.pair((long, thick));
-            let rail = Surface::new(painter, w as u32, h as u32)?;
-            let steps = hook::steps(long, scale);
-            rail.paint(|dc| {
-                for at in (0..=steps).map(|n| long * n as f32 / steps as f32).filter(|at| *at >= keep.0 && *at <= long - keep.1) {
-                    // (Dark around, to be seen on white.)
-                    for (side, ink) in [(dot + 2.0, Color { A: 90, R: 0, G: 0, B: 0 }), (dot, Color { A: 235, ..WHITE })] {
-                        let (x, y) = edge.pair((at - side / 2.0, (thick - side) / 2.0));
-                        fill(dc, Shape { x, y, w: side, h: side, r: side / 2.0 }, ink)?;
-                    }
-                }
-                Ok(())
-            })?;
-            let [x, y, ..] = edge.turn([0.0, deep - self.px(IN) - thick, long, thick], deep);
-            rail.place(x.round(), y.round())?;
-            rail.visual().SetOpacity(0.0)?;
-            self.screen.over(rail.visual())?;
-            rail.fade(OTHER)?;
-            rails.push((edge, rail));
+    /// The line at the edge it would go to, in its section. Not once it is there.
+    fn point_out(&mut self, painter: &Painter, aim: Option<Hook>, stuck: bool) -> Result<()> {
+        if let Some((_, line)) = self.hooks.line.take_if(|line| aim.is_none_or(|aim| aim.edge != line.0)) {
+            line.show(0.0, 120)?;
+            self.bin(line);
         }
-        let ghost = Plate::new(painter, self.glasses()[part as usize].now(), Tint::Live(self.shade(false), 60))?.hidden()?;
-        ghost.edge_of(painter, self.px(1.5).max(1.0), Color { A: 230, ..WHITE }.into())?;
-        self.screen.over(ghost.visual())?;
-        self.hooks.marks = Some(Marks { rails, lit: None, ghost });
-        Ok(())
-    }
-
-    /// Where it would go is marked.
-    fn aim(&mut self, part: Part, to: Option<Hook>) -> Result<()> {
-        let place = to.map(|hook| {
-            let tab = Tab { hook, keep: self.keeps(hook.edge), fresh: false };
-            let ((long, deep), (along, high)) = (hook.edge.pair(self.screen.size()), self.tab_size(part, hook.edge));
-            let x = (hook::middle(hook.place, long) - along / 2.0).round().clamp(tab.keep.0, (long - tab.keep.1 - along).max(tab.keep.0));
-            let r = self.corner(high / 2.0);
-            // (Past the edge by as much as it is round: there it is flat.)
-            let [x, y, w, h] = hook.edge.turn([x, deep - high, along, high + r], deep);
-            Shape { x, y, w, h, r }
-        });
-        let Some(marks) = &mut self.hooks.marks else { return Ok(()) };
-        let edge = to.map(|hook| hook.edge);
-        if marks.lit != edge {
-            marks.rails.iter().try_for_each(|(of, rail)| rail.fade(if Some(*of) == edge { 1.0 } else { OTHER }))?;
-            marks.lit = edge;
+        let Some(aim) = aim else { return Ok(()) };
+        let long = self.tab_size(aim.part, aim.edge).0;
+        let at = Shape { r: self.px(LINE) / 2.0, ..self.spot(aim, self.keeps(aim.edge), (long, self.px(LINE))) };
+        match &self.hooks.line {
+            Some((_, line)) if line.to() != at => line.go(at)?,
+            Some(_) => {}
+            None => {
+                let line = Plate::new(painter, at, self.lit(true))?.hidden()?;
+                self.screen.over(line.visual())?;
+                self.hooks.line = Some((aim.edge, line));
+            }
         }
-        if let Some(place) = place.filter(|place| *place != marks.ghost.to()) {
-            // (From nowhere it appears there, and from one edge to the next too: across the screen it would go over everything.)
-            if marks.ghost.seen() > 0.0 { marks.ghost.go(place)? } else { marks.ghost.put(place)? }
-        }
-        marks.ghost.show(if place.is_some() { 1.0 } else { 0.0 }, 140)
+        let Some((_, line)) = &self.hooks.line else { return Ok(()) };
+        let seen = f32::from(u8::from(!stuck));
+        if line.seen() == seen { Ok(()) } else { line.show(seen, 140) }
     }
 }
 
@@ -467,6 +490,14 @@ mod tests {
             // (The windows of the tabs are to be where nobody sees them either.)
             t.bar.screen.rect = RECT { left: -30_000, top: -30_000, right: SIZE.0 - 30_000, bottom: SIZE.1 - 30_000 };
             t.bar.look(if t.bar.chosen.islands_glass == Kind::Liquid { Look::Liquid } else { Look::Glass })?;
+            t.wall.paint(|dc| {
+                let all = Shape { x: 0.0, y: 0.0, w: SIZE.0 as f32, h: SIZE.1 as f32, r: 0.0 };
+                let c = |v: u32| Color { A: 255, R: (v >> 16) as u8, G: (v >> 8) as u8, B: v as u8 };
+                lumbak_compose::shaded(dc, all, &[(0.0, c(0x0E1024)), (0.45, c(0x3A2358)), (0.72, c(0x8A3F66)), (1.0, c(0x1B1530))])?;
+                fill(dc, Shape { x: 180.0, y: 90.0, w: 560.0, h: 380.0, r: 10.0 }, c(0x17171C))?;
+                fill(dc, Shape { x: 180.0, y: 90.0, w: 560.0, h: 34.0, r: 10.0 }, c(0x222229))
+            })?;
+            crate::accent::tell(&t.painter, &t.bar.chosen, true)?;
             let sound = Sound::new(&t.painter)?;
             let track = lumbak_core::pill::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: String::new(), playing: true };
             t.bar.say(&Face::Media(track), &mut t.icons, None)?;
@@ -500,6 +531,10 @@ mod tests {
             if std::env::var_os("LUMBAK_SHOTS").is_none() {
                 return Ok(());
             }
+            // (Under what dims the screen, as a desktop is.)
+            let wall = self.t.wall.visual();
+            wall.Parent()?.Children()?.Remove(wall)?;
+            self.t.bar.screen.under(wall)?;
             let screens: Vec<&Screen> = std::iter::once(&self.t.bar.screen).chain(self.tabs.iter().map(|tab| &tab.screen)).collect();
             for (shot, ms) in lumbak_compose::shots(&self.t.painter, &screens, times)?.iter().zip(times) {
                 shot.keep(&format!("hook-{}-{:02}-{what}-{ms:03}", self.name, self.shots)).map_err(windows::core::Error::from)?;
@@ -514,11 +549,13 @@ mod tests {
             self.t.bar.grasp(x, y);
             let (dx, dy) = self.t.bar.screen.edge.towards(-20.0);
             self.t.bar.haul_to(&self.t.painter, (x + dx, y + dy))?;
+            self.film("taken", &[40])?;
             Ok(())
         }
 
         fn haul(&mut self, at: (f32, f32)) -> Result<()> {
-            self.t.bar.haul_to(&self.t.painter, at).map(|_| ())
+            self.t.bar.haul_to(&self.t.painter, at)?;
+            self.settle()
         }
     }
 
@@ -536,7 +573,7 @@ mod tests {
     /// Off the bar, onto each edge, from one to the next and back: it is against the edge, level with the grid, the bar has it no more,
     /// and what it leaves behind is nothing.
     fn there_and_back(look: Style, glass: Kind, position: Edge) -> Result<()> {
-        let mut trial = Trial::new(Settings { look, islands_glass: glass, position, ..Settings::default() }, &format!("{look:?}-{glass:?}-{position:?}"))?;
+        let mut trial = Trial::new(Settings { accent: lumbak_core::accent::Accent::parse("#A060F0"), corners: if look == Style::Base { 5 } else { 20 }, load_look: if look == Style::Base { lumbak_core::settings::ValueLook::Rings } else { Default::default() }, look, islands_glass: glass, position, ..Settings::default() }, &format!("{look:?}-{glass:?}-{position:?}"))?;
         let own = trial.t.bar.shapes()[LOAD];
         trial.film("bar", &[500])?;
         trial.take()?;
@@ -548,18 +585,28 @@ mod tests {
                 let (from, part) = (tab.tab_at(), tab.tab().unwrap().part);
                 let at = (from.x + from.w / 2.0, from.y + from.h / 2.0);
                 assert!(trial.t.bar.takes(&trial.t.painter, part, from, at)?);
-                trial.tabs[0].tab_leaves()?;
+                trial.tabs[0].is_given()?;
                 trial.settle()?;
-                assert!(trial.tabs.is_empty());
-                trial.film("pulled", &[30, 120])?;
+                assert_eq!((trial.tabs.len(), trial.tabs[0].tab_at()), (1, from), "by its edge it is still there");
             }
             trial.haul((SIZE.0 as f32 / 2.0, SIZE.1 as f32 / 2.0))?;
-            trial.haul(near(edge))?;
-            trial.film(&format!("over-{edge:?}"), &[350])?;
+            assert!(trial.tabs.is_empty(), "in the middle it is in the hand");
+            trial.film(&format!("to-{edge:?}"), &[30, 90, 350])?;
+            let (x, y) = near(edge);
+            let (dx, dy) = edge.towards(-140.0);
+            trial.haul((x + dx, y + dy))?;
+            trial.film(&format!("nears-{edge:?}"), &[400])?;
+            let (along, _) = edge.pair((-250.0, -150.0));
+            let first = if edge.stands() { (x, y - 150.0) } else { (x + along, y) };
+            trial.haul(first)?;
+            trial.film(&format!("sticks-{edge:?}"), &[20, 60, 110, 180, 400])?;
+            let there = trial.tabs[0].tab_at();
+            trial.haul((x, y))?;
+            assert!(trial.tabs.len() == 1 && trial.tabs[0].tab_at() != there, "along its edge it is the same that goes");
+            trial.film(&format!("along-{edge:?}"), &[60, 120, 400])?;
             let Some(Dropped::Hook(hook)) = trial.t.bar.let_go()? else { panic!("it hooks to {edge:?}") };
             assert_eq!((hook.edge, hook.place), (edge, hook::WHOLE / 2));
             trial.settle()?;
-            trial.film(&format!("hooks-{edge:?}"), &[20, 60, 110, 180, 600])?;
             assert_eq!(trial.tabs.len(), 1);
             let at = trial.tabs[0].tab_at();
             let on = trial.tabs[0].screen.lay(at);
@@ -580,8 +627,7 @@ mod tests {
         let tab = &trial.tabs[0];
         let from = tab.tab_at();
         assert!(trial.t.bar.takes(&trial.t.painter, Part::Load, from, (from.x, from.y))?);
-        trial.tabs[0].tab_leaves()?;
-        trial.settle()?;
+        trial.tabs[0].is_given()?;
         trial.haul((own.x + own.w / 2.0, own.y + own.h / 2.0))?;
         trial.film("back-in-hand", &[250])?;
         assert!(matches!(trial.t.bar.let_go()?, Some(Dropped::Part(..))));
@@ -618,7 +664,7 @@ mod tests {
         trial.t.bar.hand_back()?;
         assert_eq!((trial.t.bar.shapes()[LOAD], trial.t.bar.chosen.hooks.len()), (own, 0));
         trial.t.bar.let_go()?;
-        let hook = Hook { part: Part::Load, edge: Edge::Right, place: 2500 };
+        let hook = Hook { part: Part::Load, edge: Edge::Right, place: 3000 };
         let locked = Settings { lock_bar: true, hooks: vec![hook], ..trial.t.bar.chosen.clone() };
         trial.t.bar.set(&locked)?;
         trial.settle()?;

@@ -5190,3 +5190,9 @@ Utwórz raport dla GitHuba
 
 Back to the taskbar
 Przywróć na pasek zadań
+
+Places at the other edges
+Miejsca przy innych krawędziach
+
+Drag the system widget off the bar to hook it to one.
+Przeciągnij widżet systemu poza pasek, aby przypiąć go do krawędzi.

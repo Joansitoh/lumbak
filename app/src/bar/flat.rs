@@ -346,6 +346,11 @@ impl Bar {
         if self.flat() { 0.0 } else { self.px(v) }
     }
 
+    /// The same as round as the options have the corners of all that is ours.
+    pub fn curved(&self, v: f32) -> f32 {
+        self.corner(self.round(v))
+    }
+
     /// The colour of what is chosen or how full something is; and `light`, of a line on what is dark. To paint with.
     pub fn accent(&self, light: bool) -> Color {
         // (A subview of the quick settings has its theme's.)

@@ -5190,3 +5190,9 @@ Créer un rapport pour GitHub
 
 Back to the taskbar
 Remettre dans la barre des tâches
+
+Places at the other edges
+Places sur les autres bords
+
+Drag the system widget off the bar to hook it to one.
+Faites glisser le widget système hors de la barre pour l’accrocher à l’un d’eux.

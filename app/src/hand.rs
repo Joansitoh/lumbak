@@ -109,14 +109,14 @@ impl Room<'_> {
         Ok(true)
     }
 
-    /// The hooked part that bar `i` is was pulled off its edge, and is in the hand on the bar it is of. (What it was goes: `hooks::settle`.)
+    /// The hooked part that bar `i` is was pulled off its edge, and is in the hand on the bar it is of. (It is that one that is seen while it is by its edge.)
     fn unhook(&mut self, i: usize, at: (f32, f32)) -> Result<bool> {
         let Some((hook, j)) = self.bars[i].tab().zip(self.bars.iter().position(|bar| !bar.is_tab() && bar.beside_bar(&self.bars[i]))) else { return Ok(false) };
         let from = self.bars[i].tab_at();
         if !self.bars[j].takes(self.painter, hook.part, from, at)? {
             return Ok(false);
         }
-        self.bars[i].tab_leaves()?;
+        self.bars[i].is_given()?;
         self.bars[j].screen.keep_over();
         unsafe { _ = SetCapture(self.bars[j].screen.input()) };
         if !self.trial {

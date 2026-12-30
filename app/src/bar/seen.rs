@@ -16,7 +16,7 @@ pub struct Seen {
     pub painter: Painter,
     pub icons: Icons,
     pub engine: Engine,
-    _wall: Surface,
+    pub wall: Surface,
 }
 
 pub const SIZE: (i32, i32) = (1000, 640);
@@ -73,7 +73,7 @@ impl Seen {
                 icons.have.insert((Self::app(n), side, dressed), Some(icon(side, rgb)));
             }
         }
-        let mut seen = Seen { bar, painter, icons, engine, _wall: wall };
+        let mut seen = Seen { bar, painter, icons, engine, wall };
         let sign = |key: &str, rgb| Sign { key: key.into(), icon: Arc::new(icon((16.0 * scale).round() as u32, rgb)) };
         seen.bar.sign(&seen.painter, [vec![sign("a", 0x30A0E0)], vec![sign("b", 0xD04040), sign("c", 0x40B060)], Vec::new()], "\u{E839}\u{E767}")?;
         seen.show(3)?;

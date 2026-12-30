@@ -5190,3 +5190,10 @@ GitHub 用のレポートを作成
 
 Back to the taskbar
 タスクバーに戻す
+
+
+Places at the other edges
+ほかの端の位置の数
+
+Drag the system widget off the bar to hook it to one.
+システムのウィジェットをバーの外へドラッグすると、端に取り付けられます。

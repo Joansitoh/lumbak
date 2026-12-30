@@ -370,6 +370,11 @@ impl Shown {
         self.rows.iter().map(|row| row.heat.as_ref().map(|heat| heat.2)).collect()
     }
 
+    /// How wide the first of what the pill says is.
+    pub fn first(&self) -> Option<f32> {
+        self.items.first().map(|item| item.wide)
+    }
+
     /// How wide what the pill says is, whole and told the short way: nothing, out of sight.
     pub fn widths(&self) -> (f32, f32) {
         if self.shows { self.own.unwrap_or_else(|| (self.wide(false), self.wide(true))) } else { (0.0, 0.0) }
@@ -509,12 +514,14 @@ impl Bar {
     }
 
     /// The values go to their places on the pill, as wide as each is told now; those that `are_there` are put.
-    fn spread(&self, widget: Widget, are_there: impl Fn(usize) -> bool) -> Result<()> {
+    pub(super) fn spread(&self, widget: Widget, are_there: impl Fn(usize) -> bool) -> Result<()> {
         let (shown, narrow) = (&self.widgets[widget as usize], self.fit.narrow[widget as usize]);
-        let (swing, mut x) = (shown.glass.swing(), -shown.wide(narrow) / 2.0);
+        // (In the hand, off the row, it has room for the first alone: the others are past its end.)
+        let alone = shown.items.first().filter(|_| self.is_free(widget.part())).map(|first| first.wide);
+        let (swing, mut x) = (shown.glass.swing(), -alone.unwrap_or(shown.wide(narrow)) / 2.0);
         for (n, item) in shown.items.iter().enumerate() {
             if are_there(n) { item.pin.put(x)? } else { item.pin.go(x, swing)? }
-            x += item.width(narrow) + shown.between;
+            x += item.width(narrow) + shown.between + alone.map_or(0.0, |_| self.ends());
         }
         Ok(())
     }

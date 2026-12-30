@@ -5190,3 +5190,9 @@ Criar um relatório para o GitHub
 
 Back to the taskbar
 Voltar para a barra de tarefas
+
+Places at the other edges
+Lugares nas outras bordas
+
+Drag the system widget off the bar to hook it to one.
+Arraste o widget do sistema para fora da barra para prendê-lo em um deles.

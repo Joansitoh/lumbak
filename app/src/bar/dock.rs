@@ -1,7 +1,10 @@
 //! The window switcher docked (`alt_tab_docked`): where on this bar its glass is born, where it rests and what makes
-//! way for it. In Islands it is the apps' pill that grows, for the windows are its; a flat bar's comes up from its edge
+//! way for it. In Islands it comes from beside the bar, a little smaller; a flat bar's comes up from its edge
 //! as its panels do. What is on the glass is the switcher's (`app/src/switch.rs`).
 use super::*;
+
+/// How big it is when it is born.
+const BORN: f32 = 0.86;
 
 impl Bar {
     /// The switcher is on this monitor and came out of this bar.
@@ -20,13 +23,19 @@ impl Bar {
         // (The pills' row is in the middle of the monitor, as all of a flat bar.)
         let row = self.ground();
         let (from, long) = self.run(row);
-        let r = if self.flat() { self.curve(Kind::Board) } else { self.px(r) };
+        let r = if self.flat() { self.curve(Kind::Board) } else { self.curved(r) };
         Shape { r, ..self.beside(row, self.above(), from + long / 2.0, size, self.px(AROUND)) }
     }
 
-    /// What it is born as and goes back to, with its place at `at`.
+    /// What it is born as and goes back to, with its place at `at`: a little smaller, its foot where it was. (Not the apps' pill, as it was
+    /// at first: from so small, all of the time it had went in growing, and there was nothing to choose from until the end.)
     pub fn dock_from(&self, at: Shape) -> Shape {
-        if self.flat() { self.low(at, flat::UP) } else { self.shapes()[2] }
+        if self.flat() {
+            return self.low(at, flat::UP);
+        }
+        let at = self.screen.lay(at);
+        let (w, h) = ((at.w * BORN).round(), (at.h * BORN).round());
+        self.screen.turn(Shape { x: at.x + ((at.w - w) / 2.0).round(), y: at.y + at.h - h, w, h, r: at.r })
     }
 
     /// Its glass, just born.

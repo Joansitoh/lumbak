@@ -938,6 +938,22 @@ impl Bar {
         self.stage()
     }
 
+    /// What takes the pointer, with the pills there.
+    fn take_pointer(&self, row: &Row) {
+        let [load, pill, apps, status, clock, ai, devices, talk, notes, lumbi] = *row;
+        let [line, ground] = self.edge(row);
+        let reach = |s: Shape| RECT { left: s.x as i32, top: s.y as i32, right: (s.x + s.w) as i32, bottom: (s.y + s.h) as i32 };
+        let peek = self.peek.as_ref().filter(|p| !p.windows.is_empty()).map_or(pill, |p| p.at);
+        let menu = self.menu.as_ref().map_or(pill, |m| m.at);
+        let start = self.start_at().unwrap_or(pill);
+        let drawer = self.tray.at().or(self.folder_at()).unwrap_or(pill); // (one panel at a time)
+        // (With the switcher on it, or a pill that can leave the bar in the hand, all of the monitor takes the pointer, for the switcher.)
+        let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
+        let line = if self.lent || self.gripped() { reach(whole) } else { line };
+        let flat = if self.apart() { self.flat_reach() } else { [pill; 3] };
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(apps), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+    }
+
     /// Send the pills where they belong, and take the pointer there.
     pub fn lay(&mut self) -> Result<()> {
         if self.floats() {
@@ -952,18 +968,8 @@ impl Bar {
         let words = self.refit()?;
         self.seat_start(true)?;
         self.go_along()?;
-        let row @ [load, pill, apps, status, clock, ai, devices, talk, notes, lumbi] = self.shapes();
-        let [line, ground] = self.edge(&row);
-        let reach = |s: Shape| RECT { left: s.x as i32, top: s.y as i32, right: (s.x + s.w) as i32, bottom: (s.y + s.h) as i32 };
-        let peek = self.peek.as_ref().filter(|p| !p.windows.is_empty()).map_or(pill, |p| p.at);
-        let menu = self.menu.as_ref().map_or(pill, |m| m.at);
-        let start = self.start_at().unwrap_or(pill);
-        let drawer = self.tray.at().or(self.folder_at()).unwrap_or(pill); // (one panel at a time)
-        // (With the switcher on it, all of the monitor takes the pointer, for the switcher.)
-        let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
-        let line = if self.lent { reach(whole) } else { line };
-        let flat = if self.apart() { self.flat_reach() } else { [pill; 3] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(apps), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+        let row = self.shapes();
+        self.take_pointer(&row);
         // Pressed, a pill (not a panel) gives a little around its middle, and swings back when let
         // go. What takes the pointer stays where it was. (On one bar it is the light under it that tells.)
         let risen = |i: usize, s: Shape| {

@@ -5190,3 +5190,9 @@ Crea un informe per a GitHub
 
 Back to the taskbar
 Torna a la barra de tasques
+
+Places at the other edges
+Llocs a les altres vores
+
+Drag the system widget off the bar to hook it to one.
+Arrossega el widget de sistema fora de la barra per enganxar-lo en un.

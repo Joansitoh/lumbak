@@ -5190,3 +5190,9 @@ Create a report for GitHub
 
 Back to the taskbar
 Повернути на панель завдань
+
+Places at the other edges
+Місця біля інших країв
+
+Drag the system widget off the bar to hook it to one.
+Перетягніть системний віджет із панелі, щоб закріпити його біля краю.

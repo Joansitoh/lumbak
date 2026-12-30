@@ -94,7 +94,7 @@ pub struct Strip {
 pub fn plan(desks: usize, free: Shape, kit: &Kit) -> (Plan, Shape) {
     let plan = plan::strip(desks + 1, kit.bar.screen.size(), free.w - 2.0 * kit.px(OFF), kit.bar.screen.scale);
     let ((w, h), off) = (plan.size, kit.px(OFF));
-    let at = Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + free.h - off - h, w, h, r: kit.bar.round(ROUND + plan::EDGE) };
+    let at = Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + free.h - off - h, w, h, r: kit.bar.curved(ROUND + plan::EDGE) };
     (plan, at)
 }
 
@@ -106,7 +106,7 @@ impl Strip {
         let page = Surface::new(kit.painter, 1, 1)?;
         glass.hold(page.visual())?;
         let inside = page.visual().Children()?;
-        let r = kit.bar.round(ROUND);
+        let r = kit.bar.curved(ROUND);
         let mark = Plate::new(kit.painter, shape(plan.cards[desks.now], r), accent::faint(MARK))?;
         let light = Plate::new(kit.painter, shape(plan.cards[desks.now], r), RAISED)?.hidden()?;
         inside.InsertAtTop(mark.visual())?;
@@ -129,7 +129,7 @@ impl Strip {
 
     /// A desktop's card in its place, with no name yet.
     fn card(&mut self, n: usize, kit: &mut Kit) -> Result<Small> {
-        let (cell, p, r) = (self.plan.cards[n], self.plan.picture, kit.bar.round(ROUND - plan::CARD + 2.0));
+        let (cell, p, r) = (self.plan.cards[n], self.plan.picture, kit.bar.curved(ROUND - plan::CARD + 2.0));
         let card = Surface::new(kit.painter, cell.w as u32, cell.h as u32)?;
         card.paint(|dc| fill(dc, shape(p, r), FLOOR))?;
         card.place(cell.x, cell.y)?;
@@ -200,7 +200,7 @@ impl Strip {
     /// An empty picture over the one that card has, which goes once the new one has come.
     fn anew(&mut self, n: usize, kit: &mut Kit) -> Result<()> {
         let card = &mut self.cards[n];
-        let mini = Mini::new(kit.engine, &kit.bar.screen, shape(self.plan.picture, kit.bar.round(ROUND - plan::CARD + 2.0)))?;
+        let mini = Mini::new(kit.engine, &kit.bar.screen, shape(self.plan.picture, kit.bar.curved(ROUND - plan::CARD + 2.0)))?;
         card.card.visual().Children()?.InsertAtTop(mini.visual())?;
         let gone = (std::mem::replace(&mut card.mini, mini), card.plates.take(), std::mem::take(&mut card.painted));
         kit.bar.bin(gone);
@@ -459,7 +459,7 @@ fn named(what: &str, wide: f32, high: f32, now: bool, kit: &Kit) -> Result<Surfa
 
 /// The card that makes another desktop, in its place.
 fn another(plan: &Plan, kit: &Kit) -> Result<Surface> {
-    let (Some(cell), p, r) = (plan.cards.last().copied(), plan.picture, kit.bar.round(ROUND - plan::CARD + 2.0)) else { return Surface::new(kit.painter, 1, 1) };
+    let (Some(cell), p, r) = (plan.cards.last().copied(), plan.picture, kit.bar.curved(ROUND - plan::CARD + 2.0)) else { return Surface::new(kit.painter, 1, 1) };
     let (new, dim, sign) = (Surface::new(kit.painter, cell.w as u32, cell.h as u32)?, &kit.bar.dim, Text::glyphs(kit.painter, 18.0 * kit.bar.screen.scale, Color { A: 210, ..WHITE })?);
     let (what, high) = (crate::say("New desktop", "Nuevo escritorio"), kit.px(plan::CALLED));
     let ((w, h), (gw, gh), room) = (dim.measure(what)?, sign.measure("\u{E710}")?, cell.w - 2.0 * kit.px(NEAR));

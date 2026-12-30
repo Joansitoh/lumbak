@@ -5190,3 +5190,9 @@ Create a report for GitHub
 
 Back to the taskbar
 放回工作列
+
+Places at the other edges
+其他邊緣的位置數
+
+Drag the system widget off the bar to hook it to one.
+將系統小工具拖出工作列，即可把它固定到某個邊緣。

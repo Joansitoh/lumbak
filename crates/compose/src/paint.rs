@@ -629,14 +629,14 @@ pub fn arrive(visual: &SpriteVisual) -> Result<()> {
         visual.SetScale(Vector3 { X: 1.0, Y: 1.0, Z: 1.0 })?;
         return visual.StartAnimation(h!("Opacity"), &fade);
     }
-    fade.SetDelayTime(TimeSpan { Duration: 400_000 })?;
+    fade.SetDelayTime(TimeSpan { Duration: 200_000 })?;
     fade.SetDelayBehavior(AnimationDelayBehavior::SetInitialValueBeforeDelay)?;
-    fade.SetDuration(TimeSpan { Duration: 1_500_000 })?;
+    fade.SetDuration(TimeSpan { Duration: 1_100_000 })?;
     let ease = comp.CreateCubicBezierEasingFunction(FAST[0], FAST[1])?;
     let grow = comp.CreateVector3KeyFrameAnimation()?;
     grow.InsertKeyFrame(0.0, Vector3 { X: 0.95, Y: 0.95, Z: 1.0 })?;
     grow.InsertKeyFrameWithEasingFunction(1.0, Vector3 { X: 1.0, Y: 1.0, Z: 1.0 }, &ease)?;
-    grow.SetDuration(TimeSpan { Duration: 4_500_000 })?;
+    grow.SetDuration(TimeSpan { Duration: 3_000_000 })?;
     let size = visual.Size()?;
     visual.SetCenterPoint(Vector3 { X: size.X / 2.0, Y: size.Y, Z: 0.0 })?;
     visual.StartAnimation(h!("Opacity"), &fade)?;

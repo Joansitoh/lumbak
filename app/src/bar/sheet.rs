@@ -1343,6 +1343,12 @@ impl Plan<'_> {
                         ours,
                     ),
                     (
+                        say("Places at the other edges", "Sitios en los otros bordes"),
+                        say("Drag the system widget off the bar to hook it to one.", "Arrastra el widget de sistema fuera de la barra para engancharlo en uno."),
+                        Control::Words(&lumbak_core::hook::SECTIONS.map(|of| (["3", "5", "7", "9"][lumbak_core::hook::SECTIONS.iter().position(|n| *n == of).unwrap_or(0)], Some(with(&|s| s.hook_sections = of)), chosen.hook_sections == of))),
+                        ours,
+                    ),
+                    (
                         say("Order of the bar", "Orden de la barra"),
                         say("Puts each part of the bar back in its first place.", "Devuelve cada parte de la barra a su sitio original."),
                         Control::Button(say("Put back", "Restablecer"), (ours && (chosen.order, chosen.order_cuts) != (first, None)).then(|| Act::Become(with(&|s| (s.order, s.order_cuts) = (first, None))))),
