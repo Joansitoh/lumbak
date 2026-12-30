@@ -19,6 +19,7 @@ use windows::Win32::Foundation::{E_FAIL, E_NOTIMPL, HWND, RECT};
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+use windows_numerics::Vector2;
 use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCSTR, Result, factory, h, w};
 
 /// dwmapi's number 147: (our window, the pictured one, 2, how, the DirectComposition device, the
@@ -170,15 +171,19 @@ impl Thumb {
     pub fn new(engine: &Engine, screen: &Screen, of: isize, at: Shape) -> Result<Self> {
         let (comp, on, of) = (engine.comp.clone(), screen.showing(), HWND(of as _));
         let (within, at) = (Cell::new(at), fit(at, size(on, of)?));
+        let round = Vector2 { X: at.r, Y: at.r };
         let props = comp.CreatePropertySet()?;
         for (name, v) in at.numbers() {
             props.InsertScalar(&HSTRING::from(name), v)?;
         }
-        let (frame, outline) = (comp.CreateContainerVisual()?, comp.CreateRoundedRectangleGeometry()?);
+        // (Not a clip with a geometry: that one is worked out again at every size it is seen at, so at every frame of a spring.)
+        let (frame, outline) = (comp.CreateContainerVisual()?, comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, at.w, at.h, round, round, round, round)?);
         tie(&comp, &props, &frame.cast()?, h!("Offset"), "Vector3(p.x, p.y, 0)")?;
-        tie(&comp, &props, &outline.cast()?, h!("Size"), "Vector2(p.w, p.h)")?;
-        tie(&comp, &props, &outline.cast()?, h!("CornerRadius"), "Vector2(p.r, p.r)")?;
-        frame.SetClip(&comp.CreateGeometricClipWithGeometry(&outline)?)?;
+        let clip = outline.cast()?;
+        for (side, to) in [("Right", "p.w"), ("Bottom", "p.h")].into_iter().chain(["TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius"].map(|corner| (corner, "Vector2(p.r, p.r)"))) {
+            tie(&comp, &props, &clip, &HSTRING::from(side), to)?;
+        }
+        frame.SetClip(&outline)?;
         let moves = RefCell::new(at.numbers().map(|(_, v)| Motion::rest(v)));
         let thumb = Thumb { comp, on, of, frame, props, moves, within, to: Cell::new(at), prints: RefCell::default() };
         thumb.print((at.w, at.h))?;

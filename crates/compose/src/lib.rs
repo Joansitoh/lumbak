@@ -46,7 +46,7 @@ mod words;
 mod pace;
 
 pub use chart::{Level, Reveal, Ring, arc, line};
-pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet};
+pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet, Stamp};
 pub use deck::{Deck, Leaf, Pose};
 pub use flag::{FLAG, flag};
 pub use flight::{Flight, Wall};

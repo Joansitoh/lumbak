@@ -62,7 +62,7 @@
 //!   --fake-switch-options   the same with one of its options after another, over windows it makes itself (see
 //!                           `fake_switch::options`)
 //!   --fake-switch-docked    the same with it docked to the bar, in each of its kinds (some 21 s)
-//!   --fake-switch-pace      the same in the style the settings have, to be measured (some 9 s)
+//!   --fake-switch-pace      the same in the style the settings have, to be measured (some 9 s); with --fake-switch, over the real windows
 //!   --fake-note-pace        a made-up notification comes and goes, to be measured (some 12 s)
 //!   --fake-switch-carousel  the same as the carousel: on and back, Tab held down over many windows, typing, out of the bar (some 15 s)
 //!   --fake-task-view        a trial of our task view, whatever `win_tab` says: over twelve windows it makes itself it opens, moves, searches, has
@@ -2611,9 +2611,9 @@ fn run() -> Result<()> {
             quick::pretend();
         }
         if fake_switch {
-            fake_switch::pretend(Takes::new(&chosen), switch_asked);
+            fake_switch::pretend(Takes::new(&chosen), switch_asked, has("--fake-switch-pace"));
         }
-        if let Some(run) = fake_run {
+        if let Some(run) = fake_run.filter(|_| !fake_switch) {
             fake_switch::options(chosen.clone(), bars.iter().map(|b| b.screen.rect).collect(), run, switch_asked);
         }
         if fake!("--fake-task-view") && trial && !bars.is_empty() {

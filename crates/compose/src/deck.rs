@@ -3,7 +3,7 @@
 //! darken it and to fade it, by the curves of `lumbak_core::deck`. So going on to the next is one spring, whatever there is
 //! in it, and nothing of ours runs meanwhile.
 use crate::coat::tie;
-use crate::{Painter, Plate, Shade, Shape, Swing};
+use crate::{Painter, Shade, Shape, Swing};
 use lumbak_core::deck::{DARK, DEPTH, SEEN, WAY, out};
 use lumbak_core::spring::Motion;
 use std::cell::RefCell;
@@ -126,8 +126,7 @@ impl Deck {
     }
 
     /// Go and stand so.
-    pub fn stand(&self, pose: Pose) -> Result<()> {
-        let swing = Swing::alone();
+    pub fn stand(&self, pose: Pose, swing: Swing) -> Result<()> {
         self.pose.iter().zip([pose.x, pose.y, pose.size]).try_for_each(|(number, v)| number.go(&self.comp, &self.props, v, swing))
     }
 
@@ -198,9 +197,9 @@ impl Leaf {
         self.holder.Children()?.InsertAtBottom(&shade.under(&self.comp, &self.props, &self.inside)?)
     }
 
-    /// `plate`, which it holds, is seen more the further it is: what darkens it.
-    pub fn darken(&self, plate: &Plate) -> Result<()> {
-        self.tie(&plate.visual().cast()?, h!("Opacity"), &format!("Min({} * {AWAY}, {})", DARK.0, DARK.1))
+    /// `what`, which it holds, is seen more the further it is: what darkens it.
+    pub fn darken(&self, what: &impl Interface) -> Result<()> {
+        self.tie(&what.cast()?, h!("Opacity"), &format!("Min({} * {AWAY}, {})", DARK.0, DARK.1))
     }
 
     /// Its number.
@@ -266,7 +265,7 @@ fn fade(comp: &Compositor, what: &windows::UI::Composition::CompositionObject, n
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Engine, Screen, Shot, shot};
+    use crate::{Engine, Plate, Screen, Shot, shot};
     use lumbak_core::deck::{reach, rest, small};
     use windows::UI::Color;
 
@@ -298,7 +297,7 @@ mod tests {
             let [face, dark] = [Color { A: 255, R: 50 * n as u8 + 50, G: 200, B: 0 }, Color { A: 255, R: 0, G: 0, B: 0 }].map(|tint| Plate::new(&painter, whole, tint));
             let plates = [face?, dark?];
             plates.iter().try_for_each(|plate| leaf.hold(plate.visual()))?;
-            leaf.darken(&plates[1])?;
+            leaf.darken(plates[1].visual())?;
             leaves.push((leaf, plates));
         }
         let table = Table { _engine: engine, screen, deck, leaves };

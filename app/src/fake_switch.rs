@@ -65,8 +65,16 @@ impl Hand {
 
 /// Held and moved along with Tab, Shift+Tab and an arrow, let go; a quick one; one put away with Esc; and Tab held down
 /// until it has gone round.
-pub fn pretend(takes: Takes, asked: fn(Ask)) {
+pub fn pretend(takes: Takes, asked: fn(Ask), paced: bool) {
     std::thread::spawn(move || {
+        if paced {
+            // (The user's own windows, of which nothing is said.)
+            return pace(&|_, _| {
+                let mut hand = Hand::new(takes, asked);
+                hand.key(LALT, false, 40);
+                hand
+            });
+        }
         pause(2500);
         let mut hand = Hand::new(takes, asked);
         hand.key(LALT, false, 80);

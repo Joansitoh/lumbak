@@ -3,13 +3,15 @@
 //! `lumbak_core::deck`, and what takes it there `lumbak_compose::Deck`: one spring for all of them.
 //!
 //! Only the windows near the front have a picture: one more is made as it comes near, and those left behind go once
-//! nothing moves. Which is over which changes halfway, when nobody sees it ([`Carousel::settle`]).
+//! nothing moves. **It opens with the front one alone**, and the others come out from behind it one after another: each is a
+//! window for Windows to wake and to load, and all of them at once took the first frames of the opening. Which is over which changes halfway, when nobody sees it ([`Carousel::settle`]).
 //!
 //! What is typed and the line of keys are the switcher's own, on a stage that shows nothing itself; here they get a glass
 //! under each, for there may be anything behind them.
 use super::*;
-use lumbak_compose::{Deck, Digits, Leaf, Pose, Shade};
+use lumbak_compose::{Deck, Digits, Leaf, Pose, Shade, Stamp};
 use lumbak_core::deck::{self, NEAR};
+use lumbak_core::edge::Edge;
 
 // Logical px.
 /// From the pictures to the pill, from this to the dots, and from those to the keys.
@@ -44,14 +46,14 @@ const RIM: Color = Color { A: 38, ..WHITE };
 const CROSSED: Color = Color { A: 190, R: 18, G: 20, B: 28 };
 const DOTS: Color = Color { A: 110, ..WHITE };
 
-/// How much of their way out they have come when it opens, and how big it is then; and how small in the bar.
-const FANNED: f32 = 0.45;
-const BORN: f32 = 0.94;
-const IN_BAR: f32 = 0.12;
+/// How much lower it is when it opens. (Not smaller: big pictures that are a little bigger at every frame cost the compositor more than
+/// it has, and some frames were not there in time.) And between one window that comes out from behind the front one and the next, ms.
+const LOW: f32 = 18.0;
+const FAN: u32 = 10;
 /// How much bigger the chosen one gets as it is gone to, and how much of the way to its window it goes.
-const GOES: f32 = 0.12;
-/// Past so many places a window is let go of also while Tab is held down (what is seen is up to three behind).
-const LOST: usize = 8;
+const INTO: f32 = 0.12;
+/// Past so many places a window is let go of also while Tab is held down (what is seen is up to two behind).
+const LOST: usize = 5;
 
 /// How everything stands on the stage, px.
 pub struct Plan {
@@ -71,8 +73,8 @@ struct Page {
     close: Surface,
     /// It is the one in front, and its X shows.
     front: bool,
-    /// Under and over its picture. (Kept: they leave when dropped.)
-    _plates: Vec<Plate>,
+    /// Under its picture. (Kept: it leaves when dropped.)
+    _plate: Option<Plate>,
 }
 
 /// What there is under the pill for so many windows: the dots, the chosen one's last; or the number.
@@ -87,6 +89,9 @@ struct Foot {
 pub struct Carousel {
     deck: Deck,
     shade: Shade,
+    /// The line around a picture, and what darkens it.
+    rim: Stamp,
+    dark: Stamp,
     pages: Vec<Page>,
     /// How big each window that shows is in front.
     sizes: Vec<(f32, f32)>,
@@ -101,8 +106,10 @@ pub struct Carousel {
     /// Under the keys, and under what is typed.
     keys: Option<Glass>,
     field: Option<Glass>,
-    /// Which is over which is still as it was before the last turn.
-    stale: bool,
+    /// It has just opened: not all of those near are there yet.
+    opening: bool,
+    /// When it last turned, while which is over which is still as it was before.
+    turned: Option<Instant>,
 }
 
 /// How big each window that shows is on the screen.
@@ -148,19 +155,21 @@ impl Carousel {
     /// On the stage that is at `at`, laid out as `plan` says.
     pub fn new(open: &Open, plan: &Plan, at: Shape, held: &Held, kit: &mut Kit) -> Result<Self> {
         let middle = (at.x + at.w / 2.0, at.y + plan.head + plan.tall / 2.0);
-        let deck = Deck::new(kit.painter, middle, open.list.at() as f32, born(open.docked, at, middle, kit.bar))?;
+        let deck = Deck::new(kit.painter, middle, open.list.at() as f32, born(open.docked, kit.bar))?;
         kit.bar.screen.over(deck.visual())?;
         deck.fade(Some(0.0), 1.0)?;
-        deck.stand(Pose::HOME)?;
+        deck.stand(Pose::HOME, Swing::like(COMES))?;
         let top = at.y + plan.head + plan.tall + kit.px(GAPS[0]);
         let high = kit.px(PILL);
         // (Its width is the name's: `tell`.)
         let pill = pane(Shape { x: middle.0 - high / 2.0, y: top, w: high, h: high, r: open.round(PILL / 2.0, kit) }, kit)?;
         let shade = Shade::new(kit.painter, kit.px(REACH), 0.4, open.round(CORNERS, kit))?;
-        let mut all = Carousel { deck, shade, pages: Vec::new(), sizes: Vec::new(), high: plan.high, middle, pill, names: Vec::new(), said: (None, String::new()), foot: None, keys: None, field: None, stale: false };
+        let round = open.round(CORNERS, kit);
+        let rim = Stamp::new(kit.painter, round, RIM, Some(kit.px(1.0).max(1.0)))?;
+        let dark = Stamp::new(kit.painter, round, Color { A: 255, R: 0, G: 0, B: 0 }, None)?;
+        let mut all = Carousel { deck, shade, rim, dark, pages: Vec::new(), sizes: Vec::new(), high: plan.high, middle, pill, names: Vec::new(), said: (None, String::new()), foot: None, keys: None, field: None, opening: true, turned: None };
         all.measure(open, kit);
-        all.make(open, kit, FANNED)?;
-        all.spread(open)?;
+        all.make(open, kit, (0, 1), 1.0)?;
         all.tell(open, kit)?;
         if let Some((_, line)) = &held.keys {
             let ((w, h), around) = (line.surface.size(), kit.px(AROUND));
@@ -182,12 +191,13 @@ impl Carousel {
 
     // ---- The windows
 
-    /// The pages there are to be and aren't, the nearest first: each goes under those there are. `part` of the way out.
-    /// They are where they belong from the start; which of them are new is answered.
-    fn make(&mut self, open: &Open, kit: &mut Kit, part: f32) -> Result<Vec<isize>> {
+    /// The pages there are to be up to `within` places away and aren't, the nearest first and `most` of them: each goes under those
+    /// there are, `part` of the way out. Which are new is answered.
+    fn make(&mut self, open: &Open, kit: &mut Kit, (within, most): (usize, usize), part: f32) -> Result<Vec<isize>> {
         let (at, wide) = (open.list.at(), self.wide());
-        let mut near: Vec<(usize, &Card)> = open.list.cards().enumerate().filter(|(n, card)| n.abs_diff(at) <= NEAR && self.pages.iter().all(|p| p.window != card.window)).collect();
+        let mut near: Vec<(usize, &Card)> = open.list.cards().enumerate().filter(|(n, card)| n.abs_diff(at) <= within && self.pages.iter().all(|p| p.window != card.window)).collect();
         lumbak_core::order::few(&mut near, |(n, _)| n.abs_diff(at));
+        near.truncate(most);
         for (n, card) in &near {
             let page = self.page(open, card, (*n, *n == at), deck::reach(&wide, at, *n) * part, kit)?;
             self.pages.push(page);
@@ -196,7 +206,7 @@ impl Carousel {
     }
 
     fn page(&self, open: &Open, card: &Card, (n, front): (usize, bool), reach: f32, kit: &mut Kit) -> Result<Page> {
-        let (size, clear) = (self.sizes[n], Color { A: 0, ..WHITE });
+        let size = self.sizes[n];
         let whole = Shape { x: 0.0, y: 0.0, w: size.0, h: size.1, r: open.round(CORNERS, kit) };
         let leaf = self.deck.leaf(size, n as f32, reach)?;
         let face = kit.face(card, whole)?;
@@ -215,10 +225,9 @@ impl Carousel {
             Face::Live(t) => leaf.hold(t.visual())?,
             Face::Painted(s) => leaf.hold(s.visual())?,
         }
-        let (rim, dark) = (Plate::new(kit.painter, at, clear)?, Plate::new(kit.painter, at, Color { A: 255, R: 0, G: 0, B: 0 })?);
-        rim.edge(kit.px(1.0).max(1.0), RIM)?;
-        leaf.hold(rim.visual())?;
-        leaf.hold(dark.visual())?;
+        let dark = self.dark.at(at)?;
+        leaf.hold(&self.rim.at(at)?)?;
+        leaf.hold(&dark)?;
         leaf.darken(&dark)?;
         let (x, y, side) = self.cross(n, kit.px(1.0).max(1.0));
         let close = Surface::new(kit.painter, side as u32, side as u32)?;
@@ -231,7 +240,7 @@ impl Carousel {
         close.place(x, y)?;
         close.visual().SetOpacity(if front { 1.0 } else { 0.0 })?;
         leaf.hold(close.visual())?;
-        Ok(Page { window: card.window, leaf, face, close, front, _plates: plate.into_iter().chain([rim, dark]).collect() })
+        Ok(Page { window: card.window, leaf, face, close, front, _plate: plate })
     }
 
     /// Where the X of window `n` is on it, in front: its left, its top and its side.
@@ -255,7 +264,7 @@ impl Carousel {
 
     /// The nearer ones over the others.
     fn stack(&mut self) -> Result<()> {
-        self.stale = false;
+        self.turned = None;
         let at = self.deck.at();
         self.pages.sort_by(|a, b| (b.leaf.at() - at).abs().total_cmp(&(a.leaf.at() - at).abs()));
         self.pages.iter().try_for_each(|page| page.leaf.raise())
@@ -267,7 +276,7 @@ impl Carousel {
         if to as f32 == self.deck.at() || open.list.chosen().is_none() {
             return Ok(());
         }
-        if self.stale {
+        if self.turned.is_some() {
             self.stack()?; // (Tab held down: the last one is not halfway yet, and is as fast as it gets)
         }
         // Round the end of a long list: what there is and what comes go by as neighbours.
@@ -278,10 +287,11 @@ impl Carousel {
             kit.bar.bin(std::mem::take(&mut self.pages));
         }
         self.pages.retain(|page| page.leaf.moving() || (page.leaf.at() - to as f32).abs() <= LOST as f32);
-        self.make(open, kit, 1.0)?;
+        // (Tab again while it opens: the rest go on coming one by one.)
+        self.make(open, kit, (if self.opening { 1 } else { NEAR }, usize::MAX), 1.0)?;
         self.spread(open)?;
         self.deck.turn(to as f32)?;
-        self.stale = true;
+        self.turned = Some(Instant::now());
         self.tell(open, kit)
     }
 
@@ -304,11 +314,11 @@ impl Carousel {
         }
         self.pages = stay;
         if open.list.chosen().is_some() {
-            let new = self.make(open, kit, 1.0)?;
+            let new = self.make(open, kit, (NEAR, usize::MAX), 1.0)?;
             self.pages.iter().filter(|page| new.contains(&page.window)).try_for_each(|page| page.leaf.enter())?;
             self.spread(open)?;
         }
-        self.stale = true;
+        self.turned = Some(Instant::now());
         self.tell(open, kit)?;
         match (&held.field, self.field.take()) {
             (Some(_), Some(glass)) => self.field = Some(glass),
@@ -324,9 +334,10 @@ impl Carousel {
         Ok(())
     }
 
-    /// The order is to change, once they are halfway.
-    pub fn turns(&self) -> bool {
-        self.stale
+    /// In how long it wants to hear the timer, ms: another window is to come, or the order to change once they are halfway.
+    pub fn wants(&self) -> Option<u32> {
+        let half = self.turned.map(|t| deck::HALF.saturating_sub(t.elapsed().as_millis() as u32).max(1));
+        if self.opening { Some(FAN) } else { half }
     }
 
     /// How many windows have a picture, or their icon, made.
@@ -334,12 +345,17 @@ impl Carousel {
         self.pages.len()
     }
 
-    /// The timer rang: the order changes; and once nothing moves, the pictures that are far away go.
-    pub fn settle(&mut self) -> Result<()> {
-        if self.stale {
-            return self.stack();
+    /// The timer rang: the order changes, or the next window comes out; and once nothing moves, the pictures that are far away go.
+    pub fn heard(&mut self, open: &Open, kit: &mut Kit) -> Result<()> {
+        if self.turned.is_some_and(|t| t.elapsed().as_millis() as u32 >= deck::HALF) {
+            self.stack()?;
         }
-        if !self.deck.moving() {
+        if self.opening {
+            let new = self.make(open, kit, (NEAR, 1), 0.0)?;
+            self.opening = !new.is_empty();
+            self.pages.iter().filter(|page| new.contains(&page.window)).try_for_each(|page| page.leaf.enter())?;
+            self.spread(open)?;
+        } else if self.turned.is_none() && !self.deck.moving() {
             let at = self.deck.at();
             self.pages.retain(|page| page.leaf.moving() || (page.leaf.at() - at).abs() <= NEAR as f32 + 1.0);
         }
@@ -475,23 +491,26 @@ impl Carousel {
     }
 
     /// It goes: into the window that is gone to, `to` (its middle on the monitor), or back where it came from.
-    pub fn leave(&self, (docked, stage): (bool, Shape), to: Option<(f32, f32)>, bar: &Bar) -> Result<()> {
+    pub fn leave(&self, docked: bool, to: Option<(f32, f32)>, bar: &Bar) -> Result<()> {
         self.deck.stand(match to {
-            Some((x, y)) => Pose { x: GOES * (x - self.middle.0), y: GOES * (y - self.middle.1), size: 1.0 + GOES },
-            None => born(docked, stage, self.middle, bar),
-        })?;
+            Some((x, y)) => Pose { x: INTO * (x - self.middle.0), y: INTO * (y - self.middle.1), size: 1.0 + INTO },
+            None => born(docked, bar),
+        }, Swing::like(GOES))?;
         self.deck.fade(None, 0.0)?;
         [Some(&self.pill), self.foot.as_ref().map(|foot| &foot.glass), self.keys.as_ref(), self.field.as_ref()].into_iter().flatten().try_for_each(|glass| glass.fade(0.0))
     }
 }
 
-/// How it stands as it comes and once it has gone: in its place, a little smaller; or, docked, in the bar.
-fn born(docked: bool, at: Shape, middle: (f32, f32), bar: &Bar) -> Pose {
-    if !docked {
-        return Pose { size: BORN, ..Pose::HOME };
-    }
-    let from = bar.dock_from(at);
-    Pose { x: from.x + from.w / 2.0 - middle.0, y: from.y + from.h / 2.0 - middle.1, size: IN_BAR }
+/// How it stands as it comes and once it has gone: a little lower; docked, a little towards the bar.
+fn born(docked: bool, bar: &Bar) -> Pose {
+    let low = (LOW * bar.screen.scale).round();
+    let (x, y) = match bar.screen.edge {
+        Edge::Left if docked => (-low, 0.0),
+        Edge::Right if docked => (low, 0.0),
+        Edge::Top if docked => (0.0, -low),
+        _ => (0.0, low),
+    };
+    Pose { x, y, size: 1.0 }
 }
 
 /// Where dot `n` is in its row with number `at` the long one.
@@ -525,6 +544,15 @@ mod tests {
     }
 
     impl Table {
+        /// Its timer rings until there is nothing for it to do.
+        fn rest(&mut self) -> Result<()> {
+            while let Some(ms) = self.carousel().wants() {
+                std::thread::sleep(Duration::from_millis(ms.into()));
+                self.tick()?;
+            }
+            Ok(())
+        }
+
         fn new(many: usize, chosen: Settings) -> Result<Table> {
             Self::at_scale(many, chosen, MONITOR, 1.0)
         }
@@ -560,7 +588,9 @@ mod tests {
 
         fn open(&mut self) -> Result<()> {
             self.ask(Ask::Next)?;
-            self.tick()
+            self.tick()?;
+            assert_eq!(self.carousel().pages.len(), 1, "the front one alone");
+            self.rest()
         }
 
         fn click(&mut self, (x, y): (f32, f32)) -> Result<()> {
@@ -621,11 +651,27 @@ mod tests {
         }
         table.ask(Ask::Back)?;
         table.holds("back");
+        table.rest()?;
         std::thread::sleep(Duration::from_millis(900));
-        table.tick()?;
         table.tick()?;
         assert!(table.carousel().pages.len() <= 2 * NEAR + 3);
         table.holds("at rest");
+        Ok(())
+    }
+
+    /// Tab again before all of them have come: the one gone to and those beside it are there, and the rest still come.
+    #[test]
+    fn tab_does_not_wait_for_it_to_open() -> Result<()> {
+        let mut table = Table::new(9, Settings::default())?;
+        table.ask(Ask::Next)?;
+        table.tick()?;
+        for _ in 0..4 {
+            table.ask(Ask::Next)?;
+        }
+        let at = table.at() as f32;
+        assert!([-1.0, 0.0, 1.0].iter().all(|n| table.carousel().pages.iter().any(|p| p.leaf.at() == at + n)));
+        table.rest()?;
+        table.holds("once open");
         Ok(())
     }
 
@@ -728,15 +774,14 @@ mod tests {
         let mut table = Table::new(7, Settings::default())?;
         table.open()?;
         table.ask(Ask::Next)?;
-        std::thread::sleep(Duration::from_millis(u64::from(deck::HALF)));
-        table.tick()?;
+        table.rest()?;
         table.shot("carousel")?;
         table.ask(Ask::Next)?;
         table.ask(Ask::Next)?;
-        table.tick()?;
+        table.rest()?;
         table.shot("carousel-wide")?;
         table.ask(Ask::Type('w'))?;
-        table.tick()?;
+        table.rest()?;
         table.shot("carousel-typed")?;
         drop(table);
         let mut table = Table::new(24, Settings { alt_tab_docked: true, alt_tab_behind: AltTabBehind::Dim, ..Settings::default() })?;
@@ -744,7 +789,7 @@ mod tests {
         for _ in 0..8 {
             table.ask(Ask::Next)?;
         }
-        table.tick()?;
+        table.rest()?;
         table.shot("carousel-many")?;
         table.ask(Ask::Type('z'))?;
         table.shot("carousel-none")

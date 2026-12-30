@@ -9,8 +9,9 @@
 //! does the same backwards ([`out`]).
 use crate::settings::AltTabSize;
 
-/// So many at each side of the front are seen, and made.
-pub const NEAR: usize = 3;
+/// So many at each side of the front are seen, and made. (Each is a live picture of a window, redrawn at every frame while it
+/// moves; of a third one hardly an edge was seen.)
+pub const NEAR: usize = 2;
 /// A jump longer than this is made as if it were this long: what was there and what comes don't meet, and nothing between
 /// them has to be made.
 pub const SPAN: f32 = 2.0 * NEAR as f32 + 1.0;
@@ -22,7 +23,7 @@ pub const DEPTH: f32 = 0.25;
 /// How dark each place makes it, and the darkest.
 pub const DARK: (f32, f32) = (0.22, 0.6);
 /// How far it is seen: whole to the first, gone at the second.
-pub const SEEN: (f32, f32) = (2.6, 3.8);
+pub const SEEN: (f32, f32) = (2.0, 2.9);
 /// Of the way to the first place, how much is even and how fast the rest is ended.
 pub const WAY: (f32, f32) = (0.3, 3.2);
 
@@ -129,7 +130,7 @@ mod tests {
             for (room, scale) in [((1766.0, 700.0), 1.0), ((1100.0, 1200.0), 1.5), ((3500.0, 1500.0), 2.0)] {
                 let sizes = sizes_in(&windows, room, AltTabSize::Large, scale);
                 let wide: Vec<f32> = sizes.iter().map(|s| s.0).collect();
-                for (at, n) in (0..4).flat_map(|at| (0..4).map(move |n| (at, n))) {
+                for (at, n) in (0..4usize).flat_map(|at| (0..4).map(move |n| (at, n))).filter(|&(at, n)| at.abs_diff(n) <= NEAR) {
                     let edge = rest(&wide, at, n).abs() + wide[n] * small(n.abs_diff(at) as f32) / 2.0;
                     // (Tiny ones may take their least.)
                     assert!(edge <= room.0 / 2.0 + LEAST * scale, "{windows:?} in {room:?}: {edge}");
@@ -190,6 +191,6 @@ mod tests {
 
     #[test]
     fn a_long_jump_is_made_short() {
-        assert_eq!([skip(1.0), skip(-7.0), skip(-23.0), skip(12.0)], [0.0, 0.0, -16.0, 5.0]);
+        assert_eq!([skip(1.0), skip(-5.0), skip(-23.0), skip(12.0)], [0.0, 0.0, -18.0, 7.0]);
     }
 }

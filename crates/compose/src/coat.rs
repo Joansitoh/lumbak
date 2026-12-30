@@ -188,6 +188,44 @@ impl Shade {
     }
 }
 
+/// A box with round corners, whole or only its line, painted once and stretched to any size: for what is scaled at every frame. (A
+/// [`crate::Plate`] looks the same, but the compositor works its shape out again at every size it is seen at.)
+pub struct Stamp {
+    comp: Compositor,
+    brush: CompositionNineGridBrush,
+    _corners: Surface,
+}
+
+impl Stamp {
+    /// Of that colour with corners of `round` px; with `line`, only so many px along its edge.
+    pub fn new(painter: &Painter, round: f32, colour: Color, line: Option<f32>) -> Result<Self> {
+        let corner = round.max(line.unwrap_or(0.0)).ceil() + 1.0;
+        let side = 2.0 * corner + 1.0;
+        let whole = Shape { x: 0.0, y: 0.0, w: side, h: side, r: round };
+        let corners = Surface::new(painter, side as u32, side as u32)?;
+        corners.paint(|dc| match line {
+            Some(px) => crate::paint::ring(dc, whole, colour, px),
+            None => fill(dc, whole, colour),
+        })?;
+        let ink = painter.comp.CreateSurfaceBrushWithSurface(&corners.surface)?;
+        ink.SetStretch(CompositionStretch::Fill)?;
+        let brush = painter.comp.CreateNineGridBrush()?;
+        brush.SetInsets(corner)?;
+        brush.SetIsCenterHollow(line.is_some())?;
+        brush.SetSource(&ink)?;
+        Ok(Stamp { comp: painter.comp.clone(), brush, _corners: corners })
+    }
+
+    /// One at `at` in what will hold it.
+    pub fn at(&self, at: Shape) -> Result<SpriteVisual> {
+        let visual = self.comp.CreateSpriteVisual()?;
+        visual.SetBrush(&self.brush)?;
+        visual.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })?;
+        visual.SetSize(Vector2 { X: at.w, Y: at.h })?;
+        Ok(visual)
+    }
+}
+
 /// How bright the glow is from its middle out: how far (0 to 1), how much of white there is in its colour, and how much
 /// of it is seen.
 const GLOW: [(f32, f32, u8); 4] = [(0.0, 0.85, 235), (0.28, 0.45, 190), (0.62, 0.1, 96), (1.0, 0.0, 0)];

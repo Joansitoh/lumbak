@@ -951,6 +951,18 @@ pub fn dashed(dc: &Context, at: Shape, tint: Color, thick: f32) -> Result<()> {
     Ok(())
 }
 
+/// The outline of that box, `thick` px, all of it within the box.
+pub(crate) fn ring(dc: &Context, at: Shape, tint: Color, thick: f32) -> Result<()> {
+    let half = thick / 2.0;
+    let r = (at.r.min(at.w / 2.0).min(at.h / 2.0) - half).max(0.0);
+    let rect = D2D_RECT_F { left: at.x + half, top: at.y + half, right: at.x + at.w - half, bottom: at.y + at.h - half };
+    unsafe {
+        let brush = dc.CreateSolidColorBrush(&colour(tint), None)?;
+        dc.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect, radiusX: r, radiusY: r }, &brush, thick, None);
+    }
+    Ok(())
+}
+
 /// The colours of a gradient, for a brush of Direct2D's.
 fn stops(dc: &Context, colours: &[(f32, Color)]) -> Result<ID2D1GradientStopCollection> {
     let stops: Vec<D2D1_GRADIENT_STOP> = colours.iter().map(|(at, c)| D2D1_GRADIENT_STOP { position: *at, color: colour(*c) }).collect();

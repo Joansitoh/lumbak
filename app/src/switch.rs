@@ -23,7 +23,6 @@ use crate::{Event, fake_switch};
 use carousel::Carousel;
 use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Swing, Text, Thumb, Tint, fill, leave, picture};
 use lumbak_core::choose::{self, Card, List};
-use lumbak_core::deck;
 use lumbak_core::settings::{AltTab, AltTabBehind, Look, Settings};
 use lumbak_core::switch::{self, Ask, Cell, Hint, How, Lay, Takes, Used, Ways};
 use lumbak_platform::icons::Icon;
@@ -675,6 +674,16 @@ impl Open {
         Ok(())
     }
 
+    /// The timer rang while it shows: it is the carousel's.
+    fn heard(&mut self, room: &mut Room) -> Result<()> {
+        let Some(mut view) = self.view.take() else { return Ok(()) };
+        if let (Some(mut kit), Some(carousel)) = (room.on(view.on), &mut view.carousel) {
+            carousel.heard(self, &mut kit)?;
+        }
+        self.view = Some(view);
+        Ok(())
+    }
+
     /// Others are the windows that show: those that no longer do leave, and the rest close in around the same middle or,
     /// docked, towards the bar.
     fn changed(&mut self, room: &mut Room) -> Result<()> {
@@ -787,10 +796,10 @@ impl Switcher {
         Ok(())
     }
 
-    /// The carousel wants to be told when it is halfway.
+    /// The carousel wants to be told when it is halfway, and as it opens.
     fn turns(&mut self) {
-        if self.carousel().is_some_and(|c| c.turns()) {
-            self.wait(deck::HALF);
+        if let Some(ms) = self.carousel().and_then(|c| c.wants()) {
+            self.wait(ms);
         }
     }
 
@@ -941,11 +950,11 @@ impl Switcher {
         if open.view.is_none() {
             let started = Instant::now();
             open.show(room, self.timing.then_some(started))?;
-            self.wait(LOOK);
-        } else if let Some(carousel) = self.carousel() {
-            carousel.settle()?;
-            self.wait(LOOK);
+        } else {
+            open.heard(room)?;
         }
+        self.wait(LOOK);
+        self.turns();
         Ok(())
     }
 
@@ -976,7 +985,7 @@ impl Switcher {
             if let Some(carousel) = &view.carousel {
                 let r = bar.screen.rect;
                 let middle = to.and_then(wins::place).map(|p| ((p.left + p.right) as f32 / 2.0 - r.left as f32, (p.top + p.bottom) as f32 / 2.0 - r.top as f32));
-                carousel.leave((docked, view.at), middle, bar)?;
+                carousel.leave(docked, middle, bar)?;
             } else {
                 if docked && bar.flat() { view.glass.go(bar.dock_from(view.at))? } else { view.glass.go_as(if docked { bar.dock_from(view.at) } else { small(view.at) }, Swing::like(GOES))? }
             }
