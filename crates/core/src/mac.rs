@@ -2,8 +2,10 @@
 //! top, with all the rest. Each is a bar as any other with some of the parts. Here is what the options of each are, out of the user's, and
 //! how the Dock's icons grow under the pointer.
 use crate::edge::Edge;
+use crate::icon_look::Tint;
 use crate::order::{self, Cuts};
 use crate::settings::{AltTab, AltTabBehind, Look, News, Order, Overflow, Part, Settings, StartMenu, StartPlace, StartSide, WinTab};
+use crate::theme;
 use std::borrow::Cow;
 
 /// Which of the two a bar is.
@@ -22,10 +24,15 @@ pub const LEAST: u8 = 20;
 /// What is at the left of the menu bar: our mark with the name of the app in front, where the apps are on another bar.
 const LEFT: usize = 1;
 
+/// How round what there is on the screen is. A Mac's corners are its own, and as round as they get.
+pub fn corners(chosen: &Settings) -> u8 {
+    if chosen.look == Look::Macos { 20 } else { chosen.corners }
+}
+
 /// The options of that strip. The Dock is as the islands are, and the menu bar as the look Base: what isn't said here of either is
 /// what those have.
 pub fn dress(chosen: &Settings, strip: Strip) -> Settings {
-    let own = Settings { strip: Some(strip), clock_in_status: false, app_names: false, ..chosen.clone() };
+    let own = Settings { strip: Some(strip), corners: corners(chosen), clock_in_status: false, app_names: false, ..chosen.clone() };
     match strip {
         Strip::Dock => Settings {
             look: Look::Islands,
@@ -42,6 +49,8 @@ pub fn dress(chosen: &Settings, strip: Strip) -> Settings {
         },
         Strip::Menu => {
             let order = in_menu(&chosen.order);
+            // (Its control centre has one look, that of the system.)
+            let own = Settings { quick_theme: theme::own().id, quick_accent: Tint::Own, quick_black: 0, ..own };
             Settings { look: Look::Base, position: Edge::Top, order, order_cuts: Some(cuts(&order)), overflow: Overflow::Compress, start_menu: StartMenu::Tile, notifications: News::Clock, calendar_on_clock: true, ..own }
         }
     }
@@ -69,14 +78,14 @@ fn ordered(was: &Order, now: &Order) -> Order {
 }
 
 /// The options as what comes with a key goes by them. A Mac has its own switcher and its own view of the windows, so in this look those are
-/// what there is where the user has Windows' (which is how it comes); any other style of ours they chose stays. (Its switcher has the
-/// pictures of the windows: with icons alone nobody knows which of an app's it is. They are a style too.)
+/// what there is where the user has Windows' (which is how it comes); any other style of ours they chose stays, if it has the pictures of
+/// the windows: with icons alone nobody knows which of an app's it is.
 pub fn keyed(chosen: &Settings) -> Cow<'_, Settings> {
     if chosen.look != Look::Macos {
         return Cow::Borrowed(chosen);
     }
     let mut own = Settings { win_tab: WinTab::Lumbak, ..chosen.clone() };
-    if own.alt_tab == AltTab::Windows {
+    if matches!(own.alt_tab, AltTab::Windows | AltTab::Icons) {
         own = Settings { alt_tab: AltTab::Pictures, alt_tab_keys: false, alt_tab_docked: false, alt_tab_behind: AltTabBehind::Nothing, ..own };
     }
     Cow::Owned(own)
@@ -87,14 +96,23 @@ pub fn keyed(chosen: &Settings) -> Cow<'_, Settings> {
 pub enum Card {
     /// The day, and what there is on it.
     Day,
-    Timer,
+    /// This month, small.
     Month,
+    /// The time, on a face with hands.
+    Clock,
+    Timer,
+    /// Up to four rings each: how loaded the PC is, the battery of each peripheral, and what is used of each AI's plan.
+    Load,
+    Devices,
+    Ai,
     Todo,
 }
 
 impl Card {
     /// All of them, by the names they have in the settings.
-    pub const ALL: [(Card, &'static str); 4] = [(Card::Day, "day"), (Card::Timer, "timer"), (Card::Month, "month"), (Card::Todo, "todo")];
+    pub const ALL: [(Card, &'static str); 8] = [(Card::Day, "day"), (Card::Month, "month"), (Card::Clock, "clock"), (Card::Timer, "timer"), (Card::Load, "load"), (Card::Devices, "devices"), (Card::Ai, "ai"), (Card::Todo, "todo")];
+    /// Those there are until the user says.
+    pub const FIRST: [Card; 5] = [Card::Day, Card::Month, Card::Clock, Card::Timer, Card::Todo];
 }
 
 /// The options of each bar there is to be on a monitor, whatever the look.
@@ -177,6 +195,7 @@ mod tests {
     fn the_keys_open_what_a_mac_has_unless_another_was_chosen() {
         let of = |look, alt_tab| { let own = keyed(&Settings { look, alt_tab, win_tab: WinTab::Windows, ..Settings::default() }).into_owned(); (own.alt_tab, own.alt_tab_apps, own.win_tab) };
         assert_eq!(of(Look::Macos, AltTab::Windows), (AltTab::Pictures, false, WinTab::Lumbak));
+        assert_eq!(of(Look::Macos, AltTab::Icons).0, AltTab::Pictures);
         assert_eq!(of(Look::Macos, AltTab::Carousel), (AltTab::Carousel, false, WinTab::Lumbak));
         assert_eq!(of(Look::Islands, AltTab::Windows), (AltTab::Windows, false, WinTab::Windows));
     }

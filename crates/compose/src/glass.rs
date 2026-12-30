@@ -293,6 +293,8 @@ pub(crate) fn move_all(from: &VisualCollection, to: &VisualCollection) -> Result
 
 /// The blur's standard deviation, px at 100 %.
 const BLUR: f32 = 30.0;
+/// That of one of many (`Glass::pane`).
+const PANE: f32 = 10.0;
 /// The longest a glass takes to go ([`Glass::sink`]), and a little more.
 const GONE: Duration = Duration::from_millis(300);
 /// How long one takes to be [pressed together](Glass::pack), ms; and its spring.
@@ -309,6 +311,12 @@ impl Glass {
     /// One of those that is no bar's: on `on`, in a window of ours, and of no dye but the one `tint` may have.
     pub fn within(painter: &Painter, on: &SpriteVisual, scale: f32, at: Shape, tint: Color) -> Result<Self> {
         Self::made(&painter.comp, &on.cast()?, (scale, Edge::Bottom), at, Make::cloud(tint))
+    }
+
+    /// The same, one of several together, that `blurs` what is behind as little as `PANE`: what each reads around it for that costs far more than
+    /// what is seen of it. (Or not at all: it is solid, or over a [`Cloud`](crate::Cloud).) It goes to its place and stops there.
+    pub fn pane(painter: &Painter, on: &SpriteVisual, scale: f32, at: Shape, tint: Color, blurs: bool) -> Result<Self> {
+        Ok(Self::made(&painter.comp, &on.cast()?, (scale, Edge::Bottom), at, Make { blur: if blurs { PANE } else { 0.0 }, ..Make::cloud(tint) })?.steady())
     }
 
     /// Another of those, on the same screen as this.

@@ -231,6 +231,15 @@ pub fn arc(dc: &Context, (x, y): (f32, f32), radius: f32, (from, to): (f32, f32)
     Ok(())
 }
 
+/// A straight line with round ends, as the hand of a clock.
+pub fn hand(dc: &Context, (x, y): (f32, f32), to: (f32, f32), thick: f32, tint: Color) -> Result<()> {
+    unsafe {
+        let round = D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, ..Default::default() };
+        dc.DrawLine(Vector2 { X: x, Y: y }, Vector2 { X: to.0, Y: to.1 }, &dc.CreateSolidColorBrush(&colour(tint), None)?, thick, &dc.GetFactory()?.CreateStrokeStyle(&round, None)?);
+    }
+    Ok(())
+}
+
 /// How something has been, across all of `at`: each of `parts` (0 to 1 of its height) a step further on, and none a hole
 /// in the line. `thick` px, and under it the same colour, faint.
 pub fn line(dc: &Context, parts: impl ExactSizeIterator<Item = Option<f32>>, at: Shape, thick: f32, tint: Color) -> Result<()> {

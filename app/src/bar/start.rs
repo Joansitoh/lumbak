@@ -1039,6 +1039,7 @@ impl Bar {
 
     /// The room the menu takes of the pill's panel, with those pins. Before the panel is painted (`head`).
     pub fn start_room(&mut self, start: &mut Start, pins: &[String]) {
+        start.shut(); // (it may be open again before it has rested)
         (self.home.over, self.home.under) = (0.0, 0.0);
         if let Some(blocks) = self.blocks().filter(|_| self.start_in_pill()) {
             let (chosen, most) = self.gathered(Some(&blocks));
@@ -1248,6 +1249,7 @@ impl Bar {
         self.starts = Held::default();
         let own = !self.start_in_pill();
         if own {
+            start.shut(); // (it may be open again before it has rested)
             self.open(Some(Panel::Start))?;
             let (chosen, most) = self.gathered(self.blocks().as_deref());
             start.gather(pins, &chosen, most); // (in the pill, `start_room` has)

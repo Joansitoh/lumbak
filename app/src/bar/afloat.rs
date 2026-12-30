@@ -47,7 +47,7 @@ struct Moored {
 /// Whatever a bar is like, one with nothing on it is laid as the plainest. (The passwords as what hangs from the top: it is their foot that moves as
 /// they show more or less, and what they hold counts from what stays.)
 fn plainest(chosen: &lumbak_core::settings::Settings, position: Edge) -> lumbak_core::settings::Settings {
-    lumbak_core::settings::Settings { look: lumbak_core::settings::Look::Islands, position, hide_automatically: false, ..chosen.clone() }
+    lumbak_core::settings::Settings { look: lumbak_core::settings::Look::Islands, corners: lumbak_core::mac::corners(chosen), position, hide_automatically: false, ..chosen.clone() }
 }
 
 impl Bar {
@@ -287,8 +287,9 @@ impl Bar {
 
     /// The options are these now, as far as the free player goes.
     pub fn as_chosen(&mut self, chosen: &lumbak_core::settings::Settings) -> Result<()> {
-        if self.chosen.corners != chosen.corners {
-            self.chosen.corners = chosen.corners;
+        let corners = lumbak_core::mac::corners(chosen);
+        if self.chosen.corners != corners {
+            self.chosen.corners = corners;
             let round = self.round_player();
             self.float_to(Shape { r: round, ..self.at() }, Some(Swing::alone()))?;
         }

@@ -225,7 +225,8 @@ impl Desk<'_> {
         let each = rows * theme.small.columns - 2 * self.stand;
         let (pages, page) = paged(asked.small, each, asked.page);
         let shelf_of = shelf(theme);
-        let full = shelf_of.columns;
+        // (With nothing else in its panel to give room to, two rows of them.)
+        let full = shelf_of.columns * if theme.loose { 2 } else { 1 };
         let (shelves, shelf) = paged(asked.more, full, asked.shelf);
         let mut to = Vec::new();
         let mut y = edge;

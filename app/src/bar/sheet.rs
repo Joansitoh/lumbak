@@ -1360,8 +1360,8 @@ impl Plan<'_> {
                     (
                         say("Corners", "Esquinas"),
                         say("How rounded the bar and its panels are.", "Lo redondeados que son la barra y sus paneles."),
-                        Control::Slider(Dial::Corners, chosen.corners),
-                        ours,
+                        Control::Slider(Dial::Corners, lumbak_core::mac::corners(chosen)),
+                        ours && !mac,
                     ),
                     (
                         say("Font", "Fuente"),
@@ -1524,9 +1524,9 @@ impl Plan<'_> {
                     ),
                     (
                         say("Hide Windows' own banners", "Ocultar los avisos de Windows"),
-                        if ours { say("New notifications show only on the pill.", "Las notificaciones nuevas salen solo en la píldora.") } else { say("This look always hides them: it has its own.", "Este estilo siempre los oculta: tiene los suyos.") },
-                        Control::Switch(chosen.quiet_banners || !ours, Some(with(&|s| s.quiet_banners ^= true))),
-                        ours && chosen.pill_notifications,
+                        if ours && !mac { say("New notifications show only on the pill.", "Las notificaciones nuevas salen solo en la píldora.") } else { say("This look always hides them: it has its own.", "Este estilo siempre los oculta: tiene los suyos.") },
+                        Control::Switch(chosen.quiet_banners || !ours || mac, Some(with(&|s| s.quiet_banners ^= true))),
+                        ours && !mac && chosen.pill_notifications,
                     ),
                     (
                         say("Over full-screen apps too", "También sobre apps en pantalla completa"),
@@ -1648,7 +1648,7 @@ impl Plan<'_> {
                 self.start_rows(chosen, x, end + self.px(14.0), inner)?
             }
             Tab::Switcher => {
-                // (In macOS' look Windows' own is none of them: what there is then is what `keyed` says.)
+                // (In macOS' look Windows' own is none of them, nor the one with only icons: what there is then is what `keyed` says.)
                 let keyed = lumbak_core::mac::keyed(chosen);
                 let chosen = &*keyed;
                 let with = |change: &dyn Fn(&mut Settings)| {
@@ -1664,7 +1664,8 @@ impl Plan<'_> {
                     (AltTab::List, say("List", "Lista")),
                 ];
                 let all = all.map(|(style, name)| (style, name, with(&|s| s.alt_tab = style), style == chosen.alt_tab));
-                let end = self.cards((x, y, inner), &all[usize::from(mac)..], Plan::switcher, true)?;
+                let all: Vec<_> = all.into_iter().filter(|(style, ..)| !mac || !matches!(style, AltTab::Windows | AltTab::Icons)).collect();
+                let end = self.cards((x, y, inner), &all, Plan::switcher, true)?;
                 let end = self.switcher_rows((x, end + self.px(14.0), inner), chosen)?;
                 let top = if mac { end } else { self.part("\u{E7C4}", say("Task view", "Vista de tareas"), x, end + self.px(22.0), inner, false)? };
                 let one = |name, to| (name, Some(with(&|s| s.win_tab = to)), chosen.win_tab == to);

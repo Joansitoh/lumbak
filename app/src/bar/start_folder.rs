@@ -1,8 +1,8 @@
 //! Folders among the Start menu's pins: those of `lumbak_core::folders`, by the same rules as the bar's. One is a pin like the
-//! others, with the small icons of its apps. A click opens it: over the menu, which is dimmed and stays as it is, floats a
-//! [`Card`] with its name and its apps, and a click anywhere out of it closes it. Windows 7's list has none: there each app is a pin.
+//! others, with the small icons of its apps. A click opens it: beside it, as a menu of its own, floats a [`Card`] with its name and
+//! its apps, over the rest, which is dimmed and stays as it is; and a click anywhere out of it closes it, on the folder too. Windows 7's list has none: there each app is a pin.
 //!
-//! The folder's face and the card are the same thing: the card grows out of the one and goes back into it, and with it each app's
+//! The folder's face and the card are the same thing: the card grows out of the one, which stays, and goes back into it, and with it each app's
 //! icon goes from its small place on the face to its own and back, all on one spring; the names and the scrim only fade. There is
 //! one card for all the menus, held over whatever each has; what its apps look like is each menu's own ([`Bar::card_thing`]).
 use super::pins::Hand;
@@ -17,6 +17,8 @@ const SIDE: f32 = 16.0;
 const HEAD: f32 = 56.0;
 const UNDER: f32 = 14.0;
 const AROUND: f32 = 12.0;
+/// And between it and its folder.
+const BESIDE: f32 = 4.0;
 /// An app of it in our own menus, and its icon. So many go in a line, if there is room.
 const BOX: (f32, f32) = (96.0, 98.0);
 const BIG: f32 = 48.0;
@@ -24,7 +26,7 @@ const BIG: f32 = 48.0;
 const MAC: ((f32, f32), f32) = ((110.0, 102.0), 59.0);
 const ABREAST: usize = 5;
 /// What the menu is dimmed with, and what the card is of in our own.
-const SCRIM: Color = Color { A: 120, R: 0, G: 0, B: 0 };
+const SCRIM: Color = Color { A: 90, R: 0, G: 0, B: 0 };
 const PALE: Color = Color { A: 44, ..WHITE };
 /// The name's box and what is under it, with the pointer there and while it is written; and with no name, what it is.
 const NAMED: f32 = 34.0;
@@ -40,8 +42,7 @@ const TEN: f32 = 56.0;
 const EIGHT: f32 = 88.0;
 const BIGGEST: f32 = 230.0;
 const UP: f32 = 6.0;
-/// When the face is there again, in ms: as the card gets there; and once a pin that goes into a closed one is on it.
-const BACK: u32 = 80;
+/// When the face of a closed one is another, in ms: once the pin that goes into it is on it.
 const KEPT: u32 = 200;
 /// And when the names come, as it opens: till then what flies goes over their places.
 const NAMES: u32 = 90;
@@ -84,7 +85,8 @@ pub(super) struct Card {
     /// Where the pointer was last, and whether that is on the name.
     near: Option<(f32, f32)>,
     pointed: bool,
-    /// Where it is, from the left end of the menu's foot.
+    /// Its folder's place among the pins, and where it is, from the left end of the menu's foot.
+    pin: usize,
     at: Shape,
     /// Its apps: how much of their strip shows, and how much may.
     shown: f32,
@@ -104,6 +106,22 @@ pub(super) struct Card {
     glass: Glass,
     scrim: Plate,
     _over: Surface,
+}
+
+/// Where a card of that size goes in a menu of that one, beside its folder's pin, for the pointer to have it near: under it, or over it, or at a
+/// side; where there is room for none, over the pin. All from the left end of the menu's foot.
+fn beside(pin: Shape, (w, h): (f32, f32), menu: (f32, f32), (air, gap): (f32, f32)) -> (f32, f32) {
+    let (across, up) = (|x: f32| x.min(menu.0 - air - w).max(air).round(), |y: f32| y.min(-air - h).max(air - menu.1).round());
+    let (x, y) = (across(pin.x + (pin.w - w) / 2.0), up(pin.y));
+    let [under, over] = [pin.y + pin.h + gap, pin.y - gap - h];
+    let [right, left] = [pin.x + pin.w + gap, pin.x - gap - w];
+    match () {
+        _ if under + h <= -air => (x, under.round()),
+        _ if over >= air - menu.1 => (x, over.round()),
+        _ if right + w <= menu.0 - air => (right.round(), y),
+        _ if left >= air => (left.round(), y),
+        _ => (x, up(under)),
+    }
 }
 
 /// Where a card of so many apps goes, and what is in it.
@@ -345,7 +363,7 @@ impl Bar {
         Shape { x: face.x + x, y: face.y + y, w: side, h: side, r: 0.0 }
     }
 
-    /// If it is a folder, its face goes on it: the small icons, once they have been read. (An open one's is the card.)
+    /// If it is a folder, its face goes on it: the small icons, once they have been read.
     pub(super) fn dress_folder(&self, painter: &Painter, start: &mut Start, thing: &mut Thing, late: bool) -> Result<bool> {
         let Some(folder) = start.folder(thing.key).map(str::to_string) else { return Ok(false) };
         if thing.icon.is_some() {
@@ -365,9 +383,7 @@ impl Bar {
         let icon = Surface::new(painter, side, side)?;
         icon.paint(|dc| picture(dc, &bgra, (side, side), (0.0, 0.0), (face.w, face.w)))?;
         icon.place(face.x - thing.at.x, face.y - thing.at.y)?;
-        if matches!(thing.key, Key::Pin(i) if start.folding.at == Some(i)) {
-            icon.visual().SetOpacity(0.0)?;
-        } else if late {
+        if late {
             icon.enter_after(KEPT, 0.0, 0.0)?;
         }
         thing.face.visual().Children()?.InsertAtTop(icon.visual())?;
@@ -492,8 +508,8 @@ impl Bar {
         (self.px(SIDE) - self.card_edge(), self.px(HEAD) - self.card_edge())
     }
 
-    /// Where it goes, with so many apps: in the middle of the menu, in lines as even as they can be.
-    fn card_laid(&self, n: usize) -> Option<Laid> {
+    /// Where it goes, with so many apps, in lines as even as they can be: beside that pin, or in the middle of the menu if it isn't seen.
+    fn card_laid(&self, n: usize, pin: usize) -> Option<Laid> {
         let (menu, side, head, air) = (self.start_at()?, self.px(SIDE), self.px(HEAD), self.px(AROUND));
         let (cell, gap) = match () {
             _ if self.windows81() => ((self.px(start81::TILE), self.px(start81::TILE)), self.px(start81::GAP)),
@@ -508,18 +524,20 @@ impl Bar {
         let fit = (((menu.h - 2.0 * air - head - self.px(UNDER) + gap) / step.1) as usize).max(1);
         let (high, edge) = (|rows: usize| step.1 * rows as f32 - gap, self.card_edge());
         let (w, h) = (2.0 * side + step.0 * columns as f32 - gap, head + high(rows.min(fit)) + self.px(UNDER));
-        let at = Shape { x: ((menu.w - w) / 2.0).round(), y: ((menu.h - h) / 2.0).round() - menu.h, w, h, r: self.round(28.0) };
+        let middle = || (((menu.w - w) / 2.0).round(), ((menu.h - h) / 2.0).round() - menu.h);
+        let (x, y) = self.pin_at(pin).map_or_else(middle, |pin| beside(pin, (w, h), (menu.w, menu.h), (air, self.px(BESIDE))));
+        let at = Shape { x, y, w, h, r: self.round(28.0) };
         let place = |i: usize| Place { key: Key::In(i), at: Shape { x: edge + step.0 * (i % columns) as f32, y: edge + step.1 * (i / columns) as f32, w: cell.0, h: cell.1, r } };
         Some(Laid { at, shown: high(rows.min(fit)) + 2.0 * edge, long: high(rows) + 2.0 * edge, places: (0..n).map(place).collect() })
     }
 
     /// It grows out of the face of the folder at that place among the pins.
     fn card_comes(&mut self, painter: &Painter, start: &mut Start, pin: usize) -> Result<()> {
-        let (Some(menu), Some(from), Some(laid)) = (self.start_at(), self.pin_at(pin), self.card_laid(start.folding.inside.len())) else {
+        let (Some(menu), Some(from), Some(laid)) = (self.start_at(), self.pin_at(pin), self.card_laid(start.folding.inside.len(), pin)) else {
             (start.folding.open, start.folding.at) = (None, None); // (the pins don't show)
             return Ok(());
         };
-        self.start_unlit()?;
+        self.start_light(Key::Pin(pin))?;
         let (flat, face) = (self.ten_look(), self.folder_face(from));
         let (side, head) = self.card_in();
 
@@ -564,7 +582,7 @@ impl Bar {
         let (line, caret) = (Surface::new(painter, 1, 1)?, Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, WHITE)?);
         let mut card = Card {
             folder: start.folding.open.clone().unwrap_or_default(), said: start.open_name().into(), field: None, near: None, pointed: false,
-            at: laid.at, shown: laid.shown, full: menu.h.max(laid.shown), long: laid.long, places: laid.places, chosen: None, things: Vec::new(), light,
+            pin, at: laid.at, shown: laid.shown, full: menu.h.max(laid.shown), long: laid.long, places: laid.places, chosen: None, things: Vec::new(), light,
             roll, view, inner, caret, line, lit, glass, scrim, _over: over,
         };
         card.view.cut(card.full - card.shown, 0)?;
@@ -585,14 +603,7 @@ impl Bar {
         card.glass.go_as(card.at, swing)?;
         card.scrim.fade(1.0)?;
         self.starts.card = Some(card);
-        self.folder_shows(pin, false)
-    }
-
-    /// The face of the folder at that place is seen, or the card is in its place.
-    fn folder_shows(&self, pin: usize, on: bool) -> Result<()> {
-        let lane = self.pins_lane();
-        let icon = lane.iter().flat_map(|lane| lane.things).find(|t| t.key == Key::Pin(pin)).and_then(|t| t.icon.as_ref());
-        icon.map_or(Ok(()), |icon| if on { icon.fade_after(BACK, 1.0) } else { icon.fade(0.0) })
+        Ok(())
     }
 
     /// It goes back into the folder's face, wherever that is now; or, with one app left, into the pin that is.
@@ -629,10 +640,8 @@ impl Bar {
             None => card.glass.fade(0.0)?,
         }
         self.bin(card);
-        let Some(pin) = folder else { return Ok(()) };
-        self.folder_shows(pin, true)?;
         // (The light is for what opens it again.)
-        self.start_light(Key::Pin(pin))
+        folder.map_or(Ok(()), |pin| self.start_light(Key::Pin(pin)))
     }
 
     /// The pins were told again and it is still open: it has the apps and the name it has now.
@@ -640,6 +649,7 @@ impl Bar {
         start.follow(&mut card.things);
         let renamed = card.said != start.open_name();
         card.said = start.open_name().into();
+        card.pin = start.folding.at.unwrap_or(card.pin);
         self.card_lies(&mut card, start.folding.inside.len(), Swing::slow(0.045))?;
         for thing in self.start_settle(&card.places, &mut card.things)? {
             self.bin(thing);
@@ -652,9 +662,9 @@ impl Bar {
         Ok(())
     }
 
-    /// It takes the size of so many apps, in the middle of the menu as that is now.
+    /// It takes the size of so many apps, beside its folder where that is now.
     fn card_lies(&self, card: &mut Card, n: usize, swing: Swing) -> Result<()> {
-        let Some(laid) = self.card_laid(n) else { return Ok(()) };
+        let Some(laid) = self.card_laid(n, card.pin) else { return Ok(()) };
         if laid.places != card.places {
             card.choose(None)?;
         }
@@ -934,16 +944,21 @@ mod tests {
             let of = |id, name: &str, apps: Range<usize>| Folder { id, name: name.into(), apps: apps.map(Seen::app).collect(), ..Folder::default() };
             let pins = State { pins: (0..11).map(Seen::app).collect(), folders: vec![of(1, "Work", 1..6), of(2, "", 8..10)], ..State::default() };
             let mut tried = Tried { seen: Seen::on(chosen, scale, size)?, start, pins, mind: Mind::new(), name: format!("start-folder-{name}-{}", if hangs { "top" } else { "low" }) };
-            tried.start.on_bar(&tried.pins);
-            let (pins, Tried { seen, start, mind, .. }) = (tried.pins.start_buttons(), &mut tried);
+            tried.show()?;
+            Ok(tried)
+        }
+
+        /// The menu opens.
+        fn show(&mut self) -> Result<()> {
+            self.start.on_bar(&self.pins);
+            let (pins, Tried { seen, start, mind, .. }) = (self.pins.start_buttons(), &mut *self);
             if seen.bar.start_in_pill() {
                 seen.bar.start_room(start, &pins);
                 mind.home(|home| seen.bar.head(&seen.painter, home, &mut Icons::new()))?;
                 seen.bar.open(Some(Panel::Home))?;
             }
             seen.bar.start(&seen.engine, &seen.painter, start, &pins)?;
-            tried.turn()?;
-            Ok(tried)
+            self.turn()
         }
 
         fn turn(&mut self) -> Result<()> {
@@ -1056,7 +1071,9 @@ mod tests {
             t.look("open")?;
             assert!(t.open() == 5 && (0..5).all(|n| t.has(Key::In(n))) && t.pins() == was, "{name}: open");
             let (card, menu) = (t.seen.bar.starts.card.as_ref().unwrap().at, t.seen.bar.start_at().unwrap());
-            assert!((card.x + card.w / 2.0 - menu.w / 2.0).abs() <= 1.0 && (card.y + card.h / 2.0 + menu.h / 2.0).abs() <= 1.0 && card.w < menu.w && card.h < menu.h, "{name}: {card:?} in {menu:?}");
+            let pin = t.seen.bar.pin_at(1).unwrap();
+            assert!(card.x > 0.0 && card.x + card.w < menu.w && card.y > -menu.h && card.y + card.h < 0.0, "{name}: {card:?} in {menu:?}");
+            assert!(card.x <= pin.x + pin.w + 8.0 * scale && card.x + card.w >= pin.x - 8.0 * scale && card.y <= pin.y + pin.h + 8.0 * scale && card.y + card.h >= pin.y - 8.0 * scale, "{name}: {card:?} by {pin:?}");
             let out = t.out();
             assert_eq!((t.press(out)?, t.open(), t.pins() == was, t.seen.bar.starting()), (None, 0, true, true), "{name}: out of it");
             assert_eq!(t.seen.bar.start_place(None).map(|p| p.0), Some(Key::Pin(1)), "{name}: its light");
@@ -1191,6 +1208,34 @@ mod tests {
         let mut chosen = own(StartMenu::Tile);
         chosen.start_blocks.arrange(Style::Balanced.laid());
         chosen
+    }
+
+    /// By its folder, wherever that is, with as little way for the pointer as there can be.
+    #[test]
+    fn a_card_is_beside_its_folder() {
+        let at = |x, y| beside(Shape { x, y, w: 100.0, h: 80.0, r: 0.0 }, (300.0, 200.0), (800.0, 600.0), (12.0, 4.0));
+        assert_eq!(at(350.0, -560.0), (250.0, -476.0), "under it");
+        assert_eq!(at(350.0, -120.0), (250.0, -324.0), "no room under it: over it");
+        assert_eq!((at(0.0, -560.0).0, at(700.0, -560.0).0), (12.0, 488.0), "within the menu");
+        let low = |x| beside(Shape { x, y: -200.0, w: 100.0, h: 80.0, r: 0.0 }, (300.0, 200.0), (800.0, 300.0), (12.0, 4.0));
+        assert_eq!((low(100.0), low(600.0)), ((204.0, -212.0), (296.0, -212.0)), "at a side");
+    }
+
+    /// The menu is closed with one open and opened again at once: there is none open, and one click opens it.
+    #[test]
+    fn closed_with_the_menu_it_is_closed() -> Result<()> {
+        for (name, chosen) in [("tile", own(StartMenu::Tile)), ("pill", own(StartMenu::Pill)), ("10", of(Look::Windows10, StartMenu::Tile)), ("81", of(Look::Windows81, StartMenu::Tile))] {
+            let mut t = Tried::new(&format!("again-{name}"), chosen, false, 1.0, WHOLE)?;
+            t.click(Key::Pin(1))?;
+            assert_eq!(t.open(), 5, "{name}");
+            t.seen.bar.open(None)?;
+            t.show()?;
+            t.look("again")?;
+            assert!(t.open() == 0 && !t.seen.bar.start_card(), "{name}");
+            t.click(Key::Pin(1))?;
+            assert!(t.open() == 5 && t.seen.bar.start_card(), "{name}");
+        }
+        Ok(())
     }
 
     /// On a small screen, and on one with everything bigger, the card is still within its menu.

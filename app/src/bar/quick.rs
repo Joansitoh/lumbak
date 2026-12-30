@@ -29,7 +29,7 @@ use crate::mixer::{ICON, Playing};
 use crate::desk::Does as OnDesk;
 use crate::plan::Does as OnPlan;
 use super::start::{Pick, Touch};
-use lumbak_compose::{Level, Piece, Reveal, Ring, Stand, Swing, leave_in};
+use lumbak_compose::{Cloud, Level, Piece, Reveal, Ring, Stand, Swing, leave_in};
 use lumbak_core::blocks::Kind;
 use lumbak_core::calc::Calc;
 use lumbak_core::order;
@@ -432,6 +432,8 @@ pub(super) struct Pieces {
     /// What plays; and whether the panel's own glass is out of sight.
     song: Option<loose::Song>,
     shed: std::cell::Cell<bool>,
+    /// The blur under all that has a glass of its own there, for them not to have one each.
+    cloud: Option<Cloud>,
     /// What it is painted with, by its theme; and while a subview is told, its accent, for `Bar::lit` and `Bar::accent`.
     pub style: Rc<Style>,
     pub inked: Option<(Tint, Color)>,
@@ -450,7 +452,7 @@ impl Pieces {
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, sides: [None, None], mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, rolled: 0.0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, song: None, shed: Default::default(), style, inked: None })
+        Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, sides: [None, None], mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, rolled: 0.0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, song: None, shed: Default::default(), cloud: None, style, inked: None })
     }
 
     /// A subview has just been opened, and what is in it is still to be seen: whatever is told of it now is there from the start.
@@ -1125,9 +1127,11 @@ impl Bar {
             laying.spots.push((Shape { x: at.x - round, y: at.y - round, w: at.w + 2.0 * round, h: at.h + 2.0 * round, r: (at.w / 2.0 + round) * soft }, Spot::Away(one)));
             laying.piece(Key::Cross(one), at, |dc| {
                 let mark = self.quick.cross();
-                let (w, h) = mark.measure("\u{E711}")?;
+                // (macOS' is a line.)
+                let what = if theme.loose { "\u{E738}" } else { "\u{E711}" };
+                let (w, h) = mark.measure(what)?;
                 fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 235, ..WHITE })?;
-                mark.draw(dc, "\u{E711}", ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+                mark.draw(dc, what, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
             })?;
             Ok(())
         };
@@ -1313,8 +1317,8 @@ impl Bar {
                             fill(dc, Shape { x: 0.0, y: 0.0, r: at.r * soft, ..at }, style.shade)?;
                             ink.draw(dc, done, ((end - tw) / 2.0).round(), ((at.h - th) / 2.0).round(), f32::MAX)
                         })?;
-                        // (The looks of Windows are as Windows has them.)
-                        if !self.flat() {
+                        // (The looks of other systems are as those have them.)
+                        if !self.flat() && !theme.loose {
                             let ((what, name), chosen) = (told(Tile::Theme), &theme.name[crate::lang::spanish() as usize]);
                             let ((gw, gh), (nw, nh), (cw, ch)) = (glyph.measure(what)?, face.measure(name)?, dim.measure(chosen)?);
                             let from = px(12.0) + gw + px(8.0) + nw + px(7.0);
@@ -1410,6 +1414,7 @@ impl Bar {
             (self.quick.mine, self.quick.cells) = (mine, laid.places);
         }
         self.body_away();
+        self.cloud(painter, &parts, laid.high + month)?;
         self.quick_settle(Told { old, parts, signs, spots, own: laid.high, high: laid.high + month, turned, racked, busy: q.leaving || editing })
     }
 

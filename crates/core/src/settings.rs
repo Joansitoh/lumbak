@@ -682,7 +682,7 @@ impl Default for Settings {
             quick_sections: Section::ALL.map(|(section, _)| section).to_vec(),
             quick_wide: Tile::WIDE.to_vec(),
             quick_small: Tile::FIRST.to_vec(),
-            center_cards: Card::ALL.map(|card| card.0).to_vec(),
+            center_cards: Card::FIRST.to_vec(),
             quick_keys: Vec::new(),
             load_values: vec![Load::Cpu, Load::Ram],
             load_panel: Vec::new(),

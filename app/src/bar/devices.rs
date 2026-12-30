@@ -72,6 +72,9 @@ impl Bar {
         if !(found.is_empty() && !crate::devices::none()) {
             self.brief_told(lumbak_core::quick::Tile::Devices, quick::brief::widgets::devices(&told(found, &self.chosen.devices_kinds)));
         }
+        let low = self.chosen.devices_low;
+        let rings = told(found, &self.chosen.devices_kinds).into_iter().filter(|d| d.battery.is_some()).map(|d| center::Gauge { on: center::On::Sign(sign(d.kind)), part: d.battery.map(|b| f32::from(b) / 100.0), low: d.is_low(low) });
+        self.gauges.tell(lumbak_core::mac::Card::Devices, rings.collect());
         self.device_rings(painter, found)?;
         self.in_subview(Widget::Devices, |bar| bar.batteries(painter, found))?;
         if self.grown(Widget::Devices) { self.batteries(painter, found) } else { Ok(()) }

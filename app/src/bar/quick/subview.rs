@@ -353,7 +353,7 @@ impl Bar {
             // (A wide tile says something of it. And the two that cost little are known by when a small one is pressed: their subview
             // comes whole.)
             let small = if of == Widget::Ai { &[][..] } else { &self.chosen.quick_small };
-            *seen |= self.widget_viewed() == Some(of) || self.open == Some(Panel::Quick) && !self.quick.editing && self.chosen.quick_wide.iter().chain(small).any(|tile| tile.widget() == Some(of));
+            *seen |= self.ringed(of) || self.widget_viewed() == Some(of) || self.open == Some(Panel::Quick) && !self.quick.editing && self.chosen.quick_wide.iter().chain(small).any(|tile| tile.widget() == Some(of));
         }
         all
     }

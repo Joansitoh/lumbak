@@ -77,7 +77,7 @@ fn corners(chosen: &Settings) -> u8 {
     match chosen.look {
         Style::Windows10 | Style::Windows81 => 0,
         look if look.flat() => 5,
-        _ => chosen.corners,
+        _ => lumbak_core::mac::corners(chosen),
     }
 }
 

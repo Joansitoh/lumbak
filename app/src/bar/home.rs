@@ -441,7 +441,8 @@ pub(super) enum Key {
     /// a card that is only there; and, while they are chosen, what is over each and the word at the foot.
     Pane(u32),
     Of(lumbak_core::mac::Card),
-    Veil(lumbak_core::mac::Card, bool),
+    Gauge(lumbak_core::mac::Card, usize, bool),
+    Veil(lumbak_core::mac::Card, bool, usize),
     Choose(bool),
 }
 
@@ -463,8 +464,8 @@ pub(super) struct Part {
     pub along: Option<Along>,
     /// The volume's line and number, in the head.
     loud: Option<Loud>,
-    /// The timer's ring, and how full it is.
-    ring: Option<(Level, Ring)>,
+    /// The timer's ring, or that of a card of the notification center, and how full it is.
+    pub ring: Option<(Level, Ring)>,
     /// On a notification's card: when it came, in words; and once all of it has been asked for, what shows more or less of it.
     when: Option<(String, Surface)>,
     pub whole: Option<Whole>,

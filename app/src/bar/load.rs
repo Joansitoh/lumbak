@@ -87,6 +87,9 @@ impl Bar {
         // (And its tile in the quick settings, all that the panel has. A drive only by its letter would say nothing.)
         let known: Vec<_> = history.told(&self.chosen.load_values).into_iter().map(|(what, value)| (name(what), said(what.load, value))).collect();
         self.brief_told(lumbak_core::quick::Tile::Load, quick::brief::widgets::load(&known));
+        // (And its card in the notification center, what is of a hundred.)
+        let rings = [Load::Cpu, Load::Ram, Load::Gpu, Load::Disk].into_iter().filter_map(|load| history.told(&[load]).into_iter().next()).map(|(what, value)| center::Gauge { on: center::On::Word(name(what)), part: Some(value as f32 / 100.0), low: value >= 95 });
+        self.gauges.tell(lumbak_core::mac::Card::Load, rings.collect());
         self.in_start(Kind::Load, |bar| bar.history(painter, history))?;
         self.in_subview(Widget::Load, |bar| bar.history(painter, history))?;
         self.space_rings(painter, history)?;

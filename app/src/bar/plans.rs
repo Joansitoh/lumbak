@@ -160,6 +160,11 @@ impl Bar {
             Some((self.chosen.ai_told(*ai), amount(&limit, true).or_else(|| Some(format!("{}%", limit.told(shows)?)))?))
         }).collect();
         self.brief_told(lumbak_core::quick::Tile::Ai, quick::brief::widgets::ai((!self.chosen.ai_providers.is_empty()).then_some(&known[..])));
+        let rings = plans.iter().map(|(ai, usage)| {
+            let part = tight(usage, now).and_then(|limit| limit.told(shows));
+            center::Gauge { on: center::On::Brand(*ai), part: part.map(|part| part as f32 / 100.0), low: false }
+        });
+        self.gauges.tell(lumbak_core::mac::Card::Ai, rings.collect());
         self.in_start(Kind::Ai, |bar| bar.limits(painter, plans, since, now))?;
         self.in_subview(Widget::Ai, |bar| bar.limits(painter, plans, since, now))?;
         if self.grown(Widget::Ai) { self.limits(painter, plans, since, now) } else { Ok(()) }

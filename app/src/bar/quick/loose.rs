@@ -12,6 +12,8 @@ const PLAYING: usize = 200;
 pub(super) const FEET: usize = 300;
 /// The glass of a pane: clearer than a panel's, for there is little to read on each.
 const PANE: Color = Color { A: 92, R: 30, G: 34, B: 44 };
+/// How much what is behind them is blurred, px.
+const BLUR: f32 = 16.0;
 /// How round what is playing is, and a slider's.
 const ROUND: f32 = 32.0;
 /// What is playing: its cover, from the edges to all it has, its buttons, and from the foot to their middle.
@@ -56,10 +58,23 @@ impl Bar {
             return if glass.to() == own { Ok(()) } else { glass.go_as(own, Swing::alone()) };
         }
         let visual = part.piece.surface.visual();
-        part.inside = Inside::Pane(lumbak_compose::Glass::within(painter, visual, self.screen.scale, own, PANE)?.steady());
+        part.inside = Inside::Pane(lumbak_compose::Glass::pane(painter, visual, self.screen.scale, own, PANE, false)?);
         let all = stand.visual().Children()?;
         all.Remove(visual)?;
         all.InsertAtBottom(visual)
+    }
+
+    /// What is behind them all is blurred at once, under the lowest, in a panel so high.
+    pub(super) fn cloud(&mut self, painter: &Painter, parts: &[Part], high: f32) -> Result<()> {
+        let on = self.quick.stand.visual();
+        let cloud = match &mut self.quick.cloud {
+            Some(cloud) => cloud,
+            None if !self.quick.style.theme.loose => return Ok(()),
+            none => none.insert(Cloud::new(painter, on, BLUR)?),
+        };
+        // (They count from the panel's foot.)
+        let shapes = parts.iter().filter(|part| matches!(part.inside, Inside::Pane(_))).map(|part| Shape { y: part.at.y - high, ..part.at }).collect();
+        if cloud.be(shapes)? { cloud.lowest(on) } else { Ok(()) }
     }
 
     pub(super) fn slab_of(&self, painter: &Painter, laying: &mut Laying, tile: Tile, at: Shape) -> Result<()> {

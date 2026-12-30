@@ -8,6 +8,7 @@ mod behind;
 mod bend;
 mod chart;
 mod cloth;
+mod cloud;
 mod coat;
 mod deck;
 mod effect;
@@ -46,7 +47,8 @@ mod words;
 #[cfg(test)]
 mod pace;
 
-pub use chart::{Level, Reveal, Ring, arc, line};
+pub use chart::{Level, Reveal, Ring, arc, hand, line};
+pub use cloud::Cloud;
 pub use coat::{ACROSS, Coat, DOWN, Glow, Page, Ramp, Shade, Sheet, Stamp};
 pub use deck::{Deck, Leaf, Pose};
 pub use flag::{FLAG, flag};
@@ -58,7 +60,7 @@ pub use halo::Halo;
 pub use lit::Lit;
 pub use mini::Mini;
 pub use mote::{Berth, Mote};
-pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, ball, cover, dashed, fill, fill_but, leave, leave_in, logo, mark, marked, picture, ring, shaded, stay, washed};
+pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, arrive_still, ball, cover, dashed, fill, fill_but, leave, leave_in, logo, mark, marked, picture, ring, shaded, stay, washed};
 pub use plate::Plate;
 pub use pointer::{Pointer, scale_at};
 pub use puppet::{Foothold, HEAD, Puppet};

@@ -617,6 +617,16 @@ pub fn leave_in(visual: &SpriteVisual, ms: u32) -> Result<()> {
     visual.StartAnimation(h!("Opacity"), &fade)
 }
 
+/// The same, and it doesn't grow: what has many glasses in it, which would each be made anew at every size.
+pub fn arrive_still(visual: &SpriteVisual) -> Result<()> {
+    let fade = visual.Compositor()?.CreateScalarKeyFrameAnimation()?;
+    fade.InsertKeyFrame(0.0, 0.0)?;
+    fade.InsertKeyFrame(1.0, 1.0)?;
+    fade.SetDuration(TimeSpan { Duration: 1_400_000 })?;
+    visual.SetScale(Vector3 { X: 1.0, Y: 1.0, Z: 1.0 })?;
+    visual.StartAnimation(h!("Opacity"), &fade)
+}
+
 /// [`Surface::arrive`], for any visual and all it holds.
 pub fn arrive(visual: &SpriteVisual) -> Result<()> {
     let comp = visual.Compositor()?;

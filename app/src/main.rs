@@ -1273,8 +1273,8 @@ impl Mind {
         let of = |one: Option<usize>| bars.iter().map(|bar| one.is_none_or(|on| bars[on].beside_bar(bar))).collect::<Vec<bool>>();
         let (reads, says) = (of(reader(bars)), of(teller(bars)));
         for ((bar, reads), says) in bars.iter_mut().zip(reads).zip(says) {
-            // (Where nothing is told its pill doesn't say it either.)
-            let face = if says { &face } else { &behind };
+            // (Where nothing is told its pill doesn't say it either; nor does ever a menu bar, where they are cards and nothing else.)
+            let face = if says && !bar.is_menu() { &face } else { &behind };
             bar.know(ourselves(), icons);
             mail::senders(bar.chosen()).for_each(|sender| bar.know(sender, icons));
             bar.noted(painter, new > 0)?;
@@ -1549,8 +1549,8 @@ fn main() {
 /// back when it doesn't. Called when the notifications were read and when the options change; `was`: whether
 /// they were to be off the last time. Only the taskbar (`real`) touches Windows' switches: a trial says what it would do.
 fn hush(explorer: &Asker, dir: &std::path::Path, chosen: &Settings, real: bool, was: &mut Option<bool>) {
-    // (In the looks of Windows ours are those that system had, and today's have no place beside them.)
-    let chosen = chosen.pill_notifications && (chosen.quiet_banners || is_flat(chosen));
+    // (In the looks of other systems ours are those that system has, and Windows' have no place beside them.)
+    let chosen = chosen.pill_notifications && (chosen.quiet_banners || is_flat(chosen) || chosen.look == settings::Look::Macos);
     let on = chosen && (HEARS.load(Relaxed) || !real);
     // Once off there is nothing to look at. On, there is each time: an app may have notified for the first time.
     if was.replace(on) == Some(on) && !on {
@@ -5479,6 +5479,10 @@ fn run() -> Result<()> {
                 if bar.brief_due() {
                     tune_one(bar, &painter, heard, &tuned, leaving)?;
                 }
+            }
+            // (And the rings of the notification center.)
+            for bar in bars.iter_mut().filter_map(|bar| bar.gauges_due().then_some(bar)) {
+                mind.home(|home| bar.aside(&painter, Panel::Month, home, &mut icons))?;
             }
             for app in apps.begun.drain(..) {
                 bars.iter_mut().try_for_each(|bar| bar.begin(&painter, &app))?;
