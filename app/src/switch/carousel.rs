@@ -8,6 +8,7 @@
 //!
 //! What is typed and the line of keys are the switcher's own, on a stage that shows nothing itself; here they get a glass
 //! under each, for there may be anything behind them.
+use lumbak_core::line_up::LineUp;
 use super::*;
 use lumbak_compose::{Deck, Digits, Leaf, Pose, Shade, Stamp};
 use lumbak_core::deck::{self, NEAR};
@@ -266,7 +267,7 @@ impl Carousel {
     fn stack(&mut self) -> Result<()> {
         self.turned = None;
         let at = self.deck.at();
-        self.pages.sort_by(|a, b| (b.leaf.at() - at).abs().total_cmp(&(a.leaf.at() - at).abs()));
+        self.pages.line_up_by(|a, b| (b.leaf.at() - at).abs().total_cmp(&(a.leaf.at() - at).abs()));
         self.pages.iter().try_for_each(|page| page.leaf.raise())
     }
 

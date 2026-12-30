@@ -1,6 +1,7 @@
 //! The user's own icons for the apps: the file chosen for one app, and a pack, a folder of pictures named after
 //! apps. Which file is whose is decided here; an app's own chosen file goes before the pack's, and the pack's
 //! before the icon the app brings.
+use crate::line_up::LineUp;
 use crate::folders;
 use crate::icon_look::IconLook;
 use std::collections::HashMap;
@@ -105,7 +106,7 @@ impl Pack {
                 (!name.is_empty()).then_some((rank, name, file))
             })
             .collect();
-        found.sort();
+        found.line_up();
         let mut pack = HashMap::new();
         for (_, name, file) in found {
             pack.entry(name).or_insert(file);

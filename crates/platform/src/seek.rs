@@ -4,6 +4,7 @@
 //! It is looked for on a thread that lives while somebody types and has all that needs: the list of settings, the way to
 //! Windows' index. It sleeps between one key and the next, the newest is always what it goes for, and with the
 //! [`Seeker`] it all goes away. Nothing of it is kept, and what it finds is the user's: neither written down nor said.
+use lumbak_core::line_up::LineUp;
 use crate::keeper::View;
 use crate::programs::{self, taken};
 use crate::recent::far;
@@ -280,7 +281,7 @@ impl Seen {
 
     fn newest_first(&self) -> Vec<Item> {
         let mut all: Vec<&(Option<SystemTime>, Item)> = self.all.iter().collect();
-        all.sort_by_key(|one| std::cmp::Reverse(one.0));
+        all.line_up_by_key(|one| std::cmp::Reverse(one.0));
         all.into_iter().map(|one| one.1.clone()).collect()
     }
 }

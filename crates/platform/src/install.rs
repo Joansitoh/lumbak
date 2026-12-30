@@ -3,6 +3,7 @@
 //!
 //! Every place comes in [`Roots`], so the tests have theirs. Nothing here goes through a shell, and nothing asks to
 //! be administrator. What is deleted is deleted by its name, one file at a time, and never through a link.
+use lumbak_core::line_up::LineUp;
 use crate::{autostart, banners, old, status, taskbar, update};
 use lumbak_core::install::{Found, Old, Roots, Step, Value, entry};
 use lumbak_core::migrate::LINKS;
@@ -90,7 +91,7 @@ pub fn names_in(folder: &Path) -> Vec<String> {
     if !linked(&links) {
         names.extend(all(&links).into_iter().map(|name| format!(r"{LINKS}\{name}")));
     }
-    names.sort();
+    names.line_up();
     names
 }
 

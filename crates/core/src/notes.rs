@@ -1,5 +1,6 @@
 //! The user's notes: which there are, in which notebook each is, and when they want to be reminded of one. They are in a file of their
 //! own, and nowhere else: what a note says is `page`'s, and is never told in an error or a log.
+use crate::line_up::LineUp;
 use crate::page;
 use crate::search::fold;
 use crate::store::{self, Value};
@@ -148,7 +149,7 @@ impl Notes {
         let words: Vec<String> = searched.split_whitespace().map(fold).collect();
         let says = |n: &Note| { let text = fold(&n.text); words.iter().all(|word| text.contains(word)) };
         let mut all: Vec<&Note> = self.all.iter().filter(|n| if words.is_empty() { n.book == book } else { says(n) }).collect();
-        all.sort_by_key(|n| (std::cmp::Reverse(n.changed), std::cmp::Reverse(n.id)));
+        all.line_up_by_key(|n| (std::cmp::Reverse(n.changed), std::cmp::Reverse(n.id)));
         all
     }
 

@@ -14,6 +14,7 @@
 //! what is seen then is the tab itself, as it is going to stay, which goes along the edge from section to section (`lumbak_core::hook`) and
 //! lets go when it is pulled away. Let go of far from all, it goes to the nearest edge, where a line of the accent says so, or back to the row
 //! if that is nearer. In the row it is dragged as ever (`arrange.rs`).
+use lumbak_core::line_up::LineUp;
 use super::arrange::Hand;
 use super::*;
 use lumbak_compose::Swing;
@@ -160,7 +161,7 @@ impl Bar {
 
     /// Those are what it has from now on, of the bar `on`: each new one is to come yet, from where `was` has it, and what is no longer there fades.
     pub fn tab_has(&mut self, painter: &Painter, on: &Bar, mut parts: Vec<Hook>, was: &[(Part, Shape)]) -> Result<()> {
-        parts.sort_by_key(|hook| hook.place);
+        parts.line_up_by_key(|hook| hook.place);
         let keep = on.keeps(self.screen.edge);
         let Some(tab) = self.hooks.tab.as_mut().filter(|tab| tab.parts != parts || tab.keep != keep) else { return Ok(()) };
         tab.keep = keep;

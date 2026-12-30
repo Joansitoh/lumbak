@@ -1,4 +1,5 @@
 //! What the user arranged by hand on the bar, and what the updater remembers. Not options: Settings doesn't show them.
+use crate::line_up::LineUp;
 use crate::own_icons;
 use crate::folders::{self, Folder};
 use crate::icon_look::IconLook;
@@ -313,7 +314,7 @@ pub fn move_pin(s: &mut State, from: usize, to: usize) {
 
 /// The pins go in the order their apps have on the bar.
 pub fn order_pins(s: &mut State, bar: &[String]) {
-    s.pins.sort_by_key(|pin| find(bar, pin).unwrap_or(usize::MAX));
+    s.pins.line_up_by_key(|pin| find(bar, pin).unwrap_or(usize::MAX));
 }
 
 /// `apps` were let go on the bar, whose apps are `bar` with [`COMING`] where they land (last, without it): they are pinned

@@ -15,6 +15,7 @@
 //! - **Airplane mode** isn't told apart: Windows has no documented way to read it. [`State::Disabled`] is documented for
 //!   a hardware switch, the firmware or a policy.
 
+use lumbak_core::line_up::LineUp;
 use crate::status::com;
 use std::sync::{Mutex, OnceLock};
 use windows::Devices::Bluetooth::{BluetoothConnectionStatus, BluetoothDevice, BluetoothLEDevice};
@@ -197,7 +198,7 @@ fn names(classic: Vec<Device>, low_energy: Vec<Device>) -> Vec<String> {
     let same = |a: &Device, b: &Device| (address(a).is_some() && address(a) == address(b)) || (!a.name.is_empty() && a.name == b.name);
     let only: Vec<Device> = low_energy.into_iter().filter(|l| !classic.iter().any(|c| same(c, l))).collect();
     let mut all: Vec<String> = classic.into_iter().chain(only).map(|d| d.name).collect();
-    all.sort_by_key(|n| n.to_lowercase());
+    all.line_up_by_key(|n| n.to_lowercase());
     all
 }
 

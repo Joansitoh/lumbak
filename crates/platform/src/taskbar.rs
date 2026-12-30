@@ -14,6 +14,7 @@
 //! for a process to start: that thread too. The rest answers at once: `explorer_tray`,
 //! `begin_display_change`, `strip`, `strip_of`, `on_a_monitor`.
 
+use lumbak_core::line_up::LineUp;
 use lumbak_core::edge::Edge;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -546,7 +547,7 @@ fn put_back(dir: &Path, guards: Option<u32>) -> bool {
     };
     if let Some(s) = &state {
         bars.extend(&s.bars);
-        bars.sort();
+        bars.line_up();
         bars.dedup();
     }
     release(&bars, state.as_ref().map_or(&[], |s| &s.work));

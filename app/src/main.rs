@@ -214,6 +214,7 @@ mod turned;
 mod update;
 mod vaults;
 
+use lumbak_core::line_up::LineUp;
 use lang::say;
 use bar::talk::Key;
 use bar::words::{self, Word};
@@ -3435,7 +3436,7 @@ fn run() -> Result<()> {
                 // (Those of new mail are ours, among the others by when they came.)
                 if mails.notes().next().is_some() {
                     list.extend(mails.notes().cloned());
-                    list.sort_by_key(|n| std::cmp::Reverse(n.when));
+                    list.line_up_by_key(|n| std::cmp::Reverse(n.when));
                 }
                 calls::notes(list.iter().map(|n| (n.id, &n.app[..])));
                 if !fake {

@@ -13,6 +13,7 @@
 //! same rules ([`best`]), and [`blend`] says what shows of it all.
 //!
 //! The rules are v1's; how they are kept isn't: here all the names are one run of bytes, folded once.
+use crate::line_up::LineUp;
 use crate::json;
 use crate::offers::Can;
 use crate::store::{self, Value};
@@ -157,7 +158,7 @@ const BEHIND: i32 = 200;
 
 impl Index {
     pub fn new(mut items: Vec<Item>) -> Index {
-        items.sort_by_cached_key(|i| (i.key.starts_with(PAGE), fold(&i.name)));
+        items.line_up_by_cached_key(|i| (i.key.starts_with(PAGE), fold(&i.name)));
         Index::of(items)
     }
 
@@ -271,7 +272,7 @@ impl Index {
         if found.iter().any(|f| f.found >= STRONG) {
             found.retain(|f| f.found >= WEAK);
         }
-        found.sort_by_key(|f| (-f.counts, f.at));
+        found.line_up_by_key(|f| (-f.counts, f.at));
         found.truncate(most);
         found
     }
@@ -726,7 +727,7 @@ impl Started {
                 None => all.push((&t.key, t.count)),
             }
         }
-        all.sort_by_key(|a| std::cmp::Reverse(a.1)); // (keeps the order of those that tie)
+        all.line_up_by_key(|a| std::cmp::Reverse(a.1)); // (keeps the order of those that tie)
         all.into_iter().take(most).map(|a| a.0).collect()
     }
 

@@ -37,6 +37,7 @@ pub mod icon_packs;
 pub mod install;
 pub mod json;
 pub mod keys;
+pub mod line_up;
 pub mod listing;
 pub mod load;
 pub mod lumbi;

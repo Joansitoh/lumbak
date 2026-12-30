@@ -2,6 +2,7 @@
 //!
 //! Their names and paths are the user's: nothing here writes one down, nor says it anywhere. And no server is waited for: what is
 //! on another PC is told by its path alone, as one that is off takes many seconds to say so.
+use lumbak_core::line_up::LineUp;
 use crate::{programs::taken, wins};
 use std::collections::HashSet;
 use std::path::Path;
@@ -38,7 +39,7 @@ fn files_of(recent: &Path, most: usize) -> Vec<File> {
     let mut links: Vec<_> = std::fs::read_dir(recent).into_iter().flatten().flatten().map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")))
         .filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p))).collect();
-    links.sort_by(|a, b| b.cmp(a));
+    links.line_up_by(|a, b| b.cmp(a));
     let mut seen = HashSet::new();
     // (Many are folders, or gone: a few times as many are looked at, not the hundreds Windows keeps.)
     links.into_iter().take(most * 6)

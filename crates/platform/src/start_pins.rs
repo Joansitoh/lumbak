@@ -8,6 +8,7 @@
 //! The taskbar's are in the registry, in an order that is nowhere else, and that nobody documents either: if they aren't as they have been
 //! since Windows 7, the shortcuts it makes for them are read, by name.
 
+use lumbak_core::line_up::LineUp;
 use crate::programs::{self, APPS};
 use crate::{drops, wins};
 use lumbak_core::search::Item;
@@ -91,7 +92,7 @@ fn item(list: &[u8]) -> Option<Pin> {
 fn shortcuts() -> Option<Vec<Pin>> {
     let folder = Path::new(&env::var_os("APPDATA")?).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
     let mut all: Vec<String> = fs::read_dir(folder).ok()?.flatten().filter_map(|file| file.path().to_str().map(String::from)).collect();
-    all.sort_unstable_by_key(|file| file.to_lowercase());
+    all.line_up_by_key(|file| file.to_lowercase());
     Some(all.into_iter().map(Pin::Link).collect())
 }
 

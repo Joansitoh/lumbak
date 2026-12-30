@@ -8,6 +8,7 @@
 //! until the next time all is written, so whoever finds something looks whether it is there.
 //!
 //! What is typed is looked for as bytes through all of it, sixteen at a time, and only the lines it is in are read.
+use crate::line_up::LineUp;
 use crate::search::fold;
 use std::cmp::Reverse;
 
@@ -128,7 +129,7 @@ impl<'a> Best<'a> {
             Some(_) => return,
             None => self.all.push((worth, head, start)),
         }
-        self.all.sort_by_key(|one| Reverse(one.0));
+        self.all.line_up_by_key(|one| Reverse(one.0));
         self.all.truncate(self.most);
         self.least = self.all.last().filter(|_| self.all.len() == self.most).map(|one| one.0);
     }
@@ -143,7 +144,7 @@ impl<'a> Best<'a> {
 pub fn find(data: &[u8], typed: &str, most: usize, stop: &dyn Fn() -> bool) -> Vec<Place> {
     let typed = fold(typed);
     let mut words: Vec<&[u8]> = typed.split_whitespace().map(str::as_bytes).collect();
-    words.sort_by_key(|w| Reverse(w.len()));
+    words.line_up_by_key(|w| Reverse(w.len()));
     let Some(longest) = words.first().filter(|w| w.len() > 1) else { return Vec::new() };
     let whole = typed.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut best = Best::new(data, most);
@@ -198,7 +199,7 @@ pub fn newest(data: &[u8], ends: &[&str], most: usize, stop: &dyn Fn() -> bool) 
             }
         }
     }
-    all.sort_unstable();
+    all.line_up();
     all.into_iter().take(most).filter_map(|(_, head, start)| place(data, head, start)).collect()
 }
 

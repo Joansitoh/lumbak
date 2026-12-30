@@ -8,6 +8,7 @@
 //!
 //! As with [Windows 8.1's](super::start81), only the layout is its own: what it shows, what is found, the icons, the folders and the
 //! order by hand are start.rs's and its children's. Only what is near is painted, and the compositor moves it.
+use lumbak_core::line_up::LineUp;
 use super::*;
 use std::collections::HashMap;
 
@@ -134,7 +135,7 @@ fn grouped<'a>(apps: impl Iterator<Item = (usize, &'a str, &'a str)> + Clone, wi
         }
     }
     all.retain(|one| !one.1.is_empty());
-    all.sort_by_key(|(shelf, keys)| match shelf {
+    all.line_up_by_key(|(shelf, keys)| match shelf {
         Shelf::Folder(_) => (1, usize::MAX - keys.len()),
         Shelf::Tools => (2, 0),
         _ => (0, 0),

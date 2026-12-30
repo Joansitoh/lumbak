@@ -1,6 +1,7 @@
 //! The open windows a taskbar shows, the app each belongs to, acting on them, and hearing about
 //! changes. From v1's `shell/apps.rs`.
 
+use lumbak_core::line_up::LineUp;
 use crate::admin;
 use lumbak_core::admin::Do;
 use lumbak_core::sounds::Process;
@@ -990,10 +991,10 @@ pub fn buttons(windows: Vec<Win>, before: &[String]) -> Vec<Button> {
         }
     }
     for b in &mut out {
-        b.windows.sort_by_key(|w| w.hwnd);
+        b.windows.line_up_by_key(|w| w.hwnd);
     }
     // The sort is stable: the new ones, all `usize::MAX`, stay as they came.
-    out.sort_by_key(|b| before.iter().position(|k| same_key(k, &b.app)).unwrap_or(usize::MAX));
+    out.line_up_by_key(|b| before.iter().position(|k| same_key(k, &b.app)).unwrap_or(usize::MAX));
     out
 }
 

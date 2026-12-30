@@ -7,6 +7,7 @@
 //! it is there. Once a lot was added, or if Windows lost count, all of it is written again, to a file that takes the place of the old one.
 //!
 //! With no folder there is neither thread nor file. The names in it are the user's: they are never said anywhere.
+use lumbak_core::line_up::LineUp;
 use crate::recent::far;
 use lumbak_core::files::{LeaveOut, Search, within};
 use lumbak_core::listing;
@@ -163,7 +164,7 @@ fn hours(since: SystemTime) -> u32 {
 fn apart(folders: &[String]) -> Vec<String> {
     let plain = |f: &String| f.trim().trim_end_matches('\\').to_string();
     let mut all: Vec<String> = folders.iter().map(plain).filter(|f| !f.is_empty()).collect();
-    all.sort_by_key(|f| f.to_lowercase());
+    all.line_up_by_key(|f| f.to_lowercase());
     // (A folder comes right before what is in it, but for what only starts as it does.)
     let mut kept: Vec<String> = Vec::new();
     for folder in all {

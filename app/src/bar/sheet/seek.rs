@@ -4,6 +4,7 @@
 //!
 //! The results are a page as the others, after the last of them. One of them leads to its page, with it in sight and lit
 //! for a moment.
+use lumbak_core::line_up::LineUp;
 use super::*;
 use crate::bar::start::written;
 use lumbak_core::field::Field;
@@ -119,7 +120,7 @@ pub(in crate::bar) fn named(all: &[Found], typed: &str) -> Vec<usize> {
         let ranks = typed.split_whitespace().map(|word| answers(&one.by, word).filter(|rank| *rank < 3));
         Some((ranks.sum::<Option<u32>>()?, at))
     }).collect();
-    found.sort();
+    found.line_up();
     let mut told: Vec<usize> = Vec::new();
     for (_, at) in found {
         // (Told by their names, two alike would be one.)
@@ -132,7 +133,7 @@ pub(in crate::bar) fn named(all: &[Found], typed: &str) -> Vec<usize> {
 fn sift(all: &[Found], typed: &str) -> Vec<Found> {
     let typed = bare(typed);
     let mut found: Vec<(u32, &Found)> = all.iter().filter_map(|one| Some((typed.split_whitespace().map(|word| answers(&one.by, word)).sum::<Option<u32>>()?, one))).collect();
-    found.sort_by_key(|(rank, _)| *rank);
+    found.line_up_by_key(|(rank, _)| *rank);
     let mut told: Vec<Found> = Vec::new();
     for (_, one) in found {
         if told.len() < MOST && !told.iter().any(|t| t.name == one.name && t.way == one.way) { told.push(one.clone()); }

@@ -10,6 +10,7 @@
 //! (what is under it, Perflib, gives the same counters without that); and `D3DKMTQueryStatistics` of a card's engine
 //! asks the driver for its clocks on the way: 0.75 ms per engine, and a card has 15.
 
+use lumbak_core::line_up::LineUp;
 use lumbak_core::load::Heat;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -593,7 +594,7 @@ pub fn busiest(by_memory: bool, n: usize, since: &mut Since) -> Vec<Busy> {
     (since.times, since.ran) = (now, ran);
 
     let mut list: Vec<Program> = programs.into_values().collect();
-    list.sort_unstable_by_key(|p| std::cmp::Reverse(if by_memory { (p.memory, p.ran) } else { (p.ran, p.memory) }));
+    list.line_up_by_key(|p| std::cmp::Reverse(if by_memory { (p.memory, p.ran) } else { (p.ran, p.memory) }));
     list.truncate(n);
     let drives = if list.is_empty() { vec![] } else { drives() };
     let show = |p: Program| Busy {

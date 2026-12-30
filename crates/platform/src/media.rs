@@ -13,6 +13,7 @@
 //! - **At rest** there is no thread of ours, no timer and no polling. The position is not told as it advances:
 //!   [`Track::position_at`] counts it forward.
 
+use lumbak_core::line_up::LineUp;
 use crate::{icons::Icon, wins};
 use lumbak_core::sources::Sources;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -494,7 +495,7 @@ impl Hooks {
         }
         old.iter().for_each(Player::quiet);
         let current = self.manager.GetCurrentSession().map(|s| name(&s)).unwrap_or_default();
-        self.players.sort_by_key(|p| p.app != current);
+        self.players.line_up_by_key(|p| p.app != current);
     }
 
     /// The timeline is heard of the one that shows, and of no other.

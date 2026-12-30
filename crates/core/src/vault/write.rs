@@ -5,6 +5,7 @@
 //! so isn't edited at all ([`odd`]). And what is to be sent is read again before it goes: it has to say what the user wrote.
 //!
 //! The names of things are those of the public description of the API; `docs/PASSWORDS.md` says which pages.
+use crate::line_up::LineUp;
 use super::bitwarden::Key;
 use super::ciphers::Ciphers;
 use super::draft::{CODE, Draft, NAME, NOTES, Own, PASSWORD, Site, Sort, inside};
@@ -254,7 +255,7 @@ fn like<'a>(json: Json<'a>, name: &str) -> Option<Json<'a>> {
 fn twice(json: Json) -> bool {
     let mut names: Vec<String> = json.entries().map(|(name, _)| name.to_ascii_lowercase()).collect();
     let many = names.len();
-    names.sort_unstable();
+    names.line_up();
     names.dedup();
     names.len() < many
 }

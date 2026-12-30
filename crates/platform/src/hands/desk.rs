@@ -1,5 +1,6 @@
 //! The monitors and the windows of other programs: which there are, whose, and where they go. **What isn't to be touched isn't
 //! told of either.**
+use lumbak_core::line_up::LineUp;
 use super::*;
 use lumbak_core::wins::{Area, Monitor, beside, placed};
 use windows::Win32::Foundation::LPARAM;
@@ -112,7 +113,7 @@ fn screens() -> Vec<Monitor> {
     }
     let mut all: Vec<(u32, Monitor)> = Vec::new();
     unsafe { _ = EnumDisplayMonitors(None, None, Some(one), LPARAM(&raw mut all as isize)) };
-    all.sort_by_key(|m| m.0);
+    all.line_up_by_key(|m| m.0);
     all.into_iter().map(|m| m.1).collect()
 }
 

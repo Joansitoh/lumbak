@@ -4,6 +4,7 @@
 //!
 //! **Read only**: who, what about, when, and whether it was read; and the text of a message only when the user opens it. All that a server says is somebody else's: it has a
 //! ceiling, and no answer, however wrong, may do more than fail. What fails is said by its kind, with nothing of what was read.
+use crate::line_up::LineUp;
 use std::cmp::Reverse;
 use std::fmt;
 
@@ -293,7 +294,7 @@ impl Inbox {
 pub fn together<'a>(boxes: impl IntoIterator<Item = (&'a Mailbox, &'a Inbox)>, which: Which) -> Vec<(&'a Mailbox, &'a Message)> {
     let goes = |m: &Message| if which == Which::Unread { m.unread } else { !m.older };
     let mut all: Vec<_> = boxes.into_iter().flat_map(|(of, inbox)| inbox.messages.iter().rev().filter(|m| goes(m)).map(move |m| (of, m))).collect();
-    all.sort_by_key(|(_, m)| Reverse(m.at));
+    all.line_up_by_key(|(_, m)| Reverse(m.at));
     all
 }
 

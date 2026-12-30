@@ -1,6 +1,7 @@
 //! A song's lyrics: how they are looked for on LRCLIB (free, with no key), what is kept of its answers, and what of them is
 //! shown. Whoever calls does the asking: nothing here touches the network. All that comes from there is another's: it is
 //! cut to a size, and what makes no sense is as if it weren't there.
+use crate::line_up::LineUp;
 use crate::json::Json;
 use crate::store::quote;
 use std::path::{Path, PathBuf};
@@ -203,7 +204,7 @@ fn keep(path: &Path, text: &str) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     fs::write(path, text)?;
     let mut all: Vec<_> = fs::read_dir(dir)?.flatten().filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.path()))).collect();
-    all.sort();
+    all.line_up();
     let many = all.len().saturating_sub(KEPT);
     all.into_iter().take(many).try_for_each(|(_, old)| fs::remove_file(old))
 }
@@ -231,7 +232,7 @@ fn clean(text: &str) -> String {
 
 /// From the first to the last. One with no text says that nobody sings from then on: if that is long it has a sign.
 fn in_order(mut lines: Vec<Line>) -> Vec<Line> {
-    lines.sort_by_key(|l| l.at);
+    lines.line_up_by_key(|l| l.at);
     let next: Vec<Option<Duration>> = lines.iter().skip(1).map(|l| Some(l.at)).chain([None]).collect();
     let mut next = next.into_iter();
     lines.retain_mut(|line| {

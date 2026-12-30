@@ -2,6 +2,7 @@
 //! is looked for as one types (`lumbak_platform::seek`): files, folders and the settings inside a page.
 //!
 //! Whoever looks is there while something is typed, and goes with the menu, as does all that it found.
+use lumbak_core::line_up::LineUp;
 use super::*;
 use crate::bar::sheet::seek;
 use lumbak_core::files::{self, Search};
@@ -164,7 +165,7 @@ impl Start {
         let twice = |hit: &&Hit| files::shortcut(&self.entry(hit.at).key) && things.iter().any(|t| named(t.0.at, &self.entry(hit.at).name));
         let files: Vec<Hit> = self.hunt.files.iter().filter(|hit| !twice(hit)).copied().collect();
         things.extend(more.into_iter().chain(self.ours(typed)).map(|hit| (hit, true)));
-        things.sort_by_key(|t| std::cmp::Reverse(t.0.counts)); // (of two as good, the index's stay first)
+        things.line_up_by_key(|t| std::cmp::Reverse(t.0.counts)); // (of two as good, the index's stay first)
         let shown = search::blend(&things, &files, most);
         self.hunt.none = shown.is_empty() && self.knows();
         shown

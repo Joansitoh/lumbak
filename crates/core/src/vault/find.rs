@@ -1,4 +1,5 @@
 //! What of the open vaults a search finds, and in which order; and which of an entry's addresses may be opened.
+use crate::line_up::LineUp;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::ops::Range;
@@ -142,7 +143,7 @@ pub fn shelves(vaults: &[Open], index: &Index, seed: &RandomState) -> Vec<Shelf>
     fn by(all: &[Place], at: usize) -> (&Place, &Place) {
         (&all[at], all[at].of.and_then(|of| all.get(of)).unwrap_or(&all[at]))
     }
-    places.sort_by(|a, b| {
+    places.line_up_by(|a, b| {
         let ((one, of), (two, with)) = (by(a.1, a.2), by(b.1, b.2));
         (one.sort != Sort::Folder).cmp(&(two.sort != Sort::Folder)).then_with(|| folded(&of.name).cmp(folded(&with.name))).then_with(|| (a.0, one.sort == Sort::Collection).cmp(&(b.0, two.sort == Sort::Collection))).then_with(|| folded(&one.name).cmp(folded(&two.name)))
     });
@@ -174,14 +175,14 @@ impl Index {
                     text.push('\n');
                 }
                 let mut places: Vec<u64> = e.places.iter().filter_map(|at| *known.get(&vault)?.get(*at)?).collect();
-                places.sort_unstable();
+                places.line_up();
                 places.dedup();
                 Row { at: At { vault, entry, tag: tag(vault, e, seed) }, end: text.len(), name, trashed: e.trashed, favourite: e.favourite, kind: e.kind, places }
             })
             .collect();
-        rows.sort_unstable_by(|a, b| text[a.name.clone()].cmp(&text[b.name.clone()]).then_with(|| (a.at.vault, a.at.entry).cmp(&(b.at.vault, b.at.entry))));
+        rows.line_up_by(|a, b| text[a.name.clone()].cmp(&text[b.name.clone()]).then_with(|| (a.at.vault, a.at.entry).cmp(&(b.at.vault, b.at.entry))));
         let mut written: Vec<usize> = (0..rows.len()).collect();
-        written.sort_unstable_by_key(|n| rows[*n].name.start);
+        written.line_up_by_key(|n| rows[*n].name.start);
         let mut inside = false;
         let begins = text.char_indices().filter(|(_, c)| !std::mem::replace(&mut inside, c.is_alphanumeric()) && inside).map(|(at, _)| at as u32).collect();
         Index { text, rows, written, begins }
@@ -225,7 +226,7 @@ impl Index {
                 Some((!self.text[row.name.clone()].starts_with(&query), rank, late, !row.favourite, n))
             }).collect();
             // (Those that are alike stay by name, as the rows are.)
-            found.sort_unstable();
+            found.line_up();
             found.into_iter().map(|(.., n)| (Group::Found, self.rows[n].at)).collect::<Vec<_>>()
         };
         let exact = found(&words);

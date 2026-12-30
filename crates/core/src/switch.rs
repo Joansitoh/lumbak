@@ -13,6 +13,7 @@
 //! key here and now and then by whoever shows the panel ([`Ask::Lost`]).
 //!
 //! **Nor may the Tab**: then Windows tells of it as a hot key ([`Switch::hot`]), which it does whoever is in front.
+use crate::line_up::LineUp;
 use crate::keys::{Event, REPEAT_MS};
 use crate::settings::{AltTab, AltTabSize, Settings};
 
@@ -244,7 +245,7 @@ impl Used {
 
     /// Put `windows` in the order the switcher goes: the one in front, then as they were used, then as they came.
     pub fn sort<T>(&self, windows: &mut [T], front: Option<isize>, id: impl Fn(&T) -> isize) {
-        windows.sort_by_key(|w| if Some(id(w)) == front { 0 } else { self.0.iter().position(|&u| u == id(w)).map_or(usize::MAX, |n| n + 1) });
+        windows.line_up_by_key(|w| if Some(id(w)) == front { 0 } else { self.0.iter().position(|&u| u == id(w)).map_or(usize::MAX, |n| n + 1) });
     }
 }
 

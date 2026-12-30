@@ -2,6 +2,7 @@
 //!
 //! What a provider asks for is one function for the ones that are asked in their own way (`ask_`), and one that reads the
 //! answer for all of them. An answer comes from outside: what isn't there, or is another thing, is nothing.
+use crate::line_up::LineUp;
 use super::*;
 use crate::json::Json;
 use crate::month;
@@ -113,7 +114,7 @@ fn some(limits: impl IntoIterator<Item = Option<Limit>>) -> Got {
 }
 
 fn most_used_first(limits: &mut [Limit]) {
-    limits.sort_by(|a, b| b.used.total_cmp(&a.used));
+    limits.line_up_by(|a, b| b.used.total_cmp(&a.used));
 }
 
 // ---- Signed in, in a program of theirs

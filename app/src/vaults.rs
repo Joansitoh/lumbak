@@ -5,6 +5,7 @@
 //! leaves word for the loop. Locking waits for none of them: what comes after is let go of ([`Turn`]), and it is at once also in the middle of a call of Windows' ([`hears`]).
 //!
 //! A trial has no vault (`lock::Real`), and nothing here says anything on stderr.
+use lumbak_core::line_up::LineUp;
 use crate::bar::vault_view::Holds;
 use lumbak_core::vault::ciphers::Raw;
 use lumbak_core::vault::door::Request;
@@ -397,7 +398,7 @@ impl Vaults {
         let Some((real, _)) = vaults.outside else { return vaults };
         let folders = real.folder(data, 0).parent().and_then(|all| std::fs::read_dir(all).ok()).into_iter().flatten().flatten();
         let mut ids: Vec<u32> = folders.filter_map(|one| one.file_name().to_str()?.parse().ok()).collect();
-        ids.sort_unstable();
+        ids.line_up();
         for id in ids {
             vaults.all.push(vaults.new_one(id, Busy::Finding));
             vaults.start(vaults.all.len() - 1, Work::find);

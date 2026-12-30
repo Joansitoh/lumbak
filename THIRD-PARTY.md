@@ -1,7 +1,9 @@
 # Third-party notices
 
 The typeface lumbak writes with is [Inter](https://github.com/rsms/inter), Copyright 2020 The Inter Project Authors, under the
-SIL Open Font License 1.1 ([its text](assets/inter/OFL.txt)). It goes inside the program, whole and as it is published.
+SIL Open Font License 1.1 ([its text](assets/inter/OFL.txt)). What goes inside the program is a
+part of it: the weights from 400 to 700, without the phonetic signs, the accented letters of ancient Greek, its other shapes of a
+letter nor the names of its glyphs. The shapes are as they were published.
 
 The words of the phrases and usernames it makes up (`assets/words/eff-long.txt`) are the
 [EFF's long wordlist](https://www.eff.org/dice), Copyright Electronic Frontier Foundation, under the
@@ -17,8 +19,9 @@ mail.com's outlines) are from [Simple Icons](https://simpleicons.org), under
 [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). They are trademarks of their owners, and only say whose
 mailbox a message came to.
 
-Lumbi hears the person on their own PC by [TinyASR](https://github.com/dkaraush/tinyasr), under the Apache License 2.0
-([its text](assets/hears/APACHE-2.0.txt)), which goes inside the program as it is published. What it learned, under the same licence, and
+Lumbi hears the person on their own PC by [TinyASR](https://github.com/dkaraush/tinyasr) 0.1.0, which goes inside the program as it is
+published, under the GNU General Public License, version 3 or later ([its text](LICENSE)); its newer versions are under the Apache License 2.0.
+What it learned, under the Apache License 2.0 ([its text](assets/hears/APACHE-2.0.txt)), and
 [Silero VAD](https://github.com/snakers4/silero-vad)'s, Copyright (c) 2020-present Silero Team, under the MIT License, are not in lumbak: they are
 downloaded from TinyASR's own page when the person asks for them.
 

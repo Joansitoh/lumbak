@@ -13,6 +13,7 @@
 //!
 //! None of this keeps Windows from showing its own banner as well: that is `banners`.
 
+use lumbak_core::line_up::LineUp;
 use crate::{toast, wins};
 use lumbak_core::toast::{Extra, Go};
 use std::collections::HashMap;
@@ -91,7 +92,7 @@ pub fn list() -> Option<Vec<Note>> {
     let all = held(&listener()?).ok()?;
     let generic = KnownNotificationBindings::ToastGeneric().ok()?;
     let mut notes: Vec<Note> = all.iter().filter_map(|n| read(n, &generic).ok()).collect();
-    notes.sort_by_key(|n| std::cmp::Reverse(n.when));
+    notes.line_up_by_key(|n| std::cmp::Reverse(n.when));
     let mut extras = toast::extras(&notes.iter().map(|n| (n.id, n.id_of_app())).collect::<Vec<_>>());
     for note in &mut notes {
         note.extra = extras.remove(&note.id).unwrap_or_default();

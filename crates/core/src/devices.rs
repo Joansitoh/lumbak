@@ -1,5 +1,6 @@
 //! The devices connected to this PC (a mouse, a keyboard, a headset, a controller) and the battery each has left: what is
 //! told of them, and in what order. Asking them is `lumbak-platform`'s.
+use crate::line_up::LineUp;
 
 /// What a device is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -54,7 +55,7 @@ pub const PILL: u8 = 4;
 /// What was found, as it is told: the one with least battery first, those that say none last, and by name.
 pub fn ordered(mut found: Vec<Device>) -> Vec<Device> {
     found.retain(|d| d.battery.is_some() || d.kind.is_peripheral());
-    found.sort_by_cached_key(|d| (d.battery.is_none(), d.battery, d.name.to_lowercase()));
+    found.line_up_by_cached_key(|d| (d.battery.is_none(), d.battery, d.name.to_lowercase()));
     found
 }
 

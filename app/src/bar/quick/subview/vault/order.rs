@@ -2,6 +2,7 @@
 //! otherwise. Each is one thing sent by one press, and what became of it is said at the foot, with what undoes it where there is one.
 //!
 //! **Nothing here deletes for good**: that, and emptying the bin, is Bitwarden's own app's and website's, and the page says so.
+use lumbak_core::line_up::LineUp;
 use super::fields::sign_of;
 use super::page::{PRESS, brought, key, said};
 use super::*;
@@ -152,7 +153,7 @@ impl Desk {
     fn folders(&self) -> Vec<(usize, &Place)> {
         let Some(held) = self.held(self.folders_of()) else { return Vec::new() };
         let mut all: Vec<_> = held.places().iter().enumerate().filter(|(_, place)| place.sort == Sort::Folder && place.id.is_some()).collect();
-        all.sort_by_cached_key(|(_, place)| place.name.to_lowercase());
+        all.line_up_by_cached_key(|(_, place)| place.name.to_lowercase());
         all
     }
 

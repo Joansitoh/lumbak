@@ -4,6 +4,7 @@
 //!
 //! Of a message that is also a page (HTML) the plain text is taken, and with only the page, its words: nothing in it is ever run,
 //! fetched or followed, for there is nothing here that could.
+use crate::line_up::LineUp;
 use super::header::{self, Decode};
 
 /// How much of a message is asked for and read, in bytes.
@@ -182,7 +183,7 @@ fn named(all: &[(String, Vec<u8>)], name: &str, decode: Decode) -> String {
         Some((n.trim_end_matches('*').parse::<u32>().unwrap_or(0), coded, value.clone()))
     };
     let mut pieces: Vec<_> = all.iter().filter_map(piece).collect();
-    pieces.sort_by_key(|piece| piece.0);
+    pieces.line_up_by_key(|piece| piece.0);
     let (mut page, mut bytes) = (0, Vec::new());
     for (n, coded, value) in pieces {
         let mut value = &value[..];

@@ -1,6 +1,7 @@
 //! One task's talk with a model over its provider's API: what is sent, in each of the three forms, and what is read of the
 //! answer as it comes. What the provider said is sent back to it as it was, which is what they ask for: it is copied, never
 //! understood. **What comes is not trusted**: it has an end, and nothing in it can do more than ask for one of our tools.
+use crate::line_up::LineUp;
 use super::{Form, Way, skills, tools::Skill};
 use crate::{json::Json, store::quote};
 
@@ -140,7 +141,7 @@ pub fn listed(answer: &str) -> Vec<String> {
     let mut names: Vec<String> = all.get("data").unwrap_or(all).items().filter_map(|m| m.get("id")?.text())
         .map(|id| id.strip_prefix("models/").map(String::from).unwrap_or(id))
         .filter(|id| model(id) && !OTHER.iter().any(|o| id.contains(o))).take(1000).collect();
-    names.sort_unstable();
+    names.line_up();
     names.dedup();
     names
 }

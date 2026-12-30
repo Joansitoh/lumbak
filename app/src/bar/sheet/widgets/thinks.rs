@@ -1,5 +1,6 @@
 //! In Lumbi's page: who thinks of what it doesn't know by itself. Nobody, until the person chooses one, in a box that says
 //! where what they ask goes and what it costs; and once there is one, which of its models.
+use lumbak_core::line_up::LineUp;
 use super::*;
 use crate::thinks::{self, Stands};
 use lumbak_core::lumbi::{MAKERS, Maker, SOON, wire};
@@ -168,7 +169,7 @@ impl<'a> Plan<'a> {
             let mut of: Vec<&'static Maker> = MAKERS.iter().filter(|m| kind_of(m) == kind && m.name().to_lowercase().contains(&filter)).collect();
             if of.is_empty() { continue }
             // (Those among the user's accounts come first: Lumbi goes by the first account of each.)
-            of.sort_by_key(|maker| !chosen.ai_providers.iter().any(|ai| ai.id() == maker.id));
+            of.line_up_by_key(|maker| !chosen.ai_providers.iter().any(|ai| ai.id() == maker.id));
             self.under(parts, name, |plan| {
                 plan.word(if on { Pen::Small } else { Pen::FaintDim }, name, plan.px(18.0), plan.px(16.0), f32::MAX)?;
                 Ok(plan.px(30.0))

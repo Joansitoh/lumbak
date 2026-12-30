@@ -4,6 +4,7 @@
 //! To read it the mailbox is opened with EXAMINE, in which nothing can be changed, and the headers are read with BODY.PEEK, which marks
 //! nothing as read. Only [`change`] opens it to write, for what the user does to one message. Of a list only `From`, `Subject`, `Date` and the flags are asked for ([`read`]); and of the one message that the
 //! user opens, its beginning ([`open`]). Hearing of the ones that come as they come is [`ear`]'s.
+use crate::line_up::LineUp;
 use super::body::{self, Body, CAP};
 use super::header::{self, Decode};
 use super::{Change, Fail, Inbox, Message, wipe};
@@ -305,7 +306,7 @@ impl<'a> Talk<'a> {
                 ids.extend(rest.split(|b| b.is_ascii_whitespace()).filter_map(number));
             }
         })?;
-        ids.sort_unstable();
+        ids.line_up();
         ids.dedup();
         Ok(ids.split_off(ids.len().saturating_sub(most)))
     }
