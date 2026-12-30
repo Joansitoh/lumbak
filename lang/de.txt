@@ -738,7 +738,7 @@ Hide automatically
 Automatisch ausblenden
 
 Move the mouse to the edge of the screen to show it.
-Maus an den Bildschirmrand bewegen, um sie einzublenden.
+Zum Einblenden Maus an den Rand bewegen.
 
 # ---- Settings: Taskbar
 
@@ -5452,3 +5452,15 @@ Sie werden beim Auswählen geladen. Apps, die fehlen, behalten ihr Symbol.
 
 Downloading…
 Wird geladen…
+
+Never
+Nie
+
+If covered
+Wenn verdeckt
+
+Always
+Immer
+
+The switch also gives your apps that style's icons.
+Der Schalter gibt Ihren Apps auch die Symbole dieses Stils.

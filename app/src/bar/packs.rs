@@ -57,15 +57,20 @@ pub(super) fn stop() {
     say(TURN.fetch_add(1, Relaxed) + 1, None);
 }
 
-/// That pack is the one in use from now on, or as soon as it is here.
-pub(super) fn want(ready: &'static Ready) {
+/// The folder of that one, if it is here.
+pub(super) fn here(ready: &Ready) -> Option<String> {
+    KEPT.get().map(|kept| kept.join(ready.id)).filter(|there| there.is_dir()).map(|there| there.to_string_lossy().into())
+}
+
+/// That pack is the one in use from now on, or as soon as it is here; or it is only to be here (`Settings::look_icons`).
+pub(super) fn want(ready: &'static Ready, in_use: bool) {
     let Some(kept) = KEPT.get() else { return eprintln!("would fetch the icons of {}", ready.id) };
     if coming().is_some_and(|(id, how)| id == ready.id && how != How::Failed) {
         return;
     }
     stop();
     let (turn, there) = (TURN.load(Relaxed), kept.join(ready.id));
-    let done = move |there: &Path| tell(Change::Pack(Some(there.to_string_lossy().into())));
+    let done = move |there: &Path| tell(if in_use { Change::Pack(Some(there.to_string_lossy().into())) } else { Change::Here });
     if there.is_dir() {
         return done(&there);
     }

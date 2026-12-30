@@ -51,6 +51,8 @@ pub enum Change {
     Start(String),
     /// The pack is that folder, or there is none.
     Pack(Option<String>),
+    /// The one that goes with the look is here.
+    Here,
     /// The Start menu's search looks in that folder too, or never (true).
     Folder(bool, String),
     /// The look they all have is this. (The settings window has its own way, [`follow`]: this is a trial's.)
@@ -75,6 +77,8 @@ pub enum Ask {
 struct Known {
     own: Own,
     folder: String,
+    /// The one that goes with the look, whether it is here yet or not.
+    wanted: Option<&'static Ready>,
     /// What is in the folder, once an icon has asked.
     pack: Option<Arc<Pack>>,
     look: IconLook,
@@ -161,6 +165,7 @@ pub fn name_of(folder: &str) -> String {
 static KNOWN: Mutex<Known> = Mutex::new(Known {
     own: Own { apps: Vec::new(), chosen: Vec::new(), plain: Vec::new(), looks: Vec::new(), gone: Vec::new(), folders: Vec::new(), keys: Vec::new() },
     folder: String::new(),
+    wanted: None,
     pack: None,
     look: IconLook::NONE,
     round: folder_face::ROUND,
@@ -206,7 +211,12 @@ fn know(pins: &State, chosen: &Settings, pictures: bool) {
     if pictures || known.own != own || known.look != chosen.icon_look {
         known.turn += 1;
     }
-    (known.own, known.folder, known.look) = (own, chosen.icon_pack.clone(), chosen.icon_look);
+    (known.own, known.folder, known.wanted, known.look) = (own, in_use(chosen), chosen.look_pack(), chosen.icon_look);
+}
+
+/// The folder of the pack in use: the one that goes with the look, where the user has that on and it is here, or the one they chose.
+pub(super) fn in_use(chosen: &Settings) -> String {
+    chosen.look_pack().and_then(packs::here).unwrap_or_else(|| chosen.icon_pack.clone())
 }
 
 /// That app, left out of the look of them all, has this one, from a slider or a colour that may still be held (not the
@@ -240,10 +250,24 @@ pub fn renamed(pins: &State) {
 }
 
 /// The settings are these: if the look is another, or the accent it has, the bar's icons are read again with it. While a slider is held (not
-/// yet the `last`) that waits, and only the settings' own sample goes with it. True if they were: whoever else wears the
-/// look reads its own again.
-pub fn follow(chosen: &Settings, last: bool, icons: &mut Icons) -> bool {
+/// yet the `last`) that waits, and only the settings' own sample goes with it. Said if they were, for whoever else wears the
+/// look to read its own again; and whether they all are others, with a look that has a pack of its own or tiles.
+pub fn follow(chosen: &Settings, last: bool, icons: &mut Icons) -> Option<bool> {
     let mut known = KNOWN.lock().unwrap();
+    let wanted = chosen.look_pack();
+    if std::mem::replace(&mut known.wanted, wanted) != wanted {
+        // (Until it comes, what there was.)
+        match wanted {
+            Some(ready) if packs::here(ready).is_none() => packs::want(ready, false),
+            _ => packs::stop(),
+        }
+    }
+    let folder = in_use(chosen);
+    let other = known.folder != folder;
+    if other {
+        (known.folder, known.pack, known.own.gone) = (folder, None, Vec::new());
+        known.raw.iter_mut().for_each(HashMap::clear);
+    }
     // (A folder's sign is read with its plate.)
     let round = folder_face::round(chosen.look);
     if std::mem::replace(&mut known.round, round) != round {
@@ -263,19 +287,19 @@ pub fn follow(chosen: &Settings, last: bool, icons: &mut Icons) -> bool {
     }
     // (With the tiles, or without them, every icon is another: also those that aren't the bar's.)
     let tiles = chosen.look == Look::Macos;
-    if std::mem::replace(&mut known.tiles, tiles) != tiles {
+    if std::mem::replace(&mut known.tiles, tiles) != tiles || other {
         known.turn += 1;
         known.due = false;
         drop(known);
         icons.again(|_| true, icons_came);
-        return true;
+        return Some(true);
     }
     let due = last && std::mem::take(&mut known.due);
     if due {
         drop(known);
         icons.again(|key| key.2, icons_came);
     }
-    due
+    due.then_some(false)
 }
 
 /// The state is another as a whole (the old lumbak's came): what the apps and the folders have of their own is known anew, and the
@@ -526,7 +550,7 @@ pub fn ask(ask: Ask, owner: HWND) {
             }
             return tell(change);
         }
-        Ask::Ready(ready) => return packs::want(ready),
+        Ask::Ready(ready) => return packs::want(ready, true),
         _ => {}
     }
     if TRIAL.load(Relaxed) {
@@ -628,14 +652,19 @@ pub fn apply(pins: &mut State, chosen: &mut Settings, keep: Option<&Path>, icons
             }
             Change::Start(_) | Change::Folder(..) => {}
             Change::Look(look) => (chosen.icon_look, bar) = (*look, true),
-            Change::Pack(folder) => chosen.icon_pack = folder.clone().unwrap_or_default(),
+            Change::Here => {}
+            Change::Pack(folder) => {
+                chosen.icon_pack = folder.clone().unwrap_or_default();
+                // (Chosen by hand, it is over the look's.)
+                chosen.look_icons.retain(|look| *look != chosen.look);
+            }
         }
         know(pins, chosen, !bar);
         // (While a slider is held only the settings' own icons go with it, as in [`follow`].)
         if !last {
             continue;
         }
-        let saved = keep.map_or(Ok(()), |dir| if matches!(change, Change::Pack(_) | Change::Look(_)) { chosen.save(dir) } else { pins.save(dir) });
+        let saved = keep.map_or(Ok(()), |dir| if matches!(change, Change::Pack(_) | Change::Here | Change::Look(_)) { chosen.save(dir) } else { pins.save(dir) });
         if let Err(e) = saved {
             eprintln!("lumbak: the icons weren't saved: {e}");
         }

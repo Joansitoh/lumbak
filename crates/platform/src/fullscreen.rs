@@ -43,6 +43,19 @@ pub fn monitor(on: RECT) -> Monitor {
     }
 }
 
+/// Whether the window of some app is over any of `on`, whichever is over which.
+pub fn covered(on: RECT) -> bool {
+    let over = |r: RECT| r.left < on.right && r.right > on.left && r.top < on.bottom && r.bottom > on.top;
+    windows().into_iter().filter(|h| is_app_window(*h) && !unsafe { IsIconic(*h) }.as_bool()).filter(|h| !matches!(class(*h).as_str(), "Progman" | "WorkerW")).any(|h| crate::wins::place(h.0 as isize).is_some_and(over))
+}
+
+/// The window in front and where it is: while both are the same, nobody has moved it.
+pub fn front() -> (isize, RECT) {
+    let (h, mut r) = (unsafe { GetForegroundWindow() }, RECT::default());
+    _ = unsafe { GetWindowRect(h, &mut r) };
+    (h.0 as isize, r)
+}
+
 /// The shell has the keyboard: the window switcher anywhere, or on that monitor Windows' Start,
 /// search, quick settings or notifications, or its taskbar.
 fn called(front: HWND, here: HMONITOR) -> bool {

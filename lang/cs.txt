@@ -738,7 +738,7 @@ Hide automatically
 Skrývat automaticky
 
 Move the mouse to the edge of the screen to show it.
-Pro zobrazení přejeďte myší k okraji obrazovky.
+Zobrazí se myší u okraje obrazovky.
 
 # ---- Settings: Taskbar
 
@@ -5452,3 +5452,15 @@ Stáhnou se, až si vyberete. Aplikace, která v balíčku není, si nechá svou
 
 Downloading…
 Stahování…
+
+Never
+Nikdy
+
+If covered
+Když je zakrytý
+
+Always
+Vždy
+
+The switch also gives your apps that style's icons.
+Přepínač dá vašim aplikacím i ikony tohoto stylu.

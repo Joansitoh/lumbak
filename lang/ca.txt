@@ -5452,3 +5452,15 @@ Es baixen en triar-ne un. L'app que no hi sigui conserva la seva.
 
 Downloading…
 S'està baixant…
+
+Never
+Mai
+
+If covered
+Si la tapen
+
+Always
+Sempre
+
+The switch also gives your apps that style's icons.
+L’interruptor també posa a les teves apps les icones d’aquest estil.

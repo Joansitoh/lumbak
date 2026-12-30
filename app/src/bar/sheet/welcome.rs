@@ -138,7 +138,7 @@ impl Plan<'_> {
         match step {
             Step::Hello => {}
             // (It has no more height than for two lines.)
-            Step::Look => _ = self.looks(x, top, inner, 4, chosen)?,
+            Step::Look => _ = self.looks(x, top, inner, (4, false), chosen)?,
             Step::Colour => {
                 // (All but the last, picked by hand: that takes the settings' own card.)
                 let mut offered = icons::accents(chosen, false);

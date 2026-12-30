@@ -98,7 +98,7 @@ pub use notice::Notice;
 pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};
 pub use hint::{ENOUGH as HOOKS_ENOUGH, LEARNT as HOOKS_LEARNT};
-pub use quick::{Quick, SEEN as TILES_SEEN, told as tile_told, REACHES, keys, themes, beam as note_beam, mail as mail_view, vault as vault_view};
+pub use quick::{Quick, told as tile_told, REACHES, keys, themes, beam as note_beam, mail as mail_view, vault as vault_view};
 pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::latest::{self, Latest};
 pub use sheet::moved::{self, Old, Scene};
@@ -1822,7 +1822,7 @@ impl Bar {
         if self.nears(at) {
             self.lay()?;
         }
-        let moved = std::mem::replace(&mut self.pointer, at) != at;
+        self.pointer = at;
         self.over_talk(at)?;
         if self.menu.is_some() {
             return self.point_menu(at);
@@ -1877,9 +1877,6 @@ impl Bar {
         self.home.point(&self.spots, spot)?;
         self.dates.point(&self.spots, day)?;
         self.news.pieces.point(&self.spots, note)?;
-        if moved {
-            self.rest_on_card(at);
-        }
         // And in the quick settings, over what can be clicked.
         self.quick.point(match hit {
             Some(Hit::Quick(spot, _)) if self.open == Some(Panel::Quick) => Some(spot),
@@ -1899,11 +1896,6 @@ impl Bar {
         };
         // (Under an app that is dragged, or the tile, where it would be let go.)
         self.shine(self.carried().map(|i| i + 1).or(self.start_carried().then_some(0)).or(hot))
-    }
-
-    /// What is under the pointer now that something else has moved.
-    pub fn point_again(&mut self) -> Result<()> {
-        self.point(self.pointer)
     }
 
     fn light_at(&self, tile: usize) -> f32 {

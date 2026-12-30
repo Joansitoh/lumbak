@@ -39,6 +39,26 @@ pub enum Look {
 }
 
 impl Look {
+    const NAMES: [(Look, &'static str); 8] = [
+        (Look::Windows11, "windows11"),
+        (Look::Windows10, "windows10"),
+        (Look::Windows81, "windows81"),
+        (Look::Windows7, "windows7"),
+        (Look::WindowsVista, "windowsvista"),
+        (Look::Islands, "islands"),
+        (Look::Base, "base"),
+        (Look::Macos, "macos"),
+    ];
+
+    /// What it goes by in the settings.
+    fn name(self) -> &'static str {
+        Look::NAMES.iter().find(|(look, _)| *look == self).map_or("", |(_, name)| name)
+    }
+
+    fn called(name: &str) -> Option<Look> {
+        Look::NAMES.iter().find(|(_, one)| *one == name).map(|(look, _)| *look)
+    }
+
     /// One Windows had, on a bar from side to side: it has the panels and the Start menu of its Windows.
     pub fn flat(self) -> bool {
         matches!(self, Look::Windows10 | Look::Windows81 | Look::Windows7 | Look::WindowsVista)
@@ -433,6 +453,8 @@ pub struct Settings {
     pub look: Look,
     pub position: Edge,
     pub hide_automatically: bool,
+    /// And that only while a window is over its place.
+    pub hide_only_covered: bool,
     pub screens: Screens,
     /// With a bar on each monitor: each shows only the windows that are on its own (`crate::wins::there`).
     pub apps_by_monitor: bool,
@@ -615,6 +637,8 @@ pub struct Settings {
     pub notifications: News,
     /// A folder of pictures named after apps, which are those apps' icons (`crate::own_icons`). Empty: none.
     pub icon_pack: String,
+    /// The looks that bring the pack that is as they are (`crate::icon_packs::of_look`), in place of that one while they are on.
+    pub look_icons: Vec<Look>,
     /// What is done to the bar's icons, all of them: `icon_tint`, `icon_tint_strength`, `icon_plate`, `icon_plate_corners`,
     /// `icon_border`, `icon_border_width`, `icon_glow` and `icon_scale`.
     pub icon_look: IconLook,
@@ -638,6 +662,7 @@ impl Default for Settings {
             look: Look::default(),
             position: Edge::Bottom,
             hide_automatically: false,
+            hide_only_covered: false,
             screens: Screens::default(),
             apps_by_monitor: false,
             app_names: false,
@@ -744,6 +769,7 @@ impl Default for Settings {
             clock_in_status: false,
             notifications: News::default(),
             icon_pack: String::new(),
+            look_icons: Vec::new(),
             icon_look: IconLook::default(),
             update_channel: Channel::default(),
             order: Part::FIRST,
@@ -757,6 +783,11 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The pack of icons that goes with the look in use, where the user has that on.
+    pub fn look_pack(&self) -> Option<&'static crate::icon_packs::Ready> {
+        crate::icon_packs::of_look(self.look).filter(|_| self.look_icons.contains(&self.look))
+    }
+
     /// How many of the parts are at each end of the bar: those the user took there, or as the look has them.
     pub fn cuts(&self) -> Cuts {
         self.order_cuts.unwrap_or_else(|| self.own_cuts(&self.order))
@@ -940,17 +971,7 @@ impl Settings {
         let ai_providers = t.list("ai_providers").map_or(d.ai_providers.clone(), |list| each_once(list.iter().filter_map(|id| Ai::of(id))));
         let (quick_wide, quick_small) = tiles([t.list("quick_wide"), t.list("quick_small")].map(|list| list.map(|names| known(names, &Tile::ALL))), &d);
         Settings {
-            look: match t.text("look") {
-                Some("windows11") => Look::Windows11,
-                Some("windows10") => Look::Windows10,
-                Some("windows81") => Look::Windows81,
-                Some("windows7") => Look::Windows7,
-                Some("windowsvista") => Look::WindowsVista,
-                Some("islands") => Look::Islands,
-                Some("base") => Look::Base,
-                Some("macos") => Look::Macos,
-                _ => d.look,
-            },
+            look: t.text("look").and_then(Look::called).unwrap_or(d.look),
             position: match t.text("position") {
                 Some("top") => Edge::Top,
                 Some("left") => Edge::Left,
@@ -958,6 +979,7 @@ impl Settings {
                 _ => Edge::Bottom,
             },
             hide_automatically: t.flag("hide_automatically").unwrap_or(d.hide_automatically),
+            hide_only_covered: t.flag("hide_only_covered").unwrap_or(d.hide_only_covered),
             screens: match t.text("screens") {
                 Some("main") => Screens::MainOnly,
                 _ => Screens::All,
@@ -1126,6 +1148,7 @@ impl Settings {
                 _ => News::Pill,
             },
             icon_pack: t.text("icon_pack").unwrap_or_default().to_string(),
+            look_icons: each_once(t.list("look_icons").unwrap_or_default().iter().filter_map(|name| Look::called(name))),
             icon_look: IconLook {
                 tint: t.text("icon_tint").map_or(d.icon_look.tint, Tint::parse),
                 strength: hundredths("icon_tint_strength", d.icon_look.strength),
@@ -1154,16 +1177,7 @@ impl Settings {
         let text = |t: &str| Value::Text(t.into());
         let name = |names: &[(Part, &'static str)], part: Part| names.iter().find(|(p, _)| *p == part).map_or(String::new(), |(_, n)| n.to_string());
         vec![
-            ("look", text(match self.look {
-                Look::Windows11 => "windows11",
-                Look::Windows10 => "windows10",
-                Look::Windows81 => "windows81",
-                Look::Windows7 => "windows7",
-                Look::WindowsVista => "windowsvista",
-                Look::Islands => "islands",
-                Look::Base => "base",
-                Look::Macos => "macos",
-            })),
+            ("look", text(self.look.name())),
             (
                 "position",
                 text(match self.position {
@@ -1174,6 +1188,7 @@ impl Settings {
                 }),
             ),
             ("hide_automatically", Value::Bool(self.hide_automatically)),
+            ("hide_only_covered", Value::Bool(self.hide_only_covered)),
             ("screens", text(if self.screens == Screens::All { "all" } else { "main" })),
             ("apps_by_monitor", Value::Bool(self.apps_by_monitor)),
             ("app_names", Value::Bool(self.app_names)),
@@ -1305,6 +1320,7 @@ impl Settings {
                 News::Clock => "clock",
             })),
             ("icon_pack", text(&self.icon_pack)),
+            ("look_icons", Value::List(self.look_icons.iter().map(|look| look.name().to_string()).collect())),
             ("icon_tint", Value::Text(self.icon_look.tint.text())),
             ("icon_tint_strength", Value::Real(self.icon_look.strength as f64 / 100.0)),
             ("icon_plate", Value::Text(self.icon_look.plate.text())),
@@ -1474,6 +1490,7 @@ mod tests {
             look: Look::Windows11,
             position: Edge::Top,
             hide_automatically: true,
+            hide_only_covered: true,
             screens: Screens::MainOnly,
             apps_by_monitor: true,
             app_names: true,
@@ -1580,6 +1597,7 @@ mod tests {
             clock_in_status: true,
             notifications: News::Own,
             icon_pack: r"D:\Mis iconos".into(),
+            look_icons: vec![Look::Windows7, Look::Macos],
             icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: Tint::Fixed([0x12, 0x34, 0x56]), round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
             update_channel: Channel::Nightly,
             order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Lumbi, Part::Status, Part::Load],

@@ -47,7 +47,7 @@ pub fn begin(data: &Path, falls: u32) -> (Settings, Option<Undone>) {
 fn plain(was: Settings, falls: u32) -> Settings {
     let Settings { language, screens, start_with_windows, update_channel, .. } = was;
     let new = Settings { language, screens, start_with_windows, update_channel, ..Settings::default() };
-    if falls < PLAINER { Settings { look: was.look, position: was.position, hide_automatically: was.hide_automatically, ..new } } else { new }
+    if falls < PLAINER { Settings { look: was.look, position: was.position, hide_automatically: was.hide_automatically, hide_only_covered: was.hide_only_covered, ..new } } else { new }
 }
 
 /// Said in a dialog of Windows': the bar may not be there to say it.

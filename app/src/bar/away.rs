@@ -11,6 +11,10 @@ use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 /// How much further than out of sight the pills go: the liquid look's shadow reaches past them.
 const SHADOW: f32 = 32.0;
+/// How often the window in front is looked at, for the bar that hides only from under a window: nothing says that one moves but at
+/// the cost of hearing of all that moves on the screen, the pointer first.
+// ponytail: another than the one in front that moves by itself is seen when anything else happens.
+const LOOK: std::time::Duration = std::time::Duration::from_millis(200);
 /// How deep the line is that the pointer calls a hidden bar with, in px of the screen.
 const LINE: i32 = 2;
 
@@ -18,6 +22,10 @@ const LINE: i32 = 2;
 pub(super) struct Away {
     hide: Hide,
     auto: bool,
+    /// And that only while a window is over its place: whether one is, and the window in front as it was when last looked at.
+    only: bool,
+    covered: bool,
+    front: Option<(isize, windows::Win32::Foundation::RECT)>,
     monitor: Monitor,
     /// The pointer is on the bar's window, where that takes it.
     pub near: bool,
@@ -55,13 +63,13 @@ impl Bar {
             // (The pointer on the free player, or that it is there, doesn't keep it over a full-screen app.)
             return Reasons { monitor: self.away.monitor, ..Reasons::default() };
         }
-        Reasons { auto: self.away.auto, monitor: self.away.monitor, pointer: self.away.near && self.away.still.is_none(), open: self.engaged(), notice: self.noticed() }
+        Reasons { auto: self.away.auto && (!self.away.only || self.away.covered), monitor: self.away.monitor, pointer: self.away.near && self.away.still.is_none(), open: self.engaged(), notice: self.noticed() }
     }
 
     /// The bar has just been made: if it has to be out it is so from the start, and nothing of it is
     /// seen coming and going, over a game least of all.
-    pub fn born(&mut self, auto: bool) {
-        (self.away.auto, self.away.up) = (auto, true);
+    pub fn born(&mut self, auto: bool, only: bool) {
+        (self.away.auto, self.away.only, self.away.up) = (auto, only, true);
         self.check();
         self.away.hide = Hide::new(self.reasons());
         self.away.edge = self.calls();
@@ -73,14 +81,38 @@ impl Bar {
     }
 
     /// The user wants it to hide by itself, or not.
-    pub fn hides(&mut self, auto: bool) {
+    pub fn hides(&mut self, auto: bool, only: bool) {
         // (What is hooked stays: there is no pill of it to call it back by.)
-        self.away.auto = auto && !self.is_tab();
+        (self.away.auto, self.away.only) = (auto && !self.is_tab(), only);
+        self.look_over();
+    }
+
+    /// Look again at whether a window is over the place of the bar.
+    fn look_over(&mut self) {
+        if self.away.auto && self.away.only {
+            self.away.front = Some(fullscreen::front());
+            self.away.covered = !cfg!(test) && fullscreen::covered(self.stead());
+        }
+    }
+
+    /// The place the bar has when it is in, in px of all the screens.
+    fn stead(&self) -> windows::Win32::Foundation::RECT {
+        // (From pill to pill: a window at a corner of the screen isn't over those in the middle.)
+        let (start, end) = if self.flat() || self.is_menu() {
+            (0.0, self.screen.long())
+        } else {
+            self.shapes().map(|s| self.screen.lay(s)).iter().filter(|s| s.w > 0.0 && s.h > 0.0).fold((f32::MAX, 0.0f32), |(start, end), s| (start.min(s.x), end.max(s.x + s.w)))
+        };
+        let (high, foot) = (self.px(self.high()), self.screen.deep() - self.px(self.lift));
+        let at = self.screen.turn(Shape { x: start, y: foot - high, w: (end - start).max(0.0), h: high, r: 0.0 });
+        let (left, top) = (self.screen.rect.left + at.x as i32, self.screen.rect.top + at.y as i32);
+        windows::Win32::Foundation::RECT { left, top, right: left + at.w as i32, bottom: top + at.h as i32 }
     }
 
     /// Look again at who has the monitor.
     pub fn check(&mut self) {
         self.away.monitor = self.away.made_up.unwrap_or_else(|| fullscreen::monitor(self.screen.rect));
+        self.look_over();
     }
 
     /// For trials and tests: a full-screen app that isn't there has the monitor, or lets go of it.
@@ -214,6 +246,10 @@ impl Bar {
     /// Go out of the way or come back, if things as they are say so. When to ask again if nothing
     /// happens meanwhile.
     pub fn settle(&mut self, now: Instant) -> Result<Option<Instant>> {
+        let watches = self.away.auto && self.away.only && !cfg!(test);
+        if watches && self.away.front != Some(fullscreen::front()) {
+            self.look_over();
+        }
         let (why, visited) = (self.reasons(), self.visited());
         let turned = self.away.hide.look(why, now);
         let (out, edge, card) = (self.out(), self.calls(), self.only_card());
@@ -238,7 +274,7 @@ impl Bar {
         if turned && out {
             self.bin(()); // `tidy`, once they have left
         }
-        Ok(self.away.hide.due(why))
+        Ok(self.away.hide.due(why).into_iter().chain(watches.then(|| now + LOOK)).min())
     }
 
     /// What left has gone. With the bar out, so has the need of a window over whoever is there: it
@@ -378,8 +414,29 @@ mod tests {
             assert!(t.bar.in_air(air.x + 1.0, air.y + 1.0));
             let row = t.bar.shapes();
             assert!(row.iter().filter(|s| s.w > 0.0).all(|s| !t.bar.in_air(s.x + s.w / 2.0, s.y + s.h / 2.0)));
-            t.bar.hides(true);
+            t.bar.hides(true, false);
             assert!(!t.bar.in_air(air.x + 1.0, air.y + 1.0));
+        }
+        Ok(())
+    }
+
+    /// Hiding only from under a window, it is in until one is over its place, and comes back when none is.
+    #[test]
+    fn it_can_hide_only_from_under_a_window() -> Result<()> {
+        for (look, position, scale) in CASES {
+            let mut t = Seen::with(Settings { look, position, ..Settings::default() }, scale)?;
+            t.bar.hides(true, true);
+            later(&mut t)?;
+            assert!(!t.bar.out() && t.bar.thickness() == 0);
+            let ground = t.bar.stead();
+            assert!(t.bar.shapes().iter().filter(|s| s.x >= 0.0 && s.y >= 0.0 && s.x + s.w <= t.bar.screen.size().0 && s.y + s.h <= t.bar.screen.size().1).all(|s| s.x as i32 >= ground.left && s.y as i32 >= ground.top && (s.x + s.w) as i32 <= ground.right + 1 && (s.y + s.h) as i32 <= ground.bottom + 1), "{look:?} {position:?} {ground:?}");
+            t.bar.away.covered = true;
+            later(&mut t)?;
+            // (Those that aren't there wait under the edge. Where it goes back to is the same while it is out.)
+            assert!(t.bar.out() && t.bar.stead() == ground, "{look:?} {position:?}");
+            t.bar.away.covered = false;
+            later(&mut t)?;
+            assert!(!t.bar.out());
         }
         Ok(())
     }

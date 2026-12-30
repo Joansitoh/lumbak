@@ -738,7 +738,7 @@ Hide automatically
 Nascondi automaticamente
 
 Move the mouse to the edge of the screen to show it.
-Porta il mouse al bordo dello schermo per mostrarla.
+Porta il mouse al bordo per mostrarla.
 
 # ---- Settings: Taskbar
 
@@ -5452,3 +5452,15 @@ Si scaricano quando ne scegli uno. Un'app che non c'è tiene la sua.
 
 Downloading…
 Download…
+
+Never
+Mai
+
+If covered
+Se coperta
+
+Always
+Sempre
+
+The switch also gives your apps that style's icons.
+L’interruttore dà alle app anche le icone di quello stile.

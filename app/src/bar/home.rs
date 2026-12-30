@@ -109,7 +109,7 @@ pub type Noted<'a> = (u32, &'a str, &'a str, &'a str, &'a Extra, &'a str, System
 
 /// How the card of one is: what its cross does; all of it shows, or its first line; whether the cross stays at the card's foot, which is what
 /// is still in a panel that grows up; and whether the pointer is on it. In a `block` of the Start menu all it can be asked shows, with a line
-/// of its text. And whether the key of its stack is on it, under when it came.
+/// of its text. And whether there is a key on it, its stack's or its own, under when it came.
 pub(super) struct Card {
     pub cross: Spot,
     pub open: bool,
@@ -145,7 +145,7 @@ fn hushed(quiet: bool) -> &'static str {
 /// The notification whose card that is on.
 pub(super) fn card_of(spot: Spot) -> Option<u32> {
     match spot {
-        Spot::Note(id) | Spot::Dismiss(id) | Spot::Act(id, _) | Spot::Answer(id) | Spot::Send(id) | Spot::Copy(id) | Spot::Forget(id) => Some(id),
+        Spot::Note(id) | Spot::Dismiss(id) | Spot::Act(id, _) | Spot::Answer(id) | Spot::Send(id) | Spot::Copy(id) | Spot::Forget(id) | Spot::Whole(id) => Some(id),
         _ => None,
     }
 }
@@ -238,6 +238,8 @@ pub enum Spot {
     Undo(u32),
     /// The code that notification brings goes to the clipboard.
     Copy(u32),
+    /// All of that notification shows, or its first line.
+    Whole(u32),
     /// On the pill: open again the apps that were open, or not (`resume.rs`).
     Resume(bool),
     Clear,
@@ -407,6 +409,8 @@ pub(super) enum Key {
     Behind(String),
     More(String, String, bool),
     Off(String),
+    /// And of one: the arrow that shows all of it, and whether it does.
+    Whole(u32, bool),
     /// In blocks of the Start menu, of the timer: its ring; and what starts one.
     Dial(Color),
     Go,
@@ -526,18 +530,10 @@ pub(super) struct Pieces {
     pub piles: Vec<super::stacks::Pile>,
     pub unfolded: Vec<String>,
     pub grown: (f32, bool),
-    /// The notification of which all shows for the pointer is on it; those that show whole still, for it not to go from under the pointer; and
-    /// how much of the panel is kept free for that. The one the pointer is on, the one it rested on last, and what is waited for
-    /// (`stacks::Wait`). And the one that is to open, or none.
-    pub full: Option<u32>,
-    pub stay: Vec<u32>,
-    pub slack: f32,
+    /// The notifications of which all shows, in the order they were opened, and the one that is to be; and the one the pointer is on.
+    pub whole: Vec<u32>,
+    pub asked: Option<u32>,
     pub near: Option<u32>,
-    pub rested: Option<u32>,
-    pub wait: Option<super::stacks::Wait>,
-    pub asked: Option<Option<u32>>,
-    /// When it opened.
-    pub since: Option<Instant>,
     /// Under the pointer, over what a click would land on; and that.
     light: Plate,
     hot: Option<Spot>,
@@ -713,7 +709,7 @@ impl Pieces {
         let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().Children()?.InsertAtTop(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), deck: None, timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), full: None, stay: Vec::new(), slack: 0.0, near: None, rested: None, wait: None, asked: None, since: None, light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), deck: None, timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), whole: Vec::new(), asked: None, near: None, light, hot: None })
     }
 
     /// What is under the pointer is lit so, on another ground.

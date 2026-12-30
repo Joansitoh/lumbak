@@ -459,7 +459,7 @@ mod tests {
             assert!(t.bar.thickness() as f32 >= wide);
             t.bar.away.over = true;
             assert!(t.bar.shapes().iter().all(past), "{edge:?} {look:?}");
-            t.bar.hides(true);
+            t.bar.hides(true, false);
             assert_eq!(t.bar.thickness(), 0);
         }
         Ok(())

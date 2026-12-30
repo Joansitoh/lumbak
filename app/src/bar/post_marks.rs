@@ -102,7 +102,7 @@ fn pictures(scale: f32, percent: u32) -> Result<()> {
             list(&mut t, &notes)?;
             looked_at(&t, &format!("mark-{percent}-{name}-{look:?}"))?;
             if name == "stack" {
-                t.bar.open_note(notes[0].id);
+                t.bar.unfold_app(notes[0].id);
                 list(&mut t, &notes)?;
                 looked_at(&t, &format!("mark-{percent}-unfolded-{look:?}"))?;
             }

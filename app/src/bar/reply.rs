@@ -261,11 +261,6 @@ impl Bar {
         self.draft.as_ref().is_some_and(Draft::writes)
     }
 
-    /// The same, and whether the pointer may take it from there: nothing is typed in it yet.
-    pub(super) fn answering_loose(&self) -> Option<bool> {
-        self.draft.as_ref().filter(|d| d.writes()).map(|d| d.way == Way::Open && !d.typed())
-    }
-
     /// Whether that letter (or Ctrl+V) is for the box of the card under the pointer, which nobody has clicked.
     pub fn answer_ready(&self, unit: u16) -> bool {
         (unit >= 0x20 && unit != 0x7F || unit == 0x16) && self.draft.as_ref().is_some_and(|d| d.way == Way::Ready) && !(self.noting() || self.calculating() || self.vaulting() || self.mail_writes() || self.naming())

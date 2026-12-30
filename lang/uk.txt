@@ -738,7 +738,7 @@ Hide automatically
 Приховувати автоматично
 
 Move the mouse to the edge of the screen to show it.
-Наведіть мишу на край екрана, щоб її показати.
+Наведіть мишу на край екрана.
 
 # ---- Settings: Taskbar
 
@@ -5452,3 +5452,15 @@ They are downloaded when you choose one. An app that isn't in it keeps its own.
 
 Downloading…
 Завантаження…
+
+Never
+Ніколи
+
+If covered
+Під вікном
+
+Always
+Завжди
+
+The switch also gives your apps that style's icons.
+Перемикач дає програмам і значки цього стилю.

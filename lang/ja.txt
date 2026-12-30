@@ -5453,3 +5453,15 @@ They are downloaded when you choose one. An app that isn't in it keeps its own.
 
 Downloading…
 ダウンロード中…
+
+Never
+しない
+
+If covered
+隠れるとき
+
+Always
+常に
+
+The switch also gives your apps that style's icons.
+スイッチをオンにすると、アプリのアイコンもそのスタイルになります。

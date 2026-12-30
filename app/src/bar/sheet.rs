@@ -704,7 +704,8 @@ impl Plan<'_> {
     }
 
     /// The looks offered from `top` down, each with its picture: so many at most on a line, ours first and under them those that are as a system's. Where they end.
-    fn looks(&mut self, x: f32, mut top: f32, inner: f32, most: usize, chosen: &Settings) -> Result<f32> {
+    /// With a switch on those that have a pack of icons (`icons`).
+    fn looks(&mut self, x: f32, mut top: f32, inner: f32, (most, icons): (usize, bool), chosen: &Settings) -> Result<f32> {
         // What shows is the look in use: one that isn't offered can be in the file, but not on screen.
         let using = looks().into_iter().find(|(look, _)| *look == chosen.look).map_or(settings::Look::Islands, |l| l.0);
         let (gap, (pic, card)) = (self.px(12.0), (self.px(CARD.0), self.px(CARD.1)));
@@ -725,9 +726,17 @@ impl Plan<'_> {
                 self.desk(1.0, Shape { x: at.x + self.px(8.0), y: at.y + self.px(8.0), w: w - self.px(16.0), h: pic, r: 0.0 }, |plan, at| plan.picture(*look, at));
                 let mid = at.y + self.px(8.0) + pic + (card - pic - self.px(8.0)) / 2.0;
                 self.word(Pen::Face, name, at.x + self.px(12.0), mid, f32::MAX)?;
+                let switched = icons && lumbak_core::icon_packs::of_look(*look).is_some();
                 if lit {
-                    let gw = self.wide(Pen::Glyph, "\u{E73E}")?;
-                    self.word(Pen::Glyph, "\u{E73E}", at.x + w - self.px(12.0) - gw, mid, f32::MAX)?;
+                    let x = if switched { at.x + self.px(18.0) + self.wide(Pen::Face, name)? } else { at.x + w - self.px(12.0) - self.wide(Pen::Glyph, "\u{E73E}")? };
+                    self.word(Pen::Glyph, "\u{E73E}", x, mid, f32::MAX)?;
+                }
+                if switched {
+                    // (Before its card: a click on it is its own.)
+                    let on = chosen.look_icons.contains(look);
+                    let mut to = chosen.clone();
+                    if on { to.look_icons.retain(|one| one != look) } else { to.look_icons.push(*look) }
+                    self.switch(on, Some(Act::Become(to)), at.x + w - self.px(12.0), mid, true)?;
                 }
                 self.spots.push((at, Act::Become(Settings { look: *look, ..chosen.clone() })));
             }
@@ -1319,7 +1328,8 @@ impl Plan<'_> {
         let between = self.px(26.0);
         let end = match tab {
             Tab::Style => {
-                let end = self.looks(x, y, inner, 3, chosen)?;
+                let end = self.looks(x, y, inner, (3, true), chosen)?;
+                let end = self.note(&icons::with_looks(), x + self.px(4.0), end, inner - self.px(8.0))?;
                 let fonts = [("Inter", settings::Font::Inter), ("Segoe UI", settings::Font::Windows)].map(|(name, font)| (name, Some(with(&|s| s.font = font)), chosen.font == font));
                 let top = self.part("\u{E8D2}", say("Corners and font", "Esquinas y fuente"), x, end + between, inner, false)?;
                 // (On a card of its own: with another look they wake or go to sleep, and nothing else of the page is painted.)
@@ -1411,7 +1421,10 @@ impl Plan<'_> {
                     (
                         say("Hide automatically", "Ocultar automáticamente"),
                         say("Move the mouse to the edge of the screen to show it.", "Lleva el ratón al borde de la pantalla para que aparezca."),
-                        Control::Switch(chosen.hide_automatically, Some(with(&|s| s.hide_automatically ^= true))),
+                        Control::Words(&[(say("Never", "Nunca"), false, false), (say("If covered", "Si la tapan"), true, true), (say("Always", "Siempre"), true, false)].map(|(name, hides, covered)| {
+                            let now = chosen.hide_automatically == hides && (!hides || chosen.hide_only_covered == covered);
+                            (name, Some(with(&|s| (s.hide_automatically, s.hide_only_covered) = (hides, covered))), now)
+                        })),
                         true,
                     ),
                     (
@@ -2686,7 +2699,7 @@ impl Sheet {
     /// Icons that page asked for came.
     pub fn icons_came(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         // (All of it told anew: a picture may have turned out to be gone.)
-        if self.faces.as_mut().is_some_and(Faces::came) { self.tell(painter, chosen) } else { Ok(()) }
+        if self.faces.as_mut().is_some_and(Faces::came) || entries().get(self.tab).is_some_and(|entry| entry.tab == Tab::Style) { self.tell(painter, chosen) } else { Ok(()) }
     }
 
     /// The Icons page, with that app chosen in it and what can be done with it in sight.
@@ -3366,8 +3379,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit, and how many places its edges have; where the notifications are, and on which monitors they come; the hours and the calendar; of Start the kind, its mark, where its button is and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 4, 2, 2, 4]);
+        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, when it hides, the monitors and what doesn't fit, and how many places its edges have; where the notifications are, and on which monitors they come; the hours and the calendar; of Start the kind, its mark, where its button is and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 5, 2, 2, 4]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();
@@ -3651,7 +3664,8 @@ mod tests {
         // Each look offered is one click.
         let mut plan = Plan::new(&texts, 1.0);
         plan.page(Tab::Style, &Settings::default(), 660.0)?;
-        assert!(looks().iter().zip(&plan.spots).all(|((look, _), (_, act))| matches!(act, Act::Become(to) if to.look == *look)));
+        let cards: Vec<_> = plan.spots.iter().filter(|(_, act)| matches!(act, Act::Become(to) if to.look_icons.is_empty())).collect();
+        assert!(looks().iter().zip(cards).all(|((look, _), (_, act))| matches!(act, Act::Become(to) if to.look == *look)));
         Ok(())
     }
 

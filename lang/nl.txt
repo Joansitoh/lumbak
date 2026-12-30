@@ -738,7 +738,7 @@ Hide automatically
 Automatisch verbergen
 
 Move the mouse to the edge of the screen to show it.
-Beweeg de muis naar de rand van het scherm om hem te tonen.
+Muis naar de schermrand om hem te tonen.
 
 # ---- Settings: Taskbar
 
@@ -5452,3 +5452,15 @@ Ze worden gedownload als je er een kiest. Een app die ontbreekt houdt de zijne.
 
 Downloading…
 Downloaden…
+
+Never
+Nooit
+
+If covered
+Indien bedekt
+
+Always
+Altijd
+
+The switch also gives your apps that style's icons.
+De schakelaar geeft je apps ook de pictogrammen van die stijl.

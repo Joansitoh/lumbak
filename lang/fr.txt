@@ -738,7 +738,7 @@ Hide automatically
 Masquer automatiquement
 
 Move the mouse to the edge of the screen to show it.
-Placez la souris au bord de l’écran pour l’afficher.
+Souris au bord de l’écran pour l’afficher.
 
 # ---- Settings: Taskbar
 
@@ -5452,3 +5452,15 @@ Téléchargés quand vous en choisissez un. Une appli absente garde la sienne.
 
 Downloading…
 Téléchargement…
+
+Never
+Jamais
+
+If covered
+Si couverte
+
+Always
+Toujours
+
+The switch also gives your apps that style's icons.
+Le bouton donne aussi à vos applis les icônes de ce style.

@@ -5452,3 +5452,15 @@ They are downloaded when you choose one. An app that isn't in it keeps its own.
 
 Downloading…
 正在下载…
+
+Never
+从不
+
+If covered
+被遮挡时
+
+Always
+始终
+
+The switch also gives your apps that style's icons.
+打开开关后，应用图标也会换成该样式。

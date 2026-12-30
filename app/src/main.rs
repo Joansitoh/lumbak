@@ -360,8 +360,6 @@ const WM_START_READ: u32 = WM_APP + 22;
 const WM_START_ICON: u32 = WM_APP + 23;
 /// Posted when what is chosen in the Start menu has been so for a moment: it is told of beside the list.
 const WM_START_SIDE: u32 = WM_APP + 97;
-/// Posted when the pointer has been for a moment on a notification's card, or out of the panel with them (`stacks::Wait`).
-const WM_CARD: u32 = WM_APP + 98;
 /// Posted by the trial of the Start menu: Enter, as administrator. (Only a trial hears of it: it is said, and nothing runs.)
 const WM_START_RAISE: u32 = WM_APP + 51;
 /// Posted by the trial that drags things: where are they?
@@ -2197,7 +2195,7 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
         }
         let mut bar = Bar::new(engine, painter, sound, screen, lift, own)?;
         bar.set(chosen)?;
-        bar.born(chosen.hide_automatically);
+        bar.born(chosen.hide_automatically, chosen.hide_only_covered);
         bar.look(look(chosen))?;
         bar.tell(time)?;
         apps.share(pins); // (it has its room by now)
@@ -2392,7 +2390,6 @@ fn run() -> Result<()> {
     let named = pins.start_pins();
     std::thread::spawn(move || named.iter().for_each(|app| _ = wins::name(app, None)));
     bar::flyout::UNFOLDED.store(pins.tiles_unfolded, Relaxed);
-    bar::TILES_SEEN.set(pins.tiles_seen);
     bar::HOOKS_LEARNT.set(pins.hooks_learnt);
     bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);
     // The welcome tour comes by itself only where lumbak is the taskbar: never in a trial, nor beside Windows' own.
@@ -3272,13 +3269,6 @@ fn run() -> Result<()> {
                 if let Some(bar) = bars.iter_mut().find(|b| b.starting()) {
                     bar.start_side(&painter, &mut start)?;
                 }
-            } else if m.hwnd.is_invalid() && m.message == WM_CARD {
-                let mut rested = false;
-                for bar in &mut bars { rested |= bar.note_rested(&painter)?; }
-                if rested {
-                    mind.speak(&painter, &mut bars, &mut icons)?;
-                    bars.iter_mut().try_for_each(Bar::point_again)?;
-                }
             } else if m.hwnd.is_invalid() && m.message == WM_START_ICON {
                 match bars.iter_mut().find(|b| b.starting()) {
                     Some(bar) => bar.start_icons(&painter, &mut start)?,
@@ -3923,9 +3913,9 @@ fn run() -> Result<()> {
                                 icons.fetch(icons_came);
                             }
                             // The strip is given back, or taken: windows reach the edge or stop at the bar.
-                            if was.hide_automatically != chosen.hide_automatically {
-                                bars.iter_mut().for_each(|b| b.hides(chosen.hide_automatically));
-                                if take {
+                            if (was.hide_automatically, was.hide_only_covered) != (chosen.hide_automatically, chosen.hide_only_covered) {
+                                bars.iter_mut().for_each(|b| b.hides(chosen.hide_automatically, chosen.hide_only_covered));
+                                if take && was.hide_automatically != chosen.hide_automatically {
                                     let strips = strips(&bars);
                                     explorer.ask(move || reserve(strips));
                                 }
@@ -3970,7 +3960,7 @@ fn run() -> Result<()> {
                             if last {
                                 bars.iter_mut().try_for_each(Bar::recolour)?;
                             }
-                            if bar::own_icons::follow(&chosen, last, &mut icons) && (chosen.icons_in_start || (was.look == settings::Look::Macos) != (chosen.look == settings::Look::Macos)) {
+                            if let Some(all) = bar::own_icons::follow(&chosen, last, &mut icons) && (all || chosen.icons_in_start) {
                                 start.icons_again(None);
                             }
                             lumbak_compose::move_lightly(chosen.light_motion);
@@ -4851,7 +4841,7 @@ fn run() -> Result<()> {
                                 continue;
                             }
                             Some(Hit::Home(spot)) => {
-                                let (spot, now) = (bars[i].aimed_at(spot), Instant::now());
+                                let now = Instant::now();
                                 match spot {
                                     // The music opens the big player (a flat bar has none, nor has the Start menu: there its app comes, below).
                                     // (Free on the screen it is there already, and shows where.)
@@ -4952,6 +4942,7 @@ fn run() -> Result<()> {
                                         }
                                     }
                                     Spot::Group(id) => bars[i].unfold_app(id),
+                                    Spot::Whole(id) => bars[i].turn_note(id),
                                     Spot::Settings => {
                                         Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, Sheet::NOTICES)?;
                                         // (The window may be there, on another page.)
@@ -5067,14 +5058,7 @@ fn run() -> Result<()> {
                                     Spot::View(tile) => bars[i].quick_view(tile),
                                     Spot::Back => if !bars[i].notes_back(&painter)? { bars[i].quick_back() },
                                     Spot::Hush(id) => mixer::hush(id),
-                                    Spot::Edit(on) => {
-                                        bars[i].quick_edit(on);
-                                        let all = lumbak_core::quick::Tile::ALL.len() as i64;
-                                        if on && bar::TILES_SEEN.replace(all) != all {
-                                            pins.tiles_seen = all;
-                                            keep_seen(&pins, keep);
-                                        }
-                                    }
+                                    Spot::Edit(on) => bars[i].quick_edit(on),
                                     Spot::Shelf(n) => bars[i].quick_shelf(n),
                                     Spot::Unkey => quick::give(i, None, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Away(tile) => quick::edit(&Change::Away(tile), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,

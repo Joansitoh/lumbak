@@ -10,6 +10,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A macOS style, in Settings › Style, whole: a Dock with your apps and the recycle bin, where you can drop files, whose icons grow under the pointer and hop while an app starts, and a menu bar at the top with the app in front and its menus (File, Edit, View…), your widgets, the tray and the clock.
 - In the macOS style, Start is a panel with your apps in groups, a magnifier opens a search in the middle of the screen, the quick settings are a control centre, and the clock opens the notifications with cards you choose. Alt+Tab, Win+Tab, the volume, new notifications and the settings window are as a Mac's too.
 - Icon packs ready to use, in Settings › Icons: macOS, Windows 10, 8.1 and 7. Click one and it is downloaded and put on your apps in a moment. They are open sets by their own authors, and an app that isn't in one keeps its icon. Your own packs and icons can be SVG too.
+- A switch on each of the macOS and Windows styles, in Settings › Style, that also gives your apps that style's icons. With another style you have yours back.
+- Hide the taskbar only when a window covers it: Settings › Bar and apps, Hide automatically, If covered.
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
 - Take any part of the taskbar but the apps to another edge of the screen: the main pill, the tray, the clock or a widget, in the Windows looks too. Drag it towards an edge and it sticks there, then moves along it from place to place; its panel opens out of there. How many places there are is in Settings. Drag it back, or right click on it, to have it on the taskbar again.
@@ -34,7 +36,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A smaller program file.
 - The panel of the AI usage goes by pages when it would be too tall, and opens again at the page you left it.
 - With no notifications, the panel says so on a card, with Do not disturb and the rest at hand over it.
-- The quick settings say that there are more tiles to add, until you have looked at them.
+- The quick settings say that there are more tiles to add, as long as there are any.
+- Notifications no longer open or move as the pointer goes over them. One with more to show has an arrow that opens it and closes it, and an app's stack unfolds with the newest ready to be answered.
 - Lumbi has a pointer of its own, an arrow in your accent colour with Lumbi beside it. Yours stays where you have it: it is only borrowed for the instant of a click.
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
 - In lumbak's Win+Tab view, drag a window to another desktop at the foot, or to “New desktop”. You stay on the one you are on.

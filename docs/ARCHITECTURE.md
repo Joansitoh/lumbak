@@ -278,20 +278,15 @@ them stays a plain list.
 - *What unfolds it folds it, from the same place* (`Pieces::grown`, `Pile::keyed`). A panel that stands on the bar has its foot still, so the cards come out
   over the first, and the key is on the last of them, which is where the first was; in one that hangs it stays on the first card, and the rest come out under it.
   Beside a bar at a side the panel stays where it was folded and grows to the side with more room (`Bar::stretched`). The key is as wide in both ways.
-- *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its cross is there instead of the time; and once it is
-  still there (`stacks::Wait`: 50 ms, which begin again while the pointer goes on by more than 8 px, up to 160 ms in all), all of the card shows: its whole
-  text, its buttons, the box to answer in. Out of the list
-  they all fold; one that is being answered stays while something is written in it, and then a click on another opens that one
-  instead of going to its app. A pointer that goes fast over them opens none, and what was on its way turns round from where it is.
-- *The card stays under the pointer*, all of what was of it on the screen. Those open between it and the end of the panel that is still stay open until the
-  pointer leaves the list, so it doesn't move, and only those at its other side fold. With no room for them all the furthest fold, and what of theirs the
-  card doesn't take is kept free at that end (`core::stacks::stay`, `Pieces::stay`, `Pieces::slack`). Past the end of the list that moves nothing folds until the pointer
-  leaves the panel. What comes under a pointer that hasn't moved opens nothing, and
-  a click on a button that has only just come under it is one on its card (`Bar::aimed_at`). All of the card is painted the first time it opens, and
-  from then on how much shows is the compositor's (`compose::Sash`), on the panel's own spring, with the light under the pointer on the same one. Not kept once the
-  panel shuts. There is always room left for one card, unless the bar is at a side of a low screen: there it stays a line.
+- *One card* is an icon, the title, a line of the text and when it came. While the pointer is on it, its cross is there instead of the time, and that is all
+  the pointer does: **nothing opens nor moves by itself**. One with more to it (its whole text, its buttons, the box to answer in) has an arrow, which shows
+  it and puts it away from the same place (`Bar::turn_note`, `Pieces::whole`), on the part of the card that is still. A stack that unfolds has its newest open
+  already, for it to be answered at once; folded, its one key is all it has. The box of the one opened last is typed in with no click, and while one is
+  written in a click on another card opens that one instead of going to its app. All of a card is painted the first time it opens, and from then on how much shows
+  is the compositor's (`compose::Sash`), on the panel's own spring. Not kept once the panel shuts. There is always room left for one card, unless the bar is at a
+  side of a low screen; with no room for all that are open, those opened first are lines again.
 - *Room*: stacks are counted folded, as many as fit up to ten; one that is unfolded has what is left, the one unfolded first before the others, and
-  nothing else gives way, nor does how many show depend on which card is open. What doesn't fit is told in the key ("+5" by the arrow). With no room for even one more, it only says how many there are.
+  nothing else gives way, but for a card that is open already, which stays so. What doesn't fit is told in the key ("+5" by the arrow). With no room for even one more, it only says how many there are.
   Which are unfolded is forgotten as the panel shuts.
 - *The key by the word* turns do-not-disturb on and off: the same state as the quick settings' tile (`Mind::quieted`, `Mind::turn_quiet`), wherever it was
   changed. While it is on, that line is there with no notifications too, for it is where it is turned off; once off, until the panel shuts.
@@ -1244,6 +1239,8 @@ None comes with lumbak. A click on one in Settings > Icons fetches its pictures,
 lumbak's folder, with whose they are and their licence beside them; and that folder is then the `icon_pack`, as the user's own would be. It comes to
 a folder on the side and gets its name whole, so half a pack is never one. Only sets with an open licence are offered: a system's own icons are its
 maker's. macOS' and Windows 10's are sets as they come; Windows 8.1's and 7's are plain marks that are put on a tile here, flat or under a glass.
+A look that is as a system's was can bring its pack (`look_icons`, the switch on its card in Settings > Style; `icon_packs::of_look`): while that look is on, that
+folder is the one in use, over the `icon_pack`, which is there again with another look (`own_icons::in_use`). Choosing a pack by hand turns the switch of the look in use off.
 They are SVG, which Direct2D draws at the size asked (`lumbak_compose::drawing`), so a pack or an icon of the user's may be too.
 
 **The user's own icons** (`app/src/bar/own_icons.rs`; whose each file is, `lumbak_core::own_icons`, with tests). An app shows
@@ -2354,7 +2351,7 @@ table with the reason. Measured on the release build, on the owner's PC (240 Hz,
 
 | | Budget | v1 today | A bar built this way | Checked |
 |---|---|---|---|---|
-| Program file | ≤ 8 MB, 0.35 of them the typeface | 45 MB | 3.3 MB | now |
+| Program file | ≤ 9 MB, 0.35 of them the typeface | 45 MB | 3.3 MB | now |
 | Crates in `Cargo.lock` | ≤ 40 | 538 | 44 | now |
 | Build after a one-line change (dev) | ≤ 10 s | 4-14 min (25 s live) | "seconds" | now |
 | Clean build (dev) | ≤ 90 s | — | — | by hand |

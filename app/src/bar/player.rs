@@ -252,6 +252,9 @@ impl Bar {
         if let Spot::Group(id) = spot {
             return self.pile_says(id);
         }
+        if let Spot::Whole(id) = spot {
+            return self.note_says(id);
+        }
         self.player.as_ref()?;
         Some(match spot {
             Spot::Back => say("Back", "Atrás"),

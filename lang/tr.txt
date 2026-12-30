@@ -5452,3 +5452,15 @@ Birini seçince indirilir. Pakette olmayan uygulama kendi simgesini korur.
 
 Downloading…
 İndiriliyor…
+
+Never
+Hiçbir zaman
+
+If covered
+Örtülürse
+
+Always
+Her zaman
+
+The switch also gives your apps that style's icons.
+Anahtar, uygulamalarınıza o stilin simgelerini de verir.

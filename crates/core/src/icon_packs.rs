@@ -7,6 +7,8 @@
 //! Two are sets as they come. The other two are made on this PC of plain marks, white on a tile of the app's colour, which is
 //! how Windows 8.1 had them, or under a glass, as Windows 7's bar looked.
 
+use crate::settings::Look;
+
 /// One of them.
 #[derive(Debug, PartialEq)]
 pub struct Ready {
@@ -34,6 +36,18 @@ pub const READY: [Ready; 4] = [
     Ready { id: "windows-7", name: "Windows 7", by: MARKS, page: "https://github.com/simple-icons/simple-icons", how: How::Glass },
 ];
 const MARKS: &str = "Simple Icons (CC0), Fluent UI System Icons, Microsoft (MIT)";
+
+/// The one that goes with that look. (Vista's icons were those of Windows 7.)
+pub fn of_look(look: Look) -> Option<&'static Ready> {
+    let how = match look {
+        Look::Macos => How::Mac,
+        Look::Windows10 => How::Windows,
+        Look::Windows81 => How::Flat,
+        Look::Windows7 | Look::WindowsVista => How::Glass,
+        Look::Islands | Look::Base | Look::Windows11 => return None,
+    };
+    READY.iter().find(|ready| ready.how == how)
+}
 
 // Each as it was at that commit, or in that version: what is there can't become something else. From a server made to give out the
 // files of open projects one by one, which where they are kept is limited.
@@ -265,6 +279,11 @@ mod tests {
         names.sort();
         names.dedup();
         assert_eq!(names.len(), all);
+    }
+
+    #[test]
+    fn a_look_that_was_a_systems_has_its_pack() {
+        assert_eq!([Look::Macos, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista, Look::Islands].map(|look| of_look(look).map(|ready| ready.id)), [Some("macos"), Some("windows-10"), Some("windows-81"), Some("windows-7"), Some("windows-7"), None]);
     }
 
     #[test]

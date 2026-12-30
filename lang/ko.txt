@@ -5452,3 +5452,15 @@ They are downloaded when you choose one. An app that isn't in it keeps its own.
 
 Downloading…
 다운로드 중…
+
+Never
+안 함
+
+If covered
+가려질 때
+
+Always
+항상
+
+The switch also gives your apps that style's icons.
+스위치를 켜면 앱 아이콘도 그 스타일로 바뀌어요.

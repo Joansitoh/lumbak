@@ -274,7 +274,7 @@ impl Bar {
         let Some(tab) = &mut self.hooks.tab else { return Ok(()) };
         tab.fresh = false;
         let part = tab.hook.part;
-        self.born(false);
+        self.born(false, false);
         if !self.out() {
             self.screen.show(true);
             self.screen.listen(true);

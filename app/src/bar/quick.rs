@@ -89,10 +89,6 @@ const PLUS: &str = "\u{E710}";
 /// And, in the edit mode, of what has keys of its own.
 const KEYED: &str = "\u{E765}";
 
-thread_local! {
-    /// `State::tiles_seen`: with more tiles than that, the foot says that there are some to add. (All panels are of one thread.)
-    pub static SEEN: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
-}
 /// After the button goes down on a slider, how long the fill takes to get there on its spring. Only
 /// then can it be put under the pointer without a jump.
 pub const REACHES: Duration = Duration::from_millis(250);
@@ -1382,8 +1378,12 @@ impl Bar {
                         buttons.insert(0, (Key::Pencil, "\u{E70F}", Spot::Edit(true)));
                     }
                     let last = buttons.len() - 1;
-                    // (Until the edit mode is looked into: nobody guesses from a pencil that there is a calendar, or their mail.)
-                    let fresh: Vec<&str> = if edits && SEEN.get() < Tile::ALL.len() as i64 { q.state.spare(chosen, &self.chosen.quick_wide, &self.chosen.quick_small).into_iter().filter(|tile| tile.is_ours()).take(3).map(|tile| told(tile).0).collect() } else { Vec::new() };
+                    // (Always, while there is any: nobody guesses from a pencil that there is a calendar, or their mail.)
+                    let fresh: Vec<&str> = if edits { {
+                        // (lumbak's own before those Windows has too.)
+                        let (ours, theirs): (Vec<_>, Vec<_>) = q.state.spare(chosen, &self.chosen.quick_wide, &self.chosen.quick_small).into_iter().partition(|tile| tile.is_ours());
+                        ours.into_iter().chain(theirs).take(3).map(|tile| told(tile).0).collect()
+                    } } else { Vec::new() };
                     if !fresh.is_empty() {
                         let (words, step, pad) = (crate::say("Add more", "Añadir más"), px(23.0), px(12.0));
                         let ((tw, th), signs) = (face.measure(words)?, step * fresh.len() as f32);
@@ -2034,9 +2034,9 @@ pub(super) mod tests {
         })
     }
 
-    /// Who never looked into the edit mode is told that there is more to add, by the signs of it; who did, no more, until there are others.
+    /// That there is more to add is said, by the signs of it, also to who has looked into the edit mode.
     #[test]
-    fn what_there_is_to_add_is_said_until_it_is_seen() -> Result<()> {
+    fn what_there_is_to_add_is_always_said() -> Result<()> {
         let more = |bar: &Bar| bar.quick.parts.iter().find_map(|p| if let Key::More(signs, says) = &p.key { Some((signs.chars().count(), *says, p.at)) } else { None });
         told(&Settings::default(), |bar, tell| {
             let (n, says, at) = more(bar).expect("said");
@@ -2044,10 +2044,11 @@ pub(super) mod tests {
             assert_eq!((n, says), (3, false), "beside the battery there is no room for the words");
             assert!(at.x + at.w <= pencil.x, "{at:?} over {pencil:?}");
             bar.quick_is_sound("with more to add");
-            SEEN.set(Tile::ALL.len() as i64);
+            bar.quick_edit(true);
             tell(bar)?;
-            assert!(more(bar).is_none());
-            SEEN.set(0);
+            bar.quick_edit(false);
+            tell(bar)?;
+            assert!(more(bar).is_some());
             Ok(())
         })?;
         for look in [Look::Islands, Look::Base, Look::Windows10] {

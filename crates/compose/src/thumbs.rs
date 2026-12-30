@@ -176,11 +176,12 @@ impl Thumb {
         for (name, v) in at.numbers() {
             props.InsertScalar(&HSTRING::from(name), v)?;
         }
+        // (Each corner by its two numbers: as one it can't be animated, and there was no picture of anything.)
         // (Not a clip with a geometry: that one is worked out again at every size it is seen at, so at every frame of a spring.)
         let (frame, outline) = (comp.CreateContainerVisual()?, comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, at.w, at.h, round, round, round, round)?);
         tie(&comp, &props, &frame.cast()?, h!("Offset"), "Vector3(p.x, p.y, 0)")?;
         let clip = outline.cast()?;
-        for (side, to) in [("Right", "p.w"), ("Bottom", "p.h")].into_iter().chain(["TopLeftRadius", "TopRightRadius", "BottomLeftRadius", "BottomRightRadius"].map(|corner| (corner, "Vector2(p.r, p.r)"))) {
+        for (side, to) in [("Right", "p.w"), ("Bottom", "p.h")].into_iter().chain(["TopLeftRadiusX", "TopLeftRadiusY", "TopRightRadiusX", "TopRightRadiusY", "BottomLeftRadiusX", "BottomLeftRadiusY", "BottomRightRadiusX", "BottomRightRadiusY"].map(|corner| (corner, "p.r"))) {
             tie(&comp, &props, &clip, &HSTRING::from(side), to)?;
         }
         frame.SetClip(&outline)?;
@@ -285,6 +286,26 @@ impl Drop for Thumb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// All that a picture is made of is there to be had: with any of it refused there would be an icon in its place everywhere, and no error.
+    #[test]
+    fn a_window_that_shows_has_a_picture() -> Result<()> {
+        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP};
+        if picture().is_err() {
+            return Ok(()); // (Windows 10 has none)
+        }
+        let engine = Engine::new()?;
+        let screen = Screen::unseen(&engine, 800, 600, 1.0)?;
+        let of = unsafe { CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("STATIC"), w!("made up"), WS_POPUP, -30_000, -30_000, 400, 300, None, None, None, None)? };
+        _ = unsafe { ShowWindow(of, SW_SHOWNOACTIVATE) };
+        let made = Thumb::new(&engine, &screen, of.0 as isize, Shape { x: 0.0, y: 0.0, w: 200.0, h: 200.0, r: 10.0 }).and_then(|thumb| {
+            thumb.go(Shape { x: 5.0, y: 5.0, w: 300.0, h: 300.0, r: 20.0 })?;
+            Ok((thumb.to().w, thumb.to().h))
+        });
+        _ = unsafe { DestroyWindow(of) };
+        assert_eq!(made?, (300.0, 225.0));
+        Ok(())
+    }
 
     #[test]
     fn fits_whole_centred_and_never_bigger() {

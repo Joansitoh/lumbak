@@ -5452,3 +5452,15 @@ São baixados quando você escolhe um. O app que não estiver nele mantém o seu
 
 Downloading…
 Baixando…
+
+Never
+Nunca
+
+If covered
+Se coberta
+
+Always
+Sempre
+
+The switch also gives your apps that style's icons.
+O botão também dá aos seus apps os ícones desse estilo.

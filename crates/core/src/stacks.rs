@@ -1,12 +1,6 @@
 //! The notifications of our own looks, one app's together: which go in a stack, which of them is on top, and how many more an
 //! unfolded one shows. Only decides: `app/src/bar/stacks.rs` paints and moves them. Windows 10's list groups them by [`of`] too.
 
-use std::time::Duration;
-
-/// How far the pointer may go up or down on a card and be still, px at 100 %; and how long it can be on one card without being still.
-pub const STILL: f32 = 8.0;
-const LONGEST: Duration = Duration::from_millis(160);
-
 /// The places of those with the same sender together, in the order they come: the newest first, and the stacks by their newest.
 pub fn of<T: PartialEq>(senders: &[T]) -> Vec<Vec<usize>> {
     let mut stacks: Vec<Vec<usize>> = Vec::new();
@@ -43,22 +37,6 @@ pub fn shown(under: &[Vec<f32>], unfolded: &[usize], mut room: f32) -> (Vec<usiz
     (shown, room)
 }
 
-/// Whether the pointer goes on resting on a card, `moved` times [`STILL`] from where that began and so long since it came to it: one on its
-/// way to another opens none of those between, and one that is slow opens what it is on.
-pub fn rests(moved: f32, since: Duration) -> bool {
-    moved.abs() <= 1.0 || since >= LONGEST
-}
-
-/// The pointer has gone to another card, which is not to go from under it. `open`: how much higher than a line each one is that is open
-/// between that card and the end of the list that is still, the nearest first: those that go on so, with `room` px left for them, and how
-/// much is kept free at that end for the ones there is no room for. (`held`: what already was; `grows`: how much higher the card itself is
-/// from now on, which goes that way first. All that was of that card on the screen is still of it.)
-pub fn stay(open: &[f32], held: f32, grows: f32, room: f32) -> (usize, f32) {
-    let mut left = room;
-    let stay = open.iter().take_while(|high| { let fits = **high <= left; if fits { left -= **high; } fits }).count();
-    (stay, (held + open[stay..].iter().sum::<f32>() - grows).min(left).max(0.0))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,23 +61,6 @@ mod tests {
             stack
         };
         assert_eq!([with(Some(5)), with(Some(0)), with(Some(3)), with(None)], [vec![5, 0, 2], vec![0, 2, 5], vec![0, 2, 5], vec![0, 2, 5]]);
-    }
-
-    #[test]
-    fn the_pointer_rests_once_it_is_still_or_slow() {
-        let ms = Duration::from_millis;
-        assert!(rests(0.0, ms(0)) && rests(-1.0, ms(20)) && !rests(1.1, ms(20)) && !rests(-9.0, ms(159)) && rests(-9.0, ms(160)));
-    }
-
-    #[test]
-    fn those_before_the_one_under_the_pointer_stay_open() {
-        assert_eq!(stay(&[], 0.0, 90.0, 500.0), (0, 0.0));
-        assert_eq!(stay(&[90.0, 40.0], 0.0, 60.0, 130.0), (2, 0.0));
-        // With no room for all, the furthest gives its own to the card, and the rest of it is kept free.
-        assert_eq!(stay(&[90.0, 40.0], 0.0, 30.0, 100.0), (1, 10.0));
-        assert_eq!(stay(&[90.0], 0.0, 100.0, 50.0), (0, 0.0));
-        assert_eq!(stay(&[90.0], 0.0, 0.0, 85.0), (0, 85.0));
-        assert_eq!(stay(&[], 25.0, 10.0, 500.0), (0, 15.0));
     }
 
     #[test]

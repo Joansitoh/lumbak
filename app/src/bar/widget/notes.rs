@@ -605,15 +605,15 @@ mod tests {
             hold(&mut t, 7, 7, Some(Panel::Widget(OF)))?;
             t.bar.open(Some(Panel::Widget(OF)))?;
             assert_eq!(has(&t, |spot| matches!(spot, Spot::Group(1) | Spot::Answer(_) | Spot::Act(..))), 1, "{look:?} {edge:?}");
-            t.bar.open_note(1);
+            t.bar.unfold_app(1);
             hold(&mut t, 7, 0, Some(Panel::Widget(OF)))?;
             hold(&mut t, 7, 0, Some(Panel::Widget(OF)))?;
             assert!(t.bar.news.pieces.parts.iter().all(|part| !part.new), "{look:?} {edge:?}: nothing is painted for what is there");
             let panel = t.bar.panel_at(Panel::Widget(OF));
             assert!(whole(panel) && t.bar.glass_of(Panel::Widget(OF)).to() == panel, "{look:?} {edge:?} {panel:?}");
             assert!(has(&t, |spot| matches!(spot, Spot::Note(_))) >= 5 && has(&t, |spot| matches!(spot, Spot::Clear | Spot::Answer(1) | Spot::Send(1))) == 3);
-            // (The first and the sixth are of one app: a stack, and its cross is for both.)
-            for wanted in [Spot::Clear, Spot::Forget(1), Spot::Dismiss(3), Spot::Answer(1)] {
+            // (The first and the sixth are of one app: a stack, unfolded.)
+            for wanted in [Spot::Clear, Spot::Dismiss(1), Spot::Dismiss(3), Spot::Answer(1)] {
                 let (x, y) = t.bar.spots.iter().find(|s| s.1 == wanted).map(|s| middle(s.0)).unwrap();
                 assert!(t.bar.beneath(panel.x + x, panel.y + y) == Some(Hit::Home(wanted)), "{look:?} {edge:?} {wanted:?}");
             }
@@ -624,7 +624,7 @@ mod tests {
             // One goes: the panel is lower, and the rest are the same cards.
             hold(&mut t, 2, 0, Some(Panel::Widget(OF)))?;
             assert!(t.bar.panel_at(Panel::Widget(OF)).h < panel.h, "{look:?} {edge:?} {} {}", t.bar.panel_at(Panel::Widget(OF)).h, panel.h);
-            assert!(t.bar.news.pieces.parts.iter().all(|part| !part.new || matches!(part.key, super::super::super::home::Key::Many(_))), "{look:?} {edge:?}");
+            assert!(t.bar.news.pieces.parts.iter().all(|part| !part.new || matches!(part.key, super::super::super::home::Key::Many(_) | super::super::super::home::Key::Whole(..))), "{look:?} {edge:?}");
             hold(&mut t, 0, 0, None)?;
             assert!(t.bar.opened().is_none() && !t.bar.has(Part::Notes) && t.bar.shapes() == none, "{look:?} {edge:?}");
         }

@@ -738,7 +738,7 @@ Hide automatically
 Ukrywaj automatycznie
 
 Move the mouse to the edge of the screen to show it.
-Przesuń mysz do krawędzi ekranu, by go pokazać.
+Przesuń mysz do krawędzi ekranu.
 
 # ---- Settings: Taskbar
 
@@ -5452,3 +5452,15 @@ Pobierają się po wybraniu. Aplikacja spoza pakietu zachowuje swoją ikonę.
 
 Downloading…
 Pobieranie…
+
+Never
+Nigdy
+
+If covered
+Gdy zasłonięty
+
+Always
+Zawsze
+
+The switch also gives your apps that style's icons.
+Przełącznik daje aplikacjom także ikony tego stylu.

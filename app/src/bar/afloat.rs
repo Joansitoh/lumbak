@@ -166,7 +166,7 @@ impl Bar {
 
     /// Its windows, seen from now on; not over a full-screen app.
     pub fn rise(&mut self) -> Result<()> {
-        self.born(false);
+        self.born(false, false);
         if !self.out() {
             self.screen.show(true);
             self.screen.listen(true);

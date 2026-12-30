@@ -299,6 +299,16 @@ pub(super) fn start_tints(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bo
     swatches(Swatch::Paint(WHITE), &[], chosen.start_tint, free, |tint| Act::Become(Settings { start_tint: tint, ..chosen.clone() }), Act::Free(Hue::Start))
 }
 
+/// What the switches of the looks do; or how what one of them asked for goes.
+pub(super) fn with_looks() -> String {
+    let say = crate::say::<&'static str>;
+    match packs::coming() {
+        Some((_, packs::How::Failed)) => say("It couldn't be downloaded. Check the connection and try again.", "No se ha podido descargar. Revisa la conexión y vuelve a intentarlo.").to_string(),
+        Some((id, packs::How::Coming(_))) => format!("{} {}", say("Downloading…", "Descargando…"), READY.iter().find(|one| one.id == id).map_or("", |one| one.name)),
+        None => say("The switch also gives your apps that style's icons.", "El interruptor pone también en tus apps los iconos de ese estilo.").to_string(),
+    }
+}
+
 impl Plan<'_> {
     /// What a swatch looks like in its place.
     pub(super) fn swatch(&mut self, what: Swatch, at: Shape) -> Result<()> {
@@ -442,15 +452,16 @@ impl Plan<'_> {
     /// The packs there are, each on a card, and where the one in use is from. Where they end.
     fn packs(&mut self, x: f32, y: f32, w: f32, chosen: &Settings) -> Result<f32> {
         let say = crate::say::<&'static str>;
-        let ready = packs::of(&chosen.icon_pack);
+        let using = own_icons::in_use(chosen);
+        let ready = packs::of(&using);
         let coming = packs::coming();
-        let folder = chosen.icon_pack.trim_end_matches('\\').rsplit('\\').next().unwrap_or_default();
+        let folder = using.trim_end_matches('\\').rsplit('\\').next().unwrap_or_default();
         let on_its_way = |one: &Ready| coming.as_ref().and_then(|(id, how)| (*id == one.id).then_some(how));
         let names = READY.each_ref().map(|one| match on_its_way(one) {
             Some(packs::How::Coming(part)) => format!("{} · {part} %", one.name),
             _ => one.name.to_string(),
         });
-        let mut all = vec![(None, say("Each app's own", "Los de cada app"), Act::Icons(Ask::Do(Change::Pack(None))), chosen.icon_pack.is_empty())];
+        let mut all = vec![(None, say("Each app's own", "Los de cada app"), Act::Icons(Ask::Do(Change::Pack(None))), using.is_empty())];
         all.extend(READY.iter().zip(&names).map(|(one, name)| (Some(one.id), &name[..], Act::Icons(Ask::Ready(one)), ready == Some(one))));
         all.push((Some(""), if ready.is_none() && !folder.is_empty() { folder } else { say("A folder of yours…", "Una carpeta tuya…") }, Act::Icons(Ask::Pack), ready.is_none() && !folder.is_empty()));
         let end = self.cards_that((x, y, w), &all, Plan::pack, true)?;
