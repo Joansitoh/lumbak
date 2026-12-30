@@ -857,20 +857,12 @@ fn starts_in(app: &str) -> Option<&std::path::Path> {
 }
 
 /// Start an app from its key (an exe's path or `shell:AppsFolder\...`), as a double click on it
-/// would. Off the calling thread: the shell may read a slow disk or wait for the app.
+/// would. Off the calling thread.
 pub fn launch(app: &str) {
     if app.starts_with("proc:") || app.starts_with("hwnd:") {
         return; // names a running process, nothing that can be started
     }
-    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
-    use windows::Win32::UI::Shell::ShellExecuteW;
-    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let what: Vec<u16> = app.encode_utf16().chain([0]).collect();
-    let folder = starts_in(app).map(|folder| HSTRING::from(folder.as_os_str()));
-    thread::spawn(move || unsafe {
-        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        ShellExecuteW(None, windows::core::w!("open"), windows::core::PCWSTR(what.as_ptr()), None, folder.as_ref().map_or(PCWSTR::null(), |folder| PCWSTR(folder.as_ptr())), SW_SHOWNORMAL);
-    });
+    crate::open::open(app, starts_in(app).and_then(|folder| folder.to_str()).unwrap_or_default());
 }
 
 // ---- Hearing about changes

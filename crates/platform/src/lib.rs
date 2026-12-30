@@ -46,6 +46,7 @@ pub mod memory;
 pub mod migrate;
 pub mod notes;
 pub mod old;
+mod open;
 pub mod outputs;
 pub mod own;
 pub mod pc;

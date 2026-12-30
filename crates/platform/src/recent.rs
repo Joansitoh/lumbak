@@ -7,14 +7,12 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::SystemTime;
 use windows::Win32::Storage::FileSystem::GetDriveTypeW;
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::WindowsProgramming::DRIVE_REMOTE;
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Recent, FOLDERID_Videos, KF_FLAG_DONT_VERIFY,
-    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHGetKnownFolderPath, ShellExecuteExW,
+    SHGetKnownFolderPath,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{GUID, HSTRING, PCWSTR};
+use windows::core::{GUID, HSTRING};
 
 /// "This PC", as the shell names it.
 pub const THIS_PC: &str = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
@@ -74,20 +72,7 @@ pub fn open(path: &str) {
     if path != THIS_PC && !at.is_absolute() {
         return;
     }
-    let (file, folder) = (HSTRING::from(path), HSTRING::from(at.parent().unwrap_or(Path::new(""))));
-    std::thread::spawn(move || unsafe {
-        _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        // (With no verb, the one it has by default. What can't be opened, Windows says.)
-        let mut asked = SHELLEXECUTEINFOW {
-            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOASYNC,
-            lpFile: PCWSTR(file.as_ptr()),
-            lpDirectory: PCWSTR(folder.as_ptr()),
-            nShow: SW_SHOWNORMAL.0,
-            ..Default::default()
-        };
-        _ = ShellExecuteExW(&mut asked);
-    });
+    crate::open::open(path, at.parent().and_then(|folder| folder.to_str()).unwrap_or_default());
 }
 
 #[cfg(test)]

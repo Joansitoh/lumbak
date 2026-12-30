@@ -54,6 +54,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 ### Fixed
 
 - On Windows 10, lumbak closed and started again on opening the Style, Start menu, Bar and apps or Keyboard shortcuts page of the settings, and Win+Tab could do the same. (#26)
+- What you open from lumbak is no longer counted as part of it in Task Manager, which showed a game's memory as lumbak's and closed the game with it.
 - A folder left open when the Start menu closed showed an empty place the next time, and took two clicks to open.
 - Press the Windows key and type at once, as fast as you like: lumbak's Start opens with all you typed, never Windows' own.
 - A fault that could make the bar go away and come back, or end with an error, as you moved over it or opened its panels. If something does fail, its log now says what was open.
