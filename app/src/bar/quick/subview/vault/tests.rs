@@ -1,5 +1,6 @@
 use super::super::tests::{has, open, tell};
 use super::*;
+use super::watch::Due;
 use crate::bar::seen::{Seen as Shot, looked_at};
 use crate::trial::vault::Fake;
 use lumbak_compose::{Shot as Frame, shots};

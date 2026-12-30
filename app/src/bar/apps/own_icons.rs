@@ -686,6 +686,7 @@ pub(in crate::bar) fn hands() -> Vec<Hand> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::pretend::draw;
 
     /// What a trial draws is read by what reads the icons; and one that isn't there, or isn't one, is none.
     #[test]

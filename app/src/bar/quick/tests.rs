@@ -1,4 +1,5 @@
 use super::*;
+use super::tiles::{hint, hollow};
 use lumbak_compose::{Engine, Screen, Sound};
 use super::subview::tests::{open, tell};
 use crate::bar::seen::{Seen, looked_at};

@@ -1,5 +1,6 @@
 use super::super::tests::{at, has, open, tell};
 use super::*;
+use super::message::{in_parts, size};
 use crate::bar::seen::{Seen as Shot, looked_at};
 use lumbak_core::mail::PROVIDERS;
 use lumbak_core::settings::{Language, Look, Settings};
