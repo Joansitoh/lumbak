@@ -15,7 +15,7 @@ function Check($name, $value, $max, $unit) {
     '{0,-6} {1,-34} {2,8:N1} {3,-3} (budget {4})' -f $(if ($ok) { 'ok' } else { 'OVER' }), $name, $value, $unit, $max
 }
 
-cargo build --release --quiet; if ($LASTEXITCODE) { exit 1 }
+& "$PSScriptRoot/ship.ps1"; if ($LASTEXITCODE) { exit 1 }
 cargo build --quiet; if ($LASTEXITCODE) { exit 1 }
 
 Check 'Program file' ((Get-Item target/release/lumbak.exe).Length / 1MB) 9 'MB'

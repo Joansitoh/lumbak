@@ -77,10 +77,13 @@ jobs:
           echo "Version $v"
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rust-src # its library is built too (scripts/ship.ps1)
       - uses: Swatinem/rust-cache@v2
 
       - name: Build lumbak
-        run: cargo build --release -p lumbak
+        shell: pwsh
+        run: ./scripts/ship.ps1
 
       - name: Name it as a release's file
         shell: bash

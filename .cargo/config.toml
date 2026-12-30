@@ -1,4 +1,5 @@
-# One file that starts on any Windows: the C runtime goes inside (not every PC has VCRUNTIME140.dll), and what the program
-# needs from Windows is loaded from System32 only, never from the folder it was downloaded to.
+# One file that starts on any Windows: what the compiler needs of the C runtime goes inside (not every PC has VCRUNTIME140.dll),
+# and the rest of it is Windows' own since Windows 10 (ucrtbase.dll): 130 KB less. What the program needs from Windows is
+# loaded from System32 only, never from the folder it was downloaded to.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800", "-C", "link-arg=/NODEFAULTLIB:libucrt.lib", "-C", "link-arg=/DEFAULTLIB:ucrt.lib"]

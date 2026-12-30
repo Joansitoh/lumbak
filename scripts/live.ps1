@@ -8,7 +8,7 @@ $version = [version][regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version 
 if (git tag --list "v$version") { $version = [version]::new($version.Major, $version.Minor, $version.Build + 1) }
 $env:LUMBAK_VERSION = "$version-nightly.$(git rev-list --count HEAD)"
 $how = $Quick ? 'quick' : 'release'
-cargo build --profile $how -p lumbak; if ($LASTEXITCODE) { exit 1 }
+if ($Quick) { cargo build --profile quick -p lumbak } else { & "$PSScriptRoot/ship.ps1" }; if ($LASTEXITCODE) { exit 1 }
 # (A copy: whoever builds meanwhile needs the file.)
 $setup = Join-Path $env:TEMP 'lumbak-live-setup.exe'
 Copy-Item target/$how/lumbak.exe $setup -Force

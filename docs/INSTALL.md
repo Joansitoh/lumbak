@@ -90,5 +90,5 @@ it, the task, the old lumbak's uninstaller, the copy that deletes the program, a
 Known and left: the entry keeps the version it was installed with when the updater changes it. The keys the user
 pasted for the AI providers stay in Windows' vault, also with the box ticked: v1 keeps its own under the same names.
 
-The C runtime is inside the program, and what it needs from Windows is loaded from System32 only (`.cargo/config.toml`): it starts on a
+What the compiler needs of the C runtime is inside the program (the rest is Windows' own), and what it needs from Windows is loaded from System32 only (`.cargo/config.toml`): it starts on a
 Windows with nothing added, and a file left beside it among the downloads isn't loaded.
