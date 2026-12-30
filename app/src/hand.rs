@@ -78,6 +78,13 @@ impl Room<'_> {
             // (What came from another program, and went without a word: the pointer is here with no button down.)
             Some(Dropped::App) if std::mem::take(&mut self.apps.coming) => self.refold()?,
             Some(Dropped::App) => self.save_pins(),
+            // (An app let go on the Dock's bin is off the Dock, as in macOS.)
+            Some(Dropped::Into(app, onto)) if lumbak_core::offers::is_bin(&onto) && self.apps.bin => {
+                state::unpin(self.pins, &app);
+                self.refold()?;
+                self.save_pins();
+                wins_changed();
+            }
             Some(Dropped::Into(app, onto)) => {
                 let bar: Vec<String> = self.apps.list.iter().map(|b| b.app.clone()).collect();
                 folding::put(self.pins, &app, &onto, &bar);

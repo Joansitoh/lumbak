@@ -403,6 +403,8 @@ const WM_COPIED: u32 = WM_APP + 68;
 const WM_OWN_ICONS: u32 = WM_APP + 30;
 /// Posted when a worker has read the icons the settings' page of them shows, or the bar's apps are others.
 const WM_SHEET_ICONS: u32 = WM_APP + 33;
+/// Posted when the recycle bin is full, or empty, and wasn't.
+const WM_BIN: u32 = WM_APP + 114;
 /// Posted by that page's trial: its made-up hand does something there.
 const WM_PLAY_ICONS: u32 = WM_APP + 39;
 /// And on the list of the languages (`--fake-languages`).
@@ -1668,6 +1670,8 @@ struct Apps {
     keys: HashMap<isize, String>,
     /// The bars, by their windows.
     bars: Vec<isize>,
+    /// The recycle bin is the last, pinned or not (in the look of macOS).
+    bin: bool,
     /// With `apps_by_monitor`: the open windows, the last used first, and what each bar shows. Both empty without it.
     stack: Vec<isize>,
     each: Vec<Vec<wins::Button>>,
@@ -1679,6 +1683,10 @@ impl Apps {
         let mut now = wins::list_windows(&mut self.keys);
         wins::join_pins(&mut now.windows, &pins.pins, wins_changed);
         self.fronted(now.active);
+        self.bin = chosen.look == settings::Look::Macos;
+        if self.bin && !only_said() {
+            lumbak_platform::bin::watch(|| post(WM_BIN));
+        }
         self.stack = if chosen.apps_by_monitor { now.windows.iter().map(|w| w.hwnd).collect() } else { Vec::new() };
         self.place(wins::buttons(now.windows, &order), &order, pins);
     }
@@ -1738,6 +1746,10 @@ impl Apps {
     /// Each bar has what is on its monitor, if that is the option and there is more than one. (Windows is asked for the
     /// monitors every time: their numbers don't outlive a change of them.) A folder is on every bar, with all it has.
     fn share(&mut self, pins: &State) {
+        if self.bin {
+            let own = self.list.iter().position(|b| lumbak_core::offers::is_bin(&b.app)).map(|at| self.list.remove(at));
+            self.list.push(own.unwrap_or(wins::Button { app: lumbak_platform::bin::KEY.into(), windows: Vec::new(), recent: 0 }));
+        }
         self.by_monitor(pins);
         self.split();
     }
@@ -1765,7 +1777,7 @@ impl Apps {
                 return Some(b.clone());
             }
             let all: Vec<isize> = b.windows.iter().map(|w| w.hwnd).collect();
-            let kept = state::is_pinned(pins, &b.app) || b.app == state::COMING;
+            let kept = state::is_pinned(pins, &b.app) || b.app == state::COMING || lumbak_core::offers::is_bin(&b.app);
             let (here, recent) = lumbak_core::wins::there(&all, b.recent, kept, &places, monitor)?;
             Some(wins::Button { app: b.app.clone(), windows: b.windows.iter().filter(|w| here.contains(&w.hwnd)).cloned().collect(), recent })
         };
@@ -1805,6 +1817,10 @@ impl Apps {
     /// A click on the app in place `n` of bar `i`, which is no folder.
     fn press(&mut self, i: usize, n: usize) {
         let Some(app) = self.on(i).get(n).filter(|b| !folding::is(&b.app)).cloned() else { return };
+        // (It has no window of its own to wait for.)
+        if lumbak_core::offers::is_bin(&app.app) {
+            return wins::launch("shell:RecycleBinFolder");
+        }
         let click = self.click(&app);
         self.go(&app.app, click);
     }
@@ -3712,6 +3728,8 @@ fn run() -> Result<()> {
                     }
                     _ => {}
                 }
+            } else if m.hwnd.is_invalid() && m.message == WM_BIN {
+                icons.again(|key| lumbak_core::offers::is_bin(&key.0), icons_came);
             } else if m.hwnd.is_invalid() && m.message == WM_SHEET_ICONS {
                 if let Some(open) = &mut sheet {
                     open.icons_came(&painter, &chosen)?;

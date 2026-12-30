@@ -199,6 +199,11 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
             item(Act::Undo, "\u{E7A7}", crate::say("Undo folder", "Deshacer carpeta"), true),
         ]];
     }
+    // (The Dock's bin is no pin: it is always there.)
+    if offers::is_bin(&b.app) && !pinned {
+        let (sign, name) = start::told(offers::Do::Empty);
+        return vec![vec![item(Act::New, "\u{E8A7}", crate::say("Open", "Abrir"), true)], vec![item(Act::Thing(offers::Do::Empty), sign, name, true)]];
+    }
     // A key that names a running process says nothing of how to start it.
     let named = !b.app.starts_with("proc:") && !b.app.starts_with("hwnd:");
     let many = b.windows.len();

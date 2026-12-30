@@ -71,8 +71,8 @@ pub(super) struct Mac {
     /// What the Dock's icons grow by, and Start's two pictures at the size they grow to: `Bar::flags`, in that order.
     swell: Option<Swell>,
     pub(super) flags: [Surface; 2],
-    /// The line between the pinned apps and those that are there because they are open.
-    rule: Plate,
+    /// The lines between the pinned apps and those that are there because they are open, and before the bin.
+    rules: [Plate; 2],
 }
 
 thread_local! {
@@ -104,9 +104,10 @@ impl Mac {
     pub fn new(painter: &Painter, strip: Strip, scale: f32, edge: Edge) -> Result<Mac> {
         let two = |(w, h): (f32, f32)| -> Result<_> { Ok([Surface::new(painter, w as u32, h as u32)?, Surface::new(painter, w as u32, h as u32)?]) };
         let px = |v: f32| (v * scale).round();
+        let line = || Plate::new(painter, Shape::default(), RULE)?.hidden();
         let swell = if strip == Strip::Dock { Some(Swell::new(painter, edge, Growth::new(px(SLOT)))?) } else { None };
         let big = if swell.is_some() { edge.pair((BIG * px(SLOT), BIG * px(DOCK))) } else { (1.0, 1.0) };
-        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), words: Vec::new(), plain: Text::new(painter, px(13.0), 400, WHITE)?, front: 0, over: None, menu: None, swell, flags: two(big)?, rule: Plate::new(painter, Shape::default(), RULE)?.hidden()? })
+        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), words: Vec::new(), plain: Text::new(painter, px(13.0), 400, WHITE)?, front: 0, over: None, menu: None, swell, flags: two(big)?, rules: [line()?, line()?] })
     }
 }
 
@@ -206,8 +207,10 @@ impl Bar {
     pub(super) fn swells(&self) -> Result<()> {
         let Some((mac, swell)) = self.mac.as_ref().and_then(|mac| Some((mac, mac.swell.as_ref()?))) else { return Ok(()) };
         self.apps.swell(swell)?;
-        self.apps.hold(mac.rule.visual())?;
-        swell.carry(mac.rule.visual(), 0.5)?;
+        for rule in &mac.rules {
+            self.apps.hold(rule.visual())?;
+            swell.carry(rule.visual(), 0.5)?;
+        }
         self.flags.iter().zip(&mac.flags).try_for_each(|(flag, big)| {
             swell.grow(flag, self.px(SLOT), self.stand())?;
             swell.sharpen(flag, big, false)
@@ -245,15 +248,20 @@ impl Bar {
         Ok(true)
     }
 
-    /// The line goes where those apps want it, or away.
+    /// The lines go where those apps want them, or away.
     pub(super) fn line_dock(&self, apps: &[(String, Marks)]) -> Result<()> {
         let Some(mac) = self.mac.as_ref().filter(|mac| mac.swell.is_some()) else { return Ok(()) };
-        let Some(n) = ruled(apps.iter().map(|app| app.0.as_str())) else { return mac.rule.fade(0.0) };
-        let high = self.px(LINE);
-        let at = self.stood(Shape { x: self.tile_at(n), y: ((self.px(DOCK) - high) / 2.0).round(), w: 1.0, h: high, r: 0.0 });
-        // (Out of sight, it appears there.)
-        if mac.rule.to().h == 0.0 { mac.rule.put(at)? } else { mac.rule.go(at)? }
-        mac.rule.fade(1.0)
+        let own = apps.len() - usize::from(apps.last().is_some_and(|app| lumbak_core::offers::is_bin(&app.0)));
+        let places = [ruled(apps[..own].iter().map(|app| app.0.as_str())), Some(own).filter(|own| (1..apps.len()).contains(own))];
+        for (rule, n) in mac.rules.iter().zip(places) {
+            let Some(n) = n else { rule.fade(0.0)?; continue };
+            let high = self.px(LINE);
+            let at = self.stood(Shape { x: self.tile_at(n), y: ((self.px(DOCK) - high) / 2.0).round(), w: 1.0, h: high, r: 0.0 });
+            // (Out of sight, it appears there.)
+            if rule.to().h == 0.0 { rule.put(at)? } else { rule.go(at)? }
+            rule.fade(1.0)?;
+        }
+        Ok(())
     }
 
     /// The dot goes with the icon over it.

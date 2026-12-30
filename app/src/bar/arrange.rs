@@ -303,6 +303,8 @@ impl Bar {
         let (held, left) = match (self.hit(x, y), part) {
             // (Where each window has a button only the small icons are the user's to put in order.)
             (Some(Hit::App(n)), _) if self.titled() && self.shown[n].1.count > 0 => return self.hand = None,
+            // (The Dock's bin is always the last.)
+            (Some(Hit::App(n)), _) if self.is_dock() && lumbak_core::offers::is_bin(&self.shown[n].0) => return self.hand = None,
             (Some(Hit::App(n)), _) if on_app(n) => (Held::App(self.shown[n].0.clone()), self.run(row[Part::Apps as usize]).0 + self.tile_at(n)),
             // (At its own ends too, beside the apps, it is the pill that is taken.)
             (Some(Hit::Start), Some(_)) if (from - self.middle(Hit::Start)).abs() <= self.px(self.slot() - 4.0) / 2.0 => (Held::Start(self.start_end()), self.run(self.start_tile()).0),

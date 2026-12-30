@@ -78,6 +78,10 @@ pub fn icon(app: &str, px: u32) -> Option<Icon> {
     if ["exe", "dll", "ico"].contains(&extension(app).as_str()) && Path::new(app).is_absolute() {
         return file_icon(app, 0, px);
     }
+    // (The shell says the picture of an empty one, whatever it has.)
+    if let Some(icon) = lumbak_core::offers::is_bin(app).then(crate::bin::picture).flatten().and_then(|(file, index)| file_icon(&file, index, px)) {
+        return Some(icon);
+    }
     // An id of its own (`MSEdge`): the Apps folder knows it.
     let bare = !app.contains(['\\', '/', ':']);
     shell_icon(&if bare { format!("{APPS}{app}") } else { app.to_string() }, px).or_else(|| said_icon(id, px))

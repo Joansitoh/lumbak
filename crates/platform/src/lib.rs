@@ -8,6 +8,7 @@ pub mod autostart;
 pub mod awake;
 pub mod back;
 pub mod banners;
+pub mod bin;
 pub mod brain;
 pub mod hands;
 pub mod brightness;
