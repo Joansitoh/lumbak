@@ -3,6 +3,9 @@
 //! as its panels do. What is on the glass is the switcher's (`app/src/switch.rs`).
 use super::*;
 
+/// How the window switcher, and the Start menu, come and go: quick, for they are used all day long; and they go in less than they come.
+pub const COMES: (f32, f32) = (0.92, 0.03);
+pub const GOES: (f32, f32) = (1.0, 0.026);
 /// How big it is when it is born.
 const BORN: f32 = 0.86;
 
@@ -23,7 +26,7 @@ impl Bar {
         // (The pills' row is in the middle of the monitor, as all of a flat bar.)
         let row = self.ground();
         let (from, long) = self.run(row);
-        let r = if self.flat() { self.curve(Kind::Board) } else { self.curved(r) };
+        let r = if self.flat() { self.curve(Kind::Board) } else { self.round(r) };
         Shape { r, ..self.beside(row, self.above(), from + long / 2.0, size, self.px(AROUND)) }
     }
 

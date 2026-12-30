@@ -960,7 +960,7 @@ impl Bar {
 
     /// The cross and the grip of a block come.
     fn mark_tile(&self, painter: &Painter, grid: &Grid, tile: &mut Tile) -> Result<()> {
-        let (px, soft) = (|v: f32| self.px(v), if self.flat() { 0.0 } else { 1.0 });
+        let (px, soft) = (|v: f32| self.px(v), self.soft());
         let cross = Surface::new(painter, px(CROSS) as u32, px(CROSS) as u32)?;
         cross.paint(|dc| {
             // (As that of a tile of the quick settings.)
@@ -2592,6 +2592,31 @@ mod tests {
             let seen = lumbak_compose::shots(&tried.seen.painter, &[&tried.seen.bar.screen], &times)?;
             seen.iter().zip(times).try_for_each(|(shot, ms)| shot.keep(&format!("shelf-{name}-{ms:03}")))?;
             crate::bar::seen::looked_at(&tried.seen, &format!("shelf-{name}-end"))?;
+        }
+        Ok(())
+    }
+
+    /// It is nearly as big as it is going to be from the first moment, its corners as the options have them. (And for somebody to look at.)
+    #[test]
+    fn it_comes_nearly_at_its_size() -> Result<()> {
+        for corners in [20, 6] {
+            let mut tried = Tried::new(Settings { corners, ..of(StartMenu::Tile, Style::Balanced.laid()) }, 1.0, BIG)?;
+            tried.open()?;
+            let bar = &mut tried.seen.bar;
+            let at = bar.start.as_ref().unwrap().at;
+            assert_eq!(at.r, (28.0 * f32::from(corners) / 20.0_f32).round());
+            assert!(bar.dock_from(at).w > at.w * 0.8 && bar.dock_from(at).y + bar.dock_from(at).h == at.y + at.h);
+            if std::env::var_os("LUMBAK_SHOTS").is_none() {
+                continue;
+            }
+            let times = [16, 50, 90, 140, 220, 400];
+            let film = |tried: &Tried, what: &str| -> Result<()> {
+                let seen = lumbak_compose::shots(&tried.seen.painter, &[&tried.seen.bar.screen], &times)?;
+                Ok(seen.iter().zip(times).try_for_each(|(shot, ms)| shot.keep(&format!("born-{corners:02}-{what}-{ms:03}")))?)
+            };
+            film(&tried, "a-comes")?;
+            tried.seen.bar.open(None)?;
+            film(&tried, "b-goes")?;
         }
         Ok(())
     }

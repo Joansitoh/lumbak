@@ -431,7 +431,7 @@ impl Bar {
         let (long, high) = self.pair((w, h));
         // (A list of windows begins where their button does.)
         let along = about.filter(|a| matches!(a.of, Of::Windows(_))).and_then(|a| self.span(a.on)).map_or(along, |at| at.x + long / 2.0);
-        let corner = place((long, high), (along, deep), self.screen.lay(apps).y - self.above(), (self.screen.long(), self.screen.deep()), if self.aero() { px(AIR) } else { self.round(AIR) });
+        let corner = place((long, high), (along, deep), self.screen.lay(apps).y - self.above(), (self.screen.long(), self.screen.deep()), if self.aero() { px(AIR) } else { self.apart_by(AIR) });
         let at = self.screen.turn(Shape { x: corner.0, y: corner.1, w: long, h: high, r: round });
         let from = if self.flat() { self.low(at, flat::UP_LITTLE) } else { self.screen.turn(Shape { x: along - px(SLOT / 2.0), y: deep - px(12.0), w: px(SLOT), h: px(24.0), r: px(12.0) }) };
 

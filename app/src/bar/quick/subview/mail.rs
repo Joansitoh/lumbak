@@ -945,7 +945,7 @@ impl Bar {
         if desk.page != Page::List {
             return Ok(());
         }
-        let (px, soft) = (|v: f32| self.px(v), if self.flat() { 0.0 } else { 1.0 });
+        let (px, soft) = (|v: f32| self.px(v), self.soft());
         let (left, y, high) = (px(EDGE), px(EDGE) + px(HEAD) + px(AIR), px(CHIP));
         let unread = crate::say("Unread", "Sin leer");
         let lists = [(Which::All, crate::say("All", "Todos").to_string()), (Which::Unread, desk.count().map_or_else(|| unread.into(), |many| format!("{unread}  {many}")))];

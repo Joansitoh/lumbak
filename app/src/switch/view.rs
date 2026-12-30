@@ -810,7 +810,7 @@ fn title(words: &Surface, card: &Card, kit: &mut Kit) -> Result<()> {
     let most = w - 2.0 * kit.px(plan::INSET) - besides;
     let (wide, high) = label.measure(&card.title)?;
     let wide = wide.min(most).max(0.0);
-    let at = Shape { x: ((w - wide - besides) / 2.0).round(), y: ((h - tag) / 2.0).round(), w: wide + besides, h: tag, r: kit.bar.curved(TAG / 2.0) };
+    let at = Shape { x: ((w - wide - besides) / 2.0).round(), y: ((h - tag) / 2.0).round(), w: wide + besides, h: tag, r: kit.bar.round(TAG / 2.0) };
     let ground = kit.painter.dyed(PANE);
     let icon = kit.icons.get(&card.app, side as u32);
     words.paint(|dc| {
@@ -915,7 +915,7 @@ impl Window {
         };
         let (swing, p) = (Swing::like(TRAVEL), to.picture);
         if let Some(face) = &self.face {
-            let r = kit.bar.curved(PICTURE);
+            let r = kit.bar.round(PICTURE);
             if self.label.is_some() && (face.to().w, face.to().h) != (p.w, p.h) {
                 self.fine = false;
             }
@@ -951,7 +951,7 @@ fn foot(cell: Cell, kit: &Kit) -> Shape {
 /// Where a window's plate is from there; and an icon in the middle of it.
 fn plate_at(place: Place, kit: &Kit) -> Shape {
     let (from, p) = (foot(place.cell, kit), place.picture);
-    Shape { x: p.x - from.x, y: p.y - from.y, w: p.w, h: p.h, r: kit.bar.curved(PICTURE) }
+    Shape { x: p.x - from.x, y: p.y - from.y, w: p.w, h: p.h, r: kit.bar.round(PICTURE) }
 }
 
 fn middle_of(at: Shape, icon: &Surface) -> (f32, f32) {
@@ -985,7 +985,7 @@ impl Table {
         let cross = badge(kit.px(BADGE), kit)?;
         top.visual().Children()?.InsertAtTop(cross.visual())?;
         screen.under(stage.visual())?;
-        let table = Table { on: screen.input(), corner: (screen.rect.left as f32, screen.rect.top as f32), free: kit.bar.leaves(), head, foot, mark, cross, shadow: Shade::new(painter, kit.px(REACH), DARK, kit.bar.curved(PICTURE))?, floor, wall, shade, words, faces, _top: top, _stage: stage };
+        let table = Table { on: screen.input(), corner: (screen.rect.left as f32, screen.rect.top as f32), free: kit.bar.leaves(), head, foot, mark, cross, shadow: Shade::new(painter, kit.px(REACH), DARK, kit.bar.round(PICTURE))?, floor, wall, shade, words, faces, _top: top, _stage: stage };
         table.behind(0, 1.0)?;
         Ok(table)
     }
@@ -1015,7 +1015,7 @@ fn edges(desks: usize, kit: &Kit) -> (f32, f32) {
 impl Search {
     fn new(free: Shape, kit: &Kit) -> Result<Search> {
         let (w, h) = (kit.px(SEARCH.0).min(free.w - 2.0 * kit.px(ABOVE)), kit.px(SEARCH.1));
-        let glass = pane(Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + kit.px(ABOVE), w, h, r: kit.bar.curved(SEARCH.1 / 2.0) }, kit)?;
+        let glass = pane(Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + kit.px(ABOVE), w, h, r: kit.bar.round(SEARCH.1 / 2.0) }, kit)?;
         let field = Field::new((0.0, 0.0), (w, h), crate::say("Type to find a window", "Escribe para buscar una ventana"), accent::LIVE, kit)?;
         glass.hold(field.line.visual())?;
         Ok(Search { field, glass })
@@ -1037,7 +1037,7 @@ impl Said {
             title.draw(dc, what, middle(tw), around.1 + sh + one, f32::MAX)?;
             dim.draw(dc, besides, middle(bw), around.1 + sh + one + th + two, f32::MAX)
         })?;
-        let glass = pane(Shape { x: (room.x + (room.w - w) / 2.0).round(), y: (room.y + (room.h - h) / 2.0).round(), w, h, r: kit.bar.curved(24.0) }, kit)?;
+        let glass = pane(Shape { x: (room.x + (room.w - w) / 2.0).round(), y: (room.y + (room.h - h) / 2.0).round(), w, h, r: kit.bar.round(24.0) }, kit)?;
         glass.hold(page.visual())?;
         Ok(Said { what, _page: page, glass })
     }
@@ -1233,7 +1233,7 @@ impl Open {
         if let Some(w) = self.windows.iter_mut().find(|w| !w.fine && w.face.is_some() && w.place.is_some()) {
             w.fine = true;
             if let (Some(face), Some(place), Some(kit)) = (&w.face, w.place, room.on(self.tables[w.on].on)) {
-                _ = face.print((place.picture.w, place.picture.h), kit.bar.curved(PICTURE), 120); // (its window may have closed this very moment)
+                _ = face.print((place.picture.w, place.picture.h), kit.bar.round(PICTURE), 120); // (its window may have closed this very moment)
             }
             return Ok(Some(NEXT));
         }
@@ -1486,7 +1486,7 @@ impl Open {
                 table.cross.fade(0.0)?;
                 continue;
             };
-            let (at, cross) = (shape(place.cell, kit.bar.curved(ROUND)), cross_at(place, &kit));
+            let (at, cross) = (shape(place.cell, kit.bar.round(ROUND)), cross_at(place, &kit));
             if table.mark.seen() == 0.0 {
                 table.mark.put(at)?;
                 table.cross.put(cross.x, cross.y)?;

@@ -478,7 +478,7 @@ impl Bar {
 
     /// The notebooks: down the side, or one after another over the list.
     fn lay_books(&self, board: &mut Board, desk: &Desk, old: &mut Vec<Thing>, spots: &mut Spots) -> Result<()> {
-        let (px, soft) = (|v: f32| self.px(v), if self.flat() { 0.0 } else { 1.0 });
+        let (px, soft) = (|v: f32| self.px(v), self.soft());
         let (inner, wide, shows) = (board.places.inner, board.places.wide, board.places.wide || !desk.reading);
         let own = std::iter::once((FIRST, crate::say("Notes", "Notas"))).chain(desk.notes.books.iter().map(|b| (b.id, &*b.name)));
         // (Many in a low panel are nearer each other.)
@@ -593,7 +593,7 @@ impl Bar {
 
     /// The search, the button of a new one, and those of the notebook or that have what is searched.
     fn lay_list(&self, painter: &Painter, board: &mut Board, desk: &Desk, old: &mut Vec<Thing>, spots: &mut Spots) -> Result<()> {
-        let (px, soft) = (|v: f32| self.px(v), if self.flat() { 0.0 } else { 1.0 });
+        let (px, soft) = (|v: f32| self.px(v), self.soft());
         let (column, top, shows) = (board.places.list, board.places.shelf, board.places.wide || !desk.reading);
         let high = px(FIND);
         let find = Shape { x: column.x, y: top, w: column.w - high - px(8.0), h: high, r: high / 2.0 * soft };
@@ -709,7 +709,7 @@ impl Bar {
 
     /// The foot of the note: what can be done with it, and whether it is saved.
     fn lay_paper(&self, board: &mut Board, desk: &Desk, old: &mut Vec<Thing>, spots: &mut Spots) -> Result<()> {
-        let (px, soft) = (|v: f32| self.px(v), if self.flat() { 0.0 } else { 1.0 });
+        let (px, soft) = (|v: f32| self.px(v), self.soft());
         let (paper, shows) = (board.places.paper, board.places.wide || desk.reading);
         let (high, y) = (px(CHIP), paper.h - px(FOOT) + ((px(FOOT) - px(CHIP)) / 2.0).round());
         let chip = |what, does, sign, word: &str| Chip { what, does, sign, word: word.into() };
@@ -954,7 +954,7 @@ impl Bar {
     /// What they are laid on, in the room there is.
     pub(super) fn notes_board(&self, painter: &Painter) -> Result<Box<Board>> {
         let long = self.px(HIGH).min(self.view_room()).max(self.px(200.0));
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         Board::new(painter, (self.px(self.quick_wide()), long), self.screen.scale, (soft, self.lit(false), self.raised())).map(Box::new)
     }
 

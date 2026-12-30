@@ -279,7 +279,7 @@ impl Bar {
     /// there already. `seen`: another source goes across it; else it is that one at once.
     pub(super) fn song_card(&self, painter: &Painter, home: &Home, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), (bare, seen): (bool, bool), (told, deck): (&mut Told, &mut Option<Deck>)) -> Result<()> {
         let Some(track) = home.track else { return Ok(()) };
-        let (px, soft) = (|v: f32| self.px(v), if self.flat() { 0.0 } else { 1.0 });
+        let (px, soft) = (|v: f32| self.px(v), self.soft());
         let card = Shape { x: 0.0, y: 0.0, w: inner, h: px(home::PLAYING), r: px(18.0) * soft };
         told.show(Key::Card, (edge, y), (card.w, card.h), String::new(), &mut |_, spots| {
             // (Under all that is on it: the last spot told is the first asked.)

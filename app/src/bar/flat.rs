@@ -341,14 +341,19 @@ impl Bar {
         self.flat.as_ref().map_or(accent::now(), |f| accent::colour(lumbak_core::tint::readable(f.colours.accent)))
     }
 
-    /// So many px of a corner: none, on a flat bar.
+    /// So many px of a corner, as round as the options have those of all that is ours: none, on a flat bar.
     pub fn round(&self, v: f32) -> f32 {
-        if self.flat() { 0.0 } else { self.px(v) }
+        self.corner(self.apart_by(v))
     }
 
-    /// The same as round as the options have the corners of all that is ours.
-    pub fn curved(&self, v: f32) -> f32 {
-        self.corner(self.round(v))
+    /// How round what is drawn in px of its own is, of what it would be: 0 to 1.
+    pub(super) fn soft(&self) -> f32 {
+        if self.flat() { 0.0 } else { self.chosen.corners as f32 / 20.0 }
+    }
+
+    /// So many px between two things, which on a flat bar touch.
+    pub fn apart_by(&self, v: f32) -> f32 {
+        if self.flat() { 0.0 } else { self.px(v) }
     }
 
     /// The colour of what is chosen or how full something is; and `light`, of a line on what is dark. To paint with.

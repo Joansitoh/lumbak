@@ -145,7 +145,7 @@ impl Bar {
         }
         // (The Start menu, if it is in the pill, goes with what the panel says.)
         if let Some(start) = self.start.take_if(|start| start.panel() == Panel::Home) {
-            start.leave(self.start_tile())?;
+            start.leave(self.dock_from(start.at), self.flat())?;
             self.bin(start);
         }
         self.home.still()?;
@@ -293,7 +293,7 @@ impl Bar {
         let Some(mut player) = self.player.take() else { return Ok(()) };
         let (scale, accent) = (self.screen.scale, self.accent(false));
         let px = move |v: f32| (v * scale).round();
-        let (wide, edge, soft) = (px(WIDE), px(EDGE), self.chosen.corners as f32 / 20.0);
+        let (wide, edge, soft) = (px(WIDE), px(EDGE), self.soft());
         let (inner, high) = (wide - 2.0 * edge, px(HIGH).min(self.tallest()));
         let from_foot = |v: f32| high - px(v);
         let first = player.art.is_none();

@@ -18,7 +18,7 @@ pub mod charms;
 pub mod view;
 
 use crate::accent;
-use crate::bar::{Bar, Icons, WHITE};
+use crate::bar::{Bar, COMES, GOES, Icons, WHITE};
 use crate::{Event, fake_switch};
 use carousel::Carousel;
 use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Swing, Text, Thumb, Tint, fill, leave, picture};
@@ -71,10 +71,7 @@ const LETTERS: f32 = 36.0;
 const KEY: f32 = 22.0;
 const PAD: f32 = 7.0;
 const APART: f32 = 18.0;
-/// How the panel comes and goes, and how the mark steps from one window to the next: quick, for it is used all day long; and it
-/// goes in less than it comes.
-const COMES: (f32, f32) = (0.92, 0.03);
-const GOES: (f32, f32) = (1.0, 0.026);
+/// How the mark steps from one window to the next: quick, for it is used all day long.
 const STEP: (f32, f32) = (0.92, 0.028);
 /// The rest closing in, as `Surface::slide` goes.
 const CLOSES: (f32, f32) = (0.92, 0.038);
@@ -364,7 +361,7 @@ pub fn emblem(dc: &Context, icon: Option<&Icon>, app: &str, (x, y): (f32, f32), 
 impl Open {
     /// So many logical px of a corner: docked, as the bar's other panels have them (none, on a flat bar).
     fn round(&self, v: f32, kit: &Kit) -> f32 {
-        if self.docked || !kit.bar.flat() { kit.bar.curved(v) } else { kit.px(v) }
+        if self.docked || !kit.bar.flat() { kit.bar.round(v) } else { kit.px(v) }
     }
 
     /// As much of the accent as that.
@@ -657,7 +654,7 @@ impl Open {
     /// Where a panel laid out so goes on that bar's monitor.
     fn place(&self, lay: &Lay, bar: &Bar) -> Shape {
         let r = if self.how.band { BAND } else { ROUND + switch::EDGE };
-        if self.docked { bar.dock((lay.w, lay.h), r) } else { Shape { r: if bar.flat() { (r * bar.screen.scale).round() } else { bar.curved(r) }, ..middle(lay, bar) } }
+        if self.docked { bar.dock((lay.w, lay.h), r) } else { Shape { r: if bar.flat() { (r * bar.screen.scale).round() } else { bar.round(r) }, ..middle(lay, bar) } }
     }
 
     /// What people call each app: for one entry an app, and for the search.

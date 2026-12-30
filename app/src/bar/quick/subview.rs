@@ -318,9 +318,6 @@ impl Bar {
         }
         (self.quick.view, self.quick.editing) = (Some(tile), false);
         self.quick.mail.opens();
-        if tile == Tile::Ai {
-            self.first_page();
-        }
         if tile == Tile::Vault {
             self.quick.vault.opens();
         }
@@ -422,7 +419,7 @@ impl Bar {
         }
 
         let mut laying = Laying { stand: &self.quick.stand, old: std::mem::take(&mut self.quick.parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
-        let (glyph, title, soft) = (&self.glyph, &self.title, if self.flat() { 0.0 } else { 1.0 });
+        let (glyph, title, soft) = (&self.glyph, &self.title, self.soft());
         if tile == Tile::Vault {
             self.vault_hosts(&mut laying, &body)?;
         } else {
@@ -620,7 +617,7 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let Content::Rows(stand, parts) = &mut body.content else { return Ok(()) };
-        let (edge, inner, soft) = (px(EDGE), px(WIDE) - 2.0 * px(EDGE), if self.flat() { 0.0 } else { 1.0 });
+        let (edge, inner, soft) = (px(EDGE), px(WIDE) - 2.0 * px(EDGE), self.soft());
         let (face, dim, glyph) = (&self.face, &self.dim, &self.glyph);
         let mut laying = Laying { stand, old: std::mem::take(parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let mut y = 0.0;

@@ -19,6 +19,7 @@
 //! that go fade. The strip they are on ([`Roll`]) is rolled by the compositor, and only what is near what
 //! shows is on it. The light under the chosen one and the caret are [`Plate`]s.
 use super::*;
+use super::dock::{COMES, GOES};
 use lumbak_compose::{Piece, Roll, Stand, Swing, View};
 use lumbak_core::blocks::{self, Laid};
 use lumbak_core::buttons;
@@ -793,8 +794,12 @@ impl Open {
     }
 
     /// Go back into `to`, fading; or only fade, for the pill to say what it says. Keep it until it has gone.
-    pub fn leave(&self, to: Shape) -> Result<()> {
+    pub fn leave(&self, to: Shape, flat: bool) -> Result<()> {
         let Some(glass) = &self.glass else { return leave(self.stand.visual()) };
+        if !flat {
+            glass.go_as(to, Swing::like(GOES))?;
+            return glass.fade(0.0);
+        }
         glass.sink(to)?;
         lumbak_compose::leave_in(self.stand.visual(), 160)
     }
@@ -1231,10 +1236,10 @@ impl Bar {
         }
 
         let blocks = self.blocks();
-        let (tile, at) = (self.start_tile(), blocks.as_ref().map_or_else(|| self.start_frame().at, |laid| self.frame_of(laid).at));
+        let at = blocks.as_ref().map_or_else(|| self.start_frame().at, |laid| self.frame_of(laid).at);
         let glass = if own {
-            // (A flat one rises from the bar, over its button.)
-            let glass = self.pane(engine, if self.flat() { self.low(at, flat::UP) } else { tile }, PANE, Kind::Board)?;
+            // (Nearly as big as it is going to be, as the window switcher: from the size of its button all the time went in growing.)
+            let glass = self.pane(engine, self.dock_from(at), PANE, Kind::Board)?;
             glass.appear()?;
             Some(glass)
         } else {
@@ -1242,7 +1247,7 @@ impl Bar {
         };
         let open = self.make(painter, start, glass, blocks)?;
         if let Some(glass) = &open.glass {
-            glass.go(at)?;
+            if self.flat() { glass.go(at)? } else { glass.go_as(at, Swing::like(COMES))? }
         }
         let blocks = open.grid.is_some();
         self.start = Some(open);
@@ -1305,7 +1310,8 @@ impl Bar {
         (open.page.places, open.page.long) = open.places(start);
         self.stock(painter, start, &mut open, 0.0, false)?;
         self.furnish(painter, start, &mut open)?;
-        arrive(open.stand.visual())?;
+        // (On a glass of its own it fades in with that.)
+        if own && !self.flat() { open.stand.visual().SetOpacity(1.0)? } else { arrive(open.stand.visual())? }
         Ok(open)
     }
 

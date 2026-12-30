@@ -153,7 +153,7 @@ impl Bar {
     /// The calculator says how it is, if that is what is open.
     pub(super) fn tell_calc(&mut self, painter: &Painter, body: &mut Body) -> Result<()> {
         let Content::Calc(board) = &mut body.content else { return Ok(()) };
-        let (soft, shows) = (if self.flat() { 0.0 } else { 1.0 }, self.open == Some(Panel::Quick));
+        let (soft, shows) = (self.soft(), self.open == Some(Panel::Quick));
         let px = |v: f32| self.px(v);
         let (edge, way) = (px(EDGE), board.way.clone());
         let mut gone: Vec<Said> = Vec::new();

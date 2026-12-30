@@ -123,7 +123,7 @@ impl Bar {
 
     /// What it is laid on, in the room there is.
     pub(super) fn agenda_board(&self, painter: &Painter) -> Result<Box<Board>> {
-        let (px, halves, soft) = (|v: f32| self.px(v), self.halves(), if self.flat() { 0.0 } else { 1.0 });
+        let (px, halves, soft) = (|v: f32| self.px(v), self.halves(), self.soft());
         let around = 2.0 * px(IN) + px(MONTH) + px(DAYS) + px(OVER_BOX) + px(BOX);
         let room = if halves { self.view_room() } else { f32::MAX };
         let week = ((room - around) / 6.0).floor().clamp(px(WEEKS.1), px(if halves { WEEKS.0 } else { 38.0 }));
@@ -153,7 +153,7 @@ impl Bar {
         let Content::Agenda(board) = &mut body.content else { return Ok(()) };
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let (soft, was) = (if self.flat() { 0.0 } else { 1.0 }, board.told);
+        let (soft, was) = (self.soft(), board.told);
         let mut told = Told { stand: &board.stand, old: std::mem::take(&mut board.parts), parts: Vec::new() };
         let (day, shown, items) = plan::with(|plan| (plan.day, plan.shown, plan.of(plan.day)));
 

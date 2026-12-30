@@ -803,7 +803,7 @@ impl Bar {
 
     /// Each day is a way to the calendar, and has a dot under it if it has something, or two.
     pub(super) fn month_of(&self, of: &Days, (edge, y, inner): (f32, f32, f32), week: f32, head: Option<Head>, told: &mut Told) -> Result<()> {
-        let (scale, soft, accent) = (self.screen.scale, if self.flat() { 0.0 } else { 1.0 }, self.accent(false));
+        let (scale, soft, accent) = (self.screen.scale, self.soft(), self.accent(false));
         let px = |v: f32| (v * scale).round();
         let (wide, face, dim) = (edge + inner, &self.face, &self.dim);
         let cell = (inner / 7.0).floor();
@@ -1001,7 +1001,7 @@ impl Bar {
     pub(super) fn song_face(&self, painter: &Painter, home: &Home, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), told: &mut Told, on: &Piece) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         let (face, dim, glyph, accent) = (&self.face, &self.dim, &self.glyph, self.accent(false));
         let covers = inner >= px(COVERS);
         let sign = |dc: &Context, x: f32, y: f32, what: &str| sign(dc, glyph, scale, x, y, what);
@@ -1076,7 +1076,7 @@ impl Bar {
     fn timers(&self, home: &Home, (edge, y, inner): (f32, f32, f32), told: &mut Told) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         let (face, dim, title, glyph, wide) = (&self.face, &self.dim, &self.title, &self.glyph, edge + inner);
         let sign = |dc: &Context, x: f32, y: f32, what: &str| sign(dc, glyph, scale, x, y, what);
         // A timer: three to start with, or the one that runs.
@@ -1117,7 +1117,7 @@ impl Bar {
     /// What is over the notifications, in the same way: that they are, or the day and how many; and at its right the keys, each always at the
     /// same place: what puts them all away, if there are any to `clear`, their settings, and what quiets them, if it is known whether they are.
     fn news(&self, (edge, y, inner): (f32, f32, f32), top: Top, (quiet, clear): (Option<bool>, bool), told: &mut Told) -> Result<()> {
-        let (px, dim, scale, soft) = (|v| self.px(v), &self.dim, self.screen.scale, if self.flat() { 0.0 } else { 1.0 });
+        let (px, dim, scale, soft) = (|v| self.px(v), &self.dim, self.screen.scale, self.soft());
         let (key, step) = ((px(34.0), px(32.0)), px(38.0));
         // (The way to the mail, for who has it in the quick settings.)
         let mail = top != Top::Block && !self.flat() && [&self.chosen.quick_wide, &self.chosen.quick_small].into_iter().any(|all| all.contains(&Tile::Mail));
@@ -1201,7 +1201,7 @@ impl Bar {
         let (id, app, name, text, extra, _, when) = *note;
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         let (face, dim, glyph, wide, plain) = (&self.face, &self.dim, &self.glyph, edge + inner, self.dim.tinted(WHITE));
         let rows = reply::Rows { high: px(PART), step: px(PARTS), gap: px(8.0), round: px(PART / 2.0) * soft, loose: true };
         let (laid, (_, th), (_, line)) = (self.note_laid(note, inner, if card.block { 1 } else { LINES })?, face.measure("0")?, dim.measure("0")?);
@@ -1296,7 +1296,7 @@ impl Bar {
     /// What moves on the line of what is playing goes on it. (Held, it stays with the pointer.) `opening`: nobody sees it yet.
     pub(super) fn moves(&self, painter: &Painter, home: &Home, parts: &mut [Part], opening: bool) -> Result<()> {
         let (scale, dim) = (self.screen.scale, &self.dim);
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         if let Some(played) = home.played {
             for part in parts.iter_mut().filter(|p| p.key == Key::Along) {
                 match &mut part.along {
@@ -1332,7 +1332,7 @@ impl Bar {
     fn dial(&self, painter: &Painter, home: &Home, (wide, room): (f32, f32), told: &mut Told) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         let (face, dim, title, glyph, accent) = (&self.face, &self.dim, &self.title, &self.glyph, self.accent(false));
         let sign = |dc: &Context, x: f32, y: f32, what: &str| sign(dc, glyph, scale, x, y, what);
         let side = room.min(wide).min(px(DIAL.1));
@@ -1560,7 +1560,7 @@ impl Bar {
         let (edge, wide) = (px(EDGE), px(WIDE));
         let inner = wide - 2.0 * edge;
         // (On a flat bar every corner is square.)
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         let (over, under) = (self.home.over, self.home.under);
         // On a low screen some of it gives way.
         let (tall, last) = (if self.month_apart() { 0.0 } else { self.month_high() }, edge - px(6.0));

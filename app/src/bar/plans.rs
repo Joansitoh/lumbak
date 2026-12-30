@@ -351,11 +351,6 @@ impl Bar {
         Ok(())
     }
 
-    /// The panel is to open: at its beginning.
-    pub fn first_page(&mut self) {
-        self.page = 0;
-    }
-
     /// The panel goes to the next page, or to the one before, if there is one. (It has to be told again: `limits`.)
     pub fn turn_page(&mut self, next: bool) -> bool {
         let turns = self.plans_at().is_some() && self.turns(next, self.pages);

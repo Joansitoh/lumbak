@@ -997,7 +997,7 @@ impl Bar {
         let inner = wide - 2.0 * edge;
         let (face, dim, glyph) = (&style.name, &style.state, &style.glyph);
         // (On a flat bar every corner is square.)
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         // Closed, nobody sees it: everything is in its place at once.
         let shows = self.open == Some(Panel::Quick);
 
@@ -1439,7 +1439,7 @@ impl Bar {
         let (told, state) = fits.map(|n| told.swap_remove(n)).unwrap_or_default();
         let face = laid(told);
         // (On a flat bar every corner is square: `at` says it.)
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         let put = |p: Place, r: f32| Shape { x: by.0 + p.x, y: by.1 + p.y, w: p.w, h: p.h, r: r.min(p.w / 2.0).min(p.h / 2.0) * soft };
         let round = px(tiles.round);
         let own = put(face.own, round);

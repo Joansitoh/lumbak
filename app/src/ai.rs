@@ -498,7 +498,6 @@ impl Ais {
     pub fn opens(&mut self, bar: &mut Bar, painter: &Painter) -> Result<()> {
         self.freshen();
         self.rolled = 0.0;
-        bar.first_page();
         bar.limits(painter, &self.plans(), self.oldest(), now())?;
         bar.spin_button(Widget::Ai, self.asks())
     }

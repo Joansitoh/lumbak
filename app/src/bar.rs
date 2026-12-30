@@ -81,6 +81,7 @@ mod zones;
 pub use fit::tests::Trial;
 use skin::Kind;
 pub use arrange::Dropped;
+pub use dock::{COMES, GOES};
 pub use drawer::{Moved, Sign, Stowed};
 pub use folders::Pulled;
 pub use home::{Home, Noted, Off, Spot, TODO, player};
@@ -906,7 +907,7 @@ impl Bar {
         self.hold_start(to == Some(Panel::Start))?;
         // And the Start menu into its tile, or with the pill's panel.
         if let Some(start) = self.start.take_if(|start| to != Some(start.panel())) {
-            start.leave(if self.flat() { self.low(start.at, flat::UP) } else { self.start_tile() })?;
+            start.leave(self.dock_from(start.at), self.flat())?;
             self.bin(start);
         }
         self.ten_away(to)?;
@@ -1251,7 +1252,7 @@ impl Bar {
     /// Where one of that size and corners goes for `on`: beside what it comes out of, over the middle of the thing; or at a
     /// side of an open folder with no room there.
     fn peek_at(&self, on: Hit, (w, h, r): (f32, f32, f32)) -> Shape {
-        let (edge, over) = (self.skin().map_or(self.round(8.0), |s| self.px(s.gap)), self.peek_over(on));
+        let (edge, over) = (self.skin().map_or(self.apart_by(8.0), |s| self.px(s.gap)), self.peek_over(on));
         let at = Shape { r, ..self.beside(over, self.above(), self.middle(on), (w, h), edge) };
         let there = self.screen.lay(at);
         match on {
@@ -1274,7 +1275,7 @@ impl Bar {
 
     /// A window's card among the live pictures, and what is around them all.
     fn cards(&self) -> ((f32, f32), f32) {
-        let (card, around) = self.skin().map_or((CARD, self.round(AROUND)), |s| (s.card, self.px(s.around)));
+        let (card, around) = self.skin().map_or((CARD, self.apart_by(AROUND)), |s| (s.card, self.px(s.around)));
         ((self.px(card.0), self.px(card.1)), around)
     }
 

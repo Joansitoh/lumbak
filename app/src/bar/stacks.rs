@@ -352,7 +352,7 @@ impl Bar {
 
     /// In the place of its stack: whose notifications are off, and the way back.
     fn off_card(&self, pile: &Pile, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), told: &mut Told) -> Result<()> {
-        let (px, scale, soft) = (|v| self.px(v), self.screen.scale, if self.flat() { 0.0 } else { 1.0 });
+        let (px, scale, soft) = (|v| self.px(v), self.screen.scale, self.soft());
         let high = px(home::NOTE);
         let icon = icons.get(&pile.app, px(home::FACE) as u32);
         told.show(Key::Off(pile.who.clone()), (0.0, y), (edge + inner, high), icon.is_some().to_string(), &mut |dc, spots| {

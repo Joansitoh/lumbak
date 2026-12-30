@@ -307,7 +307,7 @@ impl Bar {
         if shortcut::of(&self.chosen.quick_keys, of).is_none() {
             return Ok(end);
         }
-        let soft = if self.flat() { 0.0 } else { 1.0 };
+        let soft = self.soft();
         let w = self.face.measure(unkey())?.0 + px(26.0);
         let at = Shape { x: end - w, y: px(EDGE), w, h: px(HEAD), r: px(HEAD) / 2.0 * soft };
         laying.spots.push((at, Spot::Unkey));
@@ -317,7 +317,7 @@ impl Bar {
 
     pub(super) fn tell_keys(&mut self, body: &mut Body) -> Result<()> {
         let Content::Keys(board) = &mut body.content else { return Ok(()) };
-        let (px, soft) = (|v: f32| self.px(v), if self.flat() { 0.0 } else { 1.0 });
+        let (px, soft) = (|v: f32| self.px(v), self.soft());
         let (edge, inner) = (px(EDGE), px(WIDE) - 2.0 * px(EDGE));
         let (desk, face, dim) = (&self.quick.desk, &self.face, &self.dim);
         let own = desk.of.and_then(|of| shortcut::of(&self.chosen.quick_keys, of));
