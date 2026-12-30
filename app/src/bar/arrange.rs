@@ -520,15 +520,11 @@ impl Bar {
         let other = to != n || now != *cuts;
         order::shift(order, n, to);
         *cuts = now;
-        let glass = self.glasses()[part as usize];
         if starts {
-            glass.raise()?;
+            self.part_rises(part)?;
         }
-        glass.carry(x)?;
+        self.glasses()[part as usize].carry(x)?;
         if part == Part::Status && self.joined() {
-            if starts {
-                self.clock.raise()?;
-            }
             self.clock.carry(x + self.run(row[Part::Clock as usize]).0 - self.run(row[part as usize]).0)?;
         }
         if starts || other { self.lay() } else { self.lay_base() }

@@ -389,6 +389,12 @@ impl Bar {
         if part == Part::Status && self.joined() { self.clock.fade(to) } else { Ok(()) }
     }
 
+    /// Its pill is over all the rest: and over that the clock, if that is in it.
+    pub(super) fn part_rises(&self, part: Part) -> Result<()> {
+        self.glasses()[part as usize].raise()?;
+        if part == Part::Status && self.joined() { self.clock.raise() } else { Ok(()) }
+    }
+
     /// How big it is in the hand, off the row: only the first of what it says.
     fn small_size(&self, part: Part) -> (f32, f32) {
         let (long, high) = self.pair(self.pill_size(part));
@@ -440,8 +446,8 @@ impl Bar {
         } else if !std::mem::replace(&mut self.hooks.hinted, true) {
             self.hooks.hint = Some(self.hint(painter, (hint::LEARNT.get() < hint::ENOUGH).then(|| self.free_corner(self.px(20.0))))?);
             // (What is in the hand is over it.)
-            let held = self.held_part().map(|part| self.glasses()[part as usize]);
-            self.hooks.shell.as_ref().into_iter().chain(held).try_for_each(Glass::raise)?;
+            self.hooks.shell.as_ref().map_or(Ok(()), Glass::raise)?;
+            self.held_part().map_or(Ok(()), |part| self.part_rises(part))?;
         }
         Ok(passed)
     }
@@ -542,10 +548,7 @@ impl Bar {
                         shell.appear()?;
                         self.hooks.shell = Some(shell);
                     }
-                    self.glasses()[part as usize].raise()?;
-                    if part == Part::Status && self.joined() {
-                        self.clock.raise()?;
-                    }
+                    self.part_rises(part)?;
                 }
                 let clock = (part == Part::Status && self.joined()).then(|| (&self.clock, self.clock_of(at)));
                 let own = [Some(self.glasses()[part as usize]), self.hooks.shell.as_ref()].into_iter().flatten().map(|glass| (glass, at));
@@ -737,6 +740,30 @@ mod tests {
             trial.film("lit", &[400])?;
             _ = trial.t.bar.let_go()?;
             assert!(trial.t.bar.hooks.hint.is_none());
+        }
+        hint::LEARNT.set(0);
+        Ok(())
+    }
+
+    /// With the time in the tray's pill, it is seen there while that is dragged along the row, and where it is let go.
+    #[test]
+    fn the_time_stays_over_the_pill_it_is_in() -> Result<()> {
+        for learnt in [0, hint::ENOUGH] {
+            hint::LEARNT.set(learnt);
+            let mut trial = Trial::new(Settings { clock_in_status: true, notifications: News::Clock, ..Settings::default() }, Part::Status, &format!("time-{learnt}"))?;
+            let written = |trial: &Trial| -> Result<usize> {
+                let (shot, at) = (lumbak_compose::shot(&trial.t.bar.screen, 600)?, trial.t.bar.clock.to());
+                let across = |y| (at.x as i32..(at.x + at.w) as i32).map(move |x| (x, y));
+                Ok((at.y as i32..(at.y + at.h) as i32).flat_map(across).filter(|(x, y)| shot.at(*x, *y)[..3].iter().all(|c| *c > 200)).count())
+            };
+            assert!(trial.t.bar.joined());
+            let was = written(&trial)?;
+            assert!(was > 40, "{was}");
+            trial.take()?;
+            _ = trial.t.bar.let_go()?;
+            trial.settle()?;
+            let now = written(&trial)?;
+            assert!(now * 10 > was * 9, "{learnt}: {now} of {was}");
         }
         hint::LEARNT.set(0);
         Ok(())
