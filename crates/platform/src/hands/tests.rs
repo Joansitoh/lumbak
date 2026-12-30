@@ -86,7 +86,7 @@ impl Chat {
             front: Box::new(move || Ok(target.clone())), target: Box::new(move |_| Ok(same.clone())), bring: Box::new(|_, _| Ok(())),
             focused: Box::new(move |uia| unsafe { uia.ElementFromHandle(its(MESSAGE)) }.ok()),
             // (Out of the screen no click falls on it: each thing is done by what it offers itself.)
-            over: Box::new(|_, _| false), has: Box::new(|_| true), free: || true, here: Box::new(POINT::default),
+            over: Box::new(|_, _| false), has: Box::new(|_| true), free: || true, pressing: || false, here: Box::new(POINT::default),
             send: Box::new(move |inputs| {
                 for i in inputs.iter().filter(|i| i.r#type == INPUT_KEYBOARD) {
                     let key = unsafe { i.Anonymous.ki };

@@ -169,6 +169,8 @@ struct Ways {
     /// That window has the keyboard, and the person holds nothing.
     has: Box<dyn Fn(&Target) -> bool>,
     free: fn() -> bool,
+    /// A button of theirs is down.
+    pressing: fn() -> bool,
     /// Where the real pointer is.
     here: Box<dyn Fn() -> POINT>,
     send: Box<dyn FnMut(&[INPUT]) -> bool>,
@@ -184,7 +186,7 @@ impl Ways {
                 root == target.handle || see::popups(target).contains(&root)
             }),
             has: Box::new(|target| unsafe { GetForegroundWindow() }.0 as isize == target.handle),
-            free: pointer::free, here: Box::new(pointer::here),
+            free: pointer::free, pressing: pointer::pressing, here: Box::new(pointer::here),
             send: Box::new(|inputs| unsafe { SendInput(inputs, size_of::<INPUT>() as i32) == inputs.len() as u32 }),
         }
     }
@@ -368,7 +370,7 @@ impl Eyes {
         if rests.is_none() { std::thread::sleep(TAKES); }
         let here = (self.ways.here)();
         // (With a button of theirs down it would drag; and one that rested and was moved is already in their hand.)
-        if pointer::pressing() || rests.is_some() && !near(here, at) { return }
+        if (self.ways.pressing)() || rests.is_some() && !near(here, at) { return }
         (self.ways.send)(&[pointer::to(POINT { x: home.x + here.x - at.x, y: home.y + here.y - at.y })]);
     }
 
