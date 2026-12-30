@@ -4729,6 +4729,19 @@ fn run() -> Result<()> {
                         if stays.is_none() && bars[i].peeked().is_some() {
                             bars[i].peek(&engine, &painter, None, &[])?;
                         }
+                        // With Ctrl on an app: it is muted, or heard again, and the pill says so. (A flat bar has none to say it.)
+                        if let Some(on @ (Hit::App(_) | Hit::Inside(_))) = hit
+                            && GetKeyState(0x11 /* Ctrl */) < 0
+                            && !bars[i].flat()
+                            && matches!(bars[i].opened(), None | Some(Panel::Folder))
+                            && let Some(app) = apps.under(&bars[i], i, on).filter(|b| !b.windows.is_empty() && !folders::is(&b.app))
+                        {
+                            if let Some(volume) = turned.mute(app) {
+                                mind.state.app_changed(&app.app, volume, Instant::now());
+                                mind.speak(&painter, &mut bars, &mut icons)?;
+                            }
+                            continue;
+                        }
                         // In the open panel: a button does its thing, and the rest of it nothing.
                         match hit {
                             // The Start menu's tile (Windows' own is opened further down), and what is in the menu.

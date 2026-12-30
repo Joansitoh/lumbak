@@ -1,4 +1,5 @@
-//! The wheel over an app of the bar while its previews are closed: how loud the app is, which the main pill shows. (With them
+//! The wheel over an app of the bar while its previews are closed: how loud the app is, which the main pill shows; and a click with Ctrl,
+//! which mutes it or has it heard again. (With them
 //! open it is `cards`', which has their sliders to move too.) Until it has been still for a moment, or the pointer goes elsewhere, the
 //! wheel is that app's though the row moved and another is there now ([`Spun`]).
 //!
@@ -40,8 +41,9 @@ pub struct Turned {
     follow: Option<Follow>,
     /// The last that had no sound of its own.
     silent: String,
-    /// Turned before that was known.
+    /// Turned before that was known; and asked to be muted, or heard again.
     notches: f32,
+    flip: bool,
     last: Instant,
     timer: usize,
     spun: Spun,
@@ -59,7 +61,7 @@ fn shown(heard: Heard) -> Volume {
 
 impl Turned {
     pub fn new(trial: bool) -> Self {
-        Turned { app: String::new(), heard: None, follow: None, silent: String::new(), notches: 0.0, last: Instant::now(), timer: 0, spun: Spun::default(), trial }
+        Turned { app: String::new(), heard: None, follow: None, silent: String::new(), notches: 0.0, flip: false, last: Instant::now(), timer: 0, spun: Spun::default(), trial }
     }
 
     /// The app the wheel goes on with, now that it turned there.
@@ -75,26 +77,40 @@ impl Turned {
 
     /// The wheel turned over that app. How loud it is now, if that is known already.
     pub fn wheel(&mut self, app: &wins::Button, notches: f32) -> Option<Volume> {
-        if self.follow.is_none() || self.app != app.app {
-            (self.app, self.heard, self.notches) = (app.app.clone(), None, 0.0);
-            self.follow = Some(Follow::new(app.windows.iter().map(|w| w.hwnd).collect(), || post(WM_SOUNDS)));
-        }
-        self.last = Instant::now();
-        self.timer = unsafe { SetTimer(None, self.timer, STILL, None) };
+        self.begin(app);
         self.notches += notches;
         self.done()
     }
 
-    /// What was turned is done, once there is what to turn.
+    /// That app is muted, or heard again if it was. How loud it is now, if that is known already.
+    pub fn mute(&mut self, app: &wins::Button) -> Option<Volume> {
+        self.begin(app);
+        self.flip = !self.flip;
+        self.done()
+    }
+
+    fn begin(&mut self, app: &wins::Button) {
+        if self.follow.is_none() || self.app != app.app {
+            (self.app, self.heard, self.notches, self.flip) = (app.app.clone(), None, 0.0, false);
+            self.follow = Some(Follow::new(app.windows.iter().map(|w| w.hwnd).collect(), || post(WM_SOUNDS)));
+        }
+        self.last = Instant::now();
+        self.timer = unsafe { SetTimer(None, self.timer, STILL, None) };
+    }
+
+    /// What was asked is done, once there is what to turn.
     fn done(&mut self) -> Option<Volume> {
         let (window, was) = self.heard?;
-        let now = turn(was, std::mem::take(&mut self.notches));
+        let mut now = turn(was, std::mem::take(&mut self.notches));
+        if std::mem::take(&mut self.flip) {
+            now.muted = !was.muted;
+        }
         if now != was {
             self.heard = Some((window, now));
             if self.trial {
                 eprintln!("would set the sound of the app of window {window:#x}: {now:?}");
             } else if let Some(follow) = &self.follow {
-                follow.set(window, Some(now.level), was.muted.then_some(false));
+                follow.set(window, Some(now.level), (now.muted != was.muted).then_some(now.muted));
             }
         }
         Some(shown(now))
@@ -138,7 +154,7 @@ impl Turned {
     }
 
     fn end(&mut self) {
-        (self.follow, self.heard, self.notches) = (None, None, 0.0);
+        (self.follow, self.heard, self.notches, self.flip) = (None, None, 0.0, false);
         if self.timer != 0 {
             _ = unsafe { KillTimer(None, std::mem::take(&mut self.timer)) };
         }
@@ -162,6 +178,20 @@ mod tests {
         let mut spun = Spun::default();
         assert!(!spun.goes_on((100.0, 20.0), false) && spun.goes_on((106.0, 15.0), true) && spun.goes_on((112.0, 20.0), true));
         assert!(!spun.goes_on((113.0, 20.0), true) && spun.goes_on((120.0, 20.0), true) && !spun.goes_on((120.0, 20.0), false));
+    }
+
+    /// (As a trial: nobody's sound is changed.)
+    #[test]
+    fn it_is_muted_and_heard_again_as_loud_as_it_was() {
+        let mut t = Turned { flip: true, ..Turned::new(true) };
+        assert_eq!(t.done(), None);
+        assert_eq!(t.hears(vec![(7, Heard { level: 0.5, muted: false })]), Some(Volume { level: 50, muted: true }));
+        t.flip = true;
+        assert_eq!(t.done(), Some(Volume { level: 50, muted: false }));
+        // Without a sound there is nothing to mute, nor is it left for when there is.
+        t.flip = true;
+        assert_eq!(t.hears(Vec::new()), None);
+        assert!(!t.flip);
     }
 
     /// (As a trial: nobody's sound is changed.)

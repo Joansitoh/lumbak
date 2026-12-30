@@ -112,7 +112,9 @@ Windows' own sign doesn't come up over it. With a flat bar, or the bar away, the
 
 *A volume* (`app/src/bar/loud.rs`) is its sign (the PC's, or the app's icon), a line and the number. The line and the number are the pill's and
 not of a face, one for both (`compose::Rail`, `compose::Digits`): from a notch to the next the line runs to its new place and nothing
-is painted. An app that is muted has the mute sign in the number's place. *The wheel over an app* turns its volume, 2 % a notch: with its
+is painted. An app that is muted has the mute sign in the number's place, and says so in words where the line was, if there is room (not in a
+pill that stands). *Ctrl and a click on an app* mutes it or has it heard again (`Turned::mute`), where the pill can say it: on a flat bar, or for
+an app with no window, it is a click as any. *The wheel over an app* turns its volume, 2 % a notch: with its
 previews out it is `cards.rs`', with them closed `app/src/turned.rs`'; the pill shows it, and the card's slider only on a flat bar, which has no
 pill. *Nothing moves from under the pointer*: with it on the bar (not on the pill) the pill stays as long as it was and the line takes the room
 there is, or goes if that is under 24 px; and until the wheel is still or the pointer goes 12 px away it is of the app it began on

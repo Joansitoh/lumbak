@@ -80,6 +80,11 @@ impl Rail {
         &self.visual
     }
 
+    /// It is there, or it isn't: in a moment if it is `soft`, or at once.
+    pub fn show(&self, on: bool, soft: bool) -> Result<()> {
+        crate::flight::show(&self.comp, &self.visual.cast()?, None, if on { 1.0 } else { 0.0 }, 0, if soft { 160 } else { 0 })
+    }
+
     /// Its line begins at `x` and runs along `y`, within what holds it.
     pub fn place(&self, x: f32, y: f32) -> Result<()> {
         self.visual.SetOffset(Vector3 { X: x + self.round - self.high / 2.0, Y: y - self.high / 2.0, Z: 0.0 })

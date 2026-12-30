@@ -2,6 +2,8 @@
 //! as it is loud, and the number. The sign is the face's; the line and the number are the pill's own, one for both, so that
 //! from a notch to the next the line runs to its new place and nothing is painted. In a pill that stands the line does too.
 //!
+//! An app that is muted says so in words where the line was, if there is room, with the mute sign in the number's place.
+//!
 //! The pill is never shorter than it was, and the line takes what room there is; with the pointer on the bar it is no longer
 //! either: nothing moves away from under the pointer, which may be turning that very volume over an app.
 use super::*;
@@ -37,6 +39,10 @@ pub(super) struct Loud {
     shown: bool,
     /// The number is there (an app that is muted has none).
     told: bool,
+    /// The line is there (that of an app that is muted gives its place to the word).
+    lined: bool,
+    /// The face says it in words.
+    worded: bool,
     /// The sign that is painted.
     sign: String,
 }
@@ -58,7 +64,7 @@ impl Loud {
         pin.visual().SetOpacity(0.0)?;
         pin.visual().Children()?.InsertAtTop(rail.visual())?;
         pin.visual().Children()?.InsertAtTop(figures.visual())?;
-        Ok(Loud { pin, rest, line: long, held: None, rail, figures, shown: false, told: true, sign: String::new() })
+        Ok(Loud { pin, rest, line: long, held: None, rail, figures, shown: false, told: true, lined: true, worded: false, sign: String::new() })
     }
 
     /// How long it is along the pill, and how much of that the line takes with what parts it from the number.
@@ -111,6 +117,9 @@ impl Bar {
         } else {
             ((long, high), (self.px(PAD), ((high - gh) / 2.0).round()), (long - self.px(PAD) - rest.0, 0.0, rest.0, high))
         };
+        let word = crate::say("Muted", "Silenciado");
+        let (wide, tall) = self.face.measure(word)?;
+        self.loud.worded = muted && !stands && wide.ceil() <= self.loud.line;
         self.faces[0].resize(w as u32, h as u32)?;
         self.faces[0].paint(|dc| {
             match icon {
@@ -120,6 +129,9 @@ impl Bar {
                     picture(dc, &p.bgra, (p.w, p.h), (at.0 + ((gw - w) / 2.0).round(), at.1 + ((gh - h) / 2.0).round()), (w, h))?;
                 }
                 None => self.glyph.draw(dc, &sign, at.0, at.1, f32::MAX)?,
+            }
+            if self.loud.worded {
+                self.face.draw(dc, word, at.0 + gw + gap, ((high - tall) / 2.0).round(), f32::MAX)?;
             }
             if muted {
                 let (w, h) = self.glyph.measure(MUTED)?;
@@ -153,6 +165,10 @@ impl Bar {
         if std::mem::replace(&mut loud.told, told) != told {
             loud.figures.fade(if told { 1.0 } else { 0.0 })?;
         }
+        // (Of a pill that comes with all of this it is a part from the start.)
+        if std::mem::replace(&mut loud.lined, !loud.worded) == loud.worded {
+            loud.rail.show(loud.lined, was)?;
+        }
         if was { Ok(()) } else { arrive(loud.pin.visual()) }
     }
 }
@@ -184,9 +200,10 @@ mod tests {
             // Muted, it is another face as wide, without a number; another app is another face; and the PC's has its sign.
             t.bar.say(&of(1, 100, true), &mut t.icons, None)?;
             assert!(t.bar.faces[0].visual() != &face && !t.bar.loud.told && size(&t).0 == long);
+            assert!(t.bar.loud.worded != t.bar.stands() && t.bar.loud.lined != t.bar.loud.worded, "in words where there is room");
             looked_at(&t, &format!("loud-{n}-muted"))?;
             t.bar.say(&of(2, 30, false), &mut t.icons, None)?;
-            assert!(t.bar.loud.told && t.bar.loud.sign.is_empty());
+            assert!(t.bar.loud.told && t.bar.loud.lined && t.bar.loud.sign.is_empty());
             t.bar.say(&Face::Volume(Volume { level: 30, muted: false }), &mut t.icons, None)?;
             assert!(t.bar.loud.shown && !t.bar.loud.sign.is_empty());
             looked_at(&t, &format!("loud-{n}-pc"))?;
