@@ -64,7 +64,7 @@ struct Row {
 pub(super) struct Side {
     /// From the list's top left corner.
     at: Shape,
-    /// What it tells of; the same as the loop knows it (`start_item`); and whether its icon is still to come.
+    /// What it tells of; the same as the loop knows it (`item.rs`); and whether its icon is still to come.
     key: Key,
     what: String,
     waits: bool,
