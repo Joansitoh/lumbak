@@ -818,7 +818,7 @@ impl Bar {
         Ok(())
     }
 
-    /// The pins are these, or the most used are others: what stays makes room, or closes in. (start_item.rs)
+    /// The pins are these, or the most used are others: what stays makes room, or closes in. (item.rs)
     // ponytail: the menu keeps the height it opened with; the pins it has no room for are under the wheel.
     pub(super) fn seven_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut seven) = self.seven.take() else { return Ok(()) };
@@ -833,7 +833,7 @@ impl Bar {
         Ok(())
     }
 
-    /// What is in that place, or in the one that is lit, and its box on the screen. (start_item.rs)
+    /// What is in that place, or in the one that is lit, and its box on the screen. (item.rs)
     pub(super) fn seven_place(&self, spot: Option<Spot>) -> Option<(Key, Shape)> {
         let seven = self.seven.as_ref()?;
         let Spot::App(i) = spot.or(seven.on)? else { return None };

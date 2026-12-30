@@ -192,7 +192,7 @@ impl Ten {
         !self.field.text().is_empty()
     }
 
-    /// Where its tiles are, if they show. (start_folder.rs)
+    /// Where its tiles are, if they show. (folder.rs)
     pub(super) fn lane(&self) -> Option<folder::Lane<'_>> {
         let tiles = &self.tiles;
         let corner = (self.at.x + tiles.x, self.at.y + tiles.y);
@@ -347,7 +347,7 @@ impl Bar {
         self.supply(painter, start, list, &ten.pens, to, false).map(|_| ())
     }
 
-    /// The pins are these, or the most used are others: the tiles and the list make room, or close in. (start_item.rs)
+    /// The pins are these, or the most used are others: the tiles and the list make room, or close in. (item.rs)
     // ponytail: a menu that opened with no tiles has no room for them: they are there the next time it opens.
     pub(super) fn ten_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut ten) = self.ten.take() else { return Ok(()) };
@@ -372,7 +372,7 @@ impl Bar {
         Ok(())
     }
 
-    /// The light goes under that tile. (start_folder.rs)
+    /// The light goes under that tile. (folder.rs)
     pub(super) fn ten_lights(&mut self, tile: usize) -> Result<()> {
         let Some(mut ten) = self.ten.take() else { return Ok(()) };
         let lit = self.ten_choose(&mut ten, Some(Spot::Tile(tile)), false);
@@ -380,7 +380,7 @@ impl Bar {
         lit
     }
 
-    /// What is in that place, or in the one that is lit, and its box on the screen. (start_item.rs)
+    /// What is in that place, or in the one that is lit, and its box on the screen. (item.rs)
     pub(super) fn ten_place(&mut self, spot: Option<Spot>) -> Option<(Key, Shape)> {
         let ten = self.ten.as_mut()?;
         let (spot, at) = (spot.or(ten.on)?, ten.at);

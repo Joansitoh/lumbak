@@ -287,7 +287,7 @@ impl Eight {
         (v * self.scale).round()
     }
 
-    /// Where its tiles are, if they show. (start_folder.rs)
+    /// Where its tiles are, if they show. (folder.rs)
     pub(super) fn lane(&self) -> Option<folder::Lane<'_>> {
         let pins = &self.pins;
         let corner = (self.at.x + pins.at.x, self.at.y + pins.at.y);
@@ -531,7 +531,7 @@ impl Bar {
         self.eight_supply(painter, start, &mut eight.apps, &eight.pens, to, true).map(|_| ())
     }
 
-    /// The pins are these: the tiles make room, or close in. (start_item.rs)
+    /// The pins are these: the tiles make room, or close in. (item.rs)
     pub(super) fn eight_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut eight) = self.eight.take() else { return Ok(()) };
         self.eight_choose(&mut eight, None, false)?;
@@ -586,7 +586,7 @@ impl Bar {
         (of(x - at.x), of(y - at.y))
     }
 
-    /// The light goes about that tile, or out. (start_folder.rs)
+    /// The light goes about that tile, or out. (folder.rs)
     pub(super) fn eight_lights(&mut self, tile: Option<usize>) -> Result<()> {
         let Some(mut eight) = self.eight.take() else { return Ok(()) };
         let lit = self.eight_choose(&mut eight, tile.map(Spot::Tile), false);
@@ -594,7 +594,7 @@ impl Bar {
         lit
     }
 
-    /// What is in that place, or in the one that is lit, and its box on the screen. (start_item.rs)
+    /// What is in that place, or in the one that is lit, and its box on the screen. (item.rs)
     pub(super) fn eight_place(&mut self, spot: Option<Spot>) -> Option<(Key, Shape)> {
         let eight = self.eight.as_mut()?;
         let (spot, at) = (spot.or(eight.on)?, eight.at);

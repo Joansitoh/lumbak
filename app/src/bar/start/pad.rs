@@ -178,7 +178,7 @@ pub(in crate::bar) struct Pad {
 }
 
 impl Pad {
-    /// Where its pins are, if they show. (start_folder.rs)
+    /// Where its pins are, if they show. (folder.rs)
     pub(super) fn lane(&self) -> Option<folder::Lane<'_>> {
         (self.field.text().is_empty() && !self.every && !self.seek).then_some(folder::Lane { places: &self.places, things: &self.things, roll: &self.roll, corner: (self.at.x, self.at.y + self.head), size: (self.at.w, self.shown), aside: false })
     }
@@ -451,7 +451,7 @@ impl Bar {
         Ok(())
     }
 
-    /// The pins are these. (start_item.rs)
+    /// The pins are these. (item.rs)
     pub(super) fn pad_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut pad) = self.pad.take() else { return Ok(()) };
         pad.choose(None, false)?;
@@ -462,12 +462,12 @@ impl Bar {
         told
     }
 
-    /// The light goes under that one, or out. (start_folder.rs)
+    /// The light goes under that one, or out. (folder.rs)
     pub(super) fn pad_lights(&mut self, place: Option<usize>) -> Result<()> {
         self.pad.as_mut().map_or(Ok(()), |pad| pad.choose(place, false))
     }
 
-    /// What is in that place, or in the one that is chosen, and its box on the screen. (start_item.rs)
+    /// What is in that place, or in the one that is chosen, and its box on the screen. (item.rs)
     pub(super) fn pad_place(&self, spot: Option<Spot>) -> Option<(Key, Shape)> {
         let pad = self.pad.as_ref()?;
         let i = match spot { Some(Spot::Thing(i)) => i, Some(_) => return None, None => pad.on? };

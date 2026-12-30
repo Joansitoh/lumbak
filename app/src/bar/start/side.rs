@@ -1,5 +1,5 @@
 //! Beside what is found, the one chosen: its icon big, its name, what it is and where, and what can be done with it, as rows
-//! with their keys. What those are, what they say and what they do is the menu's of a right click on it (start_item.rs).
+//! with their keys. What those are, what they say and what they do is the menu's of a right click on it (item.rs).
 //!
 //! It goes with what is chosen, a moment later: the letters being typed never wait for it, and a pointer that goes across the
 //! list to a row of it leaves it as it was. Where the menu is narrow ([`Room::beside`]) there is none.

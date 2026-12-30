@@ -30,7 +30,7 @@ pub(super) struct Hand {
     onto: Option<(String, Instant, Plate)>,
 }
 
-/// A tile whose corner is in the hand (`start81.rs`): which, where it was, and where the button went down.
+/// A tile whose corner is in the hand (`eight.rs`): which, where it was, and where the button went down.
 pub(super) struct Sizing {
     app: String,
     at: Shape,
