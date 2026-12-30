@@ -464,6 +464,19 @@ mod tests {
         assert_eq!([order(0, 1), order(1, 0)], ["xyba", "baxy"]);
     }
 
+    /// The Dock ends in the recycle bin, once: with one pinned among the apps, or without.
+    #[test]
+    fn the_bin_is_the_last_of_the_dock_and_only_one() {
+        let bin = lumbak_platform::bin::KEY;
+        let named = |app: &str| wins::Button { app: app.into(), windows: Vec::new(), recent: 0 };
+        for list in [vec![named("a"), named("b")], vec![named("a"), named(bin), named("b")]] {
+            let mut apps = Apps { list, bin: true, ..Apps::default() };
+            apps.share(&State::default());
+            apps.share(&State::default());
+            assert_eq!(apps.list.iter().map(|b| b.app.as_str()).collect::<Vec<_>>(), ["a", "b", bin]);
+        }
+    }
+
     /// What opens on a bar has the keyboard while it is open: the app that had it keeps its mark, and a click brings it.
     #[test]
     fn the_app_in_front_stays_so_while_something_of_the_bars_is_open() {
