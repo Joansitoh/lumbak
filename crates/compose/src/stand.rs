@@ -129,7 +129,7 @@ impl Stand {
         (*to, *own) = (up, motion);
         own.shift(up - tall);
         let visual = piece.surface.visual();
-        visual.StartAnimation(h!("Offset.Y"), &Swing::like(motion.feel()).spring(&self.comp, own, up, -1.0)?)
+        visual.StartAnimation(h!("Offset.Y"), &Swing::with(motion.feel()).spring(&self.comp, own, up, -1.0)?)
     }
 }
 
@@ -217,7 +217,7 @@ impl Piece {
         }
         motion.shift(by);
         let visual = self.surface.visual();
-        visual.StartAnimation(h!("Offset.Y"), &Swing::like(motion.feel()).spring(&visual.Compositor()?, motion, *to, -1.0)?)
+        visual.StartAnimation(h!("Offset.Y"), &Swing::with(motion.feel()).spring(&visual.Compositor()?, motion, *to, -1.0)?)
     }
 
     /// How far over the foot its top is, or is going to be.

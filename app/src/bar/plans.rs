@@ -468,7 +468,7 @@ mod tests {
         Ok(())
     }
 
-    /// In the quick settings it goes by pages too, by the same buttons and none of it rolls. Back there from another it is at the first.
+    /// In the quick settings it goes by pages too, by the same buttons and none of it rolls. Back there it is at the page it was left at.
     #[test]
     fn in_the_quick_settings_it_has_pages_too() -> Result<()> {
         use super::quick::subview::tests as sub;
@@ -496,7 +496,7 @@ mod tests {
         t.bar.quick_back();
         sub::tell(&mut t, 3)?;
         t.bar.quick_view(lumbak_core::quick::Tile::Ai);
-        assert_eq!(t.bar.page, 0);
+        assert!(t.bar.page > 0 && t.bar.page == t.bar.pages - 1);
         Ok(())
     }
 

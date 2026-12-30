@@ -462,7 +462,6 @@ fn options(old: &Fields, mut s: Settings, left: &mut Vec<(Stays, usize)>) -> Set
     leaves(Stays::Sound, !text("notifySound", "").is_empty());
     leaves(Stays::Previews, old.flag("previews", true) == Some(false));
     leaves(Stays::NumberKeys, old.flag("winNumbers", true) == Some(false));
-    s.charms = on("charms", false);
     leaves(Stays::SearchFolders, !old.items("searchFolders").is_empty());
     // ("pt" was Brazil's.)
     let language = text("lang", "auto");

@@ -289,7 +289,7 @@ mod tests {
     const CTRL: u32 = 0xA2;
     const ONE: u32 = 0x31;
     const E: u32 = 0x45;
-    const ALL: [u32; 9] = [LWIN, RWIN, CTRL, ONE, E, N, A, TAB, S];
+    const ALL: [u32; 10] = [LWIN, RWIN, CTRL, ONE, E, N, A, C, TAB, S];
     const BOTH: Wants = Wants { start: true, numbers: true, notes: false, quick: false, view: false, charms: false, tabs: false };
     const ALT: u32 = 0x12;
 
@@ -370,7 +370,7 @@ mod tests {
                     self.hidden |= bit(vk);
                 }
             }
-            assert!(!v.swallow || v.send.is_some() || [ONE, N, A, TAB, S].contains(&vk), "only numbers, N, A, Tab and the search's are swallowed whole");
+            assert!(!v.swallow || v.send.is_some() || [ONE, N, A, C, TAB, S].contains(&vk), "only numbers, N, A, C, Tab and the search's are swallowed whole");
             assert!(v.send.is_none() || (v.swallow && up), "keys are typed only in place of a release");
             if v.send.is_none() {
                 assert_eq!(v.swallow, self.hidden & bit(vk) != 0, "it goes where its press went");

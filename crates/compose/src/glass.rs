@@ -158,6 +158,11 @@ impl Swing {
         Swing::new(damping, period)
     }
 
+    /// The very spring that moves something else already ([`Motion::feel`]), to go with it.
+    pub(crate) fn with((damping, period): (f32, f32)) -> Self {
+        Swing { damping, period, ..Swing::new(damping, period) }
+    }
+
     /// The same, so many seconds later. For what is still when it is told.
     pub fn after(self, wait: f32) -> Self {
         let wait = Duration::from_secs_f32(wait);

@@ -905,7 +905,8 @@ mod tests {
     fn it_is_read_on_one_monitor() -> Result<()> {
         let mut t = seen(Look::Islands, Edge::Bottom, 1.0)?;
         let mut screen = Screen::unseen(&t.engine, SIZE.0, SIZE.1, 1.0)?;
-        screen.rect = t.bar.screen.rect;
+        // (Beside it: at the same place it would be a part of the same monitor's.)
+        screen.rect = RECT { left: 30_000, right: 30_000 + SIZE.0, ..t.bar.screen.rect };
         let other = Bar::new(&t.engine, &t.painter, &Sound::new(&t.painter)?, screen, t.bar.lift, &t.bar.chosen)?;
         let mut bars = [t.bar, other];
         let (mut mind, now) = (crate::Mind::new(), Instant::now());

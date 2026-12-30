@@ -3179,8 +3179,8 @@ mod tests {
         };
         assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
         accent::follow(yellow, true);
-        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit; where the notifications are, and on which monitors they come; the calendar; of Start the kind, its mark, where its button is and its place.
-        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 3, 2, 1, 4]);
+        // Glass, its colour (the sign of none) and the typeface; of the bar its edge, the monitors and what doesn't fit, and how many places its edges have; where the notifications are, and on which monitors they come; the hours and the calendar; of Start the kind, its mark, where its button is and its place.
+        assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [3, 4, 2, 2, 4]);
         let start = plan(Tab::Start, yellow)?;
         let dark = accent::ink(accent::now(), accent::WORDS);
         let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| inside(lit, at.x, at.y))).collect();
@@ -3544,7 +3544,7 @@ mod tests {
         let made = clicks(&Settings::default())?;
         assert_eq!(made.len(), 5 + 2 + 1, "only the kinds");
         assert_eq!([made[5].win_tab, made[6].win_tab], [WinTab::Lumbak, WinTab::Windows]);
-        assert!(made[7].charms && !made[6].charms);
+        assert!(!made[7].charms && made[6].charms);
         let ours = Settings { alt_tab: AltTab::Icons, ..Settings::default() };
         let own = |s: &Settings| (s.alt_tab_keys, s.alt_tab_search, s.alt_tab_minimized, s.alt_tab_here, s.alt_tab_apps, s.alt_tab_size, s.alt_tab_behind, s.alt_tab_docked);
         let made = clicks(&ours)?;

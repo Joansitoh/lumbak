@@ -5195,7 +5195,7 @@ Places at the other edges
 Plätze an den anderen Rändern
 
 Drag a part of the bar off it to hook it to one.
-Zieh einen Teil der Leiste von ihr weg, um ihn an einem davon einzuhängen.
+Zieh einen Teil der Leiste weg, um ihn an einem einzuhängen.
 
 Pin to the tray
 An den Infobereich anheften
