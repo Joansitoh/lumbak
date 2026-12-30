@@ -346,12 +346,7 @@ impl Bar {
         if *lit == on {
             return Ok(());
         }
-        if let Some(to) = to {
-            if lit.is_some() { light.go(to)? } else { light.put(to)? }
-        }
-        if lit.is_some() != on.is_some() {
-            light.fade(if on.is_some() { 1.0 } else { 0.0 })?;
-        }
+        pointer::follow(light, lit.is_some(), on.is_some(), to)?;
         *lit = on;
         Ok(())
     }

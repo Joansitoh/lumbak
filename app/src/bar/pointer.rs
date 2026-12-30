@@ -1,6 +1,14 @@
 //! What is under the pointer, and the light that goes with it.
 use super::*;
 
+/// The light under the pointer goes to `at`, or appears there if it was out (`was`); and it goes out with nothing under the pointer (`on`).
+pub(super) fn follow(light: &Plate, was: bool, on: bool, at: Option<Shape>) -> Result<()> {
+    if let Some(at) = at {
+        if was { light.go(at)? } else { light.put(at)? }
+    }
+    if was != on { light.fade(if on { 1.0 } else { 0.0 }) } else { Ok(()) }
+}
+
 impl Bar {
     /// What is at that point of the screen's window. While a menu shows, nothing: the pointer is the
     /// menu's (`on_menu`) until it goes.
@@ -154,16 +162,8 @@ impl Bar {
         };
         let (size, around) = self.cards();
         if let Some(p) = self.peek.as_mut().filter(|p| p.hot != card) {
-            if let Some(n) = card {
-                let at = Shape { x: around + size.0 * (n % 4) as f32, y: around + size.1 * (n / 4) as f32, w: size.0, h: size.1, r: p.held.light.to().r };
-                match p.hot {
-                    Some(_) => p.held.light.go(at)?,
-                    None => p.held.light.put(at)?, // it was out: it appears there
-                }
-            }
-            if card.is_some() != p.hot.is_some() {
-                p.held.light.fade(if card.is_some() { 1.0 } else { 0.0 })?;
-            }
+            let at = card.map(|n| Shape { x: around + size.0 * (n % 4) as f32, y: around + size.1 * (n / 4) as f32, w: size.0, h: size.1, r: p.held.light.to().r });
+            follow(&p.held.light, p.hot.is_some(), card.is_some(), at)?;
             p.hot = card;
         }
         self.point_controls(at)?;

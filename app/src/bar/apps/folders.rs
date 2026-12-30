@@ -554,13 +554,7 @@ impl Bar {
         let lit = if let Some(Hit::Inside(n)) = hit { Some(n) } else { None };
         let place = lit.and_then(|n| self.folder_cell(n));
         let Some(open) = self.folding.open.as_mut().filter(|open| open.lit != lit) else { return Ok(()) };
-        if let Some(cell) = place {
-            let to = Shape { x: cell.x - open.at.x, y: cell.y - open.at.y, ..cell };
-            if open.lit.is_some() { open.light.go(to)? } else { open.light.put(to)? } // (it was out: it appears there)
-        }
-        if lit.is_some() != open.lit.is_some() {
-            open.light.fade(if lit.is_some() { 1.0 } else { 0.0 })?;
-        }
+        pointer::follow(&open.light, open.lit.is_some(), lit.is_some(), place.map(|cell| Shape { x: cell.x - open.at.x, y: cell.y - open.at.y, ..cell }))?;
         open.lit = lit;
         Ok(())
     }

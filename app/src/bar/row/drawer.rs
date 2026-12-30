@@ -506,16 +506,9 @@ impl Bar {
     fn shine_drawer(&mut self, lit: Option<Shape>) -> Result<()> {
         let round = if self.aero() { self.px(3.0) } else { self.round(ROUND) };
         let Some(d) = self.tray.drawer.as_mut() else { return Ok(()) };
-        if let Some(at) = lit {
-            // (Counted from the foot, as all there. It is as round as what it is under.)
-            let at = Shape { y: at.y - d.plan.size.1, r: if at == d.plan.button { at.r } else { round }, ..at };
-            // (It was out: it appears there.)
-            if !d.lit { d.light.put(at)? } else if d.light.to() != at { d.light.go(at)? }
-        }
-        if lit.is_some() != std::mem::replace(&mut d.lit, lit.is_some()) {
-            d.light.fade(if lit.is_some() { 1.0 } else { 0.0 })?;
-        }
-        Ok(())
+        // (Counted from the foot, as all there. It is as round as what it is under.)
+        let at = lit.map(|at| Shape { y: at.y - d.plan.size.1, r: if at == d.plan.button { at.r } else { round }, ..at });
+        pointer::follow(&d.light, std::mem::replace(&mut d.lit, lit.is_some()), lit.is_some(), at)
     }
 
     /// The drawer has the hidden icons too, and a click hides one or brings it back; or it is as it was.

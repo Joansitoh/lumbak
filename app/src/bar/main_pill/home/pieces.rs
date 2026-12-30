@@ -137,13 +137,7 @@ impl Pieces {
         if spot == self.hot {
             return Ok(());
         }
-        if let Some(at) = spot.and_then(|s| self.lit(spots, s)) {
-            // (It was out: it appears there.)
-            if self.hot.is_some() { self.light.go(at)? } else { self.light.put(at)? }
-        }
-        if spot.is_some() != self.hot.is_some() {
-            self.light.fade(if spot.is_some() { 1.0 } else { 0.0 })?;
-        }
+        pointer::follow(&self.light, self.hot.is_some(), spot.is_some(), spot.and_then(|s| self.lit(spots, s)))?;
         self.hot = spot;
         Ok(())
     }
