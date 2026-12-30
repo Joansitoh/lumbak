@@ -33,11 +33,12 @@ pub(super) struct Base {
 }
 
 impl Base {
-    /// Under the edge of the screen: it comes up from there.
-    pub fn new(engine: &Engine, painter: &Painter, screen: &Screen) -> Result<Base> {
+    /// Under the edge of the screen: it comes up from there. (`lined`: with a line of light where it ends.)
+    pub fn new(engine: &Engine, painter: &Painter, screen: &Screen, lined: bool) -> Result<Base> {
         let px = |v: f32| (v * screen.scale).round();
         let below = screen.turn(Shape { x: -px(PAST), y: screen.deep() + px(8.0), w: screen.long() + 2.0 * px(PAST), h: px(standing::high(None, true, screen.edge.stands()) + PAST), r: 0.0 });
         let ground = Glass::new(engine, screen, below, TINT)?.steady();
+        let ground = if lined { ground } else { ground.unlined()? };
         let wash = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, WASH)?.hidden()?;
         ground.hold(wash.visual())?;
         Ok(Base { ground, wash, on: None, down: false, pressed: None, home: Part::Pill, lit: Cell::new(None) })
@@ -62,10 +63,16 @@ impl Bar {
 
     /// That panel is about to open: over the clock, if that is what was clicked, for it may be far from the pill.
     pub(super) fn comes_from(&mut self, panel: Panel) -> Result<()> {
+        let menu = self.is_menu();
         if let Some(b) = &mut self.base {
-            let clock = b.pressed.take() == Some(Part::Clock);
+            let from = b.pressed.take();
             if panel == Panel::Home {
-                b.home = if clock { Part::Clock } else { Part::Pill };
+                b.home = match from {
+                    Some(Part::Clock) => Part::Clock,
+                    // (The menu bar has our mark for it, and its pill only while that says something.)
+                    from if menu && from != Some(Part::Pill) => Part::Apps,
+                    _ => Part::Pill,
+                };
             }
         }
         if panel == Panel::Home { self.settle_home() } else { Ok(()) }
@@ -97,7 +104,7 @@ impl Bar {
 
     /// The pointer is there, or gone. (The apps have a light of their own.)
     pub(super) fn point_base(&mut self, at: Option<(f32, f32)>) -> Result<()> {
-        let on = at.and_then(|(x, y)| self.part_at(x, y)).filter(|part| *part != Part::Apps);
+        let on = at.and_then(|(x, y)| self.part_at(x, y)).filter(|part| *part != Part::Apps || self.is_menu());
         let Some(b) = self.base.as_mut().filter(|b| b.on != on) else { return Ok(()) };
         (b.on, b.pressed) = (on, None);
         self.lay_base()

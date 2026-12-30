@@ -38,7 +38,7 @@ its own: it offers the look, the accent, the glass and starting with Windows, an
 
 | Option | Values | Why people differ |
 |---|---|---|
-| Look | Islands · Base · Windows 10 · Windows 8.1 · Windows 7 · Windows Vista | The point of the program. Islands and Base are ours; Base is one bar against the edge. (Windows 11 is still in the file's values but not offered: the owner named the other three) |
+| Look | Islands · Base · Windows 10 · Windows 8.1 · Windows 7 · Windows Vista · macOS | The point of the program. Islands and Base are ours; Base is one bar against the edge. macOS is a Dock and a menu bar: [MACOS.md](MACOS.md). (Windows 11 is still in the file's values but not offered: the owner named the other three) |
 | Position | Bottom · Top · Left · Right | Habit, and how wide screens are: at a side the bar takes room there is plenty of. The same on every monitor. For now a flat look (Windows 10, 8.1, 7, Vista) has only the first two. It is one layout, turned (`ARCHITECTURE.md`, "At the other edges"). The owner asked for the sides |
 | Hide automatically | Off · On | Small screens against always-visible. Never over a full-screen app, as in Windows: no second option for it |
 | Screens | All · Only the main one | Second monitors used for games or video |
@@ -157,6 +157,7 @@ Past the ceiling of ten: the owner asked for each monitor's own windows, what a 
 | **Windows Vista** | none | 30 high, black glass, the orb out of its top; a button with a title for each window, small icons beside the orb, the time in one line |
 | **Islands** | Glass: blur · liquid; its colour and how much of it | Separate pills, centred, floating, a pill grows into its panel |
 | **Base** | none: it has all of Islands' | One bar of the same glass against its edge, 40 px high, square; the apps in the middle and the rest at its two ends, in the user's order; a panel comes out over its part |
+| **macOS** | The magnification of the Dock, and how much | Two bars on each monitor: a Dock (at the bottom or a side) with Start and the apps, and a menu bar at the top with all the rest. It reads what Islands and Base do, but what has one way there: a mark for each window, the names of the apps, the clock joined with the tray, the calendar's place, and where Start's button is and opens. Start and the notifications "in the main pill" are in the Dock and with the clock. [MACOS.md](MACOS.md) |
 
 In Windows' looks (10, 8.1, 7 and Vista) what is only of ours (Islands and Base) is not read, and is asleep in the settings window: the glass, its colour and how much of it (not even shown), the corners,
 what a bar that doesn't fit does, all of the main pill (there is none: Windows' banners stay), the order of the parts, a mark for each window (its line says one or

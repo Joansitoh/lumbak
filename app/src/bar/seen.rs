@@ -48,6 +48,8 @@ impl Seen {
 
     /// The same on a monitor so big.
     pub fn on(chosen: Settings, scale: f32, size: (i32, i32)) -> Result<Seen> {
+        // (Of the two bars of that look, the menu bar, that has nearly everything.)
+        let chosen = if chosen.look == Look::Macos { lumbak_core::mac::dress(&chosen, lumbak_core::mac::Strip::Menu) } else { chosen };
         lumbak_compose::move_lightly(chosen.light_motion); // (this thread's own)
         // (A test may make one after another in its thread, and Windows takes a while to let go of the one before. The program has one.)
         let engine = (0..100).find_map(|_| Engine::new().inspect_err(|_| std::thread::sleep(std::time::Duration::from_millis(20))).ok()).map_or_else(Engine::new, Ok)?;
@@ -68,7 +70,7 @@ impl Seen {
         bar.tell("12:34")?;
         let mut icons = Icons::new();
         for (n, rgb) in HUES.into_iter().enumerate() {
-            for (side, dressed) in [44.0, 32.0, 24.0, 22.0, 16.0].into_iter().flat_map(|v| [(v, true), (v, false)]) {
+            for (side, dressed) in [48.0, 44.0, 32.0, 24.0, 22.0, 16.0].into_iter().flat_map(|v| [(v, true), (v, false)]) {
                 let side = (side * scale).round() as u32;
                 icons.have.insert((Self::app(n), side, dressed), Some(icon(side, rgb)));
             }
@@ -171,13 +173,14 @@ fn nothing_is_used_once_what_held_it_is_gone() {
     // (Somebody's own options, as they export them: `LUMBAK_OPTIONS` names the file. Only their options: not what they have pinned.)
     let theirs = std::env::var("LUMBAK_OPTIONS").ok().and_then(|path| std::fs::read_to_string(path).ok()).map(|text| lumbak_core::carry::read(&text, &Settings::default(), &Default::default(), "").expect("their options").0);
     let mut fell = Vec::new();
-    for look in [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+    for (look, strip) in [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista].map(|look| (look, None)).into_iter().chain(lumbak_core::mac::STRIPS.map(|strip| (Look::Macos, Some(strip)))) {
+        let own = |chosen: Settings| strip.map_or_else(|| chosen.clone(), |strip| lumbak_core::mac::dress(&chosen, strip));
         for edge in [Edge::Bottom, Edge::Left] {
             if theirs.as_ref().is_some_and(|own| (own.look, own.position) != (look, edge)) {
                 continue;
             }
             let islands_glass = if dice(2) == 0 { Glass::Blur } else { Glass::Liquid };
-            let mut t = Seen::on(theirs.clone().unwrap_or_else(|| Settings { islands_glass, ..any(&mut dice, look, edge) }), 1.0, SIZE).unwrap();
+            let mut t = Seen::on(own(theirs.clone().unwrap_or_else(|| Settings { islands_glass, ..any(&mut dice, look, edge) })), 1.0, SIZE).unwrap();
             t.bar.look(if islands_glass == Glass::Liquid { Look2::Liquid } else { Look2::Glass }).unwrap();
             let sound = Sound::new(&t.painter).unwrap();
             let mut start = super::start::Start::of_nobody();
@@ -191,8 +194,9 @@ fn nothing_is_used_once_what_held_it_is_gone() {
             let mut past: Vec<String> = Vec::new();
             for _ in 0..steps {
                 let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
-                let at = match edge {
+                let at = match t.bar.screen.edge {
                     Edge::Left => (dice(70) as f32, dice(h) as f32),
+                    Edge::Top => (dice(w) as f32, dice(70) as f32),
                     _ => (dice(w) as f32, (h - 1 - dice(70)) as f32),
                 };
                 let (what, went) = match dice(64) {
@@ -232,7 +236,7 @@ fn nothing_is_used_once_what_held_it_is_gone() {
                     }
                     21 => {
                         t.bar.grasp(at.0, at.1);
-                        let along = if edge == Edge::Left { at.1 } else { at.0 };
+                        let along = if t.bar.screen.edge == Edge::Left { at.1 } else { at.0 };
                         let mut went = Ok(());
                         for k in 0..4 { went = went.and_then(|()| t.bar.haul(&t.painter, along + 40.0 * k as f32).map(|_| ())); }
                         ("drag".into(), went.and_then(|()| t.bar.let_go().map(|_| ())))

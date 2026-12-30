@@ -260,7 +260,7 @@ pub(super) fn low(screen: &Screen, at: Shape, by: f32) -> Shape {
 impl Bar {
     /// How high this bar is, in logical px. (Or, at a side, how wide.)
     pub(super) fn high(&self) -> f32 {
-        standing::high(self.skin(), self.base.is_some(), self.stands())
+        self.mac_strip().map_or_else(|| standing::high(self.skin(), self.base.is_some(), self.stands()), super::mac::high)
     }
 
     /// This bar is a flat one.
@@ -290,11 +290,11 @@ impl Bar {
 
     /// From one app to the next; what the button of one takes of that; and what a tray icon takes.
     pub(super) fn slot(&self) -> f32 {
-        self.skin().map_or(SLOT, |s| s.sizes.every)
+        self.skin().map_or(if self.is_dock() { super::mac::SLOT } else { SLOT }, |s| s.sizes.every)
     }
 
     pub(super) fn button(&self) -> f32 {
-        self.skin().map_or(SLOT, |s| s.sizes.button)
+        self.skin().map_or_else(|| self.slot(), |s| s.sizes.button)
     }
 
     /// How wide what holds an app's icon is: its button, or with titles only as much as a small icon takes, at the button's left.
@@ -304,16 +304,16 @@ impl Bar {
 
     /// And what one of the system's signs does.
     pub(super) fn sign_wide(&self) -> f32 {
-        self.skin().map_or(SIGN, |s| s.sizes.cell)
+        self.skin().map_or(if self.is_menu() { super::mac::CELL } else { SIGN }, |s| s.sizes.cell)
     }
 
     pub(super) fn cell(&self) -> f32 {
-        self.skin().map_or(CELL, |s| s.sizes.cell)
+        self.skin().map_or(if self.is_menu() { super::mac::CELL } else { CELL }, |s| s.sizes.cell)
     }
 
     /// How big an app's icon is on the bar.
     pub(super) fn icon(&self) -> f32 {
-        self.skin().map_or(ICON, |s| s.icon)
+        self.skin().map_or(if self.is_dock() { super::mac::ICON } else { ICON }, |s| s.icon)
     }
 
     /// The notifications' button, where it is between the tray and the signs.
@@ -539,7 +539,7 @@ impl Bar {
         };
         // Over what it is about; but of a flat bar, only a widget's: the others in the corner at the bar's end, as Windows' own.
         let widget = matches!(panel, Panel::Widget(_));
-        let middle = if self.flat() && !widget { f32::MAX } else { self.over_part(Some(panel), row[part]) };
+        let middle = if self.flat() && !widget || self.cornered(panel) { f32::MAX } else { self.over_part(Some(panel), row[part]) };
         let r = if self.flat() { self.curve(Kind::Board) } else { self.corner(self.px(28.0)) };
         let (spare, (more, up)) = (self.month_spare(panel), self.stretched(panel));
         let air = if self.apart() { self.above() } else { self.px(AROUND) };
@@ -891,6 +891,9 @@ impl Bar {
     /// Whether it is as these options have it: of that look, at that edge, and not on its way out for good.
     pub fn suits(&self, chosen: &lumbak_core::settings::Settings) -> bool {
         if let Some(suits) = self.tab_suits(chosen) {
+            return suits && !self.away.over;
+        }
+        if let Some(suits) = self.strip_suits(chosen) {
             return suits && !self.away.over;
         }
         let own = |look| Skin::of(look).map(|s| s.look);

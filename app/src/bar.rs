@@ -48,6 +48,7 @@ mod hooked;
 pub mod joined;
 mod load;
 mod loud;
+mod mac;
 mod marks;
 mod marks81;
 mod menu;
@@ -85,6 +86,7 @@ pub use arrange::Dropped;
 pub use dock::{COMES, GOES};
 pub use drawer::{Moved, Sign, Stowed};
 pub use folders::Pulled;
+pub use mac::with_apps;
 pub use home::{Home, Noted, Off, Spot, TODO, player};
 pub use sources::{Among, Song};
 pub use menu::{About, Act, Of};
@@ -472,6 +474,8 @@ pub struct Bar {
     pens: Option<standing::Pens>,
     /// All that a flat bar has more than this. (Its pill is never seen, nor painted.)
     flat: Option<flat::Flat>,
+    /// Which of the two of macOS' look it is, and what that one has (`bar/mac.rs`).
+    mac: Option<mac::Mac>,
     /// The one glass of our look Base.
     base: Option<base::Base>,
     /// The panels' glasses where they are not a pill grown, in the order of `flat::BOARDS`: made the first time each opens,
@@ -521,7 +525,7 @@ impl Bar {
         titles::forget(screen.input());
         let (skin, edge) = (skin::Skin::of(chosen.look), screen.edge);
         let (is_flat, is_base) = (skin.is_some(), chosen.look == lumbak_core::settings::Look::Base);
-        let high = standing::high(skin, is_base, edge.stands());
+        let high = chosen.strip.map_or_else(|| standing::high(skin, is_base, edge.stands()), mac::high);
         // (What it has along the bar, and across it.)
         let sized = |along: f32, across: f32| {
             let (w, h) = edge.pair((along, across));
@@ -536,7 +540,7 @@ impl Bar {
         let (w, h) = face.measure("00:00")?;
         let time = Surface::new(painter, w as u32 + 2, h as u32)?;
         let light = || -> Result<Surface> {
-            let light = sized(px(SLOT - 4.0), px(high - 8.0))?;
+            let light = sized(px(if chosen.strip.is_some() { mac::SLOT } else { SLOT } - 4.0), px(high - 8.0))?;
             light.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: light.size().0 as f32, h: light.size().1 as f32, r: px(16.0) }, Color { A: 30, ..WHITE }))?;
             light.visual().SetOpacity(0.0)?;
             Ok(light)
@@ -546,11 +550,11 @@ impl Bar {
 
         let nowhere = Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 };
         // On one bar only the ground is glass: these are boxes on it.
-        let glass = |screen: &Screen, at| if is_flat || is_base { Glass::bare(engine, screen, at) } else { Glass::new(engine, screen, at, TINT) };
+        let glass = |screen: &Screen, at| if is_flat || is_base { Glass::bare(engine, screen, at) } else { Glass::new(engine, screen, at, if chosen.strip.is_some() { mac::CLEAR } else { TINT }) };
         let none = || glass(&screen, nowhere);
         let (pill, apps, status, clock) = (none()?, none()?, none()?, none()?);
         let flat = skin.map(|skin| flat::Flat::new(engine, painter, &screen, skin)).transpose()?;
-        let base = if is_base { Some(base::Base::new(engine, painter, &screen)?) } else { None };
+        let base = if is_base { Some(base::Base::new(engine, painter, &screen, chosen.strip.is_none())?) } else { None };
         let lift = if is_flat || is_base { lift - MARGIN } else { lift };
         let shown = || widget::Shown::new(painter, scale, none()?);
         let widgets = [shown()?, shown()?, shown()?, shown()?, shown()?, shown()?];
@@ -560,7 +564,7 @@ impl Bar {
         let tray = match &flat {
             // (At a side it has two of them beside each other.)
             Some(f) => drawer::Tray::new(painter, (&f.arrow, f.skin.arrow.0), (f.skin.sizes.cell, high), if edge.stands() { 2 } else { 1 }, scale, edge)?,
-            None => drawer::Tray::new(painter, (&glyph.tinted(Color { A: 200, ..WHITE }), drawer::ARROW), (CELL, high), 1, scale, edge)?,
+            None => drawer::Tray::new(painter, (&glyph.tinted(Color { A: 200, ..WHITE }), drawer::ARROW), (if chosen.strip.is_some() { mac::CELL } else { CELL }, high), 1, scale, edge)?,
         };
         let slide = if is_flat { None } else { Some(Rc::new(Slide::new(painter, &screen)?)) };
         let (home, dates, quick) = (home::Pieces::new(painter, scale)?, home::Pieces::new(painter, scale)?, quick::Pieces::new(painter, scale, is_flat)?);
@@ -568,7 +572,8 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mut bar = Bar { chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, seat: px(PAD), signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, hooks: Default::default(), gone: Vec::new(), guest: None };
+        let mac = chosen.strip.map(|strip| mac::Mac::new(painter, strip, scale)).transpose()?;
+        let mut bar = Bar { mac, chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, seat: px(PAD), signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, hooks: Default::default(), gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -604,8 +609,8 @@ impl Bar {
         }
         // (And a flat bar's lights are plates.)
         if !is_flat {
-            let start = edge.pair((px(PAD), 0.0));
-            let light = edge.pair((px(PAD + 2.0), px(4.0)));
+            let start = edge.pair((px(bar.pad()), 0.0));
+            let light = edge.pair((px(bar.pad() + 2.0), px(4.0)));
             bar.light.place(light.0, light.1)?;
             bar.apps.hold(bar.light.visual())?;
             bar.apps.hold(bar.held.visual())?;
@@ -616,6 +621,7 @@ impl Bar {
             }
             // (As the options the bar has until it is told the user's: `set` goes from there.)
             bar.paint_flag()?;
+            bar.mark_menu()?;
             bar.flags[0].visual().SetOpacity(if bar.start_in_pill() { 0.0 } else { 1.0 })?;
         }
         // (It stays on the row while its pill grows into its panel. A flat bar's goes where `tell_flat` says.)
@@ -726,7 +732,7 @@ impl Bar {
         let gaps = widths.iter().filter(|w| **w > 0.0).count() as f32 - 1.0;
         let (total, air) = (widths.iter().sum::<f32>() + gaps * gap, self.air());
         let most = (total + 2.0 * air - width).max(0.0).ceil();
-        let mut row = widths.map(|w| Shape { x: 0.0, y: foot - h, w, h, r: self.corner(h / 2.0) });
+        let mut row = widths.map(|w| Shape { x: 0.0, y: foot - h, w, h, r: self.round_part(h) });
         let order = self.order();
         let in_order = order.map(|part| widths[part as usize]);
         let mut places = lumbak_core::order::places(in_order, self.cuts(), width, gap, air);
@@ -740,7 +746,7 @@ impl Bar {
         for (at, (w, tall)) in row.iter_mut().zip(sizes) {
             *at = match w {
                 0.0 => Shape { y: height + self.px(8.0), w: h, ..*at },
-                _ => Shape { y: foot - tall, h: tall, r: self.corner(if tall > h { self.px(28.0) } else { h / 2.0 }), ..*at },
+                _ => Shape { y: foot - tall, h: tall, r: if tall > h { self.corner(self.px(28.0)) } else { self.round_part(h) }, ..*at },
             };
         }
         if self.joined() {
@@ -752,7 +758,7 @@ impl Bar {
     /// How big each part is, shut or open, along the bar and off its edge. (Of no width: it isn't in the row.)
     fn part_sizes(&self) -> [(f32, f32); Part::ALL.len()] {
         let h = self.px(self.high());
-        let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(self.last());
+        let apps_w = self.apps_long(self.step());
         // (A tray icon and a glyph have some air of their own in their cells.)
         let status_w = self.status_long();
         // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`. On one bar it
@@ -778,7 +784,11 @@ impl Bar {
     /// From the ends of the screen to the first pill and the last.
     // (One bar goes to the very ends of its edge, and so do the parts there: the corners of the screen are theirs.)
     fn air(&self) -> f32 {
-        if self.base.is_some() { 0.0 } else { self.px(GAP) }
+        match self.mac_strip() {
+            Some(_) => self.px(mac::AIR),
+            None if self.base.is_some() => 0.0,
+            None => self.px(GAP),
+        }
     }
 
     /// So many px towards what a panel stands on: its foot, or its top in one that hangs.
@@ -836,7 +846,7 @@ impl Bar {
     /// The options are these now: at the bar's start and after every change in the settings. Each part
     /// that follows one does here what the change asks of it.
     pub fn set(&mut self, chosen: &lumbak_core::settings::Settings) -> Result<()> {
-        let own = self.own_options(chosen);
+        let own = self.own_options(chosen).or_else(|| self.mac_strip().map(|strip| lumbak_core::mac::dress(chosen, strip)));
         let chosen = own.as_ref().unwrap_or(chosen);
         let (first, tile) = (self.first(), !self.start_in_pill());
         let was = std::mem::replace(&mut self.chosen, chosen.clone());
@@ -1048,11 +1058,11 @@ impl Bar {
             from + long / 2.0
         };
         match on {
-            Hit::App(n) => apps + self.tile_at(n) + self.px(SLOT) / 2.0,
+            Hit::App(n) => apps + self.tile_at(n) + self.px(self.slot()) / 2.0,
             Hit::Inside(n) => half(self.folder_cell(n).unwrap_or(row[2])),
             Hit::Start => half(self.start_tile()),
             Hit::Tray(n) => half(self.tray_cell(n)),
-            Hit::Arrow => tray + self.px(CELL) / 2.0,
+            Hit::Arrow => tray + self.px(self.cell()) / 2.0,
             Hit::System => tray + self.signs_width() - self.system_width() / 2.0,
             Hit::Clock => half(clock),
             Hit::Notes => {
@@ -1256,7 +1266,7 @@ impl Bar {
         if self.flat() {
             return self.low(at, flat::UP_LITTLE);
         }
-        let (w, h) = (self.px(SLOT), self.px(24.0));
+        let (w, h) = (self.px(self.slot()), self.px(24.0));
         if self.floats() {
             let over = self.peek_over(on);
             return Shape { x: self.middle(on) - w / 2.0, y: over.y - self.above() - h, w, h, r: self.corner(h / 2.0) };
@@ -1492,7 +1502,7 @@ impl Bar {
         let marks = |b: &Button| {
             let windows: Vec<isize> = b.windows.iter().map(|w| w.hwnd).collect();
             // (A flat look has its own way for several windows, a folder's too; ours has one mark under a folder.)
-            let each = self.flat() || self.chosen.window_marks && !folding::is(&b.app);
+            let each = self.flat() || self.chosen.window_marks && !folding::is(&b.app) && !self.is_dock();
             let marks = lumbak_core::wins::marks(&windows, front, each);
             Marks { asks: asking.iter().any(|w| windows.contains(w)), window: if self.titled() && windows.len() == 1 { windows[0] } else { 0 }, ..marks }
         };
@@ -1729,6 +1739,9 @@ impl Bar {
             return Some(self.hit_tray((along - self.run(status).0, 0.0)).unwrap_or(Hit::System));
         }
         // (The pill's end is the tile's too; where there is no tile, that app's.)
+        if self.is_menu() {
+            return within(apps).then_some(Hit::Pill);
+        }
         let i = ((along - self.run(apps).0 - self.px(self.first())) / self.step()).floor();
         let on_tile = if self.start_end() == StartSide::End { i >= self.shown.len() as f32 } else { i < 0.0 };
         if within(apps) && on_tile && !self.start_in_pill() {

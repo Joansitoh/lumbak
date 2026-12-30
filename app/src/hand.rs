@@ -64,7 +64,13 @@ impl Room<'_> {
     /// The button came up on bar `i`. False if nothing was being dragged.
     fn drop(&mut self, i: usize) -> Result<bool> {
         let held = self.bars[i].held_part();
-        let dropped = self.bars[i].let_go()?;
+        let dropped = match self.bars[i].let_go()? {
+            Some(Dropped::Part(order, cuts)) => {
+                let (order, cuts) = lumbak_core::mac::dropped(self.chosen, order, cuts);
+                Some(Dropped::Part(order, cuts))
+            }
+            other => other,
+        };
         self.bars[i].zones(self.painter)?;
         match dropped {
             None => return Ok(false),

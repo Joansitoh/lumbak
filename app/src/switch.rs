@@ -1080,11 +1080,11 @@ impl Switcher {
 }
 
 impl Open {
-    /// It comes up, on the pointer's monitor (or the first bar's, if there is no bar on that one).
+    /// It comes up, on the pointer's monitor (or the first bar's, if there is no bar on that one). (Of the two of macOS' look, by the Dock.)
     fn show(&mut self, room: &mut Room, timing: Option<Instant>) -> Result<()> {
         let mut p = POINT::default();
         _ = unsafe { GetCursorPos(&mut p) };
-        let Some((n, docked)) = comes_up(self.docked, p, room.bars.iter().map(|b| (b.screen.rect, b.out()))) else { return Ok(()) };
+        let Some((n, docked)) = comes_up(self.docked, p, room.bars.iter().map(|b| (if b.is_menu() { RECT::default() } else { b.screen.rect }, b.out()))) else { return Ok(()) };
         let on = room.bars[n].screen.input();
         self.docked = docked;
         let Some(mut kit) = room.on(on) else { return Ok(()) };

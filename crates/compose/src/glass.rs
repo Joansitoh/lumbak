@@ -332,6 +332,12 @@ impl Glass {
         self
     }
 
+    /// With no line of light around it.
+    pub fn unlined(self) -> Result<Self> {
+        self.rim.Shapes()?.Clear()?;
+        Ok(self)
+    }
+
     /// It is against its edge of the screen, hooked to it, from now on: flat there, with no line, and round on the other side. (What it looks as
     /// goes on past the edge by as much as its corners are round; what it holds goes by its own box, as ever. And it never goes past its place
     /// and back: something would show between it and the edge.) Said before its [`look`](Self::look).

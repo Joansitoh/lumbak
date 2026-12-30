@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn in_every_menu_the_files_come_after_the_apps_and_enter_opens_them() -> Result<()> {
-        for look in [Look::Islands, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+        for look in [Look::Islands, Look::Macos, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             let mut start = start();
             let mut seen = open(look, &mut start)?;
             typed(&mut seen, &mut start, "in")?;
@@ -268,7 +268,7 @@ mod tests {
         use crate::Act;
         use lumbak_core::offers::Do;
         use lumbak_core::state::State;
-        for look in [Look::Islands, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+        for look in [Look::Islands, Look::Macos, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             let mut start = start();
             let mut seen = open(look, &mut start)?;
             typed(&mut seen, &mut start, "in")?;

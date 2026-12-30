@@ -19,7 +19,10 @@ impl Bar {
     /// Where the marks of the app in place `i` go, in its pill: in a row, under the middle of its icon. (At a side, in a
     /// column between that and the edge of the screen.)
     pub(super) fn mark_places(&self, i: usize, marks: Marks) -> Vec<Shape> {
-        let (slot, tall, air) = (self.px(SLOT), self.px(TALL), self.px(AIR));
+        if let Some(dots) = self.dots(i, marks) {
+            return dots;
+        }
+        let (slot, tall, air) = (self.px(self.slot()), self.px(TALL), self.px(AIR));
         let widths: Vec<f32> = (0..marks.count).map(|n| self.px(if marks.front == Some(n) { LINE } else { DOT })).collect();
         let all = widths.iter().sum::<f32>() + air * (marks.count as f32 - 1.0);
         let mut x = self.tile_at(i) + ((slot - all) / 2.0).round();

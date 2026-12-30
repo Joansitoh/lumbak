@@ -472,7 +472,7 @@ mod tests {
 
     #[test]
     fn the_flat_looks_have_a_skin_and_no_other() {
-        for look in [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+        for look in [Look::Islands, Look::Base, Look::Macos, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             assert_eq!(Skin::of(look).map(|s| s.look), Some(look).filter(|l| l.flat()));
         }
     }

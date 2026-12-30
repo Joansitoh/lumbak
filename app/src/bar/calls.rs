@@ -104,6 +104,9 @@ impl Bar {
         if self.is_tab() {
             return Ok(());
         }
+        if self.is_menu() {
+            return self.name_front(apps, front);
+        }
         self.show_apps(painter, icons, apps, front)?;
         self.wear(painter, apps.iter().map(heard).collect())?;
         self.entitle(painter, apps)?;
@@ -130,7 +133,7 @@ impl Bar {
     /// another.)
     pub(super) fn icon_at(&self, app: &str) -> (f32, f32) {
         let (icon, (tw, th)) = (self.px(self.icon()), self.pair((self.px(self.tile_wide()), self.px(self.high()))));
-        let up = if self.flat() { 0.0 } else if folding::is(app) { self.px(2.0) } else { self.px(1.0) };
+        let up = if self.flat() || self.is_dock() { 0.0 } else if folding::is(app) { self.px(2.0) } else { self.px(1.0) };
         let at = ((tw - icon) / 2.0, (th - icon) / 2.0);
         let at = if self.titled() { (at.0.floor(), at.1.floor()) } else { at };
         if self.stands() { (at.0 + self.screen.edge.towards(-up).0, at.1) } else { (at.0, at.1 - up) }
@@ -271,7 +274,7 @@ impl Bar {
         match self.skin().map(|s| s.under) {
             None => {
                 let (long, tall) = (self.px(LONG), self.px(TALL));
-                self.stood(Shape { x: ((self.px(SLOT) - long) / 2.0).round(), y: high - self.px(7.0), w: long, h: tall, r: tall / 2.0 })
+                self.stood(Shape { x: ((self.px(self.slot()) - long) / 2.0).round(), y: high - self.px(7.0), w: long, h: tall, r: tall / 2.0 })
             }
             Some(Lies::Line) => self.stood(Shape { x: 0.0, y: 0.0, w: self.px(self.button()), h: high - if windows > 0 { self.px(places::TALL) } else { 0.0 }, r: 0.0 }),
             Some(Lies::Sheets) => within(places::sheets(windows, scale)[0], edge, 0.0),

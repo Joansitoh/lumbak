@@ -100,7 +100,7 @@ impl Notes {
 impl Bar {
     /// Where the notifications are. (Windows' own bars have panels of their own for them.)
     pub(in crate::bar) fn news_in(&self) -> News {
-        if self.flat() { News::Pill } else { self.chosen.notifications }
+        if self.flat() || self.is_dock() { News::Pill } else { self.chosen.notifications }
     }
 
     /// The panel they are in.

@@ -86,7 +86,7 @@ fn own(chosen: &Settings, hook: Hook) -> Settings {
     let widgets = chosen.widgets.iter().copied().filter(|w| w.part() == hook.part).collect();
     // (The clock's panel is of its own: the main pill, which else has the month, may be anywhere.)
     let (clock_in_status, calendar_on_clock) = (chosen.clock_in_status && hook.part == Part::Status && !chosen.look.flat(), chosen.calendar_on_clock || hook.part == Part::Clock);
-    Settings { look: Style::Islands, corners: corners(chosen), position: hook.edge, hide_automatically: false, widgets, hooks: Vec::new(), order: Part::FIRST, order_cuts: None, clock_in_status, calendar_on_clock, ..chosen.clone() }
+    Settings { look: Style::Islands, corners: corners(chosen), position: hook.edge, hide_automatically: false, widgets, hooks: Vec::new(), order: Part::FIRST, order_cuts: None, clock_in_status, calendar_on_clock, strip: None, ..chosen.clone() }
 }
 
 impl Bar {
@@ -139,6 +139,9 @@ impl Bar {
 
     /// It has that part, for what the bars are told: it is a whole one, or that is the part it is. (With the clock in the status pill, both.)
     pub fn holds_part(&self, part: Part) -> bool {
+        if self.is_dock() {
+            return part == Part::Apps;
+        }
         self.tab().is_none_or(|tab| tab.part == part || tab.part == Part::Status && part == Part::Clock && self.joined())
     }
 
@@ -201,7 +204,7 @@ impl Bar {
 
     /// It has no place in the row now.
     pub(super) fn is_gone(&self, part: Part) -> bool {
-        self.hooked(part) || self.is_free(part)
+        self.hooked(part) || self.is_free(part) || self.elsewhere(part)
     }
 
     pub(super) fn is_off(&self, part: usize) -> bool {

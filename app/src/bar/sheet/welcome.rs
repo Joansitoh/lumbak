@@ -255,13 +255,15 @@ impl Plan<'_> {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
         let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
-        let (flat, islands) = (look.flat(), look == Look::Islands);
+        let (flat, islands, mac) = (look.flat(), look == Look::Islands, look == Look::Macos);
         let (lit, light, line) = (accent::now(), Color { A: 215, ..WHITE }, Color { A: 110, ..WHITE });
         // (`picture` has its pills in the middle and its other bars from side to side.)
         let (pills, over, r) = (((at.w - px(134.0)) / 2.0).round(), at.h - px(if islands { 20.0 } else { 18.0 }), px(if flat { 1.0 } else { 6.0 }));
         match n {
             0 => {
                 let (w, h) = (px(58.0), px(42.0));
+                // (Under the menu bar.)
+                let over = if mac { px(10.0) + h } else { over };
                 let x = if flat { at.w - w - px(4.0) } else if islands { pills } else { px(5.0) };
                 block(x, over - h, w, h, r, DARK);
                 block(x + px(7.0), over - h + px(8.0), px(12.0), px(12.0), px(3.0), lit);
@@ -273,6 +275,8 @@ impl Plan<'_> {
                 if islands {
                     block(x, at.h - px(16.0), px(26.0), px(11.0), px(5.5), lit);
                     block(x + px(6.0), at.h - px(12.0), px(14.0), px(3.0), px(1.5), light);
+                } else if mac {
+                    block(px(5.0), px(2.0), px(20.0), px(3.0), px(1.5), lit);
                 } else {
                     block(if flat { at.w - px(22.0) } else { px(8.0) }, at.h - px(8.0), px(16.0), px(3.0), px(1.5), lit);
                 }
@@ -295,6 +299,11 @@ impl Plan<'_> {
                 // An app, up from its row.
                 block(px(46.0), over - px(14.0), px(11.0), px(11.0), px(1.0), lit);
                 block(px(50.0), over - px(1.0), px(3.0), px(3.0), px(1.5), line);
+            }
+            _ if mac => {
+                // A widget, down from the menu bar.
+                block(at.w - px(40.0), px(12.0), px(26.0), px(14.0), px(7.0), lit);
+                block(at.w - px(34.0), px(17.5), px(14.0), px(3.0), px(1.5), light);
             }
             _ => {
                 // A pill, up from its place.
@@ -391,17 +400,37 @@ fn miniature(step: Step, chosen: &Settings, scale: f32, w: f32) -> Vec<(Shape, C
         _ => Color { A: 244, ..accent::colour(mix([64, 71, 94], [r, g, b], f32::from(cover) / 255.0)) },
     };
     let mut shapes = Vec::new();
-    let mut place = |x: f32, wide: f32, high: f32, radius: f32, tint| {
+    let mut set = |x: f32, down: f32, wide: f32, high: f32, radius: f32, tint| {
         let px = |v: f32| (v * scale).round();
-        shapes.push((Shape { x: px(left + x), y: px(y + (h - high) / 2.0), w: px(left + x + wide) - px(left + x), h: px(high), r: px(radius) }, tint));
+        shapes.push((Shape { x: px(left + x), y: px(y + down + (h - high) / 2.0), w: px(left + x + wide) - px(left + x), h: px(high), r: px(radius) }, tint));
     };
+    let light = Color { A: 202, ..WHITE };
+    // (macOS': a menu bar and a Dock. Of the four parts two are not to be seen, behind the Dock.)
+    if chosen.look == Look::Macos {
+        let (bar, dock, down) = (6.0 - 0.5 * h, 24.0 * 5.0 + 10.0, 18.0); // (the character stands on the first)
+        let from = (width - dock) / 2.0;
+        set(0.0, bar, width, 12.0, 3.0, ground);
+        set(from, down, dock, 26.0, 8.0, ground);
+        for _ in 0..2 {
+            set(width / 2.0, down, 1.0, 1.0, 0.0, Color { A: 0, ..WHITE });
+        }
+        set(8.0, bar, 40.0, 4.0, 2.0, accent::now());
+        for n in 0..5 {
+            set(from + 9.0 + 24.0 * n as f32, down, 16.0, 16.0, 4.5, if n == 1 { accent::now() } else { light });
+        }
+        for n in 0..3 {
+            set(width - 84.0 + 12.0 * n as f32, bar, 4.0, 4.0, 2.0, light);
+        }
+        set(width - 42.0, bar, 32.0, 4.0, 2.0, light);
+        return shapes;
+    }
+    let mut place = |x: f32, wide: f32, high: f32, radius: f32, tint| set(x, 0.0, wide, high, radius, tint);
     let mut x = 0.0;
     for fraction in [0.23, 0.42, 0.18, 0.17] {
         let wide = (width - 3.0 * gap) * fraction;
         place(x, wide, h, if split { h / 2.0 } else { 0.0 }, ground);
         x += wide + gap;
     }
-    let light = Color { A: 202, ..WHITE };
     place(14.0, if flat { 12.0 } else { 0.23 * width - 32.0 }, if flat { 12.0 } else { 5.0 }, if flat { 1.0 } else { 2.5 }, accent::now());
     let start = if flat { 48.0 } else { width * 0.44 - 53.0 };
     for n in 0..5 {
@@ -558,7 +587,7 @@ impl Body {
         let mut areas = vec![stripe(px(title - 21.0), px(42.0)), stripe(px(title + 16.0), px(34.0))];
         match step {
             Step::Look => {
-                for row in [&plan.spots[..2], &plan.spots[2..]] {
+                for row in [&plan.spots[..3], &plan.spots[3..]] {
                     areas.push(stripe(row[0].0.y - px(25.0), px(25.0)));
                     areas.extend(row.iter().map(|(at, _)| *at));
                 }
@@ -1102,7 +1131,7 @@ mod tests {
     use super::*;
     use lumbak_compose::shot_of;
 
-    const LOOKS: [Look; 6] = [Look::Islands, Look::Base, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista];
+    const LOOKS: [Look; 7] = [Look::Islands, Look::Base, Look::Macos, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista];
 
     #[test]
     fn the_keys_go_through_the_steps_and_escape_leaves() {
@@ -1255,7 +1284,7 @@ mod tests {
         Ok(())
     }
 
-    /// What there is to choose is the settings': the five looks, the accents but the one picked by hand, the glass only where
+    /// What there is to choose is the settings': the looks, the accents but the one picked by hand, the glass only where
     /// the look has it, and starting with Windows. Each a click that changes that and no more.
     #[test]
     fn a_step_offers_what_it_is_about() -> Result<()> {
@@ -1365,7 +1394,7 @@ mod tests {
         // Back it is the step there was, and the character with it.
         assert!(matches!(tour.hear(&Event::Key(h, 0x25), &painter, &chosen)?, Said::Nothing));
         assert_eq!((tour.step, tour.puppet.is_some(), tour.places.len()), (Step::Know, true, 3));
-        for look in [Look::Base, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+        for look in [Look::Base, Look::Macos, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
             chosen.look = look;
             tour.tell(&painter, &chosen)?;
             keep(&tour, &format!("welcome-know-{look:?}"), 500)?;

@@ -1026,7 +1026,7 @@ mod tests {
     use super::*;
     use lumbak_core::settings::{Look, Settings};
 
-    const LOOKS: [Look; 7] = [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista];
+    const LOOKS: [Look; 8] = [Look::Islands, Look::Base, Look::Macos, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista];
     const EDGES: [Edge; 4] = [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right];
 
     fn icons(range: std::ops::Range<usize>, scale: f32) -> Vec<Sign> {

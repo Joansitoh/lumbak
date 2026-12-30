@@ -297,15 +297,15 @@ impl Bar {
     /// dragged if the pointer goes far enough with the button down. Until then nothing is seen of it: it may be a click.
     pub fn grasp(&mut self, x: f32, y: f32) {
         let (row, from) = (self.shapes(), self.along_at(x, y));
-        let part = self.part_at(x, y).filter(|part| self.can_take(*part));
+        let part = self.part_at(x, y).filter(|part| self.can_take(*part) && self.loose_part(*part));
         // (An app is as wide as its light. Between two of them it is the pill that is taken.)
-        let on_app = |n| part.is_none() || (from - self.middle(Hit::App(n))).abs() <= self.px(SLOT - 4.0) / 2.0;
+        let on_app = |n| part.is_none() || (from - self.middle(Hit::App(n))).abs() <= self.px(self.slot() - 4.0) / 2.0;
         let (held, left) = match (self.hit(x, y), part) {
             // (Where each window has a button only the small icons are the user's to put in order.)
             (Some(Hit::App(n)), _) if self.titled() && self.shown[n].1.count > 0 => return self.hand = None,
             (Some(Hit::App(n)), _) if on_app(n) => (Held::App(self.shown[n].0.clone()), self.run(row[Part::Apps as usize]).0 + self.tile_at(n)),
             // (At its own ends too, beside the apps, it is the pill that is taken.)
-            (Some(Hit::Start), Some(_)) if (from - self.middle(Hit::Start)).abs() <= self.px(SLOT - 4.0) / 2.0 => (Held::Start(self.start_end()), self.run(self.start_tile()).0),
+            (Some(Hit::Start), Some(_)) if (from - self.middle(Hit::Start)).abs() <= self.px(self.slot() - 4.0) / 2.0 => (Held::Start(self.start_end()), self.run(self.start_tile()).0),
             (Some(Hit::Tray(_) | Hit::Peek(_)), _) | (_, None) => return self.hand = None,
             (_, Some(part)) => (Held::Part { part, order: self.order(), cuts: self.cuts() }, self.run(row[part as usize]).0),
         };
@@ -386,7 +386,7 @@ impl Bar {
                 self.apps.hold(visual)?; // over the apps
             }
         }
-        let ((from, long), had, pad, slot) = (self.run(self.shapes()[Part::Apps as usize]), self.first(), self.px(PAD), self.px(SLOT));
+        let ((from, long), had, pad, slot) = (self.run(self.shapes()[Part::Apps as usize]), self.first(), self.px(self.pad()), self.px(self.slot()));
         let x = (left - from).clamp(pad, (long - pad - slot).max(pad));
         let (to_x, to_y) = self.pair((x, 0.0));
         self.flags.iter().try_for_each(|flag| flag.put(to_x, to_y))?;

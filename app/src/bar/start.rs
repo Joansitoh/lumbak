@@ -865,7 +865,7 @@ impl Bar {
     pub(super) fn start_tile(&self) -> Shape {
         let apps = self.shapes()[2];
         let from = self.run(apps).0;
-        self.with_run(apps, if self.flat() { (from, self.span(Hit::Start).map_or(0.0, |s| s.w)) } else { (from + self.start_from(), self.px(SLOT)) })
+        self.with_run(apps, if self.flat() { (from, self.span(Hit::Start).map_or(0.0, |s| s.w)) } else { (from + self.start_from(), self.px(self.slot())) })
     }
 
     /// Whether the Start menu is part of the pill's panel.
@@ -898,12 +898,12 @@ impl Bar {
     }
 
     fn beyond(&self, side: StartSide) -> f32 {
-        super::PAD + if self.start_end() == side && !self.start_in_pill() { SLOT } else { 0.0 }
+        self.pad() + if self.start_end() == side && !self.start_in_pill() && !self.is_menu() { self.slot() } else { 0.0 }
     }
 
     /// From the side of the apps' pill to the tile.
     pub(super) fn start_from(&self) -> f32 {
-        self.px(super::PAD) + if self.start_end() == StartSide::End { self.step() * self.shown.len() as f32 } else { 0.0 }
+        self.px(self.pad()) + if self.start_end() == StartSide::End { self.step() * self.shown.len() as f32 } else { 0.0 }
     }
 
     /// The tile goes to its place, if that is another: it moves to the other end, or with the last of the apps before it. What is lit
@@ -960,8 +960,11 @@ impl Bar {
 
     /// The tile's mark, on the surface that shows.
     pub(super) fn paint_flag(&self) -> Result<()> {
+        if self.is_menu() {
+            return Ok(()); // (Start is on the Dock)
+        }
         let (flag, side) = (&self.flags[0], self.px(GLYPH));
-        let (w, h) = self.pair((self.px(SLOT), self.px(self.high())));
+        let (w, h) = self.pair((self.px(self.slot()), self.px(self.high())));
         flag.resize(w as u32, h as u32)?;
         let ink = self.chosen.start_tint.colour(accent::rgb()).map_or(WHITE, |[r, g, b]| Color { A: 255, R: r, G: g, B: b });
         if let Some(own) = self.start_own.as_ref().filter(|_| self.chosen.start_icon == StartIcon::Own) {
@@ -973,6 +976,9 @@ impl Bar {
             let bgra = buttons::inked(&Picture { w: own.w, h: own.h, bgra: own.bgra.clone() }, [ink.R, ink.G, ink.B, 255]);
             return flag.paint(|dc| picture(dc, &bgra, (own.w, own.h), at, size));
         }
+        if self.is_dock() {
+            return flag.paint(|dc| self.dock_flag(dc, (w, h), self.chosen.start_icon, ink));
+        }
         let (x, y) = (((w - side) / 2.0).round(), ((h - side) / 2.0).round());
         flag.paint(|dc| mark(self.chosen.start_icon, x, y, side, self.screen.scale).into_iter().try_for_each(|(at, tint)| fill(dc, at, if tint == WHITE { ink } else { tint })))
     }
@@ -983,7 +989,7 @@ impl Bar {
         if self.chosen.start_icon != StartIcon::Own || self.chosen.start_image.is_empty() || self.flat() {
             return Ok(());
         }
-        let (of, px) = (format!("{}{}", own_icons::PICTURE, self.chosen.start_image), self.px(ICON) as u32);
+        let (of, px) = (format!("{}{}", own_icons::PICTURE, self.chosen.start_image), self.px(self.icon()) as u32);
         let got = icons.get(&of, px).map(|i| Icon { w: i.w, h: i.h, bgra: i.bgra.clone() });
         if (got.is_none() && icons.waits(&of, px, false)) || own_icons::same(got.as_ref(), self.start_own.as_ref()) {
             return Ok(());
@@ -994,7 +1000,7 @@ impl Bar {
 
     /// The tile has another mark: one comes through the other. (`shown`: there is a tile; else nobody sees it.)
     pub(super) fn start_sign(&mut self, shown: bool) -> Result<()> {
-        if self.flat() {
+        if self.flat() || self.is_menu() {
             return Ok(());
         }
         if !shown {

@@ -1909,6 +1909,12 @@ time, off the loop); one that opens moves what is under it as a pin that goes do
 Its menus are `menu.rs`'s: the same items, places, clicks and keys. `menu7.rs` has the layout, the painting and the two glasses (a jump list and a
 plain one, `skin::JUMP` and `skin::SHEET`), with the words over the light. As the two are of different glass, one that replaces another is new.
 
+**macOS' look** (`look = "macos"`, with the measures and the workings of [MACOS.md](MACOS.md)).
+It is two `Bar`s on each monitor, each by options of its own that `lumbak_core::mac::dress` makes of the user's: the Dock is an island with only the apps, the
+menu bar the look Base at the top with the rest. `Settings::strip` marks those options and is never written; `Bar::set` dresses whatever it is given. `build` makes the
+menu bars first, then the Docks, and what is hooked comes after: so `bars[0]`, the one that tells of what is new and the first bar on a monitor are the ones with the
+panels, and what wants the apps asks for `bar::with_apps`. What is only of this look is in `app/src/bar/mac.rs`, and the rest asks `Bar::is_dock` or `Bar::is_menu`.
+
 **Windows Vista's look** (`look = "windowsvista"`, with the measures of [VISTA.md](VISTA.md)).
 It is Windows 7's with other numbers and coats: `Skin::VISTA`, `start7::VISTA` (a `Cut`), `calendar::VISTA`, `VISTA_FRAMES` (`Bar::glazed`); a bar's height is its
 skin's (`Measures::high`), no longer always 40. What only it has is a button with a title for each window (`Measures::titles`, `Bar::titled`).

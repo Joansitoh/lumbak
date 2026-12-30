@@ -7,6 +7,7 @@ use crate::edge::Edge;
 use crate::files::Search;
 use crate::hook::{self, Hook};
 use crate::icon_look::{IconLook, Rgb, Tint};
+use crate::mac::{self, Strip};
 use crate::mail::Mailbox;
 use crate::tint::Dye;
 use crate::order::Cuts;
@@ -33,6 +34,8 @@ pub enum Look {
     Islands,
     /// Ours: one bar against the edge.
     Base,
+    /// As today's macOS has it: a Dock at the bottom and a menu bar at the top, each a bar with some of the parts (`crate::mac`).
+    Macos,
 }
 
 impl Look {
@@ -620,6 +623,11 @@ pub struct Settings {
     /// How many of them are at each end of the bar, the rest being in its middle; none: as the look has them (`Settings::cuts`).
     pub order_cuts: Option<Cuts>,
     pub language: Language,
+    /// Of `Look::Macos`: the Dock's icons grow under the pointer; and how much more than they are, at the most, in hundredths.
+    pub dock_grows: bool,
+    pub dock_growth: u8,
+    /// Never written down: these are the options of that strip of the look (`crate::mac::dress`), and not everybody's.
+    pub strip: Option<Strip>,
 }
 
 impl Default for Settings {
@@ -738,6 +746,9 @@ impl Default for Settings {
             order: Part::FIRST,
             order_cuts: None,
             language: Language::default(),
+            dock_grows: true,
+            dock_growth: 50,
+            strip: None,
         }
     }
 }
@@ -762,7 +773,12 @@ impl Settings {
 
     /// Where that part is hooked, if it is off the bar. (Not on the edge that the bar itself is at now: there it is on the bar, until that changes.)
     pub fn hooked(&self, part: Part) -> Option<Hook> {
-        self.hooks.iter().copied().find(|hook| hook.part == part && hook.edge != self.edge()).map(|hook| Hook { place: hook::settled(hook.place, self.hook_sections), ..hook })
+        self.hooks.iter().copied().find(|hook| hook.part == part && hook.edge != self.row_edge()).map(|hook| Hook { place: hook::settled(hook.place, self.hook_sections), ..hook })
+    }
+
+    /// The edge that the widgets are at.
+    fn row_edge(&self) -> Edge {
+        if self.look == Look::Macos { Edge::Top } else { self.edge() }
     }
 
     /// It is hooked there from now on; or back on the bar.
@@ -771,9 +787,14 @@ impl Settings {
         self.hooks.extend(to);
     }
 
-    /// The edge the bar is at: `position`. (At a side, one of a flat look lies at the bottom, for now.)
+    /// The edge the bar is at: `position`. (Of the two of macOS', the Dock. At a side, one of a flat look lies at the bottom, for now.)
     pub fn edge(&self) -> Edge {
-        if self.look.flat() && self.position.stands() { Edge::Bottom } else { self.position }
+        match self.look {
+            look if look.flat() && self.position.stands() => Edge::Bottom,
+            // (The top is the menu bar's.)
+            Look::Macos if self.position == Edge::Top => Edge::Bottom,
+            _ => self.position,
+        }
     }
 
     /// What our glass is dyed with, the accent being `accent`. (Windows' looks have their own colours: nothing in them is.)
@@ -924,6 +945,7 @@ impl Settings {
                 Some("windowsvista") => Look::WindowsVista,
                 Some("islands") => Look::Islands,
                 Some("base") => Look::Base,
+                Some("macos") => Look::Macos,
                 _ => d.look,
             },
             position: match t.text("position") {
@@ -1118,6 +1140,9 @@ impl Settings {
             order,
             order_cuts,
             language: t.text("language").and_then(|code| Language::ALL.iter().find(|l| l.1 == code)).map_or(Language::Auto, |l| l.0),
+            dock_grows: t.flag("dock_grows").unwrap_or(d.dock_grows),
+            dock_growth: hundredths("dock_growth", d.dock_growth).max(mac::LEAST),
+            strip: None,
         }
     }
 
@@ -1133,6 +1158,7 @@ impl Settings {
                 Look::WindowsVista => "windowsvista",
                 Look::Islands => "islands",
                 Look::Base => "base",
+                Look::Macos => "macos",
             })),
             (
                 "position",
@@ -1288,6 +1314,8 @@ impl Settings {
             ("order_left", Value::Int(self.order_cuts.map_or(-1, |cuts| cuts.0 as i64))),
             ("order_right", Value::Int(self.order_cuts.map_or(-1, |cuts| cuts.1 as i64))),
             ("language", text(self.language.code())),
+            ("dock_grows", Value::Bool(self.dock_grows)),
+            ("dock_growth", Value::Real(self.dock_growth as f64 / 100.0)),
         ]
     }
 }
@@ -1551,8 +1579,11 @@ mod tests {
             order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Lumbi, Part::Status, Part::Load],
             order_cuts: Some((1, 3)),
             language: Language::En,
+            dock_grows: false,
+            dock_growth: 85,
+            strip: None,
         };
-        for look in [Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista, Look::Islands, Look::Base] {
+        for look in [Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista, Look::Islands, Look::Base, Look::Macos] {
             s.look = look;
             s.save(&dir).unwrap();
             assert_eq!(Settings::load(&dir), s);
@@ -1608,6 +1639,8 @@ mod tests {
         for look in [Look::Islands, Look::Base] {
             assert_eq!(Edge::ALL.map(|edge| at(look, edge)), Edge::ALL);
         }
+        // (The top is the menu bar's.)
+        assert_eq!(Edge::ALL.map(|edge| at(Look::Macos, edge)), [Edge::Bottom, Edge::Bottom, Edge::Left, Edge::Right]);
     }
 
     #[test]

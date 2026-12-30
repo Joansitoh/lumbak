@@ -109,6 +109,7 @@ A carousel, live pictures, icons or a list. Type to find a window; Delete or its
 ### The look you like
 
 Islands and Base are lumbak's own. Windows 10, 8.1, 7 and Vista come with their own Start menu, tray and panels.
+macOS is a Dock at the bottom and a menu bar at the top.
 Your color, your accent, your corners, and glass or **liquid glass**: its edges bend what is behind,
 split its colors and glow with them.
 

@@ -1636,6 +1636,16 @@ fn clock(seconds: bool, date: bool) -> (String, u32) {
     (text, if seconds { 1000 - passed % 1000 } else { 60_000 - passed } + 20)
 }
 
+/// What the bar's clock says, by those options. (A menu bar's begins with the day of the week, with or without its date.)
+fn bar_clock(chosen: &Settings) -> (String, u32) {
+    let (mut text, next) = clock(chosen.clock_seconds, chosen.clock_date);
+    if chosen.look == settings::Look::Macos {
+        let day = lang::date(&unsafe { GetLocalTime() }, w!("ddd"));
+        text = format!("{day}{}{text}", if chosen.clock_date { " " } else { "   " });
+    }
+    (text, next)
+}
+
 /// The bar's apps: the pins, open or not (one without windows isn't), and the other open ones, each
 /// keeping the place it had, or last. And the window in front.
 #[derive(Default)]
@@ -2098,17 +2108,22 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
         let main = s.rect.left == 0 && s.rect.top == 0;
         if NOT_MAIN.load(Relaxed) { !main } else { chosen.screens == settings::Screens::All || main }
     };
-    let screens: Vec<Screen> = Screen::all(engine, Some(input))?.into_iter().filter(wanted).collect();
-    apps.bars = screens.iter().map(|s| s.input().0 as isize).collect();
+    // (macOS' look has two on each: see `lumbak_core::mac`.)
+    let own = lumbak_core::mac::worn(chosen);
+    let mut screens: Vec<(Screen, &Settings)> = Vec::new();
+    for own in &own {
+        screens.extend(Screen::all(engine, Some(input))?.into_iter().filter(wanted).map(|screen| (screen, own)));
+    }
+    apps.bars = screens.iter().map(|(s, _)| s.input().0 as isize).collect();
     BAR.store(0, Relaxed);
     if std::mem::take(&mut apps.coming) {
         apps.refold(pins); // (the bar that something was over may go: it will be heard of again)
     }
     let places = wins::places();
-    for (i, mut screen) in screens.into_iter().enumerate() {
-        screen.edge = chosen.edge();
+    for (i, (mut screen, own)) in screens.into_iter().enumerate() {
+        screen.edge = own.edge();
         screen.id = places.iter().find(|p| (p.at.left, p.at.top) == (screen.rect.left, screen.rect.top)).map(|p| p.id.clone()).unwrap_or_default();
-        if let Some(n) = kept.iter().position(|b| b.screen.rect == screen.rect && b.screen.scale == screen.scale && b.suits(chosen)) {
+        if let Some(n) = kept.iter().position(|b| b.screen.rect == screen.rect && b.screen.scale == screen.scale && b.mac_strip() == own.strip && b.suits(chosen)) {
             let mut bar = kept.swap_remove(n);
             bar.screen.place();
             bar.screen.id = std::mem::take(&mut screen.id);
@@ -2118,7 +2133,7 @@ fn build(engine: &Engine, painter: &Painter, sound: &Sound, lift: f32, chosen: &
             bars.push(bar);
             continue;
         }
-        let mut bar = Bar::new(engine, painter, sound, screen, lift, chosen)?;
+        let mut bar = Bar::new(engine, painter, sound, screen, lift, own)?;
         bar.set(chosen)?;
         bar.born(chosen.hide_automatically);
         bar.look(look(chosen))?;
@@ -2385,7 +2400,7 @@ fn run() -> Result<()> {
     // done by now). The whole list on a worker thread if the start ever needs those too.
     apps.look(&pins, &chosen);
     mark("the apps there are");
-    let (time, next) = clock(chosen.clock_seconds, chosen.clock_date);
+    let (time, next) = bar_clock(&chosen);
     // What the pill chooses from, the sound as last heard (for the wheel), the notifications held
     // (none known before the first read) and the picture of what is playing.
     let mut mind = Mind::new();
@@ -2637,19 +2652,20 @@ fn run() -> Result<()> {
             fake_windows::monitors(bar.screen.input());
         }
         if start_play && !bars.is_empty() {
+            let i = bar::with_apps(&bars, |_| true);
             if !own_start(&chosen) {
                 eprintln!("Start is Windows' own: there is nothing of ours to play");
-            } else if start_asked(&mut bars, 0, &mut opened)? {
-                start_menu(&mut bars[0], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
+            } else if start_asked(&mut bars, i, &mut opened)? {
+                start_menu(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
                 // (Windows 10's has a play of its own, after what both have.)
-                let bar = bars[0].screen.input().0 as isize;
+                let bar = bars[i].screen.input().0 as isize;
                 let first = move || bar::start_pretend(HWND(bar as _), [|| post(WM_PLACES), || post(WM_START_RAISE)]);
                 if blocks_play {
-                    blocks::pretend(bars[0].screen.input(), bars[0].screen.scale, has("--wide"));
-                } else if !bars[0].flat() && fake!("--fake-start-options") {
+                    blocks::pretend(bars[i].screen.input(), bars[i].screen.scale, has("--wide"));
+                } else if !bars[i].flat() && fake!("--fake-start-options") {
                     pretend_start_options(chosen.start_menu);
-                } else if !bars[0].pretend_ten(first) {
-                    pretend_start(bars[0].screen.input(), bars[0].start_in_pill(), first);
+                } else if !bars[i].pretend_ten(first) {
+                    pretend_start(bars[i].screen.input(), bars[i].start_in_pill(), first);
                 }
             }
         }
@@ -2773,7 +2789,7 @@ fn run() -> Result<()> {
                     drop(kept);
                     return Err(windows::Win32::Foundation::E_FAIL.into());
                 }
-                bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &clock(chosen.clock_seconds, chosen.clock_date).0, &pill::face(&mind.state, Instant::now()), mind.cover.as_ref(), kept)?;
+                bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &bar_clock(&chosen).0, &pill::face(&mind.state, Instant::now()), mind.cover.as_ref(), kept)?;
                 ais.show(&chosen, &mut bars, &painter)?;
                 devices.came(0, &mut chosen, &mut bars, &painter)?;
                 post(WM_TALK);
@@ -2854,7 +2870,7 @@ fn run() -> Result<()> {
                 }
             } else if m.hwnd.is_invalid() && m.message == WM_TIMER && m.wParam.0 == minute {
                 // Once a minute, on the minute (or once a second, with the seconds): the only thing that runs by itself.
-                let (time, next) = clock(chosen.clock_seconds, chosen.clock_date);
+                let (time, next) = bar_clock(&chosen);
                 _ = KillTimer(None, minute);
                 minute = SetTimer(None, 0, next, None);
                 own::minute();
@@ -3068,8 +3084,9 @@ fn run() -> Result<()> {
                     (step.change)(&mut chosen);
                     give(&mut bars, &painter, &mut start, &chosen)?;
                     mind.speak(&painter, &mut bars, &mut icons)?;
-                    if step.turns && start_asked(&mut bars, 0, &mut opened)? {
-                        start_menu(&mut bars[0], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
+                    let i = bar::with_apps(&bars, |_| true);
+                    if step.turns && start_asked(&mut bars, i, &mut opened)? {
+                        start_menu(&mut bars[i], &engine, &painter, &mut start, &pins, &mut mind, &mut icons)?;
                     }
                     eprintln!("  the Windows key would be {}", if wants(&chosen).start { "ours" } else { "Windows'" });
                     if let Some(open) = &mut sheet {
@@ -3081,10 +3098,9 @@ fn run() -> Result<()> {
                 let mut at = POINT::default();
                 _ = GetCursorPos(&mut at);
                 let on = |r: RECT| at.x >= r.left && at.x < r.right && at.y >= r.top && at.y < r.bottom;
-                let i = bars.iter().position(Bar::starting).or_else(|| bars.iter().position(|b| on(b.screen.rect)));
+                let i = bars.iter().position(Bar::starting).unwrap_or_else(|| bar::with_apps(&bars, |b| on(b.screen.rect)));
                 dismiss(&mut bars, &mut opened)?;
                 if !bars.is_empty() {
-                    let i = i.unwrap_or(0);
                     let i = if bars[i].start_in_pill() { hooks::of(&bars, i, Part::Pill) } else { i };
                     // It opens where the name and the pictures of an app are.
                     ask(&mut wanted, &mut waiting, None, bars[i].screen.input(), None);
@@ -3895,7 +3911,7 @@ fn run() -> Result<()> {
                             if (was.quiet_banners, was.pill_notifications, was.look) != (chosen.quiet_banners, chosen.pill_notifications, chosen.look) {
                                 hush(&explorer, &data, &chosen, real && !fake, &mut hushed);
                             }
-                            let (time, next) = clock(chosen.clock_seconds, chosen.clock_date);
+                            let (time, next) = bar_clock(&chosen);
                             _ = KillTimer(None, minute);
                             minute = SetTimer(None, 0, next, None);
                             for bar in &mut bars {

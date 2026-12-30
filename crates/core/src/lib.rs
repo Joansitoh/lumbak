@@ -40,6 +40,7 @@ pub mod listing;
 pub mod load;
 pub mod lumbi;
 pub mod lyrics;
+pub mod mac;
 pub mod mail;
 pub mod melt;
 pub mod migrate;

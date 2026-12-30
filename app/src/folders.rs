@@ -66,7 +66,7 @@ pub fn toggle_there(room: &mut Tools, of: usize, n: usize, apps: &Apps, opened: 
     let mut at = POINT::default();
     _ = unsafe { GetCursorPos(&mut at) };
     let on = |r: RECT| at.x >= r.left && at.x < r.right && at.y >= r.top && at.y < r.bottom;
-    let i = room.bars.iter().position(|b| b.folded().is_some()).or_else(|| room.bars.iter().position(|b| on(b.screen.rect))).unwrap_or(0);
+    let i = room.bars.iter().position(|b| b.folded().is_some()).unwrap_or_else(|| crate::bar::with_apps(room.bars, |b| on(b.screen.rect)));
     let n = apps.on(of).get(n).and_then(|folder| apps.on(i).iter().position(|b| b.app == folder.app)).unwrap_or(n);
     if room.bars.is_empty() { Ok(()) } else { toggle(room, i, n, apps, opened) }
 }

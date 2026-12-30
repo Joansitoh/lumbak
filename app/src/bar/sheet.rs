@@ -147,10 +147,10 @@ fn entry(tab: usize) -> Entry {
     })
 }
 
-/// The looks offered, ours first and then Windows', each with its name.
-pub fn looks() -> [(settings::Look, &'static str); 6] {
+/// The looks offered, ours first, then macOS's and Windows', each with its name.
+pub fn looks() -> [(settings::Look, &'static str); 7] {
     use settings::Look::*;
-    [(Islands, crate::say("Islands", "Islas")), (Base, "Base"), (Windows10, "Windows 10"), (Windows81, "Windows 8.1"), (Windows7, "Windows 7"), (WindowsVista, "Windows Vista")]
+    [(Islands, crate::say("Islands", "Islas")), (Base, "Base"), (Macos, "macOS"), (Windows10, "Windows 10"), (Windows81, "Windows 8.1"), (Windows7, "Windows 7"), (WindowsVista, "Windows Vista")]
 }
 
 /// The edges of the screen, each with its name.
@@ -681,15 +681,18 @@ impl Plan<'_> {
         Ok(top + all.len().div_ceil(across) as f32 * (high + gap) - gap)
     }
 
-    /// The looks offered from `top` down, each with its picture: so many at most on a line, ours first and Windows' under them. Where they end.
+    /// The looks offered from `top` down, each with its picture: so many at most on a line, ours first and under them those that are as a system's. Where they end.
     fn looks(&mut self, x: f32, mut top: f32, inner: f32, most: usize, chosen: &Settings) -> Result<f32> {
         // What shows is the look in use: one that isn't offered can be in the file, but not on screen.
         let using = looks().into_iter().find(|(look, _)| *look == chosen.look).map_or(settings::Look::Islands, |l| l.0);
         let (gap, (pic, card)) = (self.px(12.0), (self.px(CARD.0), self.px(CARD.1)));
-        for (named, some) in [("lumbak", &looks()[..2]), ("Windows", &looks()[2..])] {
+        // (macOS' is beside ours: each heading is over its first.)
+        for (named, some) in [(&[("lumbak", 0), ("macOS", 2)][..], &looks()[..3]), (&[("Windows", 0)], &looks()[3..])] {
             let across = some.len().clamp(3, most);
             let w = ((inner - gap * (across - 1) as f32) / across as f32).floor();
-            self.word(Pen::Dim, named, x, top + self.px(8.0), f32::MAX)?;
+            for (name, first) in named {
+                self.word(Pen::Dim, name, x + *first as f32 * (w + gap), top + self.px(8.0), f32::MAX)?;
+            }
             top += self.px(24.0);
             for (n, (look, name)) in some.iter().enumerate() {
                 if n > 0 && n % across == 0 { top += card + gap; }
@@ -753,6 +756,26 @@ impl Plan<'_> {
                 block(0.0, at.h - h, at.w, h, px(4.0), DARK);
                 dots!(((at.w - span(6, px(5.0))) / 2.0).round(), at.h - h / 2.0, 6, px(5.0), px(2.5));
                 block(at.w - px(22.0), at.h - h / 2.0 - px(1.5), px(16.0), px(3.0), px(1.5), Color { A: 120, ..WHITE });
+            }
+            // The Dock with its icons and the dots under them, and the menu bar over it all.
+            Macos => {
+                let (bar, h) = (px(7.0), px(14.0));
+                block(0.0, 0.0, at.w, bar, px(3.0), Color { A: 90, R: 10, G: 12, B: 18 });
+                block(px(5.0), px(2.0), px(3.0), px(3.0), px(1.5), light);
+                for (x, w, a) in [(px(11.0), px(14.0), 215), (at.w - px(38.0), px(3.0), 170), (at.w - px(32.0), px(3.0), 170), (at.w - px(26.0), px(3.0), 170), (at.w - px(20.0), px(15.0), 170)] {
+                    block(x, bar / 2.0 - px(1.0), w, px(2.0), px(1.0), Color { A: a, ..WHITE });
+                }
+                let (icon, gap) = (px(8.0), px(3.0));
+                let wide = 6.0 * icon + 5.0 * gap + px(7.0);
+                let (x, y) = (((at.w - wide) / 2.0).round(), at.h - px(3.0) - h);
+                block(x, y, wide, h, px(4.5), Color { A: 120, R: 120, G: 128, B: 150 });
+                for n in 0..6 {
+                    let x = x + px(3.5) + n as f32 * (icon + gap);
+                    block(x, y + px(2.5), icon, icon, px(2.0), if n == 1 { accent::now() } else { light });
+                    if n % 2 == 1 {
+                        block(x + (icon - px(1.5)) / 2.0, y + h - px(2.5), px(1.5), px(1.5), px(0.75), light);
+                    }
+                }
             }
             // Flat and square: the button, and the apps from the left.
             Windows10 => {
@@ -822,6 +845,16 @@ impl Plan<'_> {
         };
         let (h, dot, gap) = (px(11.0), px(5.0), px(3.0));
         let (y, apps, r) = (deep - h - if flat || base { 0.0 } else { px(4.0) }, 3.0 * dot + 2.0 * gap, if flat { 0.0 } else { dot / 2.0 });
+        // (macOS': the Dock there, and the menu bar over the screen whatever the edge.)
+        if look == settings::Look::Macos {
+            let wide = apps + 2.0 * gap;
+            let x = ((long - wide) / 2.0).round();
+            block(x, y, wide, h, gap, DARK);
+            for n in 0..3 {
+                block(x + gap + n as f32 * (dot + gap), y + (h - dot) / 2.0, dot, dot, 0.3 * dot, if n == 1 { accent::now() } else { Color { A: 215, ..WHITE } });
+            }
+            return self.fills.push((Shape { w: at.w, h: px(6.0), r: gap, ..at }, DARK));
+        }
         let x = if flat {
             block(0.0, y, long, h, gap, Color { A: 255, R: 12, G: 12, B: 14 });
             px(6.0)
@@ -1047,7 +1080,9 @@ impl Plan<'_> {
             to
         };
         let ours = !chosen.look.flat() && chosen.start_menu != StartMenu::Windows;
-        let (tile, pill) = (ours && chosen.start_menu == StartMenu::Tile, ours && chosen.start_menu == StartMenu::Pill);
+        let mac = chosen.look == settings::Look::Macos;
+        let pill = ours && chosen.start_menu == StartMenu::Pill && !mac;
+        let tile = ours && !pill;
         // (The user's own is always asked for: so is another in its place.)
         let act = |icon| if icon == StartIcon::Own { Act::Icons(own_icons::Ask::Start) } else { Act::Become(with(&|s| s.start_icon = icon)) };
         let marks = StartIcon::ALL.map(|(icon, _)| (icon, act(icon), icon == chosen.start_icon));
@@ -1079,7 +1114,7 @@ impl Plan<'_> {
                 say("Where it opens", "Dónde se abre"),
                 say("In the middle it always opens in the same place.", "En el centro se abre siempre en el mismo sitio."),
                 Control::Words(&places),
-                ours,
+                ours && !mac,
             ),
             (
                 say("Open with the Windows key", "Abrir con la tecla Windows"),
@@ -1102,7 +1137,7 @@ impl Plan<'_> {
             say("Where the button is", "Dónde está el botón"),
             say("Beside your apps. You can also drag it.", "Junto a tus apps. También puedes arrastrarlo."),
             Control::Words(&sides),
-            !chosen.look.flat() && !pill,
+            !chosen.look.flat() && !pill && !mac,
         ));
         let end = self.rows(x, y, wide, &first)?;
         let end = self.rows(x, end + self.px(14.0), wide, &[
@@ -1240,6 +1275,8 @@ impl Plan<'_> {
         };
         // Each of Windows' looks is one choice, with nothing of its own to choose: what is only of ours is asleep in it.
         let ours = !chosen.look.flat();
+        // (macOS' has a Dock and a menu bar, each with its parts and where they are.)
+        let mac = chosen.look == settings::Look::Macos;
         let between = self.px(26.0);
         let end = match tab {
             Tab::Style => self.looks(x, y, inner, 3, chosen)?,
@@ -1322,7 +1359,7 @@ impl Plan<'_> {
                 let all = edges().map(|(edge, name)| ((edge, chosen.look), name, with(&|s| s.position = edge), edge == chosen.edge()));
                 let top = self.part("\u{E90E}", say("Position", "Posición"), x, y, inner, false)?;
                 // (One of a flat look lies, so far: `Settings::edge`.)
-                let end = self.cards((x, top, inner), &all[..if chosen.look.flat() { 2 } else { 4 }], Plan::placed, true)?;
+                let end = self.cards((x, top, inner), &all[..if chosen.look.flat() { 2 } else { 4 }].iter().filter(|card| !mac || card.0.0 != Edge::Top).cloned().collect::<Vec<_>>(), Plan::placed, true)?;
                 let end = self.rows(x, end + self.px(14.0), inner, &[
                     (
                         say("Hide automatically", "Ocultar automáticamente"),
@@ -1383,13 +1420,13 @@ impl Plan<'_> {
                         say("App names", "Nombres de las apps"),
                         say("Beside each icon. Not in the Islands style.", "Al lado de cada icono. En el estilo Islas no salen."),
                         Control::Switch(chosen.app_names, None),
-                        true,
+                        !mac,
                     ),
                     (
                         say("A mark for each window", "Una marca por ventana"),
                         say("Shows how many windows each app has open, up to three.", "Indica cuántas ventanas tiene abiertas cada app, hasta tres."),
                         Control::Switch(chosen.window_marks, Some(with(&|s| s.window_marks ^= true))),
-                        ours,
+                        ours && !mac,
                     ),
                     (
                         say("Drag windows out of the previews", "Arrastrar ventanas desde las miniaturas"),
@@ -1469,6 +1506,8 @@ impl Plan<'_> {
                     ));
                 }
                 let end = self.rows(x, y, inner, &rows)?;
+                // (A menu bar has no pill for them.)
+                let at = if mac && chosen.notifications == settings::News::Pill { settings::News::Clock } else { chosen.notifications };
                 let end = self.rows(x, end + self.px(14.0), inner, &[
                     (
                         say("Where they are", "Dónde están"),
@@ -1477,7 +1516,7 @@ impl Plan<'_> {
                             (say("Main pill", "Píldora principal"), settings::News::Pill),
                             (say("On their own", "Aparte"), settings::News::Own),
                             (say("With the clock", "Con el reloj"), settings::News::Clock),
-                        ].map(|(name, to)| (name, Some(with(&|s| s.notifications = to)), chosen.notifications == to))),
+                        ][usize::from(mac)..].iter().map(|&(name, to)| (name, Some(with(&|s| s.notifications = to)), at == to)).collect::<Vec<_>>()),
                         ours,
                     ),
                 ])?;
@@ -1503,7 +1542,7 @@ impl Plan<'_> {
                         say("Join the clock and the tray", "Unir el reloj y la bandeja"),
                         say("One click opens the status panel.", "Un clic abre el panel de estado."),
                         Control::Switch(chosen.clock_in_status, Some(with(&|s| s.clock_in_status ^= true))),
-                        true,
+                        !mac,
                     ),
                     (
                         say("Date", "Fecha"),
@@ -1531,10 +1570,10 @@ impl Plan<'_> {
                         say("Calendar", "Calendario"),
                         say("In the main pill's panel, or by clicking the clock.", "En el panel de la píldora principal o al hacer clic en el reloj."),
                         Control::Words(&[
-                            (say("Main pill", "Píldora principal"), Some(with(&|s| s.calendar_on_clock = false)), !chosen.calendar_on_clock),
-                            (say("Clock", "Reloj"), Some(with(&|s| s.calendar_on_clock = true)), chosen.calendar_on_clock),
+                            (say("Main pill", "Píldora principal"), Some(with(&|s| s.calendar_on_clock = false)), !chosen.calendar_on_clock && !mac),
+                            (say("Clock", "Reloj"), Some(with(&|s| s.calendar_on_clock = true)), chosen.calendar_on_clock || mac),
                         ]),
-                        ours,
+                        ours && !mac,
                     ),
                 ][usize::from(!ours)..])?;
                 let top = self.part("\u{E9E9}", say("Tray", "Bandeja"), x, end + between, inner, false)?;
@@ -1551,7 +1590,9 @@ impl Plan<'_> {
                     (StartMenu::Pill, say("Main pill", "Píldora principal")),
                     (StartMenu::Windows, say("Windows' own", "El de Windows")),
                 ];
-                let all = all.map(|(style, name)| (style, name, with(&|s| s.start_menu = style), style == chosen.start_menu));
+                // (The Dock has no pill for it to be in: it is an icon there then.)
+                let chosen_one = if mac && chosen.start_menu == StartMenu::Pill { StartMenu::Tile } else { chosen.start_menu };
+                let all: Vec<_> = all.into_iter().filter(|(style, _)| !mac || *style != StartMenu::Pill).map(|(style, name)| (style, name, with(&|s| s.start_menu = style), style == chosen_one)).collect();
                 let end = self.cards((x, y, inner), &all, Plan::starter, ours)?;
                 let end = if ours { end } else { self.note(say("This look always opens its own Start menu.", "Este estilo abre siempre su propio menú Inicio."), x, end, inner)? };
                 self.start_rows(chosen, x, end + self.px(14.0), inner)?
@@ -3291,6 +3332,24 @@ mod tests {
         Ok(())
     }
 
+    /// The pages that are otherwise with macOS' look, to look at (`LUMBAK_SHOTS`).
+    #[test]
+    fn what_macos_has_can_be_seen() -> Result<()> {
+        if std::env::var_os("LUMBAK_SHOTS").is_none() {
+            return Ok(());
+        }
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        accent::tell(&painter, &Settings::default(), true)?;
+        for (name, tab) in [("style", Tab::Style), ("look", Tab::Look), ("content", Tab::Content), ("start", Tab::Start)] {
+            let (page, doing) = (entries().iter().position(|e| e.tab == tab).unwrap_or_default(), Doing::new());
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1400 }, PANE)?;
+            let _body = Body::new(&painter, &window, (page, None, &doing), &Settings { look: settings::Look::Macos, ..Settings::default() })?;
+            lumbak_compose::shot_of(&window, 700)?.keep(&format!("mac-page-{name}")).map_err(windows::core::Error::from)?;
+        }
+        Ok(())
+    }
+
     /// Where the Start button is, to look at (`LUMBAK_SHOTS`): on a bar below, at a side, with Windows' own Start, and asleep.
     #[test]
     fn where_the_start_button_is_can_be_seen() -> Result<()> {
@@ -3417,6 +3476,24 @@ mod tests {
         let mut plan = Plan::new(&texts, 1.0);
         plan.page(Tab::Style, &Settings::default(), 660.0)?;
         assert!(looks().iter().zip(&plan.spots).all(|((look, _), (_, act))| matches!(act, Act::Become(to) if to.look == *look)));
+        Ok(())
+    }
+
+    /// And macOS', whose two bars have their parts where they are, with a button in the Dock and the calendar with the clock.
+    #[test]
+    fn what_macos_does_not_read_is_asleep() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
+        let from = Settings { look: settings::Look::Macos, start_menu: StartMenu::Pill, ..Settings::default() };
+        for entry in entries().into_iter().filter(|e| e.tab != Tab::Style) {
+            let mut plan = Plan::new(&texts, 1.0);
+            plan.page(entry.tab, &from, 660.0)?;
+            for to in plan.spots.iter().filter_map(|(_, act)| if let Act::Become(to) = act { Some(to) } else { None }) {
+                let asleep = |s: &Settings| (s.window_marks, s.app_names, s.clock_in_status, s.calendar_on_clock, s.start_place, s.start_side, s.start_greeting);
+                assert!(asleep(to) == asleep(&from) && to.position != Edge::Top, "{}", entry.name);
+            }
+        }
         Ok(())
     }
 

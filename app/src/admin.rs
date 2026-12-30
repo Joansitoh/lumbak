@@ -213,7 +213,12 @@ impl Admin {
 
 /// The pill isn't there, or stands and has no room for the question.
 pub fn in_dialog(chosen: &Settings) -> bool {
-    !matches!(chosen.look, Look::Islands | Look::Base) || chosen.edge().stands()
+    match chosen.look {
+        Look::Islands | Look::Base => chosen.edge().stands(),
+        // (That one has it in the menu bar, whatever the edge the Dock is at.)
+        Look::Macos => false,
+        _ => true,
+    }
 }
 
 /// What it says.

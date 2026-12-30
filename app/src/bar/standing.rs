@@ -146,7 +146,7 @@ impl Bar {
         }
         // (A panel that isn't a pill grown stands over the bar.)
         let under = match self.base {
-            Some(_) => self.px(base::HEIGHT) + self.above() + air,
+            Some(_) => self.px(self.high()) + self.above() + air,
             None if self.flat() => self.px(self.high()),
             None => air,
         };
@@ -173,7 +173,7 @@ impl Bar {
 
     /// From the ends of a short pill to what it says, with nothing given up.
     pub(super) fn end_air(&self) -> f32 {
-        air(self.stands())
+        if self.is_menu() { super::mac::ENDS } else { air(self.stands()) }
     }
 
     /// The Start menu in the main pill opens in the middle of the screen, over the bar, and the pill stays in its row (`stem.rs`). (What

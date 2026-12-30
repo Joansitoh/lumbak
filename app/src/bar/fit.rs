@@ -17,13 +17,13 @@ pub(super) type Given = Fit<{ Widget::ALL.len() }>;
 const GAP_GIVES: f32 = 4.0;
 const END_GIVES: f32 = 5.0;
 /// From one app to the next, at the closest: the marks of three windows still have their place, and the icons their size.
-const CLOSEST: f32 = 32.0;
+pub(super) const CLOSEST: f32 = 32.0;
 /// What a notch of the wheel goes along the row: two apps and a bit.
 const NOTCH: f32 = 96.0;
 
 impl Bar {
     pub(super) fn gap(&self) -> f32 {
-        if self.held_part().is_some_and(|part| !self.is_free(part)) { self.px(arrange::LOOSE) } else { self.px(GAP) - self.fit.gap }
+        if self.held_part().is_some_and(|part| !self.is_free(part)) { self.px(arrange::LOOSE) } else { self.px(self.between_parts()) - self.fit.gap }
     }
 
     /// From the ends of a short pill to what it says.
@@ -33,7 +33,7 @@ impl Bar {
 
     /// From one app to the next.
     pub(super) fn step(&self) -> f32 {
-        self.flat.as_ref().map_or_else(|| self.px(SLOT) - self.fit.app, |f| f.rows.lane.step)
+        self.flat.as_ref().map_or_else(|| self.px(self.slot()) - self.fit.app, |f| f.rows.lane.step)
     }
 
     /// The left of the tile in place `n`, in its pill. (Closer together, the tiles' own air is over the next one's.)
@@ -59,17 +59,20 @@ impl Bar {
     }
 
     fn fitting_with(&self, apps: usize) -> Given {
-        let (gap, end) = (self.px(GAP), self.px(self.end_air()));
+        if self.is_dock() {
+            return self.fitting_dock(apps);
+        }
+        let (gap, end) = (self.px(self.between_parts()), self.px(self.end_air()));
         let shown: Vec<_> = Widget::ALL.iter().map(|(w, _)| if self.is_gone(w.part()) { (0.0, 0.0) } else { self.widgets[*w as usize].widths() }).collect();
-        let (pill, words) = self.pill_wide();
-        let widths = [pill, self.px(self.first()) + self.px(SLOT) * apps as f32 + self.px(self.last()), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_whole() + 2.0 * end];
+        let (pill, words) = if self.elsewhere(Part::Pill) { (0.0, 0.0) } else { self.pill_wide() };
+        let widths = [pill, self.apps_long_of(apps, self.px(self.slot())), self.signs_width() + 2.0 * self.px(self.end_air() - 5.0), self.day_whole() + 2.0 * end];
         let others = shown.iter().filter(|w| w.0 > 0.0).count();
         // (With the clock in the status pill there is one pill less, and one end of it.)
         let (joined, saved) = if self.joined() { (1, gap + self.px(self.end_air() - 5.0) - self.px(joined::JOINT)) } else { (0, 0.0) };
         let gaps = widths.len() - 1 + others - joined;
         // (With the same air between it and the sides of the screen as between two pills.)
         let wanted = widths.iter().sum::<f32>() + shown.iter().filter(|w| w.0 > 0.0).map(|w| w.0 + 2.0 * end).sum::<f32>() + gap * (gaps + 2 + joined) as f32 - saved;
-        let mut row = fit::Row { over: wanted - self.screen.long(), gaps: (gaps, self.px(GAP_GIVES)), ends: (2 * (2 + others) - joined, self.px(END_GIVES)), widgets: Default::default(), words, apps: (apps, self.px(SLOT) - self.px(CLOSEST)) };
+        let mut row = fit::Row { over: wanted - self.screen.long(), gaps: (gaps, self.px(GAP_GIVES).min(gap)), ends: (2 * (2 + others) - joined, self.px(END_GIVES)), widgets: Default::default(), words, apps: (apps, self.px(self.slot()) - self.px(self.closest())) };
         for (saves, (whole, narrow)) in row.widgets.iter_mut().zip(shown) {
             *saves = whole - narrow;
         }
@@ -123,8 +126,8 @@ impl Bar {
             Some(panel @ (Panel::Home | Panel::Quick | Panel::Month | Panel::Widget(_))) => span(self.part_of(panel)),
             Some(Panel::Drawer) => span(Part::Status),
             // (With the end of the pill it is at.)
-            Some(Panel::Start) if self.start_end() == StartSide::End => (span(Part::Apps).1 - self.px(PAD + SLOT), span(Part::Apps).1),
-            Some(Panel::Start) => (span(Part::Apps).0, span(Part::Apps).0 + self.px(PAD + SLOT)),
+            Some(Panel::Start) if self.start_end() == StartSide::End => (span(Part::Apps).1 - self.px(self.pad() + self.slot()), span(Part::Apps).1),
+            Some(Panel::Start) => (span(Part::Apps).0, span(Part::Apps).0 + self.px(self.pad() + self.slot())),
             // (For a folder it was before it opened: `bring`.)
             _ => return self.wish.clamp(0.0, most),
         };
@@ -178,7 +181,7 @@ impl Bar {
         let (row, most) = self.laid();
         let Some(slide) = self.slide.as_ref().filter(|_| most > 0.0) else { return false };
         let left = self.run(row[Part::Apps as usize]).0 + self.tile_at(n);
-        let to = into_sight(self.wish.clamp(0.0, most), most, (left, left + self.px(SLOT)), self.screen.long(), slide.fade());
+        let to = into_sight(self.wish.clamp(0.0, most), most, (left, left + self.px(self.slot())), self.screen.long(), slide.fade());
         std::mem::replace(&mut self.wish, to) != to
     }
 
@@ -215,7 +218,7 @@ impl Bar {
             0 => !fit.narrow.contains(&true),
             1 => fit.words == 0.0,
             2 => fit.app == 0.0,
-            _ => fit.app < self.px(SLOT) - self.px(CLOSEST),
+            _ => fit.app < self.px(self.slot()) - self.px(self.closest()),
         };
         (1..500).take_while(|apps| within(self.fitting_with(*apps))).last().unwrap_or(1)
     }
