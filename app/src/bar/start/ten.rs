@@ -10,14 +10,8 @@
 //! compositor. The light doesn't glide here: in Windows 10 it comes up where it is wanted while it goes
 //! out where it was. Closed, nothing of it is left.
 use super::*;
-
 use lumbak_compose::{Rise, rise};
 use lumbak_core::search::fold;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL};
-
-/// Windows 7's, under this one for its columns that roll.
-pub(super) mod seven;
 
 // Its measures, px at 100 % (the paper's).
 const WIDE: f32 = 648.0;
@@ -51,7 +45,6 @@ const FACE: Color = Color { A: 26, ..WHITE };
 const RAISED: Color = Color { A: 17, ..WHITE };
 pub(super) const EDGE: Color = Color { A: 128, ..WHITE };
 const FAINT: Color = Color { A: 153, ..WHITE };
-const THUMB: Color = Color { A: 77, ..WHITE };
 // ponytail: Windows 10's own blue. The user's accent, once the bar of this look reads it.
 const BLUE: Color = Color { A: 255, R: 0, G: 120, B: 215 };
 /// What the ways of leaving are on, the lit one, and the line around.
@@ -141,134 +134,7 @@ fn tiled(room: &Room, top: f32, step: f32, pins: usize) -> (Vec<Place>, f32) {
     (places, first + step * pins.div_ceil(room.columns) as f32 + top)
 }
 
-/// What an arrow goes to in the other column: the nearest to that height of its strip, the first of its line.
-fn level(places: &[Place], y: f32) -> Option<usize> {
-    let far = |at: Shape| ((at.y + at.h / 2.0 - y).abs() as i32, at.x as i32);
-    places.iter().enumerate().filter(|p| p.1.can_be_chosen()).min_by_key(|p| far(p.1.at)).map(|p| p.0)
-}
-
 // ---- What is on it
-
-/// The light under what is chosen: two plates that take turns.
-pub(in crate::bar) struct Light {
-    pub plates: [Plate; 2],
-    now: usize,
-    at: Option<Shape>,
-}
-
-impl Light {
-    pub fn new(painter: &Painter, tint: Color) -> Result<Self> {
-        let plate = || -> Result<Plate> {
-            let plate = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, tint)?;
-            plate.visual().SetOpacity(0.0)?;
-            Ok(plate)
-        };
-        Ok(Light { plates: [plate()?, plate()?], now: 0, at: None })
-    }
-
-    pub fn go(&mut self, to: Option<Shape>) -> Result<()> {
-        if to == self.at {
-            return Ok(());
-        }
-        if self.at.is_some() {
-            self.plates[self.now].fade(0.0)?;
-        }
-        if let Some(to) = to {
-            self.now ^= 1;
-            self.plates[self.now].put(to)?;
-            self.plates[self.now].fade(1.0)?;
-        }
-        self.at = to;
-        Ok(())
-    }
-}
-
-/// A column that rolls: the apps, the tiles, or what was found.
-struct Pane {
-    /// Where it is in the menu; its size is its room's.
-    x: f32,
-    y: f32,
-    room: Room,
-    places: Vec<Place>,
-    long: f32,
-    things: Vec<Thing>,
-    light: Light,
-    /// How far down it is, when it doesn't all fit.
-    thumb: Plate,
-    thin: f32,
-    roll: Roll,
-    view: View,
-}
-
-impl Pane {
-    fn new(painter: &Painter, (x, y): (f32, f32), room: Room, lit: Color, thin: f32) -> Result<Self> {
-        let view = View::new(painter, room.wide, room.high)?;
-        view.place(x, y)?;
-        let (roll, light) = (view.roll()?, Light::new(painter, lit)?);
-        light.plates.iter().try_for_each(|p| roll.hold(p.visual()))?;
-        let thumb = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, THUMB)?;
-        view.visual().Children()?.InsertAtTop(thumb.visual())?;
-        Ok(Pane { x, y, room, places: Vec::new(), long: 0.0, things: Vec::new(), light, thumb, thin, roll, view })
-    }
-
-    fn set(&mut self, (places, long): (Vec<Place>, f32)) -> Result<()> {
-        (self.places, self.long) = (places, long);
-        self.roll.go(self.roll.to().min(self.end()))?;
-        self.thumb.put(self.thumb())
-    }
-
-    /// The furthest down it goes.
-    fn end(&self) -> f32 {
-        (self.long - self.room.high).max(0.0)
-    }
-
-    fn thumb(&self) -> Shape {
-        let (part, high) = (self.room.high / self.long.max(1.0), self.room.high);
-        let w = if part < 1.0 { self.thin } else { 0.0 };
-        Shape { x: self.room.wide - 2.0 * self.thin, y: (self.roll.to() * part).round(), w, h: (high * part.min(1.0)).round(), r: 0.0 }
-    }
-
-    /// Roll there. Where it was.
-    fn go(&self, down: f32) -> Result<f32> {
-        let was = self.roll.to();
-        self.roll.go(down)?;
-        self.thumb.go(self.thumb())?;
-        Ok(was)
-    }
-
-    fn holds(&self, x: f32, y: f32) -> bool {
-        Shape { x: self.x, y: self.y, w: self.room.wide, h: self.room.high, r: 0.0 }.has(x, y)
-    }
-
-    /// What of it is at that point of the menu.
-    fn under(&self, x: f32, y: f32) -> Option<usize> {
-        let (x, down) = (x - self.x, y - self.y + self.roll.to());
-        self.places.iter().position(|p| p.can_be_chosen() && p.at.has(x, down)).filter(|_| self.holds(x + self.x, y))
-    }
-
-    /// The height, in the menu, of the middle of that place.
-    fn height(&self, i: usize) -> f32 {
-        let at = self.places[i].at;
-        self.y + at.y + at.h / 2.0 - self.roll.to()
-    }
-
-    /// And the place nearest to a height of the menu.
-    fn at_height(&self, y: f32) -> Option<usize> {
-        level(&self.places, y - self.y + self.roll.to())
-    }
-
-    fn first(&self) -> Option<usize> {
-        self.places.iter().position(Place::can_be_chosen)
-    }
-}
-
-/// How it writes.
-pub(super) struct Pens {
-    name: Text,
-    /// In the field.
-    typed: Text,
-    sign: Text,
-}
 
 /// The ways of the user's button or of the power button, over it.
 struct Ways {
@@ -290,13 +156,13 @@ impl Ways {
 
 /// The menu while it is open.
 pub(in crate::bar) struct Ten {
-    at: Shape,
+    pub(super) at: Shape,
     /// A button of the rail, px.
     side: f32,
     user: String,
-    field: Field,
+    pub(super) field: Field,
     /// Enter came before there was anything to choose from: it is done when there is.
-    hurry: bool,
+    pub(super) hurry: bool,
     near: Option<(f32, f32)>,
     /// What is lit, which is what Enter is for; and whether the keys took the light there.
     on: Option<Spot>,
@@ -326,7 +192,7 @@ impl Ten {
         !self.field.text().is_empty()
     }
 
-    /// Where its tiles are, if they show. (start_folder.rs)
+    /// Where its tiles are, if they show. (folder.rs)
     pub(super) fn lane(&self) -> Option<folder::Lane<'_>> {
         let tiles = &self.tiles;
         let corner = (self.at.x + tiles.x, self.at.y + tiles.y);
@@ -451,9 +317,7 @@ impl Bar {
         self.ten_list(painter, start, &mut ten)?;
         ten.body.come(px(40.0))?;
         self.ten = Some(ten);
-        if start.timing {
-            eprintln!("start: open in {:.1} ms", ms(begun.elapsed()));
-        }
+        start.opened(begun);
         self.lay()
     }
 
@@ -466,14 +330,6 @@ impl Bar {
         Ok(())
     }
 
-    pub(super) fn ten_at(&self) -> Option<Shape> {
-        self.ten.as_ref().map(|ten| ten.at)
-    }
-
-    pub(super) fn ten_text(&self) -> Option<&str> {
-        self.ten.as_ref().map(|ten| ten.field.text())
-    }
-
     /// What of the menu is at that point of the screen's window.
     pub(in crate::bar) fn hit_ten(&self, x: f32, y: f32) -> Option<Hit> {
         let ten = self.ten.as_ref().filter(|ten| ten.at.has(x, y))?;
@@ -483,10 +339,7 @@ impl Bar {
     /// The list says all the apps, or that they are being read.
     fn ten_list(&mut self, painter: &Painter, start: &mut Start, ten: &mut Ten) -> Result<()> {
         let list = &mut ten.list;
-        for old in std::mem::take(&mut list.things) {
-            old.face.leave()?;
-            self.bin(old);
-        }
+        self.start_leaves(std::mem::take(&mut list.things))?;
         let read = start.stamp.is_some();
         let often = if self.chosen.start_used { start.often(OFTEN) } else { Vec::new() };
         list.set(if read { lettered(&list.room, self.px(TOP), &often, start.index.apps().iter().map(|a| &*a.name)) } else { (vec![list.room.line(Key::Reading, self.px(TOP), list.room.row)], 0.0) })?;
@@ -494,7 +347,7 @@ impl Bar {
         self.supply(painter, start, list, &ten.pens, to, false).map(|_| ())
     }
 
-    /// The pins are these, or the most used are others: the tiles and the list make room, or close in. (start_item.rs)
+    /// The pins are these, or the most used are others: the tiles and the list make room, or close in. (item.rs)
     // ponytail: a menu that opened with no tiles has no room for them: they are there the next time it opens.
     pub(super) fn ten_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut ten) = self.ten.take() else { return Ok(()) };
@@ -511,7 +364,7 @@ impl Bar {
             ten.list.set(list)?;
         }
         for pane in [&mut ten.tiles, &mut ten.list].into_iter().filter(|pane| pane.room.wide > 0.0) {
-            self.start_settle(&pane.places, &mut pane.things)?.into_iter().for_each(|thing| self.bin(thing));
+            self.start_settle(&pane.places, &mut pane.things)?;
             let was = pane.roll.to();
             self.supply(painter, start, pane, &ten.pens, was, true)?;
         }
@@ -519,7 +372,7 @@ impl Bar {
         Ok(())
     }
 
-    /// The light goes under that tile. (start_folder.rs)
+    /// The light goes under that tile. (folder.rs)
     pub(super) fn ten_lights(&mut self, tile: usize) -> Result<()> {
         let Some(mut ten) = self.ten.take() else { return Ok(()) };
         let lit = self.ten_choose(&mut ten, Some(Spot::Tile(tile)), false);
@@ -527,7 +380,7 @@ impl Bar {
         lit
     }
 
-    /// What is in that place, or in the one that is lit, and its box on the screen. (start_item.rs)
+    /// What is in that place, or in the one that is lit, and its box on the screen. (item.rs)
     pub(super) fn ten_place(&mut self, spot: Option<Spot>) -> Option<(Key, Shape)> {
         let ten = self.ten.as_mut()?;
         let (spot, at) = (spot.or(ten.on)?, ten.at);
@@ -537,45 +390,8 @@ impl Bar {
         Some((place.key, Shape { x: at.x + pane.x + place.at.x, y: at.y + pane.height(i) - place.at.h / 2.0, ..place.at }))
     }
 
-    /// An Enter that was waiting for the apps isn't any more.
-    pub(super) fn ten_calm(&mut self) {
-        if let Some(ten) = &mut self.ten {
-            ten.hurry = false;
-        }
-    }
-
-    /// Everything that shows of a column, or will while it rolls from `was`, is on it, and what is far from there
-    /// isn't. `seen`: what comes is seen to, for it appears among others. How many were painted.
-    fn supply(&self, painter: &Painter, start: &mut Start, pane: &mut Pane, pens: &Pens, was: f32, seen: bool) -> Result<usize> {
-        let (to, high) = (pane.roll.to(), pane.room.high);
-        let (least, most) = (to - 3.0 * high, to + 4.0 * high);
-        pane.things.retain(|t| t.at.y + t.at.h > least && t.at.y < most);
-        let (from, until) = (was.min(to).max(least), (was.max(to) + high).min(most));
-        let mut painted = 0;
-        for place in pane.places.iter().filter(|p| p.at.y + p.at.h > from && p.at.y < until) {
-            if pane.things.iter().any(|t| t.key == place.key) {
-                continue;
-            }
-            let mut thing = self.ten_thing(painter, start, pens, place, pane.y > 0.0)?;
-            self.ten_dress(painter, start, &mut thing, false)?;
-            pane.roll.hold(thing.face.visual())?;
-            if place.key == Key::Reading {
-                thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
-            } else if seen && was == to {
-                thing.face.enter(0.0, self.way(8.0))?;
-            }
-            pane.things.push(thing);
-            painted += 1;
-        }
-        start.icons.fetch(start.tell[1]);
-        Ok(painted)
-    }
-
     /// What goes in that place, with its words painted. `searching`: a setting says that it is one.
     pub(super) fn ten_thing(&self, painter: &Painter, start: &Start, pens: &Pens, place: &Place, searching: bool) -> Result<Thing> {
-        if self.aero() {
-            return self.seven_thing(painter, start, pens, place);
-        }
         let (at, row) = (place.at, self.px(ROW));
         let made = |w: f32, h: f32| -> Result<Thing> {
             let face = Surface::new(painter, w.min(at.w) as u32, h as u32)?;
@@ -630,9 +446,6 @@ impl Bar {
 
     /// Its icon goes on it, as in v2's own menu, but where this one has it.
     pub(super) fn ten_dress(&self, painter: &Painter, start: &mut Start, thing: &mut Thing, late: bool) -> Result<()> {
-        if self.aero() {
-            return self.seven_dress(painter, start, thing, late);
-        }
         if thing.icon.is_some() || self.dress_folder(painter, start, thing, late)? {
             return Ok(());
         }
@@ -649,12 +462,9 @@ impl Bar {
     /// it, at once with the keys.
     fn ten_choose(&mut self, ten: &mut Ten, to: Option<Spot>, keyed: bool) -> Result<()> {
         ten.keyed = keyed && to.is_some();
-        let was = std::mem::replace(&mut ten.on, to);
-        if was == to {
-            return Ok(());
-        }
-        if let Some(was) = was.filter(|was| to.is_none_or(|to| std::mem::discriminant(&to) != std::mem::discriminant(was))) {
-            ten.light(was, false)?;
+        let Some(out) = turned(&mut ten.on, to) else { return Ok(()) };
+        if let Some(out) = out {
+            ten.light(out, false)?;
         }
         if let Some(tip) = ten.tip.take() {
             tip.surface.leave()?;
@@ -764,27 +574,11 @@ impl Bar {
         let ids = start.results(ten.field.text(), most);
         let searched = begun.elapsed();
         found.set(found.room.results(&ids, start.knows()))?;
-        for mut thing in std::mem::take(&mut found.things) {
-            match found.places.iter().find(|p| p.key == thing.key) {
-                Some(p) => {
-                    if p.at != thing.at {
-                        thing.face.slide(p.at.x, p.at.y)?;
-                        thing.at = p.at;
-                    }
-                    found.things.push(thing);
-                }
-                None => {
-                    thing.face.leave()?;
-                    self.bin(thing);
-                }
-            }
-        }
+        self.start_settle(&found.places, &mut found.things)?;
         let painted = self.supply(painter, start, found, &ten.pens, 0.0, was)?;
         let best = ten.found.first().map(Spot::App);
         self.ten_choose(ten, best, false)?;
-        if start.timing {
-            eprintln!("start: \"{}\" searched in {:.0} µs, {painted} painted, {:.1} ms in all", ten.field.text(), searched.as_secs_f64() * 1e6, ms(begun.elapsed()));
-        }
+        start.searched(ten.field.text(), searched, painted, begun);
         Ok(())
     }
 
@@ -807,13 +601,7 @@ impl Bar {
             if ten.searching() {
                 let lit = match ten.on { Some(Spot::App(i)) => Some(i), _ => None };
                 let (hurry, kept) = (ten.hurry, found::gone_to(&ten.found.places, lit));
-                self.ten_sought(painter, start, &mut ten, true)?;
-                if let Some(i) = found::again(&ten.found.places, kept) {
-                    self.ten_choose(&mut ten, Some(Spot::App(i)), false)?;
-                }
-                if let (true, Some(best)) = (hurry, ten.on) {
-                    ask = self.ten_do(painter, start, &mut ten, best, false)?;
-                }
+                ask = self.ten_again(painter, start, &mut ten, kept)?;
                 ten.hurry = hurry && ask.is_none() && start.looking();
             }
         } else if other.is_some() {
@@ -824,31 +612,33 @@ impl Bar {
             self.ten_list(painter, start, &mut ten)?;
             rise(ten.list.roll.visual(), self.px(12.0))?;
             if ten.searching() {
-                let hurry = ten.hurry;
-                for old in std::mem::take(&mut ten.found.things) {
-                    old.face.leave()?;
-                    self.bin(old);
-                }
-                self.ten_sought(painter, start, &mut ten, true)?;
-                if let (true, Some(best)) = (hurry, ten.on) {
-                    ask = self.ten_do(painter, start, &mut ten, best, false)?;
-                }
+                self.start_leaves(std::mem::take(&mut ten.found.things))?;
+                ask = self.ten_again(painter, start, &mut ten, None)?;
             }
         }
         self.ten = Some(ten);
         Ok(ask)
     }
 
+    /// What is typed is looked for once more: what the user had gone to is lit, if it is still there, and an Enter that was waiting
+    /// is answered.
+    fn ten_again(&mut self, painter: &Painter, start: &mut Start, ten: &mut Ten, kept: Option<Key>) -> Result<Option<Ask>> {
+        let hurry = ten.hurry;
+        self.ten_sought(painter, start, ten, true)?;
+        if let Some(i) = found::again(&ten.found.places, kept) {
+            self.ten_choose(ten, Some(Spot::App(i)), false)?;
+        }
+        ten.on.filter(|_| hurry).map_or(Ok(None), |best| self.ten_do(painter, start, ten, best, false))
+    }
+
     /// Something was typed.
     pub(super) fn ten_typed(&mut self, painter: &Painter, start: &mut Start, unit: u16) -> Result<()> {
         let Some(mut ten) = self.ten.take() else { return Ok(()) };
-        let (was, before, first) = (ten.searching(), ten.field.text().len(), ten.field.selected());
-        if ten.field.typed(unit) {
-            if first || ten.field.text().len() != before {
-                self.ten_sought(painter, start, &mut ten, was)?;
-            } else {
-                self.ten_write(&ten)?; // all of it selected is the same text
-            }
+        let was = ten.searching();
+        match typed(&mut ten.field, unit) {
+            Some(true) => self.ten_sought(painter, start, &mut ten, was)?,
+            Some(false) => self.ten_write(&ten)?,
+            None => {}
         }
         self.ten = Some(ten);
         Ok(())
@@ -858,33 +648,13 @@ impl Bar {
     fn ten_go(&mut self, painter: &Painter, start: &mut Start, ten: &mut Ten, to: Spot) -> Result<()> {
         self.ten_choose(ten, Some(to), true)?;
         let (Spot::App(i) | Spot::Tile(i), Some((pane, pens))) = (to, ten.pane(to)) else { return Ok(()) };
-        let at = pane.places[i].at;
-        let first = pane.first().is_some_and(|f| pane.places[f].at.y == at.y);
-        let was = pane.go(shows(at, pane.roll.to(), &pane.room, first))?;
-        self.supply(painter, start, pane, pens, was, true).map(|_| ())
+        self.pane_shows(painter, start, pane, pens, i)
     }
 
     /// A key that isn't text. As in v2's own menu, but that the rail goes up and down and the arrows to the
     /// sides go between the list and the tiles.
-    pub(super) fn ten_key(&mut self, painter: &Painter, start: &mut Start, key: usize) -> Result<Option<Ask>> {
-        let Some(mut ten) = self.ten.take() else { return Ok(None) };
-        let ask = self.ten_does(painter, start, &mut ten, key);
-        self.ten = Some(ten);
-        ask
-    }
-
-    fn ten_does(&mut self, painter: &Painter, start: &mut Start, ten: &mut Ten, key: usize) -> Result<Option<Ask>> {
-        const TAB: usize = 0x09;
-        const ENTER: usize = 0x0D;
-        const ESC: usize = 0x1B;
-        let way = match key {
-            0x25 => Some(Way::Left),
-            0x26 => Some(Way::Up),
-            0x27 => Some(Way::Right),
-            0x28 => Some(Way::Down),
-            _ => None,
-        };
-        let back = key == TAB && !cfg!(test) && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
+    pub(super) fn ten_key(&mut self, painter: &Painter, start: &mut Start, ten: &mut Ten, key: usize) -> Result<Option<Ask>> {
+        let (way, back) = (Way::of(key), key == TAB && shift());
         if let Some(ways) = &ten.ways {
             let (door, at) = (ways.door, if let Some(Spot::Way(i)) = ten.on { Some(i) } else { None });
             match (key, way) {
@@ -895,8 +665,8 @@ impl Bar {
                 (ENTER, _) => return at.map_or(Ok(None), |i| self.ten_do(painter, start, ten, Spot::Way(i), true)),
                 // Round and round, as in a menu.
                 (TAB, _) | (_, Some(Way::Up | Way::Down)) => {
-                    let to = if back || way == Some(Way::Up) { at.unwrap_or(0) + 2 } else { at.map_or(0, |i| i + 1) };
-                    self.ten_choose(ten, Some(Spot::Way(to % 3)), true)?;
+                    let to = next_way(at, 3, back || way == Some(Way::Up));
+                    self.ten_choose(ten, Some(Spot::Way(to)), true)?;
                 }
                 _ => {}
             }
@@ -942,18 +712,12 @@ impl Bar {
                 let from = if let Some(Spot::App(i) | Spot::Tile(i)) = on { Some(i) } else { None };
                 let pane = if tile { &ten.tiles } else if ten.searching() { &ten.found } else { &ten.list };
                 let spot = if tile { Spot::Tile } else { Spot::App };
-                let step = |from, way| toward(&pane.places, from, way);
-                let leap = |way| (1..(pane.room.high / pane.room.row) as usize).fold(from, |at, _| step(at, way).or(at));
                 let height = from.map_or(0.0, |i| pane.height(i));
-                match (key, way) {
-                    (0x21 /* Page Up */, _) => leap(Way::Up).map(spot),
-                    (0x22 /* Page Down */, _) => leap(Way::Down).map(spot),
-                    (0x24 /* Home */, _) => pane.first().map(spot),
-                    (0x23 /* End */, _) => pane.places.iter().rposition(Place::can_be_chosen).map(spot),
-                    (_, Some(Way::Left)) if tile => step(from, Way::Left).map(spot).or_else(|| ten.list.at_height(height).map(Spot::App)),
-                    (_, Some(Way::Right)) if !tile && !ten.searching() => ten.tiles.at_height(height).map(Spot::Tile),
-                    (_, Some(way)) => step(from, way).map(spot),
-                    _ => None,
+                let to = goes(&pane.places, from, &pane.room, key);
+                match way {
+                    Some(Way::Left) if tile => to.map(spot).or_else(|| ten.list.at_height(height).map(Spot::App)),
+                    Some(Way::Right) if !tile && !ten.searching() => ten.tiles.at_height(height).map(Spot::Tile),
+                    _ => to.map(spot),
                 }
             }
         };
@@ -970,8 +734,7 @@ impl Bar {
         let spot = if !ten.searching() && ten.tiles.holds(x, y) { Spot::Tile(0) } else { Spot::App(0) };
         let still = ten.ways.is_some();
         if let Some((pane, pens)) = ten.pane(spot).filter(|_| !still) {
-            let was = pane.go((pane.roll.to() - (notches * 3.0 * pane.room.row).round()).min(pane.end()).max(0.0))?;
-            self.supply(painter, start, pane, pens, was, true)?;
+            self.pane_turns(painter, start, pane, pens, notches)?;
         }
         ten.near = None;
         self.ten = Some(ten);
@@ -994,15 +757,8 @@ impl Bar {
         Ok(())
     }
 
-    /// A click on that.
-    pub(super) fn ten_pick(&mut self, painter: &Painter, start: &mut Start, spot: Spot) -> Result<Option<Ask>> {
-        let Some(mut ten) = self.ten.take() else { return Ok(None) };
-        let ask = self.ten_do(painter, start, &mut ten, spot, false);
-        self.ten = Some(ten);
-        ask
-    }
-
-    fn ten_do(&mut self, painter: &Painter, start: &Start, ten: &mut Ten, spot: Spot, keyed: bool) -> Result<Option<Ask>> {
+    /// A click on that, or Enter for it.
+    pub(super) fn ten_do(&mut self, painter: &Painter, start: &Start, ten: &mut Ten, spot: Spot, keyed: bool) -> Result<Option<Ask>> {
         Ok(match spot {
             Spot::App(i) | Spot::Tile(i) => ten.pane(spot).and_then(|(pane, _)| match pane.places.get(i)?.key {
                 key @ (Key::Pin(_) | Key::In(_)) => start.starts(key),
@@ -1022,99 +778,70 @@ impl Bar {
         })
     }
 
-    /// The menu, if it is this one that is open, is played by itself, with messages to the bar's own window: the
-    /// pointer and the wheel over the list and the tiles, things typed, the arrows, the rail, and a way of leaving that
-    /// a trial only says; after `first`, which leaves it open. False if it isn't.
-    pub fn pretend_ten(&self, first: impl FnOnce() + Send + 'static) -> bool {
-        if self.eight.is_some() {
-            self.pretend_eight(first);
-            return true;
-        }
-        if self.seven.is_some() {
-            self.pretend_seven(first);
-            return true;
-        }
-        let Some(at) = self.ten_at() else { return false };
-        let (bar, screen, scale) = (self.screen.input().0 as isize, self.screen.rect, self.screen.scale);
+    /// The menu is played by itself: the pointer and the wheel over the list and the tiles, things typed, the arrows, the rail, and
+    /// a way of leaving that a trial only says; after `first`, which leaves it open.
+    pub(super) fn play_ten(&self, first: impl FnOnce() + Send + 'static) {
+        let Some(at) = self.ten.as_ref().map(|ten| ten.at) else { return };
+        let (player, scale) = (self.player(0), self.screen.scale);
         std::thread::spawn(move || {
             first();
-            let post = |message, what: usize, l: isize| unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(what), LPARAM(l)) };
-            let begun = Instant::now();
-            let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
-            let step = |what: &str| eprintln!("step {:.1} s: {what}", begun.elapsed().as_secs_f32());
+            let p = player.begins();
             // A place of the menu, px at 100 % from its top left corner (the rail's, from its foot).
-            let place = |x: f32, y: f32| ((at.x + x * scale) as i32, (at.y + if y < 0.0 { at.h } else { 0.0 } + y * scale) as i32);
-            let two = |x: i32, y: i32| (y << 16 | x & 0xFFFF) as isize;
-            let point = |x, y| {
-                let (x, y) = place(x, y);
-                post(WM_MOUSEMOVE, 0, two(x, y))
-            };
-            let wheel = |x, y, notches: i32| {
-                let (x, y) = place(x, y);
-                post(WM_MOUSEWHEEL, ((notches * 120) << 16) as u32 as usize, two(x + screen.left, y + screen.top))
-            };
-            let click = |x, y| {
-                point(x, y);
-                let (x, y) = place(x, y);
-                post(WM_LBUTTONUP, 0, two(x, y))
-            };
-            let write = |what: &str| what.encode_utf16().for_each(|unit| { post(WM_CHAR, unit as usize, 0); wait(90) });
-            let press = |key, times| (0..times).for_each(|_| { post(WM_KEYDOWN, key, 0); wait(250) });
+            let place = |x: f32, y: f32| (at.x + x * scale, at.y + if y < 0.0 { at.h } else { 0.0 } + y * scale);
             let [tab, enter, esc, left, up, right, down]: [usize; 7] = [0x09, 0x0D, 0x1B, 0x25, 0x26, 0x27, 0x28];
-            step("open");
-            wait(2500);
-            step("the pointer down the list");
-            (0..6).for_each(|i| { point(150.0, 60.0 + 36.0 * i as f32); wait(150) });
-            step("the wheel there");
-            (0..3).for_each(|_| { wheel(150.0, 300.0, -1); wait(200) });
-            wait(900);
-            step("over the tiles, and the wheel");
-            [(370.0, 100.0), (470.0, 100.0), (570.0, 200.0)].iter().for_each(|(x, y)| { point(*x, *y); wait(350) });
-            (0..3).for_each(|_| { wheel(470.0, 200.0, -1); wait(200) });
-            wait(900);
-            step("typed");
-            write("calc");
-            wait(1500);
-            write("\u{8}\u{8}\u{8}");
-            write("onf");
-            wait(700);
-            press(down, 3);
-            wait(700);
-            step("nothing found, and Esc");
-            write("zzqx");
-            wait(900);
-            press(esc, 1);
-            wait(1200);
-            step("the arrows: the list, the tiles and back");
-            press(down, 4);
-            press(right, 2);
-            press(down, 2);
-            press(left, 3);
-            press(up, 2);
-            wait(700);
-            step("the rail");
-            press(tab, 1);
-            wait(700);
-            press(enter, 1);
-            wait(1200);
-            press(esc, 1);
-            press(tab, 3);
-            wait(700);
-            step("the power button, clicked");
-            click(24.0, -24.0);
-            wait(700);
-            point(90.0, -120.0);
-            wait(900);
-            click(500.0, 300.0);
-            wait(700);
-            step("and by the keys");
-            press(tab, 5);
-            press(enter, 1);
-            press(down, 1);
-            wait(700);
-            press(enter, 1);
+            p.step("open");
+            p.wait(2500);
+            p.step("the pointer down the list");
+            (0..6).for_each(|i| { p.point(place(150.0, 60.0 + 36.0 * i as f32)); p.wait(150) });
+            p.step("the wheel there");
+            (0..3).for_each(|_| { p.wheel(place(150.0, 300.0), -1); p.wait(200) });
+            p.wait(900);
+            p.step("over the tiles, and the wheel");
+            [(370.0, 100.0), (470.0, 100.0), (570.0, 200.0)].iter().for_each(|(x, y)| { p.point(place(*x, *y)); p.wait(350) });
+            (0..3).for_each(|_| { p.wheel(place(470.0, 200.0), -1); p.wait(200) });
+            p.wait(900);
+            p.step("typed");
+            p.write("calc");
+            p.wait(1500);
+            p.write("\u{8}\u{8}\u{8}");
+            p.write("onf");
+            p.wait(700);
+            p.press(down, 3);
+            p.wait(700);
+            p.step("nothing found, and Esc");
+            p.write("zzqx");
+            p.wait(900);
+            p.press(esc, 1);
+            p.wait(1200);
+            p.step("the arrows: the list, the tiles and back");
+            p.press(down, 4);
+            p.press(right, 2);
+            p.press(down, 2);
+            p.press(left, 3);
+            p.press(up, 2);
+            p.wait(700);
+            p.step("the rail");
+            p.press(tab, 1);
+            p.wait(700);
+            p.press(enter, 1);
+            p.wait(1200);
+            p.press(esc, 1);
+            p.press(tab, 3);
+            p.wait(700);
+            p.step("the power button, clicked");
+            p.click(place(24.0, -24.0));
+            p.wait(700);
+            p.point(place(90.0, -120.0));
+            p.wait(900);
+            p.click(place(500.0, 300.0));
+            p.wait(700);
+            p.step("and by the keys");
+            p.press(tab, 5);
+            p.press(enter, 1);
+            p.press(down, 1);
+            p.wait(700);
+            p.press(enter, 1);
         });
-        true
     }
 }
 

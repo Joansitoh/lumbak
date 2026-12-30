@@ -2,17 +2,14 @@
 //! accent, with the bar out of sight until the pointer gets to its edge (`away.rs`), the pins as tiles in their icons' colours, and under them, by an arrow, all the apps under their letters. Both
 //! go down and then across, and roll sideways. Something typed brings a pane from the right with what it finds.
 //!
-//! As with [Windows 10's](super::start10), only the layout is its own: what it shows, what is found and the icons are
+//! As with [Windows 10's](super::ten), only the layout is its own: what it shows, what is found and the icons are
 //! start.rs's. Each thing is painted once, when it comes near what shows; the tiles and the apps are two pages of one
 //! strip, and the compositor moves them. Closed, nothing of it is left.
-use super::ten::{POWER, USER, seven, ways};
+use super::ten::{POWER, USER, ways};
 use super::*;
 use lumbak_compose::{Coat, Rise, rise};
-
 use lumbak_core::tiles::{self, What};
 use lumbak_core::tint;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL};
 
 // Its measures, px at 100 % (the paper's, section 4). Where all begins at the left, and the first tile and the first app.
 const LEFT: f32 = 120.0;
@@ -247,12 +244,12 @@ struct Ways {
 
 /// Start while it is open.
 pub(in crate::bar) struct Eight {
-    at: Shape,
+    pub(super) at: Shape,
     scale: f32,
     user: String,
-    field: Field,
+    pub(super) field: Field,
     /// Enter came before there was anything to choose from: it is done when there is.
-    hurry: bool,
+    pub(super) hurry: bool,
     near: Option<(f32, f32)>,
     /// What is lit, which is what Enter is for; and whether the keys took the light there.
     on: Option<Spot>,
@@ -290,7 +287,7 @@ impl Eight {
         (v * self.scale).round()
     }
 
-    /// Where its tiles are, if they show. (start_folder.rs)
+    /// Where its tiles are, if they show. (folder.rs)
     pub(super) fn lane(&self) -> Option<folder::Lane<'_>> {
         let pins = &self.pins;
         let corner = (self.at.x + pins.at.x, self.at.y + pins.at.y);
@@ -466,10 +463,8 @@ impl Bar {
         eight.pins.roll.glide(0.0, TURN)?;
         eight.body.come(0.0)?;
         self.eight = Some(eight);
-        seven::read_face(start.tell[1], px(FACE) as u32);
-        if start.timing {
-            eprintln!("start: open in {:.1} ms", ms(begun.elapsed()));
-        }
+        read_face(start.tell[1], px(FACE) as u32);
+        start.opened(begun);
         self.lay()
     }
 
@@ -482,14 +477,6 @@ impl Bar {
         Ok(())
     }
 
-    pub(super) fn eight_at(&self) -> Option<Shape> {
-        self.eight.as_ref().map(|eight| eight.at)
-    }
-
-    pub(super) fn eight_text(&self) -> Option<&str> {
-        self.eight.as_ref().map(|eight| eight.field.text())
-    }
-
     /// What of it is at that point of the screen's window.
     pub(in crate::bar) fn hit_eight(&self, x: f32, y: f32) -> Option<Hit> {
         let eight = self.eight.as_ref().filter(|eight| eight.at.has(x, y) && !self.over_start((x, y)))?;
@@ -498,7 +485,7 @@ impl Bar {
 
     /// The user's name and picture, before the signs, once they are known: until then, and with none, a grey somebody.
     fn eight_who(&mut self, painter: &Painter, start: &Start, eight: &mut Eight) -> Result<()> {
-        let mut read = seven::READ.lock().unwrap_or_else(|e| e.into_inner());
+        let mut read = FACE_READ.lock().unwrap_or_else(|e| e.into_inner());
         let new = std::mem::take(&mut read.new);
         if eight.who.is_some() && eight.user == start.user && !new {
             return Ok(());
@@ -515,7 +502,7 @@ impl Bar {
         let picture = Surface::new(painter, face as u32, face as u32)?;
         picture.paint(|dc| match &read.face {
             Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), Shape { x: 0.0, y: 0.0, w: face, h: face, r: 0.0 }),
-            None => seven::somebody(dc, face, [NOBODY; 2]),
+            None => somebody(dc, face, [NOBODY; 2]),
         })?;
         picture.place(wide - face, 0.0)?;
         words.visual().Children()?.InsertAtTop(picture.visual())?;
@@ -533,10 +520,7 @@ impl Bar {
 
     /// The second page says all the apps, or that they are being read.
     fn eight_apps(&mut self, painter: &Painter, start: &mut Start, eight: &mut Eight) -> Result<()> {
-        for old in std::mem::take(&mut eight.apps.things) {
-            old.face.leave()?;
-            self.bin(old);
-        }
+        self.start_leaves(std::mem::take(&mut eight.apps.things))?;
         let reading = Place { key: Key::Reading, at: Shape { x: self.px(LEFT), y: 0.0, w: self.px(2.0 * COLUMN), h: self.px(ROW), r: 0.0 } };
         eight.apps.set(if start.stamp.is_some() { lettered(|v| self.px(v), start.index.apps().iter().map(|a| &*a.name), eight.rows[1]) } else { (vec![reading], 0.0) })?;
         // (Painted when they are to be seen: most times nobody goes there.)
@@ -547,7 +531,7 @@ impl Bar {
         self.eight_supply(painter, start, &mut eight.apps, &eight.pens, to, true).map(|_| ())
     }
 
-    /// The pins are these: the tiles make room, or close in. (start_item.rs)
+    /// The pins are these: the tiles make room, or close in. (item.rs)
     pub(super) fn eight_pinned(&mut self, painter: &Painter, start: &mut Start, pins: &[String]) -> Result<()> {
         let Some(mut eight) = self.eight.take() else { return Ok(()) };
         self.eight_choose(&mut eight, None, false)?;
@@ -555,7 +539,7 @@ impl Bar {
         start.follow(&mut eight.pins.things);
         eight.pins.set(tiled(|v| self.px(v), &start.sizes_of(), eight.rows[0]))?;
         self.eight_resized(painter, start, &mut eight)?;
-        self.start_settle(&eight.pins.places, &mut eight.pins.things)?.into_iter().for_each(|thing| self.bin(thing));
+        self.start_settle(&eight.pins.places, &mut eight.pins.things)?;
         let was = eight.pins.roll.to();
         self.eight_supply(painter, start, &mut eight.pins, &eight.pens, was, true)?;
         self.eight = Some(eight);
@@ -602,7 +586,7 @@ impl Bar {
         (of(x - at.x), of(y - at.y))
     }
 
-    /// The light goes about that tile, or out. (start_folder.rs)
+    /// The light goes about that tile, or out. (folder.rs)
     pub(super) fn eight_lights(&mut self, tile: Option<usize>) -> Result<()> {
         let Some(mut eight) = self.eight.take() else { return Ok(()) };
         let lit = self.eight_choose(&mut eight, tile.map(Spot::Tile), false);
@@ -610,19 +594,13 @@ impl Bar {
         lit
     }
 
-    /// What is in that place, or in the one that is lit, and its box on the screen. (start_item.rs)
+    /// What is in that place, or in the one that is lit, and its box on the screen. (item.rs)
     pub(super) fn eight_place(&mut self, spot: Option<Spot>) -> Option<(Key, Shape)> {
         let eight = self.eight.as_mut()?;
         let (spot, at) = (spot.or(eight.on)?, eight.at);
         let (strip, i, _) = eight.strip(spot)?;
         let on = strip.seen(i)?;
         Some((strip.places[i].key, Shape { x: at.x + on.x, y: at.y + on.y, ..on }))
-    }
-
-    pub(super) fn eight_calm(&mut self) {
-        if let Some(eight) = &mut self.eight {
-            eight.hurry = false;
-        }
     }
 
     /// Everything that shows of a strip, or will while it rolls from `was`, is on it, and what is far from there isn't.
@@ -632,22 +610,11 @@ impl Bar {
         strip.things.retain(|t| t.at.x + t.at.w > to - 2.0 * wide && t.at.x < to + 3.0 * wide);
         // (A little more than shows: the tiles come the last bit from the right.)
         let (from, until) = (was.min(to).max(to - 2.0 * wide), (was.max(to) + 1.2 * wide).min(to + 3.0 * wide));
-        let mut painted = 0;
-        for place in strip.places.iter().filter(|p| p.at.x + p.at.w > from && p.at.x < until) {
-            if strip.things.iter().any(|t| t.key == place.key) {
-                continue;
-            }
+        let near = strip.places.iter().filter(|p| p.at.x + p.at.w > from && p.at.x < until);
+        let painted = stocked(&mut strip.things, &strip.roll, near, (seen && was == to).then(|| (self.px(12.0), 0.0)), |place| {
             let mut thing = self.eight_thing(painter, start, pens, place)?;
-            self.eight_dress(painter, start, &mut thing, false)?;
-            strip.roll.hold(thing.face.visual())?;
-            if place.key == Key::Reading {
-                thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
-            } else if seen && was == to {
-                thing.face.enter(self.px(12.0), 0.0)?;
-            }
-            strip.things.push(thing);
-            painted += 1;
-        }
+            self.eight_dress(painter, start, &mut thing, false).map(|()| thing)
+        })?;
         start.icons.fetch(start.tell[1]);
         Ok(painted)
     }
@@ -752,13 +719,10 @@ impl Bar {
     /// The light goes under that, or out.
     fn eight_choose(&mut self, eight: &mut Eight, to: Option<Spot>, keyed: bool) -> Result<()> {
         eight.keyed = keyed && to.is_some();
-        let was = std::mem::replace(&mut eight.on, to);
-        if was == to {
-            return Ok(());
-        }
+        let Some(out) = turned(&mut eight.on, to) else { return Ok(()) };
         self.eight_corners(eight)?;
-        if let Some(was) = was.filter(|was| to.is_none_or(|to| std::mem::discriminant(&to) != std::mem::discriminant(was))) {
-            eight.light(was, false)?;
+        if let Some(out) = out {
+            eight.light(out, false)?;
         }
         to.map_or(Ok(()), |to| eight.light(to, true))
     }
@@ -786,7 +750,7 @@ impl Bar {
         self.eight_choose(eight, None, false)?;
         let Some(door) = door else { return Ok(()) };
         let pen = eight.pens.typed.tinted(self.ink(Kind::Menu));
-        let all = ways(if door == NAME { USER } else { POWER }).iter().map(|way| words_of(painter, &pen, way.1)).collect::<Result<Vec<_>>>()?;
+        let all = ways(if door == NAME { USER } else { POWER }).iter().map(|way| flyout::words(painter, &pen, way.1)).collect::<Result<Vec<_>>>()?;
         let (row, ends, side) = (self.px(WAY), self.px(ENDS), self.px(16.0));
         let w = all.iter().fold(self.px(WIDE), |w, words| w.max(words.size().0 as f32 + 2.0 * side));
         let (from, h) = (eight.doors[door], 2.0 * ends + row * all.len() as f32);
@@ -855,13 +819,11 @@ impl Bar {
             _ => ids.iter().enumerate().map(|(n, i)| place(Key::Thing(*i), n)).collect(),
         };
         eight.found.set((places, 0.0))?;
-        self.start_settle(&eight.found.places, &mut eight.found.things)?.into_iter().for_each(|thing| self.bin(thing));
+        self.start_settle(&eight.found.places, &mut eight.found.things)?;
         let painted = self.eight_supply(painter, start, &mut eight.found, &eight.pens, 0.0, true)?;
         let best = eight.found.first().map(Spot::Found);
         self.eight_choose(eight, best, false)?;
-        if start.timing {
-            eprintln!("start: \"{}\" searched in {:.0} µs, {painted} painted, {:.1} ms in all", eight.field.text(), searched.as_secs_f64() * 1e6, ms(begun.elapsed()));
-        }
+        start.searched(eight.field.text(), searched, painted, begun);
         Ok(())
     }
 
@@ -885,13 +847,7 @@ impl Bar {
             if eight.seeks {
                 let lit = match eight.on { Some(Spot::Found(i)) => Some(i), _ => None };
                 let (hurry, kept) = (eight.hurry, found::gone_to(&eight.found.places, lit));
-                self.eight_sought(painter, start, &mut eight)?;
-                if let Some(i) = found::again(&eight.found.places, kept) {
-                    self.eight_choose(&mut eight, Some(Spot::Found(i)), false)?;
-                }
-                if let (true, Some(best)) = (hurry, eight.on) {
-                    ask = self.eight_do(painter, start, &mut eight, best, false)?;
-                }
+                ask = self.eight_again(painter, start, &mut eight, kept)?;
                 eight.hurry = hurry && ask.is_none() && start.looking();
             }
         } else if other.is_some() {
@@ -900,20 +856,24 @@ impl Bar {
                 self.eight_choose(&mut eight, None, false)?;
             }
             self.eight_apps(painter, start, &mut eight)?;
-            for old in std::mem::take(&mut eight.found.things) {
-                old.face.leave()?;
-                self.bin(old);
-            }
+            self.start_leaves(std::mem::take(&mut eight.found.things))?;
             if eight.seeks {
-                let hurry = eight.hurry;
-                self.eight_sought(painter, start, &mut eight)?;
-                if let (true, Some(best)) = (hurry, eight.on) {
-                    ask = self.eight_do(painter, start, &mut eight, best, false)?;
-                }
+                ask = self.eight_again(painter, start, &mut eight, None)?;
             }
         }
         self.eight = Some(eight);
         Ok(ask)
+    }
+
+    /// What is typed is looked for once more: what the user had gone to is lit, if it is still there, and an Enter that was waiting
+    /// is answered.
+    fn eight_again(&mut self, painter: &Painter, start: &mut Start, eight: &mut Eight, kept: Option<Key>) -> Result<Option<Ask>> {
+        let hurry = eight.hurry;
+        self.eight_sought(painter, start, eight)?;
+        if let Some(i) = found::again(&eight.found.places, kept) {
+            self.eight_choose(eight, Some(Spot::Found(i)), false)?;
+        }
+        eight.on.filter(|_| hurry).map_or(Ok(None), |best| self.eight_do(painter, start, eight, best, false))
     }
 
     /// Something was typed: the search comes, if it wasn't there.
@@ -940,25 +900,8 @@ impl Bar {
 
     /// A key that isn't text. The arrows go about what shows, Tab through the buttons, and Esc goes back a step: from the
     /// ways, from what is typed, from the search, from the apps; and then it closes.
-    pub(super) fn eight_key(&mut self, painter: &Painter, start: &mut Start, key: usize) -> Result<Option<Ask>> {
-        let Some(mut eight) = self.eight.take() else { return Ok(None) };
-        let ask = self.eight_does(painter, start, &mut eight, key);
-        self.eight = Some(eight);
-        ask
-    }
-
-    fn eight_does(&mut self, painter: &Painter, start: &mut Start, eight: &mut Eight, key: usize) -> Result<Option<Ask>> {
-        const TAB: usize = 0x09;
-        const ENTER: usize = 0x0D;
-        const ESC: usize = 0x1B;
-        let way = match key {
-            0x25 => Some(Way::Left),
-            0x26 => Some(Way::Up),
-            0x27 => Some(Way::Right),
-            0x28 => Some(Way::Down),
-            _ => None,
-        };
-        let back = key == TAB && !cfg!(test) && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
+    pub(super) fn eight_key(&mut self, painter: &Painter, start: &mut Start, eight: &mut Eight, key: usize) -> Result<Option<Ask>> {
+        let (way, back) = (Way::of(key), key == TAB && shift());
         if let Some(ways) = &eight.ways {
             let (door, at) = (ways.door, if let Some(Spot::Way(i)) = eight.on { Some(i) } else { None });
             match (key, way) {
@@ -969,8 +912,8 @@ impl Bar {
                 (ENTER, _) => return at.map_or(Ok(None), |i| self.eight_do(painter, start, eight, Spot::Way(i), true)),
                 // Round and round, as in a menu.
                 (TAB, _) | (_, Some(Way::Up | Way::Down)) => {
-                    let to = if back || way == Some(Way::Up) { at.unwrap_or(0) + 2 } else { at.map_or(0, |i| i + 1) };
-                    self.eight_choose(eight, Some(Spot::Way(to % 3)), true)?;
+                    let to = next_way(at, 3, back || way == Some(Way::Up));
+                    self.eight_choose(eight, Some(Spot::Way(to)), true)?;
                 }
                 _ => {}
             }
@@ -1016,10 +959,10 @@ impl Bar {
                 }
                 to
             }
-            0x21 /* Page Up */ => leap(Way::Left).map(spot),
-            0x22 /* Page Down */ => leap(Way::Right).map(spot),
-            0x24 /* Home */ => strip.first().map(spot),
-            0x23 /* End */ => strip.places.iter().rposition(Place::can_be_chosen).map(spot),
+            PAGE_UP => leap(Way::Left).map(spot),
+            PAGE_DOWN => leap(Way::Right).map(spot),
+            HOME => strip.first().map(spot),
+            END => strip.places.iter().rposition(Place::can_be_chosen).map(spot),
             _ => way.and_then(|way| step(from, way)).map(spot),
         };
         if let Some(to) = to {
@@ -1061,15 +1004,8 @@ impl Bar {
         Ok(())
     }
 
-    /// A click on that.
-    pub(super) fn eight_pick(&mut self, painter: &Painter, start: &mut Start, spot: Spot) -> Result<Option<Ask>> {
-        let Some(mut eight) = self.eight.take() else { return Ok(None) };
-        let ask = self.eight_do(painter, start, &mut eight, spot, false);
-        self.eight = Some(eight);
-        ask
-    }
-
-    fn eight_do(&mut self, painter: &Painter, start: &mut Start, eight: &mut Eight, spot: Spot, keyed: bool) -> Result<Option<Ask>> {
+    /// A click on that, or Enter for it.
+    pub(super) fn eight_do(&mut self, painter: &Painter, start: &mut Start, eight: &mut Eight, spot: Spot, keyed: bool) -> Result<Option<Ask>> {
         match spot {
             Spot::Tile(_) | Spot::App(_) | Spot::Found(_) => {
                 // (On a big folder's, an app of it is there to be clicked.)
@@ -1103,229 +1039,67 @@ impl Bar {
         Ok(None)
     }
 
-    /// It is played by itself, if it is this one that is open, with messages to the bar's own window: the pointer over
-    /// the tiles, the wheel, the apps and back, a search, the arrows, the user's ways, and a way of leaving that a trial
-    /// only says; after `first`, which leaves it open.
-    pub(super) fn pretend_eight(&self, first: impl FnOnce() + Send + 'static) {
+    /// It is played by itself: the pointer over the tiles, the wheel, the apps and back, a search, the arrows, the user's ways, and a
+    /// way of leaving that a trial only says; after `first`, which leaves it open.
+    pub(super) fn play_eight(&self, first: impl FnOnce() + Send + 'static) {
         let Some(eight) = &self.eight else { return };
-        let (at, scale, doors, rows) = (eight.at, eight.scale, eight.doors, eight.rows[0]);
-        let (bar, screen) = (self.screen.input().0 as isize, self.screen.rect);
+        let (player, at, scale, doors, rows) = (self.player(150), eight.at, eight.scale, eight.doors, eight.rows[0]);
         std::thread::spawn(move || {
             first();
-            let post = |message, what: usize, l: isize| unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(what), LPARAM(l)) };
-            let begun = Instant::now();
-            let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
-            let step = |what: &str| eprintln!("step {:.1} s: {what}", begun.elapsed().as_secs_f32());
-            let two = |x: f32, y: f32| ((y as i32) << 16 | x as i32 & 0xFFFF) as isize;
+            let p = player.begins();
             // (px of Start's own corner.)
-            let point = |x: f32, y: f32| post(WM_MOUSEMOVE, 0, two(at.x + x, at.y + y));
-            let wheel = |notches: i32| post(WM_MOUSEWHEEL, ((notches * 120) << 16) as u32 as usize, two(at.x + at.w / 2.0 + screen.left as f32, at.y + at.h / 2.0 + screen.top as f32));
-            let click = |x: f32, y: f32| {
-                point(x, y);
-                wait(150);
-                post(WM_LBUTTONUP, 0, two(at.x + x, at.y + y))
-            };
-            let door = |i: usize| (doors[i].x + doors[i].w / 2.0, doors[i].y + doors[i].h / 2.0);
-            let press = |key, times| (0..times).for_each(|_| { post(WM_KEYDOWN, key, 0); wait(250) });
-            let write = |what: &str| what.encode_utf16().for_each(|unit| { post(WM_CHAR, unit as usize, 0); wait(90) });
+            let from = |x: f32, y: f32| (at.x + x, at.y + y);
+            let (door, middle) = (|i: usize| from(doors[i].x + doors[i].w / 2.0, doors[i].y + doors[i].h / 2.0), from(at.w / 2.0, at.h / 2.0));
             let [enter, esc, tab, left, up, right, down]: [usize; 7] = [0x0D, 0x1B, 0x09, 0x25, 0x26, 0x27, 0x28];
-            step("open");
-            wait(1800);
-            step("the pointer over the tiles");
-            (0..rows.max(3)).for_each(|i| { point((LEFT + 75.0 + 160.0 * (i / rows) as f32) * scale, (TOP + 75.0 + 160.0 * (i % rows) as f32) * scale); wait(350) });
-            step("the arrow: all the apps, and the wheel there and back");
-            click(door(MORE).0, door(MORE).1);
-            wait(1200);
-            (0..4).for_each(|_| { wheel(-1); wait(180) });
-            wait(700);
-            wheel(4);
-            wait(800);
-            step("the arrows about them, a page on, and back to the tiles");
-            press(right, 2);
-            press(down, 3);
-            press(0x22, 1);
-            wait(600);
-            press(left, 1);
-            press(up, 1);
-            click(door(MORE).0, door(MORE).1);
-            wait(900);
-            step("typed: the search comes");
-            write("calc");
-            wait(1300);
-            write("\u{8}\u{8}\u{8}onf");
-            wait(900);
-            press(down, 2);
-            step("nothing found, and Esc twice: it is emptied, and goes");
-            write("zzqx");
-            wait(900);
-            press(esc, 1);
-            wait(700);
-            press(esc, 1);
-            wait(800);
-            step("the search by its sign, and a click beside it");
-            click(door(SEEK).0, door(SEEK).1);
-            wait(900);
-            click(300.0 * scale, 60.0 * scale);
-            wait(700);
-            step("the user's name, by the keys");
-            press(tab, 2);
-            press(enter, 1);
-            press(down, 1);
-            wait(600);
-            press(esc, 2);
-            wait(700);
-            step("it closed; the last word is the Start button's");
+            p.step("open");
+            p.wait(1800);
+            p.step("the pointer over the tiles");
+            (0..rows.max(3)).for_each(|i| { p.point(from((LEFT + 75.0 + 160.0 * (i / rows) as f32) * scale, (TOP + 75.0 + 160.0 * (i % rows) as f32) * scale)); p.wait(350) });
+            p.step("the arrow: all the apps, and the wheel there and back");
+            p.click(door(MORE));
+            p.wait(1200);
+            (0..4).for_each(|_| { p.wheel(middle, -1); p.wait(180) });
+            p.wait(700);
+            p.wheel(middle, 4);
+            p.wait(800);
+            p.step("the arrows about them, a page on, and back to the tiles");
+            p.press(right, 2);
+            p.press(down, 3);
+            p.press(0x22, 1);
+            p.wait(600);
+            p.press(left, 1);
+            p.press(up, 1);
+            p.click(door(MORE));
+            p.wait(900);
+            p.step("typed: the search comes");
+            p.write("calc");
+            p.wait(1300);
+            p.write("\u{8}\u{8}\u{8}onf");
+            p.wait(900);
+            p.press(down, 2);
+            p.step("nothing found, and Esc twice: it is emptied, and goes");
+            p.write("zzqx");
+            p.wait(900);
+            p.press(esc, 1);
+            p.wait(700);
+            p.press(esc, 1);
+            p.wait(800);
+            p.step("the search by its sign, and a click beside it");
+            p.click(door(SEEK));
+            p.wait(900);
+            p.click(from(300.0 * scale, 60.0 * scale));
+            p.wait(700);
+            p.step("the user's name, by the keys");
+            p.press(tab, 2);
+            p.press(enter, 1);
+            p.press(down, 1);
+            p.wait(600);
+            p.press(esc, 2);
+            p.wait(700);
+            p.step("it closed; the last word is the Start button's");
         });
     }
 }
 
-/// Words by themselves, to be put somewhere.
-fn words_of(painter: &Painter, pen: &Text, what: &str) -> Result<Surface> {
-    let (w, h) = pen.measure(what)?;
-    let on = Surface::new(painter, w as u32, h as u32)?;
-    on.paint(|dc| pen.draw(dc, what, 0.0, 0.0, f32::MAX))?;
-    Ok(on)
-}
-
 #[cfg(test)]
-mod tests {
-    use super::super::super::seen::{SIZE, Seen};
-    use super::*;
-    use lumbak_core::search::Item;
-    use lumbak_core::settings::Look;
-
-    const NAMES: [&str; 26] = [
-        "7-Zip File Manager", "Access", "Águila", "Atlas", "Banco", "Bloc de notas", "Calculator", "Calendar", "Camera", "Character Map", "Command Prompt", "Control Panel", "Excel", "File Explorer",
-        "Firefox", "Internet Information Services (IIS) Manager", "Maps", "Music", "Notepad", "Outlook", "Paint", "Photos", "PowerPoint", "Recorder", "Steam", "Word",
-    ];
-
-    /// Start of a made-up user, with those apps read and `pins` of them pinned.
-    fn start(pins: usize) -> Start {
-        let mut start = Start::new(PathBuf::new(), [|| {}, || {}], false);
-        let item = |n: usize, name: &str| Item { name: name.into(), key: format!(r"C:\Made up\s{n}.exe"), target: String::new(), ..Default::default() };
-        let page = Item { key: "page:display".into(), phrases: "resolution".into(), sign: Some('\u{E7F4}'), ..item(0, "Calibrate the display") };
-        start.index = Index::new(NAMES.iter().enumerate().map(|(n, name)| item(n, name)).chain([page]).collect());
-        start.stamp = Some(Default::default());
-        start.reading = true;
-        start.user = "Somebody Else".into();
-        // Every third has no icon, and one in five a grey one.
-        for (n, side) in (0..NAMES.len()).filter(|n| n % 3 != 2).flat_map(|n| [SMALL, PICTURE, SMALL * 1.5, PICTURE * 1.5].map(|side| (n, side as u32))) {
-            let [r, g, b] = if n % 5 == 4 { [150; 3] } else { [[46, 125, 214], [232, 98, 44], [53, 168, 83], [232, 181, 42], [138, 80, 200]][n % 7 % 5] };
-            let of = |i: u32| if (i % side).abs_diff(side / 2).max((i / side).abs_diff(side / 2)) < side * 2 / 5 { [b, g, r, 255] } else { [0; 4] };
-            start.icons.have.insert((format!(r"C:\Made up\s{n}.exe"), side, false), Some(Icon { w: side, h: side, bgra: (0..side * side).flat_map(of).collect() }));
-        }
-        for (n, side) in (0..NAMES.len()).filter(|n| n % 3 == 2).flat_map(|n| [SMALL, PICTURE, SMALL * 1.5, PICTURE * 1.5].map(|side| (n, side as u32))) {
-            start.icons.have.insert((format!(r"C:\Made up\s{n}.exe"), side, false), None);
-        }
-        start.pins = (0..pins).map(|n| (format!(r"C:\Made up\s{n}.exe"), NAMES[n].into())).collect();
-        start
-    }
-
-    fn open(hangs: bool, scale: f32, pins: usize) -> Result<(Seen, Start)> {
-        let (mut seen, mut start) = (Seen::new(Look::Windows81, hangs, scale)?, start(pins));
-        seen.bar.chosen.icons_in_start = false;
-        let keys: Vec<String> = start.pins.iter().map(|p| p.0.clone()).collect();
-        let Seen { bar, engine, painter, .. } = &mut seen;
-        bar.start(engine, painter, &mut start, &keys)?;
-        Ok((seen, start))
-    }
-
-    fn keys(places: &[Place]) -> Vec<Key> {
-        places.iter().map(|p| p.key).collect()
-    }
-
-    #[test]
-    fn tiles_go_down_and_then_across() {
-        let (places, long) = tiled(|v| v, &[(1, 1); 5], 3);
-        assert_eq!([places[2].at, places[3].at].map(|at| (at.x, at.y)), [(120.0, 3.0 + 320.0), (280.0, 3.0)]);
-        assert_eq!(long, 120.0 + 310.0 + 120.0);
-    }
-
-    #[test]
-    fn each_letter_goes_once_over_its_apps() {
-        let (places, _) = lettered(|v| v, ["7-Zip", "Águila", "Atlas", "Banco"].into_iter(), 9);
-        assert_eq!(keys(&places), [Key::Letter(0), Key::Thing(0), Key::Letter(1), Key::Thing(1), Key::Thing(2), Key::Letter(3), Key::Thing(3)]);
-    }
-
-    #[test]
-    fn the_arrows_go_down_a_column_and_across_to_the_nearest_row() {
-        // Two columns of four rows: a letter and its three, and then the other's, the last alone.
-        let (places, _) = lettered(|v| v, ["Aa", "Ab", "Ac", "Ba"].into_iter(), 4);
-        let go = |from: Key, way| places.iter().position(|p| p.key == from).and_then(|from| toward(&places, from, way)).map(|i| places[i].key);
-        assert_eq!((go(Key::Thing(0), Way::Down), go(Key::Thing(2), Way::Down), go(Key::Thing(0), Way::Up)), (Some(Key::Thing(1)), Some(Key::Thing(3)), None));
-        assert_eq!((go(Key::Thing(2), Way::Right), go(Key::Thing(3), Way::Left), go(Key::Thing(3), Way::Right)), (Some(Key::Thing(3)), Some(Key::Thing(0)), None));
-    }
-
-    #[test]
-    fn the_tiles_show_and_a_click_on_one_starts_it() -> Result<()> {
-        let (mut seen, mut start) = open(false, 1.0, 14)?;
-        seen.bar.eight_point(Some((200.0, 260.0)))?;
-        seen.seen("start81")?;
-        let Some(Hit::Found(Some(pick))) = seen.bar.hit_eight(200.0, 260.0) else { panic!("nothing under the first tile") };
-        assert_eq!(pick, Pick::Eight(Spot::Tile(0)));
-        // The right click has the bar's own menu, over the screen; what it offers is of that tile.
-        let about = seen.bar.start_asks(&seen.engine, &seen.painter, &start, &Default::default(), Some(pick), Some((200.0, 260.0)))?;
-        assert!(about.as_deref() == Some(&start.pins[0].0) && seen.bar.on_menu(200.0, 250.0));
-        seen.seen("start81-menu")?;
-        seen.bar.menu_away()?;
-        assert!(matches!(seen.bar.start_pick(&seen.painter, &mut start, pick)?, Some(Ask::Start(key)) if key == start.pins[0].0));
-        Ok(())
-    }
-
-    #[test]
-    fn the_wheel_and_the_arrows_bring_what_was_out_of_sight() -> Result<()> {
-        let (mut seen, mut start) = open(false, 1.5, 26)?;
-        let at = |seen: &Seen| seen.bar.eight.as_ref().map_or(0.0, |eight| eight.pins.roll.to());
-        seen.bar.start_wheel(&seen.painter, &mut start, (300.0, 300.0), -2.0)?;
-        assert_eq!(at(&seen), 480.0);
-        seen.bar.start_key(&seen.painter, &mut start, 0x23)?;
-        let eight = seen.bar.eight.as_ref().ok_or_else(windows::core::Error::empty)?;
-        assert_eq!((eight.on, eight.pins.roll.to()), (Some(Spot::Tile(25)), eight.pins.end()));
-        assert!(eight.pins.things.iter().any(|t| t.key == Key::Pin(25)) && eight.pins.things.len() < 26, "what shows is there, and what is far isn't");
-        Ok(())
-    }
-
-    #[test]
-    fn the_arrow_goes_to_the_apps_and_esc_back_and_then_out() -> Result<()> {
-        const ESC: usize = 0x1B;
-        let (mut seen, mut start) = open(false, 1.0, 7)?;
-        assert!(seen.bar.start_pick(&seen.painter, &mut start, Pick::Eight(Spot::Door(MORE)))?.is_none());
-        seen.bar.start_key(&seen.painter, &mut start, 0x27)?;
-        seen.seen("apps81")?;
-        let on = seen.bar.eight_place(None).map(|at| at.0);
-        assert_eq!(on, Some(Key::Thing(0)));
-        assert!(seen.bar.start_key(&seen.painter, &mut start, ESC)?.is_none());
-        assert!(matches!(seen.bar.start_key(&seen.painter, &mut start, ESC)?, Some(Ask::Close)));
-        Ok(())
-    }
-
-    #[test]
-    fn typing_brings_the_search_and_enter_starts_the_best() -> Result<()> {
-        let (mut seen, mut start) = open(false, 1.0, 7)?;
-        for unit in "cal".encode_utf16() {
-            seen.bar.start_typed(&seen.painter, &mut start, unit)?;
-        }
-        seen.seen("search81")?;
-        assert_eq!(seen.bar.start_text(), "cal");
-        let best = seen.bar.start_key(&seen.painter, &mut start, 0x0D)?;
-        assert!(matches!(best, Some(Ask::Start(key)) if start.index.find(&key).is_some_and(|i| start.entry(i).name.starts_with("Cal"))));
-        // A click beside it puts it away, and the tiles are there to be clicked again.
-        let Some(Hit::Found(Some(beside))) = seen.bar.hit_eight(300.0, 300.0) else { panic!("nothing beside the search") };
-        seen.bar.start_pick(&seen.painter, &mut start, beside)?;
-        assert_eq!(seen.bar.start_text(), "");
-        assert!(matches!(seen.bar.hit_eight(200.0, 260.0), Some(Hit::Found(Some(Pick::Eight(Spot::Tile(0)))))));
-        Ok(())
-    }
-
-    #[test]
-    fn the_names_ways_open_under_it_and_only_ask() -> Result<()> {
-        let (mut seen, mut start) = open(true, 1.5, 7)?;
-        seen.bar.start_pick(&seen.painter, &mut start, Pick::Eight(Spot::Door(NAME)))?;
-        seen.bar.start_key(&seen.painter, &mut start, 0x28)?;
-        seen.seen("start81top")?;
-        let ways = seen.bar.eight.as_ref().and_then(|eight| eight.ways.as_ref()).map(|ways| ways.at);
-        assert!(ways.is_some_and(|at| at.x + at.w <= SIZE.0 as f32));
-        assert!(matches!(seen.bar.start_key(&seen.painter, &mut start, 0x0D)?, Some(Ask::Account)));
-        Ok(())
-    }
-}
+mod tests;
