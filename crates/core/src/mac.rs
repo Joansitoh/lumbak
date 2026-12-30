@@ -3,7 +3,8 @@
 //! how the Dock's icons grow under the pointer.
 use crate::edge::Edge;
 use crate::order::{self, Cuts};
-use crate::settings::{Look, News, Order, Overflow, Part, Settings, StartMenu, StartPlace, StartSide};
+use crate::settings::{AltTab, AltTabBehind, Look, News, Order, Overflow, Part, Settings, StartMenu, StartPlace, StartSide, WinTab};
+use std::borrow::Cow;
 
 /// Which of the two a bar is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +66,19 @@ fn ordered(was: &Order, now: &Order) -> Order {
     let (mut all, rest) = (*was, now.iter().copied().filter(|part| !matches!(part, Part::Apps | Part::Pill)).collect::<Vec<_>>());
     order::among(&mut all, &rest);
     all
+}
+
+/// The options as what comes with a key goes by them. A Mac has its own switcher and its own view of the windows, so in this look those are
+/// what there is where the user has Windows' (which is how it comes); any other style of ours they chose stays.
+pub fn keyed(chosen: &Settings) -> Cow<'_, Settings> {
+    if chosen.look != Look::Macos {
+        return Cow::Borrowed(chosen);
+    }
+    let mut own = Settings { win_tab: WinTab::Lumbak, ..chosen.clone() };
+    if own.alt_tab == AltTab::Windows {
+        own = Settings { alt_tab: AltTab::Icons, alt_tab_apps: true, alt_tab_keys: false, alt_tab_docked: false, alt_tab_behind: AltTabBehind::Nothing, ..own };
+    }
+    Cow::Owned(own)
 }
 
 /// The options of each bar there is to be on a monitor, whatever the look.
@@ -141,6 +155,14 @@ mod tests {
         assert_eq!(menu.order[..2], [Part::Apps, Part::Pill]);
         assert_eq!(menu.order[2..], [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Lumbi, Part::Notes, Part::Status, Part::Clock]);
         assert_eq!(dress(&Settings { position: Edge::Left, ..chosen }, Strip::Dock).position, Edge::Left);
+    }
+
+    #[test]
+    fn the_keys_open_what_a_mac_has_unless_another_was_chosen() {
+        let of = |look, alt_tab| { let own = keyed(&Settings { look, alt_tab, win_tab: WinTab::Windows, ..Settings::default() }).into_owned(); (own.alt_tab, own.alt_tab_apps, own.win_tab) };
+        assert_eq!(of(Look::Macos, AltTab::Windows), (AltTab::Icons, true, WinTab::Lumbak));
+        assert_eq!(of(Look::Macos, AltTab::Carousel), (AltTab::Carousel, false, WinTab::Lumbak));
+        assert_eq!(of(Look::Islands, AltTab::Windows), (AltTab::Windows, false, WinTab::Windows));
     }
 
     #[test]

@@ -1866,7 +1866,7 @@ fn dismiss(bars: &mut [Bar], opened: &mut Option<(HWND, HWND)>) -> Result<()> {
 
 /// The keys the bar wants for itself, with these options.
 fn wants(chosen: &Settings) -> Wants {
-    Wants { start: own_start(chosen) && (chosen.start_key || is_flat(chosen)), numbers: true, notes: true, quick: true, view: chosen.win_tab == settings::WinTab::Lumbak, charms: chosen.charms, tabs: false }
+    Wants { start: own_start(chosen) && (chosen.start_key || is_flat(chosen)), numbers: true, notes: true, quick: true, view: lumbak_core::mac::keyed(chosen).win_tab == settings::WinTab::Lumbak, charms: chosen.charms, tabs: false }
 }
 
 /// Whether Start is ours, whatever opens it.
@@ -3906,7 +3906,7 @@ fn run() -> Result<()> {
                             if last {
                                 bars.iter_mut().try_for_each(Bar::recolour)?;
                             }
-                            if bar::own_icons::follow(&chosen, last, &mut icons) && chosen.icons_in_start {
+                            if bar::own_icons::follow(&chosen, last, &mut icons) && (chosen.icons_in_start || (was.look == settings::Look::Macos) != (chosen.look == settings::Look::Macos)) {
                                 start.icons_again(None);
                             }
                             lumbak_compose::move_lightly(chosen.light_motion);

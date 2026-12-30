@@ -59,6 +59,10 @@ const SHADE: Color = Color { A: 112, R: 6, G: 8, B: 14 };
 const PLATE: Color = Color { A: 255, R: 40, G: 44, B: 56 };
 /// How much of the accent there is on the one chosen: more than in a panel, for it is on a picture.
 const CHOSEN: u8 = 120;
+/// In macOS' look, the line around the one chosen, and from its picture to it.
+const RING: f32 = 4.0;
+const OUT: f32 = 6.0;
+const CLEAR_ALL: Color = Color { A: 0, R: 0, G: 0, B: 0 };
 /// A window's own corners, logical px.
 const OWN: f32 = 8.0;
 /// A window's name: its icon, how high what it is on is, and what there is at each end and between the two.
@@ -98,6 +102,8 @@ enum Spot {
 
 /// One monitor's. (In the order it goes.)
 struct Table {
+    /// It is as macOS has it: the desktops on top, names only under the pointer, and a line around the window that is there.
+    mac: bool,
     /// Its bar, by its window; and the monitor's corner on the desktop.
     on: HWND,
     corner: (f32, f32),
@@ -712,7 +718,13 @@ impl TaskView {
             // (The wheel does nothing here, nor behind it.)
             return Ok(matches!(*e, Event::Wheel(h, ..) | Event::Sideways(h, ..) if open.tables.iter().any(|t| t.on == h)));
         };
-        let Some(t) = open.tables.iter().position(|t| t.on == h) else { return Ok(false) };
+        let Some(t) = open.tables.iter().position(|t| t.on == h) else {
+            // (The Dock's: what is chosen there is seen.)
+            if matches!(e, Event::Press(..) | Event::Menu(..)) && room.bars.iter().any(|bar| bar.is_dock() && bar.screen.input() == h) {
+                self.close(room)?;
+            }
+            return Ok(false);
+        };
         let on_desktop = (x + open.tables[t].corner.0, y + open.tables[t].corner.1);
         if open.hand.is_some() {
             // (Wherever the pointer is, also on another monitor. In a trial the clicks are posted: Windows knows of no button down.)
@@ -857,6 +869,11 @@ impl Window {
         self.label.as_ref().map_or(Ok(()), |label| label.way.show(None, opacity, 120))
     }
 
+    /// Its name is seen only while it is the one chosen, if there is a picture of it: as macOS has it.
+    fn told(&self, chosen: bool) -> Result<()> {
+        self.label.as_ref().filter(|label| label.plate.is_none()).map_or(Ok(()), |label| label.way.show(None, if chosen { 1.0 } else { 0.0 }, 120))
+    }
+
     /// What there is of it in the hand: its picture; or, with none, its plate and its name.
     fn flight(&self) -> Option<&Flight> {
         self.face.as_ref().or(self.label.as_ref().map(|label| &label.way))
@@ -903,7 +920,7 @@ impl Window {
         } else {
             None
         };
-        way.show(Some(0.0), 1.0, 160)?;
+        if plate.is_some() || !kit.bar.is_menu() { way.show(Some(0.0), 1.0, 160)? } else { way.show(Some(0.0), 0.0, 1)? }
         Ok(Label { words, plate, title: card.title.clone(), way, _corner: corner })
     }
 
@@ -961,7 +978,7 @@ fn middle_of(at: Shape, icon: &Surface) -> (f32, f32) {
 
 impl Table {
     /// With `edges` px over the windows and under them.
-    fn new((head, foot): (f32, f32), kit: &Kit) -> Result<Table> {
+    fn new(free: Shape, (head, foot): (f32, f32), kit: &Kit) -> Result<Table> {
         let (painter, screen) = (kit.painter, &kit.bar.screen);
         let (w, h) = screen.size();
         let all = Shape { x: 0.0, y: 0.0, w, h, r: 0.0 };
@@ -970,14 +987,15 @@ impl Table {
         let floor = Plate::new(painter, all, FLOOR)?.hidden()?;
         let inside = stage.visual().Children()?;
         inside.InsertAtTop(floor.visual())?;
-        let (wall, shade) = (wall(kit), Plate::new(painter, all, SHADE)?.hidden()?);
+        let mac = kit.bar.is_menu();
+        let (wall, shade) = (wall(kit), Plate::new(painter, all, if mac { Color { A: 36, ..SHADE } } else { SHADE })?.hidden()?);
         if let Some(wall) = &wall {
             wall.visual().SetOpacity(0.0)?;
             inside.InsertAtTop(wall.visual())?;
             inside.InsertAtTop(shade.visual())?;
         }
-        let mark = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, accent::faint(CHOSEN))?.hidden()?;
-        mark.edge_of(painter, kit.px(1.5), accent::faint(220))?;
+        let mark = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, if mac { Tint::Is(CLEAR_ALL) } else { accent::faint(CHOSEN) })?.hidden()?;
+        mark.edge_of(painter, kit.px(if mac { RING } else { 1.5 }), if mac { accent::LIVE } else { accent::faint(220) })?;
         inside.InsertAtTop(mark.visual())?;
         for layer in [&words, &faces, &top] {
             inside.InsertAtTop(layer.visual())?;
@@ -985,7 +1003,7 @@ impl Table {
         let cross = badge(kit.px(BADGE), kit)?;
         top.visual().Children()?.InsertAtTop(cross.visual())?;
         screen.under(stage.visual())?;
-        let table = Table { on: screen.input(), corner: (screen.rect.left as f32, screen.rect.top as f32), free: kit.bar.leaves(), head, foot, mark, cross, shadow: Shade::new(painter, kit.px(REACH), DARK, kit.bar.round(PICTURE))?, floor, wall, shade, words, faces, _top: top, _stage: stage };
+        let table = Table { mac, on: screen.input(), corner: (screen.rect.left as f32, screen.rect.top as f32), free, head, foot, mark, cross, shadow: Shade::new(painter, kit.px(REACH), DARK, kit.bar.round(PICTURE))?, floor, wall, shade, words, faces, _top: top, _stage: stage };
         table.behind(0, 1.0)?;
         Ok(table)
     }
@@ -1006,16 +1024,28 @@ impl Table {
     }
 }
 
+/// What the bars of its monitor leave there: in macOS' look there are two.
+fn free(bars: &[Bar], host: usize) -> Shape {
+    let (all, bar) = (bars[host].leaves(), &bars[host]);
+    bars.iter().filter(|other| other.is_dock() && other.beside_bar(bar)).map(Bar::leaves).fold(all, |a, b| {
+        let (x, y) = (a.x.max(b.x), a.y.max(b.y));
+        Shape { x, y, w: (a.x + a.w).min(b.x + b.w) - x, h: (a.y + a.h).min(b.y + b.h) - y, r: 0.0 }
+    })
+}
+
 /// Over the windows of the pointer's monitor and under them, with what else there is there.
-fn edges(desks: usize, kit: &Kit) -> (f32, f32) {
-    let free = kit.bar.leaves();
+fn edges(desks: usize, free: Shape, kit: &Kit) -> (f32, f32) {
+    if kit.bar.is_menu() {
+        return (strip::plan(desks, free, kit).1.h + kit.px(plan::AIR), kit.px(plan::AIR));
+    }
     (kit.px(SEARCH.1) + 2.0 * kit.px(ABOVE), free.y + free.h - strip::plan(desks, free, kit).1.y + kit.px(UNDER))
 }
 
 impl Search {
-    fn new(free: Shape, kit: &Kit) -> Result<Search> {
+    /// (`top`: over it.)
+    fn new(free: Shape, top: f32, kit: &Kit) -> Result<Search> {
         let (w, h) = (kit.px(SEARCH.0).min(free.w - 2.0 * kit.px(ABOVE)), kit.px(SEARCH.1));
-        let glass = pane(Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + kit.px(ABOVE), w, h, r: kit.bar.round(SEARCH.1 / 2.0) }, kit)?;
+        let glass = pane(Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + top, w, h, r: kit.bar.round(SEARCH.1 / 2.0) }, kit)?;
         let field = Field::new((0.0, 0.0), (w, h), crate::say("Type to find a window", "Escribe para buscar una ventana"), accent::LIVE, kit)?;
         glass.hold(field.line.visual())?;
         Ok(Search { field, glass })
@@ -1047,11 +1077,14 @@ impl Open {
     /// Over the windows as they are now, with their pictures on their way. None with no bar to be on.
     fn new(windows: Vec<Win>, desks: Desks, trial: bool, room: &mut Room) -> Result<Option<Open>> {
         // (Not for what is hooked: its monitor has a whole bar.)
-        let whole = crate::hooks::whole(room.bars);
-        let monitors: Vec<isize> = room.bars[..whole].iter().map(|b| wins::monitor(b.screen.input().0 as isize)).collect();
+        // (Nor for the Dock of macOS' look, which stays as it is under the menu bar's: one for each monitor.)
+        let hosts: Vec<usize> = (0..crate::hooks::whole(room.bars)).filter(|n| !room.bars[*n].is_dock()).collect();
+        let monitors: Vec<isize> = hosts.iter().map(|n| wins::monitor(room.bars[*n].screen.input().0 as isize)).collect();
+        // (And its minimised windows are in the Dock.)
+        let windows: Vec<Win> = windows.into_iter().filter(|w| !(w.minimized && room.bars.iter().any(Bar::is_menu))).collect();
         let pointed = wins::monitor_pointed();
         let first = monitors.iter().position(|m| *m == pointed).unwrap_or(0);
-        let Some(on) = room.bars.get(first).map(|b| b.screen.input()) else { return Ok(None) };
+        let Some(on) = hosts.get(first).map(|n| room.bars[*n].screen.input()) else { return Ok(None) };
         let front = wins::front(|h| windows.iter().any(|w| w.hwnd == h));
         let before = match wins::start_in_front() {
             true => HWND(windows.first().map_or(0, |w| w.hwnd) as _),
@@ -1062,18 +1095,21 @@ impl Open {
         let (mut all, mut cards): (Vec<(usize, Shape, &Win)>, Vec<Card>) = Default::default();
         for n in std::iter::once(first).chain((0..monitors.len()).filter(|n| *n != first)) {
             for (w, _) in windows.iter().zip(&on_monitor).filter(|(_, on)| **on == monitors[n]) {
-                if let Some(home) = home(w.hwnd, &room.bars[n]) {
+                if let Some(home) = home(w.hwnd, &room.bars[hosts[n]]) {
                     all.push((n, home, w));
                     cards.push(Card { window: w.hwnd, app: w.app.clone(), title: w.title.clone(), name: String::new() });
                 }
             }
         }
         let mut tables = Vec::new();
-        for n in 0..whole {
-            room.bars[n].make_way(room.engine, room.painter)?;
-            let on = room.bars[n].screen.input();
+        for (n, host) in hosts.into_iter().enumerate() {
+            let free = free(room.bars, host);
+            for bar in room.bars.iter_mut().enumerate().filter(|(k, bar)| *k == host || bar.is_dock()).map(|(_, bar)| bar) {
+                bar.make_way(room.engine, room.painter)?;
+            }
+            let on = room.bars[host].screen.input();
             if let Some(kit) = room.on(on) {
-                tables.push(Table::new(if n == first { edges(desks.all.len(), &kit) } else { (kit.px(plan::AIR), kit.px(plan::AIR)) }, &kit)?);
+                tables.push(Table::new(free, if n == first { edges(desks.all.len(), free, &kit) } else { (kit.px(plan::AIR), kit.px(plan::AIR)) }, &kit)?);
                 // (Asked for now, they are here when the titles come.)
                 let sizes = [ICON, BIG].map(|v| kit.px(v) as u32);
                 for (.., w) in all.iter().filter(|w| w.0 == n) {
@@ -1263,7 +1299,7 @@ impl Open {
     fn turn(&mut self, desks: Desks, door: &Door, room: &mut Room) -> Result<()> {
         let on = &mut self.tables[self.main];
         let (Some(strip), Some(mut kit)) = (&mut self.strip, room.on(on.on)) else { return Ok(()) };
-        (on.head, on.foot) = edges(desks.all.len(), &kit);
+        (on.head, on.foot) = edges(desks.all.len(), on.free, &kit);
         // (One more changes nothing in the others.)
         let new = desks.all.len() > strip.desks().all.len();
         let found = if new { None } else { (door.look)(&desks, wins::monitor(on.on.0 as isize), kit.px(plan::PICTURED) as u32) };
@@ -1436,9 +1472,9 @@ impl Open {
     fn find(&mut self, room: &mut Room) -> Result<()> {
         let (typed, any, on) = (self.list.typed(), self.list.cards().len() > 0, &self.tables[self.main]);
         let Some(kit) = room.on(on.on) else { return Ok(()) };
-        if any || !typed.is_empty() {
+        if any && !on.mac || !typed.is_empty() {
             if self.search.is_none() {
-                self.search = Some(Search::new(on.free, &kit)?);
+                self.search = Some(Search::new(on.free, if on.mac { on.head - kit.px(plan::AIR - 8.0) } else { kit.px(ABOVE) }, &kit)?);
             }
             if let Some(search) = &mut self.search {
                 search.field.write(typed, 0.0, &kit)?;
@@ -1486,7 +1522,8 @@ impl Open {
                 table.cross.fade(0.0)?;
                 continue;
             };
-            let (at, cross) = (shape(place.cell, kit.bar.round(ROUND)), cross_at(place, &kit));
+            let around = |p: Cell, by: f32| Shape { x: p.x - by, y: p.y - by, w: p.w + 2.0 * by, h: p.h + 2.0 * by, r: kit.bar.round(PICTURE) + by };
+            let (at, cross) = (if table.mac { around(place.picture, kit.px(OUT)) } else { shape(place.cell, kit.bar.round(ROUND)) }, cross_at(place, &kit));
             if table.mark.seen() == 0.0 {
                 table.mark.put(at)?;
                 table.cross.put(cross.x, cross.y)?;
@@ -1495,9 +1532,10 @@ impl Open {
                 table.cross.slide_as(cross.x, cross.y, Swing::like(swing))?;
             }
             table.mark.show(1.0, 120)?;
-            table.cross.fade(1.0)?;
+            table.cross.fade(if table.mac { 0.0 } else { 1.0 })?;
         }
-        Ok(())
+        let chosen = self.list.chosen().map(|card| card.window);
+        self.windows.iter().filter(|w| self.tables[w.on].mac && w.place.is_some()).try_for_each(|w| w.told(chosen == Some(w.window)))
     }
 
     /// What is at that point of table `t`.
@@ -1512,7 +1550,7 @@ impl Open {
             }
         }
         // (The X first: it may be over the edge of its cell.)
-        let marked = self.list.chosen().and_then(|card| self.of(card.window)).filter(|w| w.on == t);
+        let marked = self.list.chosen().and_then(|card| self.of(card.window)).filter(|w| w.on == t && !self.tables[t].mac);
         if let Some((w, place)) = marked.and_then(|w| Some((w, w.place?)))
             && within(cross_at(place, &kit), x, y)
         {
@@ -1719,9 +1757,13 @@ mod tests {
             let engine = Engine::new()?;
             let painter = Painter::new(&engine)?;
             painter.recolour(crate::accent::all().map(crate::accent::colour))?;
-            let mut screen = Screen::unseen(&engine, w, h, scale)?;
-            screen.edge = chosen.edge();
-            let bars = vec![Bar::new(&engine, &painter, &Sound::new(&painter)?, screen, 10.0, chosen)?];
+            // (In macOS' look they are two, with the menu bar first.)
+            let bar = |chosen: &Settings| {
+                let mut screen = Screen::unseen(&engine, w, h, scale)?;
+                screen.edge = chosen.edge();
+                Bar::new(&engine, &painter, &Sound::new(&painter)?, screen, 10.0, chosen)
+            };
+            let bars = lumbak_core::mac::worn(chosen).iter().map(bar).collect::<Result<Vec<_>>>()?;
             let made = |n: usize| unsafe {
                 let (x, y, wide, high) = PLACES[n % PLACES.len()];
                 CreateWindowExW(WINDOW_EX_STYLE::default(), w!("STATIC"), None, WS_POPUP, -30_000 + x * w / 100, -30_000 + y * h / 100, wide * w / 100, high * h / 100, None, None, None, None)
@@ -2241,6 +2283,7 @@ mod tests {
             ("windows10", (1920, 1080), settings(Look::Windows10, Edge::Bottom, false), 1),
             ("windows7", (1920, 1080), settings(Look::Windows7, Edge::Bottom, false), 1),
             ("vista", (1920, 1080), settings(Look::WindowsVista, Edge::Bottom, false), 1),
+            ("macos", (1920, 1080), settings(Look::Macos, Edge::Bottom, false), 1),
             ("upright", (1080, 1920), settings(Look::Islands, Edge::Bottom, false), 1),
             ("small", (1366, 768), settings(Look::Islands, Edge::Bottom, false), 0),
             ("wide", (3440, 1440), settings(Look::Islands, Edge::Bottom, false), 1),
@@ -2252,6 +2295,27 @@ mod tests {
             let (cards, _) = desk.cards();
             desk.over(middle(cards[0]))?;
             desk.shot(700)?.keep(&format!("other-{name}")).expect("written");
+        }
+        Ok(())
+    }
+
+    /// In macOS' look each window is there once though there are two bars, beside both; its name is seen only on the one chosen, and the minimised ones are left out.
+    #[test]
+    fn as_macos_has_it() -> Result<()> {
+        for position in [Edge::Bottom, Edge::Left] {
+            let mut desk = Desk::new(8, (1920, 1080), 1.0, three, &Settings { look: Look::Macos, position, ..Settings::default() })?;
+            desk.open()?;
+            let open = desk.now();
+            assert_eq!((open.tables.len(), open.windows.len(), open.list.cards().len()), (1, 7, 7));
+            let (free, (cards, _)) = (open.tables[0].free, desk.cards());
+            assert!(free.w * free.h < 1920.0 * 1080.0 * 0.95 && cards[0].y < 200.0, "{free:?}");
+            for w in &desk.now().windows {
+                let c = w.place.expect("shows").cell;
+                assert!(within(free, c.x, c.y) && within(free, c.x + c.w - 1.0, c.y + c.h - 1.0) && c.y > cards[0].y + cards[0].h, "{position:?}: {c:?} in {free:?}");
+            }
+            desk.ask(Ask::Next)?;
+            desk.ask(Ask::Type('t'))?;
+            assert!(desk.now().search.is_some());
         }
         Ok(())
     }

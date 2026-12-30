@@ -23,7 +23,8 @@ use lumbak_core::folders::Folder;
 use lumbak_core::icon_look::{DARK, IconLook, LIGHT, Rgb, Tint};
 use lumbak_core::mail::marks;
 use lumbak_core::own_icons::{self as own, Pack};
-use lumbak_core::settings::{Settings, StartIcon};
+use lumbak_core::settings::{Look, Settings, StartIcon};
+use lumbak_core::squircle;
 use lumbak_core::state::{self, State};
 use lumbak_platform::{pick, wins};
 use std::io;
@@ -76,6 +77,8 @@ struct Known {
     look: IconLook,
     /// How round a folder's plate is: as the bar's look has things.
     round: f32,
+    /// Each app's icon is a tile of one shape (`lumbak_core::squircle`): macOS' look.
+    tiles: bool,
     /// The accent they were read with.
     accent: Rgb,
     /// The bar's icons were read with another look: a slider is still held.
@@ -158,6 +161,7 @@ static KNOWN: Mutex<Known> = Mutex::new(Known {
     pack: None,
     look: IconLook::NONE,
     round: folder_face::ROUND,
+    tiles: false,
     accent: lumbak_core::accent::OWN,
     due: false,
     turn: 0,
@@ -189,7 +193,7 @@ pub(super) fn turn() -> u32 {
 fn know(pins: &State, chosen: &Settings, pictures: bool) {
     let known = &mut *KNOWN.lock().unwrap();
     known.accent = accent::rgb();
-    known.round = folder_face::round(chosen.look);
+    (known.round, known.tiles) = (folder_face::round(chosen.look), chosen.look == Look::Macos);
     if pictures {
         (known.pack, known.own.gone) = (None, Vec::new());
         known.raw.iter_mut().for_each(HashMap::clear);
@@ -253,6 +257,15 @@ pub fn follow(chosen: &Settings, last: bool, icons: &mut Icons) -> bool {
     if std::mem::replace(&mut known.accent, accent) != accent && (known.look.uses_accent() || known.own.looks.iter().any(|(_, look)| look.uses_accent())) {
         known.turn += 1;
         known.due = true;
+    }
+    // (With the tiles, or without them, every icon is another: also those that aren't the bar's.)
+    let tiles = chosen.look == Look::Macos;
+    if std::mem::replace(&mut known.tiles, tiles) != tiles {
+        known.turn += 1;
+        known.due = false;
+        drop(known);
+        icons.again(|_| true, icons_came);
+        return true;
     }
     let due = last && std::mem::take(&mut known.due);
     if due {
@@ -326,10 +339,13 @@ pub(super) fn keep(on: bool) {
 /// The icon of `app` for a place of `px`: the user's, or its own; `dressed` in the look the bar's have, or in the app's.
 /// It is no bigger than its place, unless it glows (`IconLook::whole`). None for a folder with no picture of its own.
 pub(super) fn read(app: &str, px: u32, dressed: bool) -> Option<Icon> {
-    let (look, sign, round) = {
+    let (look, sign, round, tiles) = {
         let known = KNOWN.lock().unwrap();
-        (if dressed { own::look(known.look, &known.own.plain, &known.own.looks, app) } else { IconLook::NONE }, known.own.sign(app), known.round)
+        (if dressed { own::look(known.look, &known.own.plain, &known.own.looks, app) } else { IconLook::NONE }, known.own.sign(app), known.round, known.tiles)
     };
+    if tiles && look.is_plain() && sign.is_none() && !folding::is(app) && !marks::is(app) && !app.starts_with(PICTURE) && squircle::is_app(app) {
+        return tile(app, px);
+    }
     let icon = match sign {
         Some(sign) => {
             let side = face_side(&look, px);
@@ -339,6 +355,14 @@ pub(super) fn read(app: &str, px: u32, dressed: bool) -> Option<Icon> {
         None => raw(app, look.side(px))?,
     };
     Some(dress(&look, px, icon))
+}
+
+/// That app's icon as a tile.
+fn tile(app: &str, px: u32) -> Option<Icon> {
+    let icon = raw(app, px)?;
+    let Some(told) = squircle::told((icon.w, icon.h, &icon.bgra)) else { return Some(Icon { w: icon.w, h: icon.h, bgra: icon.bgra.clone() }) };
+    let icon = raw(app, told.side(icon.w.max(icon.h), px)).unwrap_or(icon);
+    Some(Icon { w: px, h: px, bgra: told.tile(px, (icon.w, icon.h, &icon.bgra)) })
 }
 
 fn dress(look: &IconLook, px: u32, icon: Arc<Icon>) -> Icon {

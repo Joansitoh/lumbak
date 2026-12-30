@@ -92,8 +92,15 @@ pub struct Strip {
 
 /// How it is with so many desktops, and where in `free`.
 pub fn plan(desks: usize, free: Shape, kit: &Kit) -> (Plan, Shape) {
-    let plan = plan::strip(desks + 1, kit.bar.screen.size(), free.w - 2.0 * kit.px(OFF), kit.bar.screen.scale);
+    let mac = kit.bar.is_menu();
+    let mut plan = plan::strip(desks + 1, kit.bar.screen.size(), free.w - 2.0 * kit.px(OFF), kit.bar.screen.scale);
     let ((w, h), off) = (plan.size, kit.px(OFF));
+    if mac {
+        // Right under the menu bar, from one side to the other; the desktops in the middle.
+        let wide = kit.bar.screen.size().0;
+        plan.cards.iter_mut().for_each(|card| card.x += ((wide - w) / 2.0).round());
+        return (plan, Shape { x: 0.0, y: free.y, w: wide, h, r: 0.0 });
+    }
     let at = Shape { x: (free.x + (free.w - w) / 2.0).round(), y: free.y + free.h - off - h, w, h, r: kit.bar.round(ROUND + plan::EDGE) };
     (plan, at)
 }

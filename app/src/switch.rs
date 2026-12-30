@@ -23,6 +23,7 @@ use crate::{Event, fake_switch};
 use carousel::Carousel;
 use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Swing, Text, Thumb, Tint, fill, leave, picture};
 use lumbak_core::choose::{self, Card, List};
+use lumbak_core::mac;
 use lumbak_core::settings::{AltTab, AltTabBehind, Look, Settings};
 use lumbak_core::switch::{self, Ask, Cell, Hint, How, Lay, Takes, Used, Ways};
 use lumbak_platform::icons::Icon;
@@ -372,7 +373,7 @@ impl Open {
 
     /// The corners of what is under the one chosen.
     fn corner(&self, kit: &Kit) -> f32 {
-        if self.how.band { kit.px(3.0) } else { self.round(ROUND, kit) }
+        if self.how.band { kit.px(3.0) } else { self.round(if self.how.mac { 26.0 } else { ROUND }, kit) }
     }
 
     // ---- One window
@@ -387,7 +388,7 @@ impl Open {
         if self.how.band {
             return words.paint(|_| Ok(()));
         }
-        let (style, asked) = (self.how.style, kit.px(switch::icon(self.how.style, self.how.size)));
+        let (style, asked) = (self.how.style, kit.px(switch::icon(self.how.style, self.how.size, self.how.mac)));
         let (side, x, y) = match style {
             AltTab::Icons => (c.w - 2.0 * kit.px(switch::AIR), kit.px(switch::AIR), kit.px(switch::AIR)),
             AltTab::List => (asked, kit.px(switch::EDGE), ((c.h - asked) / 2.0).round()),
@@ -468,7 +469,7 @@ impl Open {
         let page = stand.piece(1, 1)?;
         page.put(0.0, lay.h)?;
         let at = lay.cells.get(self.list.at()).copied().unwrap_or_default();
-        let mark = Plate::new(kit.painter, shape(at, self.corner(kit)), if kit.bar.is_dock() && self.how.style == AltTab::Icons { Tint::Is(PLAIN) } else { self.accent(kit, MARK) })?;
+        let mark = Plate::new(kit.painter, shape(at, self.corner(kit)), if self.how.mac { Tint::Is(PLAIN) } else { self.accent(kit, MARK) })?;
         let mark = if self.how.band { mark.coated(&CHOSEN)? } else { mark };
         page.surface.visual().Children()?.InsertAtTop(mark.visual())?;
         let mut held = Held { mark, seats: Vec::new(), told: Vec::new(), of: None, field: None, none: None, keys: None, page, stand, wide: lay.w };
@@ -510,8 +511,8 @@ impl Open {
     /// list.
     fn mark(&self, held: &mut Held, lay: &Lay, seen: bool, swing: (f32, f32), kit: &mut Kit) -> Result<()> {
         for (n, seat) in held.seats.iter().enumerate() {
-            // (Windows Vista's pictures have no X: Delete closes them.)
-            seat.close.fade(if n == self.list.at() && !self.how.band { 1.0 } else { 0.0 })?;
+            // (Windows Vista's pictures have no X, nor macOS' icons: Delete closes them.)
+            seat.close.fade(if n == self.list.at() && self.how.crosses() { 1.0 } else { 0.0 })?;
         }
         match lay.cells.get(self.list.at()) {
             Some(cell) => {
@@ -520,7 +521,7 @@ impl Open {
             }
             None => held.mark.show(0.0, 120)?,
         }
-        let of = lay.told.zip(self.list.chosen()).map(|(at, card)| (card.window, held.on_page(at, lay), self.list.title(card)));
+        let of = lay.told.zip(self.list.chosen()).map(|(at, card)| (card.window, held.on_page(self.under(at, lay, card, kit), lay), self.list.title(card)));
         if of == held.of {
             return Ok(());
         }
@@ -546,6 +547,13 @@ impl Open {
         }
         held.of = of;
         Ok(())
+    }
+
+    /// Where the name of the one chosen goes, that has `at`: in macOS' look, right under its icon.
+    fn under(&self, at: Cell, lay: &Lay, card: &Card, kit: &Kit) -> Cell {
+        let Some(cell) = lay.cells.get(self.list.at()).filter(|_| self.how.mac) else { return at };
+        let wide = kit.bar.dim.measure(&self.list.title(card)).map_or(0.0, |size| size.0.ceil() + 2.0).min(at.w);
+        Cell { x: (cell.x + (cell.w - wide) / 2.0).clamp(at.x, (at.x + at.w - wide).max(at.x)).round(), w: wide, ..at }
     }
 
     /// What is typed, over the windows; and that none is called so.
@@ -654,7 +662,7 @@ impl Open {
 
     /// Where a panel laid out so goes on that bar's monitor.
     fn place(&self, lay: &Lay, bar: &Bar) -> Shape {
-        let r = if self.how.band { BAND } else { ROUND + switch::EDGE };
+        let r = if self.how.band { BAND } else if self.how.mac { 26.0 + switch::EDGE } else { ROUND + switch::EDGE };
         if self.docked { bar.dock((lay.w, lay.h), r) } else { Shape { r: if bar.flat() { (r * bar.screen.scale).round() } else { bar.round(r) }, ..middle(lay, bar) } }
     }
 
@@ -764,7 +772,8 @@ pub struct Switcher {
 /// What the options change before it opens: the keys that are its own (`real`: this copy may take them), and the icons
 /// it needs at hand.
 pub fn wants(real: bool, chosen: &Settings) -> (Takes, AltTab, u32) {
-    (if real { Takes::new(chosen) } else { Takes::default() }, chosen.alt_tab, switch::icon(chosen.alt_tab, chosen.alt_tab_size) as u32)
+    let chosen = &*mac::keyed(chosen);
+    (if real { Takes::new(chosen) } else { Takes::default() }, chosen.alt_tab, switch::icon(chosen.alt_tab, chosen.alt_tab_size, chosen.look == Look::Macos) as u32)
 }
 
 impl Switcher {
@@ -812,7 +821,8 @@ impl Switcher {
     /// Have at hand the icons that the switcher shows of these apps, so that none comes late. (Read once each, off
     /// the loop: `Icons::fetch`.)
     pub fn prepare(&self, chosen: &Settings, apps: &[Button], bars: &[Bar], icons: &mut Icons) {
-        let icon = switch::icon(chosen.alt_tab, chosen.alt_tab_size);
+        let chosen = &*mac::keyed(chosen);
+        let icon = switch::icon(chosen.alt_tab, chosen.alt_tab_size, chosen.look == Look::Macos);
         let sizes: &[f32] = match chosen.alt_tab {
             AltTab::Windows => return,
             AltTab::Icons => &[icon],
@@ -912,6 +922,7 @@ impl Switcher {
     /// Alt+Tab: the windows as they are now, those the options have in it, the one before this chosen. Nothing shows
     /// yet. `front` is the one of them in front.
     fn start(&mut self, ask: Ask, chosen: &Settings, mut windows: Vec<Win>, front: Option<isize>) {
+        let chosen = &*mac::keyed(chosen);
         self.used.sort(&mut windows, front, |w| w.hwnd);
         let app = windows.iter().find(|w| Some(w.hwnd) == front).map(|w| w.app.clone());
         let pointed = if chosen.alt_tab_here { wins::monitor_pointed() } else { 0 };
@@ -923,7 +934,7 @@ impl Switcher {
             hook::switcher_closed();
             return hook::give_back();
         }
-        let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: chosen.alt_tab_keys, typed: false, band: chosen.look == Look::WindowsVista && chosen.alt_tab == AltTab::Pictures };
+        let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: chosen.alt_tab_keys, typed: false, band: chosen.look == Look::WindowsVista && chosen.alt_tab == AltTab::Pictures, mac: chosen.look == Look::Macos && chosen.alt_tab == AltTab::Icons };
         let dim = chosen.alt_tab_behind == AltTabBehind::Dim;
         self.open = Some(Open { list, how, takes: Takes::new(chosen), apps: chosen.alt_tab_apps, dim, docked: chosen.alt_tab_docked, here: front, front: unsafe { GetForegroundWindow() }, view: None });
         self.wait(SHOW);
@@ -1027,12 +1038,12 @@ impl Switcher {
         let Some(open) = &mut self.open else { return Ok(false) };
         let Some(view) = &mut open.view else { return Ok(false) };
         let on = view.on;
-        let (style, band, scale) = (open.how.style, open.how.band, room.on(on).map_or(1.0, |kit| kit.px(1.0)));
+        let (style, crosses, scale) = (open.how.style, open.how.crosses(), room.on(on).map_or(1.0, |kit| kit.px(1.0)));
         let at = open.list.at();
         let card = |v: &View, x: f32, y: f32| if let Some(carousel) = &v.carousel { carousel.hit(at, x, y) } else { v.lay.cells.iter().position(|c| x >= v.at.x + c.x && x < v.at.x + c.x + c.w && y >= v.at.y + c.y && y < v.at.y + c.y + c.h) };
         let on_cross = |v: &View, n: usize, x: f32, y: f32| match &v.carousel {
             Some(carousel) => n == at && carousel.on_cross(n, x, y, scale),
-            None => n == at && !band && v.lay.cells.get(n).is_some_and(|c| {
+            None => n == at && crosses && v.lay.cells.get(n).is_some_and(|c| {
                 let ((bx, by, side), cx, cy) = (close_box(style, *c, scale), x - v.at.x - c.x, y - v.at.y - c.y);
                 cx >= bx && cx < bx + side && cy >= by && cy < by + side
             }),
@@ -1195,7 +1206,7 @@ mod tests {
             let Seen { bar, painter, mut icons, engine, .. } = Seen::with(lumbak_core::mac::dress(&chosen, lumbak_core::mac::Strip::Dock), 1.0)?;
             let mut bars = [bar];
             let cards = (1..=6).map(|n| Card { window: n, app: Seen::app(n as usize % 5), title: format!("Made-up app {n}"), name: String::new() }).collect();
-            let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, ..How::default() };
+            let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, mac: true, ..How::default() };
             let mut open = Open { list: List::open(Ask::Next, cards, Some((1, "")), false), how, takes: Takes::new(&chosen), apps: true, dim: false, docked, here: None, front: HWND::default(), view: None };
             open.show(&mut Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons }, None)?;
             assert!(open.view.is_some(), "it shows");
@@ -1214,7 +1225,7 @@ mod tests {
             let trial = Seen::with(chosen.clone(), 1.0)?;
             let Seen { bar, painter, mut icons, engine, .. } = trial;
             let mut bars = [bar];
-            let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: true, typed: false, band: true };
+            let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, keys: true, typed: false, band: true, mac: false };
             let list = List::open(Ask::Next, windows(many).into_iter().map(|w| Card { window: w.hwnd, app: w.app, title: w.title, name: String::new() }).collect(), Some((1, "")), false);
             let mut open = Open { list, how, takes: Takes::new(&chosen), apps: false, dim: false, docked, here: None, front: HWND::default(), view: None };
             open.show(&mut Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons }, None)?;

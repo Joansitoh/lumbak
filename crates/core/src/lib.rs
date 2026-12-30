@@ -68,6 +68,7 @@ pub mod sources;
 pub mod spring;
 pub mod stacks;
 pub mod start_pins;
+pub mod squircle;
 pub mod state;
 pub mod stem;
 pub mod store;

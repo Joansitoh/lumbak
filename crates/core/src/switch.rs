@@ -69,7 +69,7 @@ pub struct Takes {
 
 impl Takes {
     pub fn new(chosen: &Settings) -> Takes {
-        let on = chosen.alt_tab != AltTab::Windows;
+        let on = crate::mac::keyed(chosen).alt_tab != AltTab::Windows;
         Takes { on, search: on && chosen.alt_tab_search }
     }
 }
@@ -295,6 +295,8 @@ const PICTURE: ([f32; 3], f32) = ([120.0, 170.0, 220.0], 76.0);
 const ALIKE: ([f32; 3], f32) = ([92.0, 124.0, 160.0], 60.0);
 const ACROSS: f32 = 1.4;
 const ICON: ([f32; 3], f32) = ([48.0, 64.0, 88.0], 40.0);
+/// In macOS' look.
+const MAC: ([f32; 3], f32) = ([72.0, 96.0, 128.0], 32.0);
 const LINE: ([f32; 3], f32) = ([36.0, 44.0, 54.0], 34.0);
 /// The narrowest a picture's cell is (its title has to say something), a line of the list, and the widest.
 const NARROW: f32 = 156.0;
@@ -319,11 +321,21 @@ pub struct How {
     pub typed: bool,
     /// The pictures as Windows Vista has them: all with the same room, nothing over each, and the title of the one chosen over them all.
     pub band: bool,
+    /// The icons as macOS has them: bigger, in one row, with the name of the one chosen under it.
+    pub mac: bool,
 }
 
-/// How big an icon is painted for that style, logical px.
-pub fn icon(style: AltTab, size: AltTabSize) -> f32 {
+impl How {
+    /// The one chosen has an X.
+    pub fn crosses(&self) -> bool {
+        !self.band && !self.mac
+    }
+}
+
+/// How big an icon is painted for that style (in macOS' look, `mac`), logical px.
+pub fn icon(style: AltTab, size: AltTabSize, mac: bool) -> f32 {
     match style {
+        AltTab::Icons if mac => MAC.0[size as usize],
         AltTab::Icons => ICON.0[size as usize],
         AltTab::List => (LINE.0[size as usize] * 0.55).round(),
         _ => 20.0,
@@ -369,7 +381,7 @@ pub fn lay(how: How, proportions: &[f32], room: (f32, f32), scale: f32) -> Lay {
     }
     let (head, foot) = (if how.typed { FIND } else { 0.0 }, if how.keys { KEYS_LINE } else { 0.0 });
     let room = (room.0 / scale - 2.0 * EDGE, room.1 / scale - 2.0 * EDGE - head - foot);
-    let least = if how.keys || how.typed || how.style == AltTab::Icons || how.band { LEAST.min(room.0) } else { 0.0 };
+    let least = if how.keys || how.typed || how.style == AltTab::Icons && !how.mac || how.band { LEAST.min(room.0) } else { 0.0 };
     let mut lay = match how.style {
         _ if proportions.is_empty() => Lay { w: least + 2.0 * EDGE, h: NONE + 2.0 * EDGE, ..Lay::default() },
         AltTab::List => list(proportions.len(), room, LINE.0[how.size as usize]),
@@ -387,8 +399,8 @@ pub fn lay(how: How, proportions: &[f32], room: (f32, f32), scale: f32) -> Lay {
 
 /// Pictures or icons: rows of cells, each row in the middle. At least `narrow` wide.
 fn grid(how: How, proportions: &[f32], room: (f32, f32), narrow: f32) -> Lay {
-    let icons = how.style == AltTab::Icons;
-    let ((sizes, least), said) = if icons { (ICON, CAPTION) } else if how.band { (ALIKE, CAPTION) } else { (PICTURE, 0.0) };
+    let (icons, mac) = (how.style == AltTab::Icons, how.mac && how.style == AltTab::Icons);
+    let ((sizes, least), said) = if mac { (MAC, CAPTION) } else if icons { (ICON, CAPTION) } else if how.band { (ALIKE, CAPTION) } else { (PICTURE, 0.0) };
     let high = room.1 - said;
     let cell = |size: f32, proportion: f32| match icons {
         true => (size + 2.0 * AIR, size + 2.0 * AIR),
@@ -400,7 +412,7 @@ fn grid(how: How, proportions: &[f32], room: (f32, f32), narrow: f32) -> Lay {
         let mut widths: Vec<f32> = proportions.iter().map(|&p| cell(size, p).0).collect();
         let tall = cell(size, 1.0).1;
         let mut lines = rows(&widths, room.0, GAP);
-        let fit = (((high + GAP) / (tall + GAP)).floor() as usize).max(1);
+        let fit = if mac { 1 } else { (((high + GAP) / (tall + GAP)).floor() as usize).max(1) };
         if lines.len() <= fit || size <= least {
             lines.truncate(fit);
             widths.truncate(lines.last().map_or(0, |row| row.1));
@@ -864,7 +876,7 @@ mod tests {
             for (room, scale) in [((1574.0, 864.0), 1.0), ((1050.0, 600.0), 1.25), ((2100.0, 1152.0), 1.5), ((590.0, 1100.0), 1.0)] {
                 for n in 1..160usize {
                     let proportions: Vec<f32> = (0..n).map(|i| [1.78, 0.5, 1.3, 4.0][i % 4]).collect();
-                    let l = lay(How { style, size, keys: more, typed: more, band: false }, &proportions, room, scale);
+                    let l = lay(How { style, size, keys: more, typed: more, ..How::default() }, &proportions, room, scale);
                     let name = format!("{style:?} {size:?} {room:?} {n}");
                     assert_eq!(l.w % 2.0, 0.0, "{name}: an odd width");
                     assert!(l.w <= room.0 + 1.0 && l.h <= room.1 + 1.0, "{name}: {} x {}", l.w, l.h);
