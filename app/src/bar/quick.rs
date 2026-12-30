@@ -1443,8 +1443,13 @@ impl Bar {
         } {
             told.push((dim.measure(&said)?, said));
         }
-        // Whether the passwords are open: a padlock, before the words that say so, or in the corner its arrow isn't in.
-        let lock = if one == Tile::Vault && added && keys.is_none() { self.quick.vault.lock.and_then(subview::vault::Locked::sign) } else { None };
+        // Whether the passwords are open, or the mail isn't: a padlock, before the words that say so, or in the corner its arrow isn't in.
+        let lock = match one {
+            _ if !added || keys.is_some() => None,
+            Tile::Vault => self.quick.vault.lock.and_then(subview::vault::Locked::sign),
+            Tile::Mail => self.quick.mail.is_shut().then_some("\u{E72E}"),
+            _ => None,
+        };
         let (lw, lh) = lock.map_or(Ok((0.0, 0.0)), |of| mark.measure(of))?;
         let beside = if tells && lock.is_some() && !told.is_empty() { (lw + px(5.0)).round() } else { 0.0 };
         told.iter_mut().for_each(|(size, _)| size.0 += beside);

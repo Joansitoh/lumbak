@@ -5211,3 +5211,27 @@ Time format
 
 Add more
 Додати ще
+
+Lock with Windows Hello
+Блокувати з Windows Hello
+
+Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.
+Паролі запечатані, доки ви не відкриєте пошту обличчям, пальцем або PIN-кодом. Поки її заблоковано, нічого не читається й сповіщення не надходять.
+
+Lock now
+Заблокувати зараз
+
+Your mail is locked
+Пошту заблоковано
+
+Once open, it stays so until you lock it or lumbak closes.
+Відкрита пошта лишається такою, доки ви її не заблокуєте або lumbak не закриється.
+
+Take the lock off
+Зняти блокування
+
+Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.
+Windows Hello більше не може її відкрити: PIN-код або ключ змінився. Зніміть блокування та знову введіть пароль кожної скриньки.
+
+Windows Hello can't be used now. Check in Windows' settings that it is set up.
+Windows Hello зараз недоступний. Перевірте в параметрах Windows, чи його налаштовано.

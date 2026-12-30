@@ -5211,3 +5211,27 @@ Formát času
 
 Add more
 Přidat další
+
+Lock with Windows Hello
+Zamknout pomocí Windows Hello
+
+Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.
+Hesla zůstanou zapečetěná, dokud poštu neotevřete obličejem, otiskem nebo kódem PIN. Dokud je zamčená, nic se nečte a nechodí žádná oznámení.
+
+Lock now
+Zamknout hned
+
+Your mail is locked
+Pošta je zamčená
+
+Once open, it stays so until you lock it or lumbak closes.
+Po otevření zůstane odemčená, dokud ji nezamknete nebo se lumbak neukončí.
+
+Take the lock off
+Zrušit zámek
+
+Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.
+Windows Hello ji už nedokáže otevřít: má jiný PIN nebo klíč. Zrušte zámek a znovu zadejte heslo každé schránky.
+
+Windows Hello can't be used now. Check in Windows' settings that it is set up.
+Windows Hello teď nelze použít. Zkontrolujte v nastavení Windows, zda je nastavené.

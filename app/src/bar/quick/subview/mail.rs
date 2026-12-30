@@ -10,7 +10,7 @@
 //! one of the fixed ones of `core::mail::PROVIDERS`.
 use super::*;
 use super::form::{CORNER, HUES, IN, WARNS};
-use crate::mail::{Kept, Mail, Sees};
+use crate::mail::{Kept, Lock, Mail, Sees, Turn};
 use crate::bar::menu::{self, About, Of, Offer};
 use lumbak_core::field::{Field, Way};
 use lumbak_core::mail::body::Body as Says;
@@ -18,6 +18,7 @@ use lumbak_core::mail::marks;
 use lumbak_core::mail::told::{Day, day, hue, letter, short};
 use lumbak_core::mail::{Change, Fail, Mailbox, Provider, Secret, Which, oauth};
 use lumbak_core::month::Date;
+use lumbak_platform::hello::{Click, Refused};
 use std::sync::{Mutex, PoisonError};
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::core::w;
@@ -63,9 +64,12 @@ const CLIP: &str = "\u{E723}";
 const ENVELOPE: &str = "\u{E715}";
 const OPENED: &str = "\u{E8C3}";
 const BOX: &str = "\u{E7B8}";
+const PADLOCK: &str = "\u{E72E}";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Page {
+    /// Nothing is read until the user opens it with Windows Hello.
+    Locked,
     #[default]
     List,
     Boxes,
@@ -112,6 +116,8 @@ pub enum Act {
     Stop,
     /// On with what is written.
     Go,
+    /// Windows Hello opens it from now on, or no more; and it is opened, or shut.
+    Lock(Turn),
 }
 
 /// What the menu of a message offers.
@@ -167,6 +173,7 @@ pub enum Bit {
     Slot(Slot),
     /// A button, by what it says, and whether it is the one to press.
     Button(String, bool),
+    Switch,
 }
 
 /// What the mailboxes said, to be shown.
@@ -399,6 +406,10 @@ pub(in crate::bar) struct Desk {
     /// Who the newest unread one is from, empty with none unread. None: a mailbox isn't read yet.
     newest: Option<String>,
     form: Option<Form>,
+    /// Whether it opens with Windows Hello, which way that is being changed, and why it couldn't be.
+    lock: Lock,
+    turning: Option<Turn>,
+    stuck: Option<Refused>,
     /// The mailbox that goes away at another press; and that one went, but Windows kept its password.
     armed: Option<String>,
     /// The message whose menu shows, or showed last.
@@ -435,7 +446,7 @@ impl Desk {
         self.page = match self.page {
             Page::Add if any => Page::Boxes,
             Page::Boxes | Page::Message => Page::List,
-            Page::List | Page::Add => return false,
+            Page::Locked | Page::List | Page::Add => return false,
         };
         true
     }
@@ -449,6 +460,9 @@ impl Desk {
         (self.unread > 0).then(|| many(self.unread))
     }
 
+    /// It is locked.
+    pub(in crate::bar::quick) fn is_shut(&self) -> bool { self.lock == Lock::Shut }
+
     /// Who the newest unread one is from, for the tile; as `core::mail` cleaned it.
     pub fn newest(&self) -> Option<&str> {
         self.newest.as_deref()
@@ -461,13 +475,13 @@ impl Desk {
             Page::Boxes => crate::say("Mailboxes", "Buzones"),
             Page::Add if any => crate::say("Add a mailbox", "Añadir un buzón"),
             Page::Message => crate::say("Message", "Mensaje"),
-            Page::List | Page::Add => crate::say("Mail", "Correo"),
+            Page::Locked | Page::List | Page::Add => crate::say("Mail", "Correo"),
         }
     }
 
     /// What is at its end, from there back.
     pub(in crate::bar::quick) fn buttons(&self) -> Vec<(Key, &'static str, Act)> {
-        if self.page == Page::Message || self.told.as_ref().is_none_or(|told| told.boxes.is_empty()) {
+        if matches!(self.page, Page::Locked | Page::Message) || self.told.as_ref().is_none_or(|told| told.boxes.is_empty()) {
             return Vec::new();
         }
         let gear = (Key::Aside(Tile::Mail), "\u{E713}", Act::Boxes);
@@ -497,6 +511,7 @@ impl Desk {
     /// How the mailboxes are now. `viewed`: what they say is seen, and not only how many are unread.
     fn hear(&mut self, mails: &Mail, viewed: bool) {
         self.unread = mails.unread();
+        ((self.lock, self.turning), self.stuck) = (mails.lock(), mails.stuck());
         let read = mails.boxes().iter().all(|kept| kept.inbox.is_some());
         self.newest = read.then(|| mails.list(Which::Unread).first().map_or_else(String::new, |(_, m)| m.from.clone()));
         if let Some(form) = self.form.as_mut().filter(|form| form.sent) {
@@ -530,6 +545,11 @@ impl Desk {
         // (With no mailbox there is nothing to see but how one is added.)
         if mails.boxes().is_empty() {
             (self.page, self.open) = (Page::Add, None);
+        }
+        if self.lock == Lock::Shut {
+            (self.page, self.open) = (Page::Locked, None);
+        } else if self.page == Page::Locked {
+            self.page = Page::List;
         }
         if self.page != Page::Add {
             self.form = None;
@@ -675,6 +695,15 @@ fn why(fail: Fail) -> &'static str {
     }
 }
 
+/// Why Windows Hello didn't.
+fn stuck(why: Refused) -> &'static str {
+    let say = crate::say::<&'static str>;
+    match why {
+        Refused::Gone => say("Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.", "Windows Hello ya no puede abrirlo: su PIN o su clave son otros. Quita el bloqueo y vuelve a escribir la contraseña de cada buzón."),
+        _ => say("Windows Hello can't be used now. Check in Windows' settings that it is set up.", "Windows Hello no se puede usar ahora. Comprueba en la configuración de Windows que está activado."),
+    }
+}
+
 /// What was copied, for the line it was asked for.
 static PASTED: Mutex<Option<(Slot, Secret)>> = Mutex::new(None);
 
@@ -765,9 +794,9 @@ impl Bar {
         self.mailing() && self.quick.mail.form.is_some()
     }
 
-    /// The user went for a password: the panel waits for it, though the keyboard is elsewhere.
+    /// The user went for a password, or is before Windows Hello: the panel waits, though the keyboard is elsewhere.
     pub fn mail_waits(&self) -> bool {
-        self.mail_writes() && self.quick.mail.form.as_ref().is_some_and(|form| form.went)
+        self.mailing() && (self.quick.mail.turning.is_some() || self.quick.mail.form.as_ref().is_some_and(|form| form.went))
     }
 
     /// How the mailboxes are now, to be shown the next time the panel is told how things are.
@@ -937,6 +966,7 @@ impl Bar {
                     form.goes(mails);
                 }
             }
+            Act::Lock(turn) => mails.turns(turn, Click::now(self.screen.input().0 as isize)),
         }
         Asked::Nothing
     }
@@ -1062,7 +1092,8 @@ impl Bar {
         let was = desk.laid.clone();
         let long = match (&desk.told, desk.page) {
             (Some(told), Page::List) => self.mail_list(painter, &mut laying, told)?,
-            (Some(told), Page::Boxes) => self.mail_boxes(&mut laying, told)?,
+            (Some(_), Page::Locked) => self.mail_locked(painter, &mut laying)?,
+            (Some(told), Page::Boxes) => self.mail_boxes(painter, &mut laying, told)?,
             (Some(_), Page::Add) => desk.form.as_ref().map_or(Ok(0.0), |form| self.mail_form(painter, &mut laying, form))?,
             (Some(_), Page::Message) => desk.open.as_ref().map_or(Ok(0.0), |open| self.mail_message(painter, &mut laying, open))?,
             (None, _) => 0.0,
@@ -1404,7 +1435,7 @@ impl Bar {
     }
 
     /// The mailboxes, each with how it is and what takes it away; and at the end, adding one.
-    fn mail_boxes(&self, laying: &mut Laying, told: &Told) -> Result<f32> {
+    fn mail_boxes(&self, painter: &Painter, laying: &mut Laying, told: &Told) -> Result<f32> {
         let (px, (x, w), r) = (|v: f32| self.px(v), self.form_room(), self.form_round(CORNER));
         let mut y = self.mail_left(laying)?;
         for (n, one) in told.boxes.iter().enumerate() {
@@ -1439,7 +1470,65 @@ impl Bar {
             })?;
             y += at.h + px(GAP);
         }
-        self.mail_goes(laying, y, ("\u{E710}", crate::say("Add a mailbox", "Añadir un buzón")), Act::New)
+        y = self.mail_goes(laying, y, ("\u{E710}", crate::say("Add a mailbox", "Añadir un buzón")), Act::New)? + px(GAP);
+        self.mail_lock(painter, laying, y)
+    }
+
+    /// Whether Windows Hello opens the mail, and what that is; and what locks it now.
+    fn mail_lock(&self, painter: &Painter, laying: &mut Laying, from: f32) -> Result<f32> {
+        let (px, say, (x, w), desk) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside(), &self.quick.mail);
+        let on = match desk.turning {
+            Some(Turn::On) => true,
+            Some(Turn::Off) => false,
+            _ => desk.lock != Lock::Off,
+        };
+        let (high, room) = (px(36.0), w - px(SWITCH.0) - px(12.0));
+        let (y, text) = (from + px(6.0), say("Lock with Windows Hello", "Bloquear con Windows Hello"));
+        let (_, th) = self.face.measure(text)?;
+        self.mail_says(laying, (x, y + ((high - th) / 2.0).round(), room), text, &self.face)?;
+        self.form_switch(painter, laying, (Key::Mail(Bit::Switch), Spot::Mail(Act::Lock(if on { Turn::Off } else { Turn::On }))), (x + w - px(SWITCH.0), y, high), on)?;
+        let mut y = self.mail_says(laying, (x, y + high, w), say("Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.", "Tus contraseñas quedan selladas hasta que abras el correo con tu cara, tu huella o tu PIN. Mientras está bloqueado no se lee nada ni llegan notificaciones."), &self.dim)?;
+        if let Some(why) = desk.stuck {
+            y = self.mail_warns(laying, (x, y + px(10.0), w), stuck(why))?;
+        }
+        if desk.lock == Lock::Open {
+            y = self.mail_button(painter, laying, (x, y + px(12.0), w), (say("Lock now", "Bloquear ahora"), false), Some(Act::Lock(Turn::Shut)))?;
+        }
+        Ok(self.mail_card(painter, laying, "lock", (from, y + px(IN)))? - px(GAP))
+    }
+
+    /// It is locked: what opens it.
+    fn mail_locked(&self, painter: &Painter, laying: &mut Laying) -> Result<f32> {
+        let (px, say, (x, w), desk) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside(), &self.quick.mail);
+        let mut y = self.mail_heads(painter, laying, (0.0, PADLOCK), (say("Your mail is locked", "El correo está bloqueado"), say("Once open, it stays so until you lock it or lumbak closes.", "Una vez abierto, sigue así hasta que lo bloquees o se cierre lumbak.")))?;
+        if let Some(why) = desk.stuck {
+            y = self.mail_warns(laying, (x, y, w), stuck(why))? + px(12.0);
+        }
+        // (While Windows asks there is nothing to press here.)
+        let free = desk.turning.is_none();
+        y = if desk.stuck == Some(Refused::Gone) {
+            self.mail_button(painter, laying, (x, y, w), (say("Take the lock off", "Quitar el bloqueo"), true), free.then_some(Act::Lock(Turn::Lose)))?
+        } else {
+            self.mail_button(painter, laying, (x, y, w), (say("Open with Windows Hello", "Abrir con Windows Hello"), true), free.then_some(Act::Lock(Turn::Open)))?
+        };
+        Ok(self.mail_card(painter, laying, "locked", (0.0, y + px(IN)))? - px(GAP))
+    }
+
+    /// What a card is for, beside its sign, from so far down. Where the rest begins.
+    fn mail_heads(&self, painter: &Painter, laying: &mut Laying, (from, of): (f32, &str), (name, says): (&str, &str)) -> Result<f32> {
+        let (px, (x, w)) = (|v: f32| self.px(v), self.form_inside());
+        let (side, beside, y) = (px(BADGE), px(BADGE + 14.0), from + px(IN));
+        let high = self.face.high(name, w - beside, 2)? + px(2.0) + self.dim.high(says, w - beside, 8)?;
+        let badge = Shape { x, y: y + ((high - side) / 2.0).round().max(0.0), w: side, h: side, r: self.form_round(16.0) };
+        laying.piece(Key::Mail(Bit::Card(of.into())), badge, |dc| {
+            let glyph = if self.flat() { Text::plain_glyphs(painter, px(26.0), WHITE)? } else { Text::glyphs(painter, px(26.0), WHITE)? };
+            let (gw, gh) = glyph.measure(of)?;
+            fill(dc, Shape { x: 0.0, y: 0.0, ..badge }, RAISED)?;
+            glyph.draw(dc, of, ((side - gw) / 2.0).round(), ((side - gh) / 2.0).round(), f32::MAX)
+        })?;
+        let under = self.mail_says(laying, (x + beside, y + ((side - high) / 2.0).round().max(0.0), w - beside), name, &self.face)? + px(2.0);
+        self.mail_says(laying, (x + beside, under, w - beside), says, &self.dim)?;
+        Ok(y + high.max(side) + px(IN))
     }
 
     /// That a mailbox went but Windows kept its password, if so. Where it ends.
@@ -1455,20 +1544,7 @@ impl Bar {
     fn mail_form(&self, painter: &Painter, laying: &mut Laying, form: &Form) -> Result<f32> {
         let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside());
         let from = self.mail_left(laying)?;
-        let (side, beside) = (px(BADGE), px(BADGE + 14.0));
-        let mut y = from + px(IN);
-        let (name, reads) = (say("See your last messages here", "Mira aquí tus últimos mensajes"), say("lumbak only reads, and changes nothing. The password stays in Windows, on this PC.", "lumbak solo lee, no cambia nada. La contraseña se queda en Windows, en este PC."));
-        let high = self.face.high(name, w - beside, 2)? + px(2.0) + self.dim.high(reads, w - beside, 8)?;
-        let badge = Shape { x, y: y + ((high - side) / 2.0).round().max(0.0), w: side, h: side, r: self.form_round(16.0) };
-        laying.piece(Key::Mail(Bit::Card(ENVELOPE.into())), badge, |dc| {
-            let glyph = if self.flat() { Text::plain_glyphs(painter, px(26.0), WHITE)? } else { Text::glyphs(painter, px(26.0), WHITE)? };
-            let (gw, gh) = glyph.measure(ENVELOPE)?;
-            fill(dc, Shape { x: 0.0, y: 0.0, ..badge }, RAISED)?;
-            glyph.draw(dc, ENVELOPE, ((side - gw) / 2.0).round(), ((side - gh) / 2.0).round(), f32::MAX)
-        })?;
-        let under = self.mail_says(laying, (x + beside, y + ((side - high) / 2.0).round().max(0.0), w - beside), name, &self.face)? + px(2.0);
-        self.mail_says(laying, (x + beside, under, w - beside), reads, &self.dim)?;
-        y += high.max(side) + px(IN);
+        let mut y = self.mail_heads(painter, laying, (from, ENVELOPE), (say("See your last messages here", "Mira aquí tus últimos mensajes"), say("lumbak only reads, and changes nothing. The password stays in Windows, on this PC.", "lumbak solo lee, no cambia nada. La contraseña se queda en Windows, en este PC.")))?;
         y = self.mail_line(painter, laying, (x, y, w), form, Slot::Address)? + px(12.0);
         let stage = form.stage();
         match &stage {
@@ -1610,7 +1686,7 @@ mod tests {
         /// Until nothing is being read nor added.
         fn wait(&mut self) -> Result<()> {
             let end = Instant::now() + Duration::from_secs(20);
-            while self.mails.boxes().iter().any(|k| k.busy) || self.mails.adding() == Some(None) {
+            while self.mails.boxes().iter().any(|k| k.busy) || self.mails.adding() == Some(None) || self.mails.lock().1.is_some() {
                 assert!(Instant::now() < end);
                 std::thread::sleep(Duration::from_millis(20));
                 self.mails.came(0, &mut self.chosen);
@@ -2131,6 +2207,46 @@ mod tests {
         Ok(())
     }
 
+    /// Locked there is nothing but what opens it, and open it is as ever. The panel waits while Windows asks.
+    #[test]
+    fn it_is_locked_and_opened() -> Result<()> {
+        for (look, edge) in [(Look::Islands, Edge::Bottom), (Look::Base, Edge::Top)] {
+            let mut desk = Desk::new(look, edge, 1.0, (1000, 1000), &TWO)?;
+            desk.wait()?;
+            desk.keep(&format!("lock-before-{look:?}"))?;
+            desk.does(Act::Boxes)?;
+            assert!(desk.has(Act::Lock(Turn::On)) && !desk.has(Act::Lock(Turn::Shut)) && !desk.t.bar.mail_waits());
+            desk.keep(&format!("lock-off-{look:?}"))?;
+            desk.does(Act::Lock(Turn::On))?;
+            assert!(desk.t.bar.mail_waits());
+            desk.wait()?;
+            assert!(desk.page() == Page::Boxes && desk.has(Act::Lock(Turn::Off)) && desk.has(Act::Lock(Turn::Shut)) && !desk.t.bar.mail_waits());
+            desk.keep(&format!("lock-on-{look:?}"))?;
+            assert!(desk.mails.unread() > 0);
+            desk.does(Act::Lock(Turn::Shut))?;
+            desk.wait()?;
+            assert!(desk.page() == Page::Locked && desk.mails.unread() == 0 && desk.mails.boxes().iter().all(|kept| kept.inbox.is_none()));
+            assert!(desk.has(Act::Lock(Turn::Open)) && !desk.has(Act::Boxes) && !desk.has(Act::Again) && !desk.has(Act::Message(0)));
+            desk.does(Act::Again)?;
+            assert!(desk.mails.boxes().iter().all(|kept| !kept.busy), "nothing is read");
+            desk.keep(&format!("locked-{look:?}"))?;
+            desk.t.bar.quick_back();
+            desk.tell()?;
+            assert!(!desk.t.bar.viewing());
+            desk.keep(&format!("locked-tile-{look:?}"))?;
+            desk.t.bar.quick_view(Tile::Mail);
+            desk.tell()?;
+            desk.does(Act::Lock(Turn::Open))?;
+            desk.wait()?;
+            assert!(desk.page() == Page::List && desk.has(Act::Message(0)) && desk.has(Act::Boxes));
+            desk.does(Act::Boxes)?;
+            desk.does(Act::Lock(Turn::Off))?;
+            desk.wait()?;
+            assert!(desk.has(Act::Lock(Turn::On)) && !desk.has(Act::Lock(Turn::Shut)));
+        }
+        Ok(())
+    }
+
     /// Every word has the room it takes, in each language: what goes in one line, and what goes in several.
     #[test]
     fn no_word_is_cut() -> Result<()> {
@@ -2151,7 +2267,9 @@ mod tests {
                 assert!(bar.face.measure(name)?.0 + 32.0 + 11.0 + GAP + 5.0 * STEP + 24.0 <= bar.form_room().1, "{name}");
             }
             let hints = [crate::say("Your e-mail address", "Tu dirección de correo"), crate::say("Its server, like imap.example.com", "Su servidor, como imap.ejemplo.com"), crate::say("Paste the password here", "Pega aquí la contraseña")];
-            for button in [crate::say("Sign in with Microsoft", "Iniciar sesión con Microsoft"), crate::say("Waiting for Microsoft…", "Esperando a Microsoft…")] {
+            let lock = crate::say("Lock with Windows Hello", "Bloquear con Windows Hello");
+            assert!(crate::lang::fits(lock, bar.face.measure(lock)?.0, wide - SWITCH.0 - 12.0), "{lock}");
+            for button in [crate::say("Lock now", "Bloquear ahora"), crate::say("Take the lock off", "Quitar el bloqueo"), crate::say("Sign in with Microsoft", "Iniciar sesión con Microsoft"), crate::say("Waiting for Microsoft…", "Esperando a Microsoft…")] {
                 assert!(crate::lang::fits(button, bar.face.measure(button)?.0, wide - 24.0), "{button}");
             }
             for hint in hints {

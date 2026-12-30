@@ -21,6 +21,7 @@ use windows::Storage::Streams::{DataReader, DataWriter, InputStreamOptions};
 use windows::Win32::Globalization::{MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
 use windows::core::{Error, HSTRING, Result as Got};
 
+pub mod lock;
 mod microsoft;
 pub use microsoft::sign;
 
@@ -35,12 +36,12 @@ const PART: u32 = 16 << 10;
 fn name(of: &Mailbox) -> String { format!("mail:{}", of.address()) }
 
 /// The password kept for that mailbox; of Microsoft's, only that its tokens are looked for as they are needed.
-pub fn key(of: &Mailbox) -> Option<Secret> { if of.is_microsoft() { Some(oauth::kept()) } else { vault::key(&name(of)).map(Secret::new) } }
+pub fn key(of: &Mailbox) -> Option<Secret> { if of.is_microsoft() { Some(oauth::kept()) } else { vault::key(&name(of)).map(Secret::new).and_then(|kept| lock::opens(&name(of), kept)) } }
 
 /// Keep it, or what Microsoft's page gave, in place of the one there was. False: Windows' vault wouldn't.
 pub fn keep(of: &Mailbox, password: &Secret) -> bool {
     match (Sign::of(password), of.is_microsoft()) {
-        (Sign::Password(password), false) => vault::keep(&name(of), password).is_ok(),
+        (Sign::Password(password), false) => lock::seals(&name(of), password).is_some_and(|sealed| vault::keep(&name(of), sealed.text()).is_ok()),
         (Sign::Given { refresh, .. }, true) => microsoft::keep(of, refresh),
         _ => false,
     }

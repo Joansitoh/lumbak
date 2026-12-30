@@ -8,12 +8,18 @@
 //! What a message says is asked for only when the user opens it, one at a time ([`Mail::reads`]), and is kept while it is open and no longer.
 //! What the user does to one ([`Mail::change`]) is seen at once and told to its server after, one at a time; if that fails the mailbox is read again.
 //!
+//! It can be locked with Windows Hello ([`Mail::turns`], `platform::mail::lock`): until the user opens it, which lasts until lumbak ends or they lock it again, nothing is
+//! read nor listened to, and nothing that was is here.
+//!
 //! **What is read is the user's mail**, so a run that is tried (`--trial`, any `--fake-…`) never does: its people are made up,
 //! and no password is looked at or kept. Nothing here says an address, a name, a subject or a text on stderr.
 use lumbak_core::mail::body::{self, Body};
 use lumbak_core::mail::imap::ear::{Mark, News};
 use lumbak_core::mail::{Change, Fail, Inbox, Mailbox, Message, Secret, Which, oauth, together};
 use lumbak_core::settings::Settings;
+use lumbak_core::vault::lock::Real;
+use lumbak_platform::hello::{Click, Refused};
+use lumbak_platform::mail::lock;
 use lumbak_platform::{awake, mail as asked};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -48,6 +54,50 @@ struct Source {
     open: fn(&Mailbox, &Secret, Numbered) -> Result<Body, Fail>,
     change: fn(&Mailbox, &Secret, Numbered, Change) -> Result<(), Fail>,
     listen: fn(&Mailbox, &Secret, &asked::Asks) -> news::Came,
+    locked: fn() -> bool,
+    turn: fn(Turn, &[Mailbox], Option<Click>) -> Result<(), Refused>,
+}
+
+/// Whether the mail opens with Windows Hello, and if it is open now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lock {
+    #[default]
+    Off,
+    Shut,
+    Open,
+}
+
+/// What is done to that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// From now on it opens with Hello; or no more.
+    On,
+    Off,
+    Open,
+    Shut,
+    /// Hello can't open it any more: without the lock, and with the mailboxes signed in to again.
+    Lose,
+}
+
+impl Turn {
+    /// Windows asks the user, so it is only for right after their click.
+    fn asks(self) -> bool { matches!(self, Turn::On | Turn::Open) }
+}
+
+/// (A copy that is tried has no part in it.)
+fn turned(turn: Turn, boxes: &[Mailbox], click: Option<Click>) -> Result<(), Refused> {
+    let real = &Real::of(std::env::args()).ok_or(Refused::Unable)?;
+    let did = |done: bool| if done { Ok(()) } else { Err(Refused::Unable) };
+    match turn {
+        Turn::On => lock::start(real, boxes, click.ok_or(Refused::Unable)?),
+        Turn::Open => lock::open(real, boxes, click.ok_or(Refused::Unable)?),
+        Turn::Off => did(lock::stop(real, boxes)),
+        Turn::Lose => did(lock::lose(real, boxes)),
+        Turn::Shut => {
+            lock::shut();
+            Ok(())
+        }
+    }
 }
 
 /// Which message: the numbering it is of, and its number.
@@ -55,7 +105,7 @@ type Numbered = (Option<u32>, u32);
 /// A message's text as it comes, with the turn it was asked for in.
 type Came = (u32, Result<Body, Fail>);
 
-const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, sign: signs, read: asked::read, open: asked::open, change: asked::change, listen: asked::listen };
+const REAL: Source = Source { key: asked::key, keep: asked::keep, forget: asked::forget, find: asked::find, sign: signs, read: asked::read, open: asked::open, change: asked::change, listen: asked::listen, locked: lock::is_on, turn: turned };
 
 /// (With what the browser says at the end.)
 fn signs(of: &Mailbox, left: &AtomicBool) -> Result<Secret, Fail> {
@@ -87,6 +137,11 @@ const MADE_UP: Source = Source {
     },
     // (What comes is told by the trial itself.)
     listen: |_, _, asks| Ok((None, asks.known.unwrap_or(Mark { valid: 1, last: 0 }), News::default())),
+    locked: || false,
+    turn: |turn, _, _| {
+        if turn.asks() { std::thread::sleep(PLAYED) }
+        Ok(())
+    },
 };
 
 /// A mailbox of the user's.
@@ -183,6 +238,11 @@ pub struct Mail {
     shown: bool,
     last_id: u32,
     news: news::Listens,
+    lock: Lock,
+    /// That is being done to it; and why the last couldn't be.
+    turning: Option<Turn>,
+    stuck: Option<Refused>,
+    turned: (Sender<Result<(), Refused>>, Receiver<Result<(), Refused>>),
     source: Source,
     answers: (Sender<Answer>, Receiver<Answer>),
     /// Note for the loop to call `came`, with the step of the trial or 0.
@@ -221,10 +281,14 @@ impl Mail {
             chosen.mail_boxes = ["vera@example.com", "vera.montes@example.org"].iter().filter_map(|address| Mailbox::of(address, "imap.example.com").ok()).collect();
             std::thread::spawn(move || pretend(tell));
         }
-        let mut mail = Mail { kept: Vec::new(), changes: Vec::new(), changing: false, changed: channel(), refused: None, adding: None, opened: None, opening: false, texts: channel(), shown: false, last_id: 0, news: Default::default(), source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
+        let mut mail = Mail { kept: Vec::new(), changes: Vec::new(), changing: false, changed: channel(), refused: None, adding: None, opened: None, opening: false, texts: channel(), shown: false, last_id: 0, news: Default::default(), lock: Lock::Off, turning: None, stuck: None, turned: channel(), source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
         for of in &chosen.mail_boxes {
             let id = mail.id();
             mail.kept.push(Kept { of: of.clone(), inbox: None, fail: None, busy: false, id, when: None, ear: Default::default() });
+        }
+        // (With no mailbox there is nothing to lock.)
+        if !mail.kept.is_empty() && (mail.source.locked)() {
+            mail.lock = Lock::Shut;
         }
         mail
     }
@@ -236,6 +300,9 @@ impl Mail {
 
     /// Those are read again, but for the ones that are being read.
     fn ask(&mut self, wants: impl Fn(&Kept) -> bool) {
+        if self.lock == Lock::Shut {
+            return;
+        }
         let mut jobs = Vec::new();
         for kept in self.kept.iter_mut().filter(|k| !k.busy && wants(k)) {
             (kept.busy, kept.when) = (true, Some(Instant::now()));
@@ -248,6 +315,63 @@ impl Mail {
         if !jobs.is_empty() {
             let (source, answers, tell) = (self.source, self.answers.0.clone(), self.tell);
             std::thread::spawn(move || work(jobs, source, &answers, tell));
+        }
+    }
+
+    /// Whether it is locked; and if that is being changed, which way.
+    pub fn lock(&self) -> (Lock, Option<Turn>) { (self.lock, self.turning) }
+
+    /// Why the last change of the lock couldn't be. (That the user closed Hello needs no telling.)
+    pub fn stuck(&self) -> Option<Refused> { self.stuck.filter(|why| *why != Refused::Closed) }
+
+    /// The user locks the mail, opens it, or has it be so or not. `click`: theirs, there and then, for what Hello is asked for.
+    pub fn turns(&mut self, turn: Turn, click: Click) {
+        if self.turning.is_some() {
+            return;
+        }
+        (self.turning, self.stuck) = (Some(turn), None);
+        if turn == Turn::Shut {
+            self.lets_go();
+        }
+        let (boxes, act, says, tell) = (self.kept.iter().map(|k| k.of.clone()).collect::<Vec<_>>(), self.source.turn, self.turned.0.clone(), self.tell);
+        std::thread::spawn(move || {
+            _ = says.send(act(turn, &boxes, turn.asks().then_some(click)));
+            tell(0);
+        });
+    }
+
+    /// Locked: nothing of what was read is here any more, nor any line to a server. (What was on its way is dropped as it comes.)
+    fn lets_go(&mut self) {
+        (self.lock, self.opened, self.adding) = (Lock::Shut, None, None);
+        self.changes.clear();
+        for kept in &mut self.kept {
+            (kept.inbox, kept.fail, kept.when, kept.busy, kept.id) = (None, None, None, false, 0);
+            let mark = kept.ear.mark;
+            kept.ear = Default::default();
+            kept.ear.mark = mark;
+        }
+        // (With others numbers: an answer for one of before isn't for it.)
+        for n in 0..self.kept.len() {
+            self.kept[n].id = self.id();
+        }
+        self.untell_all();
+    }
+
+    fn has_turned(&mut self, did: Result<(), Refused>) {
+        let Some(turn) = self.turning.take() else { return };
+        match did {
+            Err(why) => self.stuck = Some(why),
+            Ok(()) => {
+                self.lock = match turn {
+                    Turn::On | Turn::Open => Lock::Open,
+                    Turn::Off | Turn::Lose => Lock::Off,
+                    Turn::Shut => Lock::Shut,
+                };
+                if matches!(turn, Turn::Open | Turn::Lose) {
+                    self.opens();
+                    self.attend();
+                }
+            }
         }
     }
 
@@ -411,6 +535,10 @@ impl Mail {
         self.kept.retain(|k| !k.of.is(address));
         self.forgets(address);
         chosen.mail_boxes.retain(|of| !of.is(address));
+        // (The lock is of the mailboxes: with none, the next one doesn't find it.)
+        if self.kept.is_empty() && self.lock != Lock::Off && (self.source.turn)(Turn::Off, &[], None).is_ok() {
+            self.lock = Lock::Off;
+        }
         gone
     }
 
@@ -439,6 +567,9 @@ impl Mail {
         }
         while let Ok(went) = self.changed.1.try_recv() {
             self.told_change(went);
+        }
+        while let Ok(did) = self.turned.1.try_recv() {
+            self.has_turned(did);
         }
         self.hears();
         if let Some((does, _)) = step.checked_sub(1).and_then(|n| RUN.get(n)) {
@@ -672,6 +803,47 @@ mod tests {
 
     /// Read so long ago.
     fn aged(mail: &mut Mail, by: Duration) { mail.kept.iter_mut().for_each(|k| k.when = Instant::now().checked_sub(by)); }
+
+    /// The lock is turned, and what came of it taken.
+    fn turns(mail: &mut Mail, turn: Turn) {
+        mail.turns(turn, Click::now(0));
+        let did = mail.turned.1.recv_timeout(Duration::from_secs(20)).unwrap();
+        mail.has_turned(did);
+    }
+
+    #[test]
+    fn locked_nothing_is_read_nor_kept_and_what_was_on_its_way_is_dropped() {
+        let mut chosen = chosen(&["a@example.com", "b@example.com"]);
+        let mut mail = mail(&mut chosen, Source { turn: |_, _, _| Ok(()), ..QUICK });
+        turns(&mut mail, Turn::On);
+        assert_eq!(mail.lock(), (Lock::Open, None));
+        mail.opens();
+        turns(&mut mail, Turn::Shut);
+        (0..2).for_each(|_| _ = hear(&mut mail, &mut chosen));
+        assert!(mail.boxes().iter().all(|k| k.inbox.is_none() && k.fail.is_none()) && mail.unread() == 0);
+        mail.opens();
+        mail.again();
+        mail.tick();
+        assert_eq!(busy(&mail), 0);
+        turns(&mut mail, Turn::Open);
+        assert_eq!((mail.lock().0, busy(&mail)), (Lock::Open, 2));
+        // With no mailbox there is no lock.
+        mail.remove("a@example.com", &mut chosen);
+        assert_eq!(mail.lock().0, Lock::Open);
+        mail.remove("b@example.com", &mut chosen);
+        assert_eq!(mail.lock().0, Lock::Off);
+    }
+
+    #[test]
+    fn what_hello_does_not_open_stays_locked_and_says_why_unless_it_was_closed() {
+        let mut chosen = chosen(&["a@example.com"]);
+        let mut mail = mail(&mut chosen, Source { turn: |turn, _, _| if turn == Turn::Open { Err(Refused::Gone) } else { Err(Refused::Closed) }, ..QUICK });
+        turns(&mut mail, Turn::On);
+        assert_eq!((mail.lock(), mail.stuck()), ((Lock::Off, None), None));
+        mail.lock = Lock::Shut;
+        turns(&mut mail, Turn::Open);
+        assert_eq!((mail.lock(), mail.stuck()), ((Lock::Shut, None), Some(Refused::Gone)));
+    }
 
     #[test]
     fn nothing_is_read_until_somebody_looks() {

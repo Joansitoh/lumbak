@@ -5211,3 +5211,27 @@ Format de l'hora
 
 Add more
 Afegeix-ne més
+
+Lock with Windows Hello
+Bloqueja amb Windows Hello
+
+Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.
+Les contrasenyes queden segellades fins que obris el correu amb la cara, l'empremta o el PIN. Mentre està bloquejat no es llegeix res ni arriben notificacions.
+
+Lock now
+Bloqueja ara
+
+Your mail is locked
+El correu està bloquejat
+
+Once open, it stays so until you lock it or lumbak closes.
+Un cop obert, continua així fins que el bloquegis o es tanqui lumbak.
+
+Take the lock off
+Treu el bloqueig
+
+Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.
+Windows Hello ja no el pot obrir: el PIN o la clau són uns altres. Treu el bloqueig i torna a escriure la contrasenya de cada bústia.
+
+Windows Hello can't be used now. Check in Windows' settings that it is set up.
+Windows Hello no es pot fer servir ara. Comprova a la configuració de Windows que està activat.

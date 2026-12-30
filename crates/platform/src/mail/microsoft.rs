@@ -4,7 +4,7 @@
 //!
 //! **Asked of nobody but `login.microsoftonline.com`**, and the tokens go there and to the mail server. While somebody signs in there is a port open, only to this
 //! PC, which goes with its thread; otherwise nothing runs here but what a reading asks for.
-use super::{WITHIN, name};
+use super::{WITHIN, lock, name};
 use crate::back::Port;
 use crate::{cng, http, vault, wins};
 use lumbak_core::mail::oauth::{self, Tokens, Trip};
@@ -100,7 +100,7 @@ pub(super) fn forget(of: &Mailbox) -> bool {
 /// The most that Windows keeps in an entry (CRED_MAX_CREDENTIAL_BLOB_SIZE): the token of a company's account may be longer, and goes in several. And how
 /// many of them: more than the longest token that is taken.
 const ENTRY: usize = 5 * 512;
-const ENTRIES: usize = 8;
+const ENTRIES: usize = 10;
 
 /// The first is where a password would be. (No address has a colon.)
 fn entry(of: &Mailbox, n: usize) -> String {
@@ -108,12 +108,23 @@ fn entry(of: &Mailbox, n: usize) -> String {
 }
 
 fn kept(of: &Mailbox) -> Option<Secret> {
-    joined(|n| vault::key(&entry(of, n)).map(Secret::new))
+    whole(of).and_then(|kept| lock::opens(&name(of), kept)).and_then(|kept| oauth::from_vault(kept.text()))
 }
+
+fn whole(of: &Mailbox) -> Option<Secret> { joined(|n| vault::key(&entry(of, n)).map(Secret::new)) }
+
+/// What is kept of it is written again, sealed or not as it goes now. False: it couldn't be.
+pub(super) fn again(of: &Mailbox) -> bool {
+    let _held = held();
+    whole(of).is_none() || kept(of).is_some_and(|refresh| write(of, refresh.text()))
+}
+
+/// Nothing of any is left in memory.
+pub(super) fn let_go() { held().clear(); }
 
 /// In place of what there was, of which nothing is left behind.
 fn write(of: &Mailbox, refresh: &str) -> bool {
-    let whole = oauth::to_vault(refresh);
+    let Some(whole) = lock::seals(&name(of), oauth::to_vault(refresh).text()) else { return false };
     let parts = parts(whole.text());
     let written = parts.len() <= ENTRIES && parts.iter().enumerate().all(|(n, part)| vault::keep(&entry(of, n), part).is_ok());
     (parts.len()..ENTRIES).for_each(|n| _ = vault::forget(&entry(of, n)));
@@ -134,7 +145,7 @@ fn joined(read: impl Fn(usize) -> Option<Secret>) -> Option<Secret> {
             break;
         }
     }
-    oauth::from_vault(all.text()?.text())
+    all.text().filter(|all| !all.text().is_empty())
 }
 
 /// (Nobody is asked, no browser opens and the vault isn't looked at.)
@@ -161,10 +172,11 @@ mod tests {
             let parts = parts(whole.text());
             assert!(parts.len() <= ENTRIES && parts.iter().all(|part| (1..=ENTRY).contains(&part.len())));
             let back = joined(|n| parts.get(n).map(|part| Secret::new((*part).into()))).unwrap();
+            let back = oauth::from_vault(back.text()).unwrap();
             assert_eq!(back.text().len(), long);
         }
         // What is no token isn't taken for one.
-        assert!(joined(|_| None).is_none() && joined(|n| (n == 0).then(|| Secret::new("a password".into()))).is_none());
+        assert!(joined(|_| None).is_none() && joined(|n| (n == 0).then(|| Secret::new("a password".into()))).is_some_and(|kept| oauth::from_vault(kept.text()).is_none()));
     }
 
     #[test]

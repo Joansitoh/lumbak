@@ -109,7 +109,7 @@ fn encoded(raw: &[u8]) -> Option<(u32, Vec<u8>, usize)> {
     Some((code_page(page.split('*').next().unwrap_or(page)), bytes, 2 + page.len() + 1 + how.len() + 1 + text.len() + 2))
 }
 
-pub(crate) fn base64(text: &[u8]) -> Vec<u8> {
+pub fn base64(text: &[u8]) -> Vec<u8> {
     let (mut out, mut bits, mut many) = (Vec::with_capacity(text.len() * 3 / 4), 0u32, 0);
     for b in text {
         let six = match b {

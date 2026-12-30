@@ -5211,3 +5211,27 @@ Formato dell'ora
 
 Add more
 Aggiungi altro
+
+Lock with Windows Hello
+Blocca con Windows Hello
+
+Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.
+Le password restano sigillate finché non apri la posta con il volto, l'impronta o il PIN. Finché è bloccata non viene letto nulla e non arrivano notifiche.
+
+Lock now
+Blocca ora
+
+Your mail is locked
+La posta è bloccata
+
+Once open, it stays so until you lock it or lumbak closes.
+Una volta aperta, resta così finché non la blocchi o lumbak si chiude.
+
+Take the lock off
+Togli il blocco
+
+Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.
+Windows Hello non può più aprirla: il PIN o la chiave sono cambiati. Togli il blocco e scrivi di nuovo la password di ogni casella.
+
+Windows Hello can't be used now. Check in Windows' settings that it is set up.
+Windows Hello non è utilizzabile ora. Controlla nelle impostazioni di Windows che sia configurato.

@@ -5,6 +5,7 @@ use lumbak_core::month::Date;
 
 pub(super) fn says(bar: &Bar, tile: Tile) -> Vec<String> {
     match tile {
+        Tile::Mail if bar.quick.mail.is_shut() => vec![crate::say("Locked", "Bloqueado").into()],
         Tile::Mail => mail(!bar.chosen.mail_boxes.is_empty(), bar.quick.mail.count(), bar.quick.mail.newest()),
         Tile::Notes => notes(crate::desk::about()),
         Tile::Agenda => agenda(crate::plan::next().map(|(day, item)| (day, item.minute, item.text))),

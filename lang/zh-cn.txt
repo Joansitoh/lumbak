@@ -5211,3 +5211,27 @@ Time format
 
 Add more
 添加更多
+
+Lock with Windows Hello
+使用 Windows Hello 锁定
+
+Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.
+在你用面部、指纹或 PIN 打开邮件之前，密码会一直密封。锁定期间不会读取任何内容，也不会收到通知。
+
+Lock now
+立即锁定
+
+Your mail is locked
+邮件已锁定
+
+Once open, it stays so until you lock it or lumbak closes.
+打开后会保持打开，直到你锁定它或 lumbak 关闭。
+
+Take the lock off
+取消锁定
+
+Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.
+Windows Hello 已无法打开它：PIN 或密钥已更改。请取消锁定并重新输入每个邮箱的密码。
+
+Windows Hello can't be used now. Check in Windows' settings that it is set up.
+Windows Hello 目前无法使用。请在 Windows 设置中检查是否已设置。

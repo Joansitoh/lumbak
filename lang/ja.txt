@@ -5212,3 +5212,27 @@ Time format
 
 Add more
 さらに追加
+
+Lock with Windows Hello
+Windows Hello でロック
+
+Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.
+顔、指紋、PIN でメールを開くまで、パスワードは封印されたままです。ロック中は何も読み込まれず、通知も届きません。
+
+Lock now
+今すぐロック
+
+Your mail is locked
+メールはロックされています
+
+Once open, it stays so until you lock it or lumbak closes.
+一度開くと、ロックするか lumbak を終了するまで開いたままです。
+
+Take the lock off
+ロックを解除
+
+Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.
+Windows Hello の PIN かキーが変わったため、開けなくなりました。ロックを解除して、各メールボックスのパスワードを入力し直してください。
+
+Windows Hello can't be used now. Check in Windows' settings that it is set up.
+Windows Hello は今使えません。Windows の設定で構成されているか確認してください。

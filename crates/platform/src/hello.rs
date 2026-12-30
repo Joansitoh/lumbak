@@ -99,6 +99,23 @@ pub fn forget(_: &Real, vault: u32) -> bool {
         || left(KeyCredentialManager::OpenAsync(&name).and_then(|asked| asked.join()).and_then(|found| found.Status()))
 }
 
+/// The mail's own, which is no vault (`crate::mail::lock`): no vault has this number.
+pub(crate) const MAIL: u32 = u32::MAX;
+
+/// Something sealed with a key that Hello gave back, and that is of no use under another name. (What seals is another each time.)
+pub(crate) fn shut(key: &Raw, name: &str, what: &[u8]) -> Option<Vec<u8>> {
+    let mut asked = [0; ASKED];
+    if !cng::random(&mut asked) {
+        return None;
+    }
+    Some([&asked[..], &ours::seal(&made_of(key, &asked)?, name.as_bytes(), what)?].concat())
+}
+
+pub(crate) fn unshut(key: &Raw, name: &str, sealed: &[u8]) -> Option<Raw> {
+    let (asked, sealed) = sealed.split_at_checked(ASKED)?;
+    ours::open(&made_of(key, asked)?, name.as_bytes(), sealed)
+}
+
 fn name(vault: u32) -> HSTRING {
     HSTRING::from(format!("lumbak:vault:{vault}"))
 }

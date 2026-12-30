@@ -5211,3 +5211,27 @@ Time format
 
 Add more
 더 추가
+
+Lock with Windows Hello
+Windows Hello로 잠금
+
+Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.
+얼굴, 지문 또는 PIN으로 메일을 열 때까지 암호는 봉인되어 있습니다. 잠겨 있는 동안에는 아무것도 읽지 않고 알림도 오지 않습니다.
+
+Lock now
+지금 잠그기
+
+Your mail is locked
+메일이 잠겨 있습니다
+
+Once open, it stays so until you lock it or lumbak closes.
+한 번 열면 잠그거나 lumbak이 닫힐 때까지 열려 있습니다.
+
+Take the lock off
+잠금 해제하기
+
+Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.
+Windows Hello의 PIN이나 키가 바뀌어 더 이상 열 수 없습니다. 잠금을 해제하고 각 사서함의 암호를 다시 입력하세요.
+
+Windows Hello can't be used now. Check in Windows' settings that it is set up.
+지금은 Windows Hello를 사용할 수 없습니다. Windows 설정에서 설정되어 있는지 확인하세요.

@@ -2971,6 +2971,7 @@ fn run() -> Result<()> {
                 // (True: somebody has signed in to another account.)
                 if ais.came(m.wParam.0, &mut chosen, &mut bars, sheet.as_mut(), &painter)? { mails_kept(&chosen, keep, sheet.as_mut(), &painter)?; }
             } else if m.hwnd.is_invalid() && m.message == WM_MAIL {
+                let asked = mails.lock().1.is_some();
                 if mails.came(m.wParam.0, &mut chosen) {
                     mails_kept(&chosen, keep, sheet.as_mut(), &painter)?;
                 }
@@ -2980,6 +2981,10 @@ fn run() -> Result<()> {
                 }
                 bars.iter_mut().for_each(|bar| bar.mail(&mails));
                 tune(&mut bars, &painter, heard, &tuned, leaving)?;
+                // (Windows Hello had the keyboard, and the panel goes when that is elsewhere.)
+                if asked && mails.lock().1.is_none() {
+                    post(WM_KEYBOARD);
+                }
             } else if m.hwnd.is_invalid() && (m.message == WM_VAULT || m.message == WM_TIMER && vaults.rings(m.wParam.0)) {
                 vaults.came();
                 bars.iter_mut().chain(mind.pinned.bar_mut()).for_each(|bar| bar.vaults(&*vaults));

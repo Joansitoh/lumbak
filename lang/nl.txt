@@ -5211,3 +5211,27 @@ Tijdnotatie
 
 Add more
 Meer toevoegen
+
+Lock with Windows Hello
+Vergrendelen met Windows Hello
+
+Your passwords stay sealed until you open the mail with your face, finger or PIN. While it is locked nothing is read and no notifications come.
+Je wachtwoorden blijven verzegeld tot je de mail opent met je gezicht, vinger of pincode. Zolang die vergrendeld is, wordt er niets gelezen en komen er geen meldingen.
+
+Lock now
+Nu vergrendelen
+
+Your mail is locked
+Je mail is vergrendeld
+
+Once open, it stays so until you lock it or lumbak closes.
+Eenmaal geopend blijft die open tot je hem vergrendelt of lumbak sluit.
+
+Take the lock off
+Vergrendeling verwijderen
+
+Windows Hello can't open it any more: its PIN or its key is another. Take the lock off and write the password of each mailbox again.
+Windows Hello kan hem niet meer openen: de pincode of sleutel is anders. Verwijder de vergrendeling en typ het wachtwoord van elk postvak opnieuw.
+
+Windows Hello can't be used now. Check in Windows' settings that it is set up.
+Windows Hello kan nu niet worden gebruikt. Controleer in de instellingen van Windows of het is ingesteld.

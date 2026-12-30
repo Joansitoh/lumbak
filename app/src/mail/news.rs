@@ -163,7 +163,7 @@ impl Mail {
 
     /// Those with something to say, and those whose time has come, are seen to.
     pub(super) fn attend(&mut self) {
-        if !self.news.on {
+        if !self.news.on || self.lock == Lock::Shut {
             return;
         }
         let (now, seen) = (Instant::now(), awake::now());
@@ -255,6 +255,9 @@ impl Mail {
         }
         self.news.told.truncate(MOST);
     }
+
+    /// Nothing is left to tell of any.
+    pub(super) fn untell_all(&mut self) { self.drop_told(|_| true); }
 
     fn drop_told(&mut self, goes: impl Fn(&Told) -> bool) {
         let had = self.news.told.len();
