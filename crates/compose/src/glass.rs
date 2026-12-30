@@ -120,7 +120,7 @@ impl Make<'_> {
 /// How the springs feel: a little bounce, quick to arrive.
 pub(crate) const DAMPING: f32 = 0.82;
 /// 1/ω in seconds (see `lumbak_core::spring`), not the time of a swing.
-pub(crate) const PERIOD: f32 = 0.055;
+pub(crate) const PERIOD: f32 = 0.045;
 /// How much less a swing takes when things move lightly, and what a glass that changes there does ([`Glass::turn`]): the ms in which
 /// it is there, how much of it is seen at once (a click is answered in the next frame), the px it comes from, and the ms in which it goes.
 const QUICKER: f32 = 0.55;
@@ -129,7 +129,7 @@ const AT_ONCE: f32 = 0.35;
 const FROM: f32 = 8.0;
 const GOES: u32 = 80;
 /// The two of a glass that grows.
-const GROWS: (f32, f32) = (0.78, 1.0 / 15.0);
+const GROWS: (f32, f32) = (0.8, 1.0 / 19.0);
 
 /// How one change moves: its spring, and the moment it was told. Two things given the same one move as
 /// one, also when they were already moving.
@@ -144,6 +144,7 @@ pub struct Swing {
 
 impl Swing {
     pub(crate) fn new(damping: f32, period: f32) -> Self {
+        crate::beat::stir();
         let (damping, period) = if crate::light() { (1.0, period * QUICKER) } else { (damping, period) };
         Swing { damping, period, now: Instant::now(), wait: Duration::ZERO }
     }
@@ -164,7 +165,7 @@ impl Swing {
         // looks like a mistake); only moving is in between.
         let (damping, period) = match (to.w > was.w || to.h > was.h, to.w < was.w || to.h < was.h) {
             (true, _) => GROWS,
-            (false, true) => (1.0, 1.0 / 19.0),
+            (false, true) => (1.0, 1.0 / 24.0),
             (false, false) => (DAMPING, PERIOD),
         };
         Swing::new(damping, period)

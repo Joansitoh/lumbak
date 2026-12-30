@@ -13,6 +13,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- Alt+Tab, Win+Tab and every panel move quicker and end sooner, and Win+Tab loses fewer frames as the windows fly to their places.
+- On a laptop whose screen changes its refresh rate by itself, lumbak's animations ask Windows for the full rate while they last.
 - The Start menu opens sooner, most of all the first time, and has the keyboard from the first moment.
 - Win+S and Win+Q open lumbak's Start to search, when the Windows key opens it.
 - A smaller program file.

@@ -98,6 +98,15 @@ pub fn begin(bars: Vec<(isize, RECT)>) {
             .collect();
         // (What the program does as it starts is not of this.)
         pause(3500);
+        // (`--fake-task-view pace`: to be measured, only this.)
+        if std::env::args().skip_while(|arg| arg != "--fake-task-view").nth(1).is_some_and(|arg| arg == "pace") {
+            for _ in 0..6 {
+                step("open", 750, &turn);
+                step("away", 550, &turn);
+            }
+            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+            return;
+        }
         step("open", 900, &turn);
         for ask in [Ask::Right, Ask::Right, Ask::Down, Ask::Next, Ask::Back] {
             step("move", 260, &|| asks(ask));

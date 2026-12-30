@@ -25,8 +25,8 @@ use strip::{Chip, Little, Strip};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, ReleaseCapture, SetCapture, VK_CONTROL, VK_LBUTTON, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, SetForegroundWindow};
 
-/// How the pictures travel.
-const TRAVEL: (f32, f32) = (0.92, 0.055);
+/// How the pictures travel: seen to be there in some 200 ms. It is asked for many times a day.
+const TRAVEL: (f32, f32) = (0.92, 0.04);
 /// A window in the hand, after the pointer.
 const HELD: (f32, f32) = (1.0, 0.026);
 /// How far the pointer goes with the button down before it takes the window, logical px; and how wide the window is then, for a desktop's small screen.
@@ -35,15 +35,19 @@ const IN_HAND: f32 = 1.7;
 /// ms it has to go into a card, before Windows is asked to take it: hidden, there is no picture of it.
 const LANDS: u32 = 240;
 /// And the mark, from one to another.
-const STEP: (f32, f32) = (0.92, 0.038);
+const STEP: (f32, f32) = (0.92, 0.028);
 /// ms from its opening to the titles, and from these to where all stands still.
 const DRESS: u32 = 100;
 const REST: u32 = 480;
 /// From one of the pictures made for the size it has there to the next. Each takes Windows some ms: all at once they cost the way its frames.
 const NEXT: u32 = 12;
+/// ms the pictures have to be seen to arrive before anything of glass comes, which costs a blur at each frame that something passes behind
+/// it; and to stand still before any is made for its size.
+const LANDED: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 200 });
+const FLIES: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 280 });
 /// ms the pictures have to get home; what is behind them starts to clear when they are nearly there.
-const HOME: u32 = 340;
-const CLEAR: u32 = 130;
+const HOME: u32 = 250;
+const CLEAR: u32 = 95;
 /// ms between a look and the next at whether Windows has done with the desktops what was asked; the most that is waited for; and how long a
 /// desktop just made is seen come before it is gone to.
 const ASKING: u32 = 30;
@@ -194,6 +198,8 @@ struct Open {
     phase: Phase,
     /// Every picture is, and only the time they take to come is waited for.
     fine: bool,
+    /// When they were last told to go somewhere.
+    sent: Instant,
     /// The window that was in front, if it is one of these.
     front: Option<isize>,
     /// Ours that has the keyboard, and who had it.
@@ -1087,7 +1093,7 @@ impl Open {
                 loose.push(face);
             }
         }
-        let mut open = Open { list: List::open(Ask::Next, cards, None, false), windows: made, tables, main: first, strip: None, search: None, none: None, loose, phase: Phase::Coming, fine: false, front, keyboard: (!trial).then_some((on, before)), desks, errand: None, lands: false, gone: false, still: None, on_bar: false, pressed: None, hand: None };
+        let mut open = Open { list: List::open(Ask::Next, cards, None, false), windows: made, tables, main: first, strip: None, search: None, none: None, loose, phase: Phase::Coming, fine: false, sent: Instant::now(), front, keyboard: (!trial).then_some((on, before)), desks, errand: None, lands: false, gone: false, still: None, on_bar: false, pressed: None, hand: None };
         if let Some(front) = front {
             open.choose(front);
         }
@@ -1158,6 +1164,7 @@ impl Open {
 
     /// Each of those that show goes to its place, and the others fade.
     fn lay(&mut self, room: &mut Room) -> Result<()> {
+        self.sent = Instant::now();
         for (n, table) in self.tables.iter().enumerate() {
             let Some(mut kit) = room.on(table.on) else { continue };
             let shown: Vec<isize> = self.list.cards().map(|card| card.window).filter(|w| self.windows.iter().any(|x| x.window == *w && x.on == n)).collect();
@@ -1179,7 +1186,9 @@ impl Open {
         }
         self.phase = Phase::Dressed;
         self.names(room)?;
-        self.find(room)?;
+        if !self.list.typed().is_empty() || self.list.cards().len() == 0 {
+            self.find(room)?;
+        }
         self.mark(STEP, room)
     }
 
@@ -1198,11 +1207,20 @@ impl Open {
         Ok(())
     }
 
+    /// ms until that long has gone by since the pictures were last sent somewhere.
+    fn left(&self, long: Duration) -> Option<u32> {
+        long.checked_sub(self.sent.elapsed()).filter(|left| !left.is_zero()).map(|left| left.as_millis() as u32 + 1)
+    }
+
     /// What is still to come, one thing at a time: the desktops and their wallpapers, each picture made for the size it has now, and what the desktops have in
     /// small. How many ms from now the next is to be asked for; none, that was all.
     fn finer(&mut self, door: &Door, room: &mut Room) -> Result<Option<u32>> {
-        let on = &self.tables[self.main];
         if self.strip.is_none() {
+            if let Some(left) = self.left(LANDED) {
+                return Ok(Some(left));
+            }
+            self.find(room)?;
+            let on = &self.tables[self.main];
             let monitor = wins::monitor(on.on.0 as isize);
             if let Some(mut kit) = room.on(on.on) {
                 let found = (door.look)(&self.desks, monitor, kit.px(plan::PICTURED) as u32);
@@ -1214,6 +1232,9 @@ impl Open {
         }
         if self.strip.as_ref().is_some_and(Strip::bare) {
             return self.more(room);
+        }
+        if let Some(left) = self.left(FLIES) {
+            return Ok(Some(left));
         }
         if let Some(w) = self.windows.iter_mut().find(|w| !w.fine && w.face.is_some() && w.place.is_some()) {
             w.fine = true;
@@ -1831,7 +1852,7 @@ mod tests {
         assert!(desk.view.timer != 0);
         desk.tick()?;
         desk.holds("dressed");
-        assert!(desk.now().strip.is_none() && desk.now().search.is_some());
+        assert!(desk.now().strip.is_none() && desk.now().search.is_none());
         // (The desktops, then a picture at a time is made for its size, then what is in the cards; and then those before go.)
         (0..2).try_for_each(|_| desk.tick())?;
         let pictures = desk.now().windows.iter().filter(|w| w.face.is_some()).count();

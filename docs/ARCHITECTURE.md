@@ -1502,12 +1502,12 @@ window at once, each on its own monitor (those with a bar), in rows of pictures 
 again, Esc or a click on nothing puts it away. Arrows (also from a monitor to the next), Tab, Enter, Space, letters for the
 search, Delete or Ctrl+W to close; the pointer marks, a click goes, the middle button closes. It shares the switcher's list
 (`core::choose`), icons and field. A window that opens or closes meanwhile comes into it or leaves, and the rest make room. On the pointer's monitor there are two glasses more, of the look the bar's have:
-what is typed, on top, and the desktops, at the foot. Both are there from the start, so nothing that moves has to make room for them. The rest of it is in no glass: over a whole monitor one would cost far too much.
+what is typed, on top, and the desktops, at the foot. Both have their room from the start, so nothing that moves has to make way for them when they come. The rest of it is in no glass: over a whole monitor one would cost far too much.
 
 - *What stays travels.* A window's live picture starts right over the window and goes to its cell on four springs of its own
   visual (`compose::Flight`: left, top, and how big across and down), and home again before the window chosen is brought. Its first
   picture is as big as the window and is made small by the visual; once on its way another comes over it, made by Windows for the size it will have, whose
-  letters are smooth. Those are made one at a time, 12 ms apart (`Open::finer`): Windows takes some ms for each, and all at once they cost the way its frames. At rest the first
+  letters are smooth. Those are made once the first have arrived, one at a time and 12 ms apart (`Open::finer`): Windows takes some ms for each, and all at once they cost the way its frames. At rest the first
   is hidden and not let go, for the way back needs it at once (`Flight::whole`). Each picture's corners are cut by a rectangle that never changes: it is in the
   picture's own px and shrinks with it, for a clip that changes at each frame is what DWM pays most for. One with no picture (minimised,
   or before Windows 11) is its icon on a plate, which fades in in its place, no wider than an icon needs. Under each picture there is one shadow, as wide on the screen whatever its size (`Flight::shade`).
@@ -1515,7 +1515,7 @@ what is typed, on top, and the desktops, at the foot. Both are there from the st
 - *What hides the windows* is a live picture of the desktop's own window (`compose::Wall`: Progman, as in the liquid glass's scene) with a plate over it dark enough for the windows to stand out, and
   under both an opaque floor, for where Windows gives no such picture. Names are on something dark of their own, to be read over a white wallpaper too. The part of the desktop is told, this monitor's (`thumbs::wall`): with none told, Windows gives the first monitor's made
   as wide as all of them. The bar's liquid glass sees no window meanwhile, only the desktop (`Screen::hides`). The real windows are never touched: they are under it all along. Dialogs, which have no place in it, fade where they are.
-- *In turns.* The turn it opens in only makes the pictures and sends them; 100 ms later come the titles, the icons and what is searched, then the desktops, their wallpapers, the finer pictures and the windows in small, one thing each 12 ms; and 480 ms after the last what
+- *In turns.* The turn it opens in only makes the pictures and sends them; 100 ms later come the titles and the icons; once the pictures are seen to have landed (`LANDED`, 200 ms) what is searched and the desktops, which are glass: a blur with windows flying behind it is the dearest thing there is here (92 frames a second against 143, measured); and with all still (`FLIES`, 280 ms) the finer pictures and the windows in small, one thing each 12 ms; and 480 ms after the last what
   isn't needed any more goes and no timer is left. Our own part of the opening is some 5 ms with 12 windows. Closed there is nothing of it. A window is 4 visuals of ours, and two of Windows' own for its picture.
 - *The desktops* (`switch/view/strip.rs`) are at the foot of what the bar leaves, whatever edge it is at, as in Windows 11, and only on the pointer's monitor: a desktop is of all of them at once. They are there with one only too, and with a card
   that makes another. A card is the monitor in small (`compose::Mini`): the wallpaper, a live picture of the desktop's window or, of a desktop with one of its own, that file read small; and on it live pictures of the
