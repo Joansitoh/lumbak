@@ -2,6 +2,7 @@
 //! pinned where it is let go. While it is over a bar there is a place for it among the apps ([`state::COMING`]), which
 //! goes along as an app in the hand does (`hand.rs`, `bar/arrange.rs`): an empty one. And anything at all, held over an
 //! open app, brings its window, to be let go there; or, if it has several, their previews, and held over one of those, that one.
+//! Over the Start button (or the main pill, if that opens it) what can be pinned is for the Start menu, and a label says so.
 //!
 //! OLE's calls (`lumbak_platform::drops`) come with the other program waiting: they leave a word, and the loop does the rest.
 use super::*;
@@ -58,6 +59,8 @@ pub struct Drops {
     /// It was let go, and a worker is seeing what it is: its place waits for it.
     // ponytail: until it says, no other is taken; a path on a server that doesn't answer keeps it for Windows' own while.
     landing: bool,
+    /// It is over the Start button, or was let go there: it is pinned to the Start menu, and the bar makes no room.
+    to_start: bool,
     /// What it is over, on the bar with that window; the timer that waits for what comes of it (0: none); and whether a window
     /// came: from then on what is dragged is for the window, and the bar takes none of it while it stays there.
     over: Option<(isize, On)>,
@@ -85,6 +88,17 @@ impl Drops {
         match drag {
             Drag::Over { x, y, pins } => {
                 let at = here(x, y);
+                if let Some(on) = self.for_start(room, i, at).filter(|_| pins) {
+                    if !std::mem::replace(&mut self.to_start, true) {
+                        self.hold(None);
+                        room.bars[i].let_go()?;
+                        close(room)?;
+                        room.bars[i].point(Some(at))?;
+                        room.bars[i].peek(room.engine, room.painter, Some((on, say("Pin to Start", "Anclar a Inicio"))), &[])?;
+                    }
+                    return Ok(());
+                }
+                self.to_start = false;
                 if let Some(Hit::Peek(n)) = room.bars[i].hit(at.0, at.1) {
                     let on = room.bars[i].peeked().and_then(|p| p.1.get(n).copied());
                     self.hold(on.map(|on| (window, On::Window(on))));
@@ -110,6 +124,9 @@ impl Drops {
                 room.bars[i].point(Some(at))
             }
             Drag::Leave => {
+                if std::mem::take(&mut self.to_start) {
+                    room.bars[i].peek(room.engine, room.painter, None, &[])?;
+                }
                 self.hold(room.bars[i].peeked().map(|_| (window, On::Away)));
                 room.bars[i].let_go()?;
                 close(room)?;
@@ -119,7 +136,12 @@ impl Drops {
             Drag::Drop { x, y, .. } if self.came || { let at = here(x, y); matches!(room.bars[i].hit(at.0, at.1), Some(Hit::Peek(_))) } => self.hear(Word::Drag(window, Drag::Leave), room),
             Drag::Drop { x, y, things } => {
                 self.hold(None);
-                make_room(room, i, here(x, y))?;
+                self.to_start = self.for_start(room, i, here(x, y)).is_some();
+                if self.to_start {
+                    room.bars[i].peek(room.engine, room.painter, None, &[])?;
+                } else {
+                    make_room(room, i, here(x, y))?;
+                }
                 room.bars[i].let_go()?;
                 self.landing = true;
                 let known: Vec<String> = room.apps.all.iter().map(|b| b.app.clone()).collect();
@@ -127,6 +149,11 @@ impl Drops {
                 room.bars[i].point(None)
             }
         }
+    }
+
+    /// What opens the Start menu there, if that is ours.
+    fn for_start(&self, room: &Room, i: usize, at: (f32, f32)) -> Option<Hit> {
+        room.bars[i].start_under(at, self.to_start).filter(|_| own_start(room.chosen))
     }
 
     /// It is over that app now, or over none.
@@ -192,6 +219,11 @@ impl Drops {
     /// What was let go is those apps: they are pinned in the place there is for them.
     fn land(&mut self, apps: &[String], room: &mut Room) -> Result<()> {
         self.landing = false;
+        if std::mem::take(&mut self.to_start) {
+            apps.iter().for_each(|app| state::pin_to_start(room.pins, app, true));
+            room.save_pins();
+            return Ok(());
+        }
         if apps.is_empty() {
             return close(room);
         }
@@ -366,6 +398,11 @@ mod tests {
             self.trial.bar.places().into_iter().filter(|p| p.0.is_none()).map(|p| (p.1, p.2)).collect()
         }
 
+        /// Before all the apps: the corner of the screen, or over the first one if the Start button is there.
+        fn first(&self) -> (f32, f32) {
+            if self.trial.bar.start_under((0.0, 0.0), false).is_some() { self.apps_at()[0] } else { (0.0, 0.0) }
+        }
+
         /// Those are open, a window each: the number of its app and [`FIRST`].
         fn open(&mut self, apps: &[usize]) -> Result<()> {
             for n in apps {
@@ -431,15 +468,15 @@ mod tests {
         });
     }
 
-    /// With Start's button after the apps, what is let go on it is pinned after the last one, before the button.
+    /// With Start's button after the apps, what is let go past them is pinned after the last one, before the button.
     #[test]
-    fn what_is_let_go_on_start_at_the_end_goes_before_it() {
+    fn with_start_at_the_end_what_is_let_go_past_the_apps_goes_before_it() {
         for look in [Look::Islands, Look::Base] {
             for edge in Edge::ALL {
                 let mut t = Table::new(look, edge, 3).unwrap();
                 (t.chosen.start_menu, t.chosen.start_side) = (StartMenu::Tile, StartSide::End);
                 t.trial.bar.set(&t.chosen).unwrap();
-                t.hold(t.trial.bar.point_of(Hit::Start).unwrap(), true).unwrap();
+                t.hold((1919.0, 1079.0), true).unwrap();
                 assert_eq!(t.gap(), Some(3), "{look:?}, {edge:?}");
                 let (last, start) = (t.apps_at()[3], t.trial.bar.point_of(Hit::Start).unwrap());
                 assert!(t.trial.bar.along_at(last.0, last.1) < t.trial.bar.along_at(start.0, start.1), "{look:?}, {edge:?}");
@@ -562,7 +599,7 @@ mod tests {
             let at = t.apps_at()[2];
             t.hold(at, true)?;
             assert_eq!((t.gap(), t.drops.timer != 0), (Some(3), true), "{what}: {}", t.names());
-            t.hold((0.0, 0.0), true)?;
+            t.hold(t.first(), true)?;
             let at = t.apps_at()[3];
             t.hold(at, true)?;
             assert_eq!((t.gap(), t.drops.timer != 0), (Some(2), true), "{what}: {}", t.names());
@@ -570,6 +607,26 @@ mod tests {
             let (x, y) = t.point(at);
             t.drag(Drag::Drop { x, y, things: Vec::new() })?;
             assert_eq!((t.drops.landing, t.drops.timer), (true, 0), "{what}");
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn over_the_start_button_it_is_pinned_to_start_and_not_to_the_bar() {
+        everywhere(|look, edge, what| {
+            let mut t = Table::new(look, edge, 4)?;
+            // (From among the apps, whose place for it closes under the pointer.)
+            t.hold(t.apps_at()[1], true)?;
+            let on = if t.trial.bar.start_in_pill() { Hit::Pill } else { Hit::Start };
+            let start = t.trial.bar.point_of(on).expect(what);
+            t.hold(start, true)?;
+            assert_eq!((t.gap(), t.drops.to_start, t.trial.bar.peeked().map(|p| p.0)), (None, true, Some(on)), "{what}");
+            t.drag(Drag::Leave)?;
+            assert!(!t.drops.to_start && t.trial.bar.peeked().is_none(), "{what}");
+            let (bar, (x, y)) = (t.pins.pins.clone(), t.point(t.trial.bar.point_of(on).expect(what)));
+            t.drag(Drag::Drop { x, y, things: Vec::new() })?;
+            t.with(|drops, room| drops.hear(Word::Are(vec![NEW.into()]), room))?;
+            assert!(state::is_on_start(&t.pins, NEW) && t.pins.pins == bar && !t.drops.to_start, "{what}");
             Ok(())
         });
     }
@@ -588,7 +645,7 @@ mod tests {
     fn past_the_ends_it_is_the_first_or_the_last() {
         everywhere(|look, edge, what| {
             let mut t = Table::new(look, edge, 4)?;
-            t.hold((0.0, 0.0), true)?;
+            t.hold(t.first(), true)?;
             assert_eq!(t.gap(), Some(0), "{what}");
             t.hold((1919.0, 1079.0), true)?;
             assert_eq!(t.gap(), Some(4), "{what}");
@@ -616,7 +673,7 @@ mod tests {
     #[test]
     fn on_a_bar_with_rows_the_place_is_in_the_one_that_shows() -> Result<()> {
         let mut t = Table::new(Look::Windows10, Edge::Bottom, 90)?;
-        t.hold((0.0, 1079.0), true)?;
+        t.hold(t.apps_at()[0], true)?;
         assert_eq!(t.gap(), Some(0));
         Ok(())
     }
