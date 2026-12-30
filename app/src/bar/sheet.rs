@@ -2567,8 +2567,9 @@ impl Sheet {
         (self.held, self.picker, self.hint, self.lit) = (None, None, None, None);
         let new = Body::new(painter, &self.window, (self.tab, self.picked.as_deref(), &self.doing), chosen)?;
         let old = std::mem::replace(&mut self.body, new);
+        // (As slowly as the other comes: between the two the window is never empty.)
         for part in old.parts() {
-            part.exit(0.0, 0.0)?;
+            lumbak_compose::leave_in(part.visual(), 260)?;
         }
         old.thumb.fade(0.0)?;
         for part in self.body.parts() {
