@@ -56,6 +56,10 @@ Their order is the user's (below); this one is what it starts as. Its edge is th
 | Status | An arrow while the tray has any icon, the icons that show (while we are the taskbar), network, sound, battery | The arrow: the drawer (below). An icon: passed to its program. The rest: grows into the quick settings (below) | Wheel: volume. Icons are dragged in and out of the drawer |
 | Clock | The time. At the end of the status pill, if the user joins them (below) | The pill's panel; or grows into the month, if that is its (below). Joined, the quick settings with the month under them; and from the notifications by the time, if they are there, those alone | Joined, wheel: volume, or turns the month over it |
 
+*Its files.* `app/src/bar.rs` has what a bar is made of, and beside it are how it is made (`made`), where all goes (`places`), what is under the pointer (`pointer`) and the apps' icons
+(`icons`). A big part is cut the same way in the folder of its name: what is laid out (`quick/lay.rs`, `main_pill/home/pieces.rs`), how it comes and goes (`quick/settle.rs`), what is
+done in it (`hand`, `does`), its trial (`pretend`) and its tests (`tests`). Each file says in its first line what it is about.
+
 **A row wider than its monitor** (`app/src/bar/row/fit.rs`; the option is `overflow`). To *compress*, its parts give up room in
 this order, each only as much as is still needed (`lumbak_core::fit::compress`, pure, with tests):
 
