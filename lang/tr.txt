@@ -5208,3 +5208,6 @@ Kısayol seç…
 
 Time format
 Saat biçimi
+
+Add more
+Daha fazla ekle

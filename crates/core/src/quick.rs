@@ -83,6 +83,9 @@ impl Tile {
     pub const WIDE: [Tile; 4] = [Tile::Network, Tile::Bluetooth, Tile::Sound, Tile::Power];
     pub const FIRST: [Tile; 8] = [Tile::Quiet, Tile::Dark, Tile::Night, Tile::Awake, Tile::Snip, Tile::Picker, Tile::Cast, Tile::Project];
 
+    /// Those with something of lumbak's own, by how much they are missed by who never hears of them.
+    pub const OURS: [Tile; 8] = [Tile::Mail, Tile::Vault, Tile::Agenda, Tile::Notes, Tile::Ai, Tile::Calc, Tile::Load, Tile::Devices];
+
     /// Whether it goes among the wide ones when it is added and nobody says where: as at first, if that section shows.
     pub fn goes_wide(self, sections: &[Section]) -> bool {
         let wide = Tile::WIDE.contains(&self);
@@ -90,10 +93,12 @@ impl Tile {
     }
 
     /// Those there are to add: in neither of the two sections of tiles, or in one that doesn't show. (With neither showing, none.)
+    /// Ours go first: Windows' own have a button there already, or are known of.
     pub fn loose(sections: &[Section], wide: &[Tile], small: &[Tile]) -> Vec<Tile> {
         let [wide, small] = [(Section::Wide, wide), (Section::Small, small)].map(|(of, mine)| sections.contains(&of).then_some(mine));
         let mine = |tile: &Tile| [wide, small].into_iter().flatten().any(|all| all.contains(tile));
-        Tile::ALL.iter().map(|(tile, _)| *tile).filter(|tile| (wide.is_some() || small.is_some()) && !mine(tile)).collect()
+        let rest = Tile::ALL.iter().map(|(tile, _)| *tile).filter(|tile| !Tile::OURS.contains(tile));
+        Tile::OURS.into_iter().chain(rest).filter(|tile| (wide.is_some() || small.is_some()) && !mine(tile)).collect()
     }
 
     /// The widget whose panel its subview is.
@@ -362,8 +367,8 @@ mod tests {
     #[test]
     fn only_what_the_pc_has_and_shows_can_be_added() {
         let all = [Section::Wide, Section::Small];
-        assert_eq!(ALL.spare(&all, &Tile::WIDE[1..], &Tile::FIRST), [Tile::Network, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Mail, Tile::Calc, Tile::Notes, Tile::Agenda, Tile::Vault]);
-        assert_eq!(NONE.spare(&all, &[Tile::Network], &Tile::FIRST), [Tile::Power, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings, Tile::Load, Tile::Ai, Tile::Devices, Tile::Mail, Tile::Calc, Tile::Notes, Tile::Agenda, Tile::Vault]);
+        assert_eq!(ALL.spare(&all, &Tile::WIDE[1..], &Tile::FIRST), [&Tile::OURS[..], &[Tile::Network, Tile::Saver, Tile::Airplane, Tile::Hotspot, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings]].concat());
+        assert_eq!(NONE.spare(&all, &[Tile::Network], &Tile::FIRST), [&Tile::OURS[..], &[Tile::Power, Tile::Access, Tile::Captions, Tile::Sharing, Tile::Settings]].concat());
         // What is in a section that doesn't show can be added to the other.
         let less = ALL.spare(&[Section::Wide], &[Tile::Sound], &[Tile::Dark]);
         assert!(less.contains(&Tile::Dark) && !less.contains(&Tile::Sound) && less.len() == Tile::ALL.len() - 1);

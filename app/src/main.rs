@@ -2312,6 +2312,7 @@ fn run() -> Result<()> {
     let named = pins.start_pins();
     std::thread::spawn(move || named.iter().for_each(|app| _ = wins::name(app, None)));
     bar::flyout::UNFOLDED.store(pins.tiles_unfolded, Relaxed);
+    bar::TILES_SEEN.set(pins.tiles_seen);
     bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);
     // The welcome tour comes by itself only where lumbak is the taskbar: never in a trial, nor beside Windows' own.
     let tour = fake!("--fake-welcome") || real && pins.wants_tour(Settings::are_there(&data));
@@ -4903,7 +4904,14 @@ fn run() -> Result<()> {
                                     Spot::View(tile) => bars[i].quick_view(tile),
                                     Spot::Back => if !bars[i].notes_back(&painter)? { bars[i].quick_back() },
                                     Spot::Hush(id) => mixer::hush(id),
-                                    Spot::Edit(on) => bars[i].quick_edit(on),
+                                    Spot::Edit(on) => {
+                                        bars[i].quick_edit(on);
+                                        let all = lumbak_core::quick::Tile::ALL.len() as i64;
+                                        if on && bar::TILES_SEEN.replace(all) != all {
+                                            pins.tiles_seen = all;
+                                            keep_seen(&pins, keep);
+                                        }
+                                    }
                                     Spot::Shelf(n) => bars[i].quick_shelf(n),
                                     Spot::Unkey => quick::give(i, None, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Away(tile) => quick::edit(&Change::Away(tile), &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,

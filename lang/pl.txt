@@ -5208,3 +5208,6 @@ Wybierz skrót…
 
 Time format
 Format godziny
+
+Add more
+Dodaj więcej

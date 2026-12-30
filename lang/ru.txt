@@ -5208,3 +5208,6 @@ Choose a shortcut…
 
 Time format
 Формат времени
+
+Add more
+Добавить ещё

@@ -5208,3 +5208,6 @@ Escolher um atalho…
 
 Time format
 Formato da hora
+
+Add more
+Adicionar mais

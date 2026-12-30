@@ -85,6 +85,11 @@ const INTO: &str = "\u{E76C}";
 const PLUS: &str = "\u{E710}";
 /// And, in the edit mode, of what has keys of its own.
 const KEYED: &str = "\u{E765}";
+
+thread_local! {
+    /// `State::tiles_seen`: with more tiles than that, the foot says that there are some to add. (All panels are of one thread.)
+    pub static SEEN: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
 /// After the button goes down on a slider, how long the fill takes to get there on its spring. Only
 /// then can it be put under the pointer without a jump.
 pub const REACHES: Duration = Duration::from_millis(250);
@@ -149,6 +154,8 @@ enum Key {
     Hint,
     Done,
     Battery(char, u8),
+    /// That there are tiles to add: the signs of some of them, and whether there is room for words.
+    More(String, bool),
     Pencil,
     Gear,
     Lock,
@@ -1276,6 +1283,7 @@ impl Bar {
                         button(&mut laying, Key::Cancel, right, y, "\u{E711}", Spot::Leaving)?;
                         continue;
                     }
+                    let mut from = edge;
                     if let Some(battery) = q.battery {
                         let (what, left) = (status::battery_glyph(&battery), format!("{}%", battery.percent));
                         let (gw, (w, h)) = (glyph.measure(what.encode_utf8(&mut [0; 4]))?.0, dim.measure(&left)?);
@@ -1285,12 +1293,33 @@ impl Bar {
                             charge(dc, &battery, px(10.0), at.h)?;
                             dim.draw(dc, &left, px(18.0) + gw, ((at.h - h) / 2.0).round(), f32::MAX)
                         })?;
+                        from = at.x + at.w + px(2.0);
                     }
                     let mut buttons = vec![(Key::Gear, "\u{E713}", Spot::Settings), (Key::Lock, "\u{E72E}", Spot::Lock), (Key::Power, "\u{E7E8}", Spot::Leaving)];
                     if edits {
                         buttons.insert(0, (Key::Pencil, "\u{E70F}", Spot::Edit(true)));
                     }
                     let last = buttons.len() - 1;
+                    // (Until the edit mode is looked into: nobody guesses from a pencil that there is a calendar, or their mail.)
+                    let fresh: Vec<&str> = if edits && SEEN.get() < Tile::ALL.len() as i64 { q.state.spare(chosen, &self.chosen.quick_wide, &self.chosen.quick_small).into_iter().filter(|tile| tile.is_ours()).take(3).map(|tile| told(tile).0).collect() } else { Vec::new() };
+                    if !fresh.is_empty() {
+                        let (words, step, pad) = (crate::say("Add more", "Añadir más"), px(23.0), px(12.0));
+                        let ((tw, th), signs) = (face.measure(words)?, step * fresh.len() as f32);
+                        let room = right - last as f32 * px(38.0) - px(4.0) - from;
+                        let says = 2.0 * pad + signs + px(2.0) + tw <= room;
+                        let at = Shape { x: from, y, w: 2.0 * pad + signs + if says { px(2.0) + tw } else { px(-5.0) }, h: px(FOOT), r: px(FOOT / 2.0) * soft };
+                        if at.w <= room {
+                            laying.spots.push((at, Spot::Edit(true)));
+                            laying.piece(Key::More(fresh.concat(), says), at, |dc| {
+                                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 64, ..style.shade })?;
+                                for (n, sign) in fresh.iter().enumerate() {
+                                    glyph.draw(dc, sign, pad + step * n as f32, ((at.h - glyph.measure(sign)?.1) / 2.0).round(), f32::MAX)?;
+                                }
+                                if says { face.draw(dc, words, pad + signs + px(2.0), ((at.h - th) / 2.0).round(), f32::MAX)?; }
+                                Ok(())
+                            })?;
+                        }
+                    }
                     for (n, (key, what, spot)) in buttons.into_iter().enumerate() {
                         button(&mut laying, key, right - (last - n) as f32 * px(38.0), y, what, spot)?;
                     }
@@ -1919,6 +1948,34 @@ pub(super) mod tests {
             assert!(bar.quick.parts.iter().all(|p| !p.new));
             Ok(())
         })
+    }
+
+    /// Who never looked into the edit mode is told that there is more to add, by the signs of it; who did, no more, until there are others.
+    #[test]
+    fn what_there_is_to_add_is_said_until_it_is_seen() -> Result<()> {
+        let more = |bar: &Bar| bar.quick.parts.iter().find_map(|p| if let Key::More(signs, says) = &p.key { Some((signs.chars().count(), *says, p.at)) } else { None });
+        told(&Settings::default(), |bar, tell| {
+            let (n, says, at) = more(bar).expect("said");
+            let pencil = bar.quick.parts.iter().find(|p| p.key == Key::Pencil).expect("there").at;
+            assert_eq!((n, says), (3, false), "beside the battery there is no room for the words");
+            assert!(at.x + at.w <= pencil.x, "{at:?} over {pencil:?}");
+            bar.quick_is_sound("with more to add");
+            SEEN.set(Tile::ALL.len() as i64);
+            tell(bar)?;
+            assert!(more(bar).is_none());
+            SEEN.set(0);
+            Ok(())
+        })?;
+        for look in [Look::Islands, Look::Base, Look::Windows10] {
+            let mut t = open(Settings { look, ..Settings::default() }, 1.0, (1400, 1100))?;
+            looked_at(&t, &format!("quick-more-battery-{look:?}"))?;
+            let network = Network { kind: NetworkKind::Ethernet, internet: true, name: "Ethernet".into() };
+            let state = State { wifi: None, bluetooth: Some(true), quiet: Some(false), dark: Some(true), awake: false, mode: Some(Mode::Balanced), sound: true, battery: false };
+            t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &[("a", "Speakers", true)], apps: Some(&[]), screens: &[], state, network: &network, devices: &[], battery: None, known: true, leaving: false })?;
+            assert_eq!(more(&t.bar).map(|(n, says, _)| (n, says)), Some((3, true)), "{look:?}");
+            looked_at(&t, &format!("quick-more-{look:?}"))?;
+        }
+        Ok(())
     }
 
     /// Where the middle of that spot is on the screen's window.
