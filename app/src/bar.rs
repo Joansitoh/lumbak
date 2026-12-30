@@ -959,6 +959,7 @@ impl Bar {
         }
         self.open = to;
         if to.is_some() {
+            self.point_dock(None)?;
             self.screen.keep_over();
         }
         self.lay()?;

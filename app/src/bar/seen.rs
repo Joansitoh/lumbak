@@ -70,7 +70,7 @@ impl Seen {
         bar.tell("12:34")?;
         let mut icons = Icons::new();
         for (n, rgb) in HUES.into_iter().enumerate() {
-            for (side, dressed) in [48.0, 44.0, 32.0, 24.0, 22.0, 16.0].into_iter().flat_map(|v| [(v, true), (v, false)]) {
+            for (side, dressed) in [64.0, 48.0, 44.0, 32.0, 24.0, 22.0, 16.0].into_iter().flat_map(|v| [(v, true), (v, false)]) {
                 let side = (side * scale).round() as u32;
                 icons.have.insert((Self::app(n), side, dressed), Some(icon(side, rgb)));
             }

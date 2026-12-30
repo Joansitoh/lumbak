@@ -200,7 +200,7 @@ impl Bar {
         swell.carry(mac.rule.visual(), 0.5)?;
         self.flags.iter().zip(&mac.flags).try_for_each(|(flag, big)| {
             swell.grow(flag, self.px(SLOT), self.stand())?;
-            swell.sharpen(flag, big)
+            swell.sharpen(flag, big, false)
         })
     }
 
@@ -220,7 +220,12 @@ impl Bar {
         let (w, h) = tile.size();
         let big = Surface::new(painter, BIG as u32 * w, BIG as u32 * h)?;
         big.paint(|dc| self.app_icon(dc, Some(icon), app, (BIG * at.0, BIG * at.1), side))?;
-        swell.sharpen(tile, &big)
+        // (A folder's plate lets what is behind it through.)
+        let alone = lumbak_core::folders::is(app);
+        if alone {
+            tile.paint(|_| Ok(()))?;
+        }
+        swell.sharpen(tile, &big, alone)
     }
 
     /// That icon hops from its place so many times, or, with none, goes back to it; if this is a Dock and there is motion for that.
@@ -428,7 +433,7 @@ mod tests {
 
     fn iconed(icons: &mut Icons, scale: f32) {
         for n in 0..NAMES.len() {
-            for side in [ICON, 64.0, 72.0, 44.0, 32.0, 24.0, 22.0, 16.0] {
+            for side in [ICON, BIG * ICON, 64.0, 72.0, 44.0, 32.0, 24.0, 22.0, 16.0] {
                 let side = (side * scale).round() as u32;
                 for dressed in [true, false] {
                     icons.have.insert((Seen::app(n + 10), side, dressed), Some(icon(side, n)));
@@ -458,6 +463,30 @@ mod tests {
         pinned(&["a".into(), "b".into()]);
         let all = |apps: &[&str]| ruled(apps.iter().copied());
         assert_eq!((all(&["a", "B", "c"]), all(&["b", "c", "a", "d"]), all(&["a", "b"]), all(&["c"]), all(&[])), (Some(2), Some(3), None, None, None));
+    }
+
+    /// A folder among them, shut, under the pointer and open; and what the apps say of themselves, on icons at rest and on big ones.
+    #[test]
+    fn folders_and_badges_are_on_it() -> Result<()> {
+        let mut t = made(&Settings::default(), Strip::Dock, 1.0, false)?;
+        let folder = lumbak_core::folders::Folder { id: 7, name: "Made up".into(), sign: None, apps: [4, 5, 6].map(|n| Seen::app(n + 10)).into() };
+        let all = apps();
+        own_icons::seat(&all, std::slice::from_ref(&folder));
+        let mut on: Vec<Button> = all[..4].to_vec();
+        on.insert(2, Button { app: folder.key(), windows: all[5].windows.clone(), recent: 0 });
+        t.bar.show(&t.painter, &mut t.icons, &on, 1)?;
+        let says = |number: &str| lumbak_core::calls::Calls { badge: (!number.is_empty()).then(|| lumbak_core::calls::Badge { number: number.into(), picture: None }), progress: None };
+        t.bar.wear(&t.painter, vec![says("3"), says(""), says(""), says("12"), says("99+")])?;
+        looked_at(&t, "mac-folder")?;
+        let dock = t.bar.screen.lay(t.bar.shapes()[2]);
+        let y = dock.y + dock.h / 2.0;
+        t.bar.point(Some((t.bar.middle(Hit::App(3)), y)))?;
+        looked_at(&t, "mac-folder-grown")?;
+        t.bar.folder_open(&t.engine, &t.painter, &mut t.icons, 2, &all)?;
+        let at = t.bar.folder_at().expect("it opened");
+        assert!(t.bar.stands_out() == 0.0 && at.y + at.h <= dock.y, "{at:?} over {dock:?}");
+        assert!(t.bar.hit(t.bar.middle(Hit::App(2)), y) == Some(Hit::App(2)), "the same place closes it");
+        looked_at(&t, "mac-folder-open")
     }
 
     /// What stands out of the Dock takes the pointer as what is in it does, only while it is out; and the pointer is over the same as at rest.

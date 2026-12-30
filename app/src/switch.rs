@@ -47,6 +47,8 @@ const MOST: (f32, f32) = (0.82, 0.8);
 const PANE: Color = Color { A: 176, R: 18, G: 20, B: 28 };
 /// How much of the accent there is under the one chosen.
 const MARK: u8 = 96;
+/// Under the chosen icon in macOS' look, whose switcher has nothing of the accent.
+const PLAIN: Color = Color { A: 52, ..WHITE };
 /// Over the screen behind it, if it is to be darker: as when a window is looked at from the previews.
 const DIM: Color = Color { A: 120, R: 0, G: 0, B: 0 };
 /// Under what is typed, and under a key's name.
@@ -466,7 +468,7 @@ impl Open {
         let page = stand.piece(1, 1)?;
         page.put(0.0, lay.h)?;
         let at = lay.cells.get(self.list.at()).copied().unwrap_or_default();
-        let mark = Plate::new(kit.painter, shape(at, self.corner(kit)), self.accent(kit, MARK))?;
+        let mark = Plate::new(kit.painter, shape(at, self.corner(kit)), if kit.bar.is_dock() && self.how.style == AltTab::Icons { Tint::Is(PLAIN) } else { self.accent(kit, MARK) })?;
         let mark = if self.how.band { mark.coated(&CHOSEN)? } else { mark };
         page.surface.visual().Children()?.InsertAtTop(mark.visual())?;
         let mut held = Held { mark, seats: Vec::new(), told: Vec::new(), of: None, field: None, none: None, keys: None, page, stand, wide: lay.w };
@@ -1182,6 +1184,24 @@ mod tests {
     #[test]
     fn with_no_bar_at_all_there_is_nowhere() {
         assert_eq!(at(true, 100, &[]), None);
+    }
+
+    /// macOS': the icons, with a plain mark, over its Dock and out of it.
+    #[test]
+    fn the_icons_of_macos_can_be_looked_at() -> Result<()> {
+        use crate::bar::seen::Seen;
+        for docked in [false, true] {
+            let chosen = Settings { look: Look::Macos, alt_tab: AltTab::Icons, alt_tab_docked: docked, ..Settings::default() };
+            let Seen { bar, painter, mut icons, engine, .. } = Seen::with(lumbak_core::mac::dress(&chosen, lumbak_core::mac::Strip::Dock), 1.0)?;
+            let mut bars = [bar];
+            let cards = (1..=6).map(|n| Card { window: n, app: Seen::app(n as usize % 5), title: format!("Made-up app {n}"), name: String::new() }).collect();
+            let how = How { style: chosen.alt_tab, size: chosen.alt_tab_size, ..How::default() };
+            let mut open = Open { list: List::open(Ask::Next, cards, Some((1, "")), false), how, takes: Takes::new(&chosen), apps: true, dim: false, docked, here: None, front: HWND::default(), view: None };
+            open.show(&mut Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons }, None)?;
+            assert!(open.view.is_some(), "it shows");
+            lumbak_compose::shot(&bars[0].screen, 900)?.keep(if docked { "mac-switch-docked" } else { "mac-switch" }).expect("written");
+        }
+        Ok(())
     }
 
     /// Windows Vista's: glass with the title of the one chosen over all the pictures.

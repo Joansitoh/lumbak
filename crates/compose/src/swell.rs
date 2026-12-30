@@ -83,13 +83,17 @@ impl Swell {
     }
 
     /// `picture` is what `tile` shows, [`BIG`] times as big: it is seen in its place as that grows, so that it is as sharp. (Nobody has to
-    /// keep it, but who is to paint it again.)
-    pub fn sharpen(&self, tile: &Surface, picture: &Surface) -> Result<()> {
+    /// keep it, but who is to paint it again.) `alone`: `tile` has none of its own, and it is seen always; what can be seen through is not to be
+    /// over itself.
+    pub fn sharpen(&self, tile: &Surface, picture: &Surface, alone: bool) -> Result<()> {
         let (visual, (w, h)) = (self.comp.CreateSpriteVisual()?, picture.size());
         visual.SetBrush(&self.comp.CreateSurfaceBrushWithSurface(&picture.surface)?)?;
         visual.SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
         visual.SetScale(Vector3 { X: 1.0 / BIG, Y: 1.0 / BIG, Z: 1.0 })?;
         tile.visual().Children()?.InsertAtBottom(&visual)?;
+        if alone {
+            return Ok(());
+        }
         self.tie(&visual.cast()?, "Opacity", Some(&tile.visual().cast()?), "Clamp((o.size - 1) * 12, 0, 1)")
     }
 
