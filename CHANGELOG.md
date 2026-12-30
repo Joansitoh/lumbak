@@ -10,6 +10,11 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
 - Take any part of the taskbar but the apps to another edge of the screen: the main pill, the tray, the clock or a widget, in the Windows looks too. Drag it towards an edge and it sticks there, then moves along it from place to place; its panel opens out of there. How many places there are is in Settings. Drag it back, or right click on it, to have it on the taskbar again.
+- Lock the mail with Windows Hello, from the gear of the mail: what opens your mailboxes is sealed on your PC until you show your face or your finger, or type your PIN. While it is locked no mail is read and no notifications of it come.
+- With several mailboxes, each message says which one it came to, and you can see one alone.
+- The time in 12 or 24 hours, or as Windows has it: Settings › Clock.
+- Pin a tile of the quick settings to the tray, from its menu: it is one click away.
+- In the Windows 8.1 look, Start has the whole screen, and you make its tiles and its folders bigger by dragging their corner. A big folder shows its apps, and a click opens them from there.
 - The charms bar of Windows 8: Win+C brings Search, Start, Devices and Settings in from the right edge. Turn it off in Settings › Alt+Tab.
 - In the Windows 10, 8.1, 7 and Vista looks, new notifications come as they did there: Windows 10's box by the clock, 8.1's in the top corner, and the balloons of 7 and Vista. Windows' own are hidden meanwhile.
 
@@ -20,11 +25,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The Start menu opens sooner, most of all the first time, and has the keyboard from the first moment.
 - Win+S and Win+Q open lumbak's Start to search, when the Windows key opens it.
 - A smaller program file.
-- The panel of the AI usage goes by pages when it would be too tall.
+- The panel of the AI usage goes by pages when it would be too tall, and opens again at the page you left it.
+- With no notifications, the panel says so on a card, with Do not disturb and the rest at hand over it.
+- The quick settings say that there are more tiles to add, until you have looked at them.
 - Lumbi has a pointer of its own, an arrow in your accent colour with Lumbi beside it. Yours stays where you have it: it is only borrowed for the instant of a click.
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
 - In lumbak's Win+Tab view, drag a window to another desktop at the foot, or to “New desktop”. You stay on the one you are on.
-- Drop a program, a file or a folder on the Start button, or on the main pill if that opens Start, to pin it to the Start menu: also what isn’t in the list of all programs.
+- Drop a program, a file or a folder on the Start button, or on the main pill if that opens Start, to pin it to the Start menu: also what isn't in the list of all programs.
 - In the Windows looks, turn the wheel with an app in your hand to take it to another row of the taskbar.
 
 ### Fixed

@@ -138,14 +138,14 @@ banners are turned off in this look while new ones are shown (`quiet_banners` is
 
 ## 4. Start
 
-All of the screen but the bar, in one flat colour: a dark shade of the accent (a default 8.1 is `#180053`, M~). **Ours**: the bar stays in
-sight, as when the pointer went down there in 8.1 Update; its button is how it is closed.
+All of the screen, in one flat colour: a dark shade of the accent (a default 8.1 is `#180053`, M~). The bar goes
+and comes over it with the pointer at its edge, as in 8.1 Update.
 
 | | Windows 8.1 | Build |
 |---|---|---|
 | Title | "Start", 56, light, its left at x 120, its foot at y 100 (M~) | the same |
 | User | name, 26, and picture, 40, at the top right, 46 from the edge; then power and search, signs in circles (M~) | the same: name and picture (a click on either: its choices), power, search. With no picture chosen, a grey somebody |
-| Tiles | from x 120, y 185. Small 70, medium 150, wide 310, large 310; 10 between two, 70 between groups (M~; 150 and 310 are D) | medium ones, down and then across, as many rows as fit, six at most (four on 1080 px, two at 150 %) |
+| Tiles | from x 120, y 185. Small 70, medium 150, wide 310, large 310; 10 between two, 70 between groups (M~; 150 and 310 are D) | medium ones, and by dragging a corner one or two places wide and high (`tile_sizes` in `state.toml`), folders too; down and then across, as many rows as fit, six at most (four on 1080 px, two at 150 %) |
 | A tile | a light gradient from left to right, a line of 1 px a little lighter, icon in the middle, name at the lower left (M~) | the same, icon of 64 on the desktop apps' |
 | Its colour | from the app's icon since 8.1 (D: "similar or complementary") | the commonest vivid colour of the icon, darkened until white reads on it; an icon with none (black, white, grey): the accent. **G**: a quarter darker than that, so that an icon of one colour shows on it |
 | What the pointer is on | a lighter frame around it (M~) | the same, 3 px (**G**) |

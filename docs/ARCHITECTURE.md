@@ -747,6 +747,8 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
 **The mailboxes.** (The engine. What shows them is a subview of the quick settings.) `core::mail` knows the providers, what is asked of a
 server and what its answers mean (`imap`), what a message's header says (`header`), what its text is (`body`) and how one is told in a list (`told`); `platform::mail` has the connection and the passwords;
 `app/src/mail.rs` says when, and is what the view asks: `opens`, `again`, `show`, `add`, `sign`, `adding`, `cancel`, `remove`, `boxes`, `list`, `unread`, `reads`, `text`.
+- *Locked with Windows Hello* (`platform::mail::lock`), if the user turns it on: all that opens the mailboxes stays in Windows' vault, sealed (AES-256-GCM) with one random key, and that key sealed by Hello. Locked, nothing is
+  asked of any server. It keeps them from who reads that vault, the disk or a backup; not from a program that is already running as the user while the mail is open.
 
 - *When it reads*: when the view opens and what is known is older than a minute, when the user asks, and every five minutes on the clock's own minute only
   while something shows how many are unread (`Mail::show`). One thread reads them one after another, leaves word of each (`WM_MAIL`) and ends with the
@@ -1486,6 +1488,8 @@ its row, or the tab is pulled. Nothing is drawn around the screen for it. Off th
 seen is the tab itself as it is going to stay, on the same spring as the pill while one fades into the other. Along the edge the tab goes from section to section (`hook_sections` of them, the same on edges
 that face each other), and 150 px away the pill takes over again. Let go of in between, it goes to the nearest edge, which a line of the accent has said meanwhile. While the button is down on it the pointer is
 ours all over the screen (`gripped`): the bar is never the window in front, and Windows gives the moves to whoever is under the pointer, captured or not. Two at the same place aren't kept apart yet.
+Any part but the apps can go (`hook::PARTS`, `Bar::can_leave`): what is for one of them is told to, or opened on, the bar that has it (`Bar::has_here`, `hooks::of`). In the looks of Windows the parts keep their
+order, so one is taken only by going off the bar, and its tab is a glass with that look's corners. `bar/hint.rs` is the card that says where it can go.
 
 **The charms** (`app/src/switch/charms.rs`) come with Win+C where `charms` is on: a glass at the right edge of the pointer's monitor (in the looks of an older Windows a black strip
 as high as the screen, and the time at the other end), with four things in it. It takes the keyboard and the pointer as the task view does, is one glass that slides, and closed there is nothing
