@@ -331,6 +331,36 @@ impl Bar {
         Ok(())
     }
 
+    /// A row of the note: what is selected of it, its box, and its words.
+    fn paint_line(&self, board: &Board, on: &Surface, (row, title): (&Row, bool), text: &str, (lit, from): (Option<(f32, f32)>, f32), (wide, high): (f32, f32)) -> Result<()> {
+        let (px, accent, words) = (|v: f32| (v * board.scale).round(), self.accent(false), &text[row.from..row.to]);
+        let done = row.check == Some(true);
+        let pen = if title { board.title.tinted(WHITE) } else { board.body.tinted(if done { PALE } else { WHITE }) };
+        on.paint(|dc| {
+            let h = pen.measure(if words.is_empty() { " " } else { words })?.1;
+            let y = ((high - h) / 2.0).round();
+            if let Some((a, b)) = lit {
+                fill(dc, Shape { x: a, y: px(1.0), w: b - a, h: high - px(2.0), r: px(4.0) }, Color { A: 110, ..accent })?;
+            }
+            if row.first && let Some(done) = row.check {
+                let sign = self.glyph.tinted(if done { accent } else { PALE });
+                let sign_of = if done { TICKED } else { BOXED };
+                sign.draw(dc, sign_of, px(1.0), ((high - sign.measure(sign_of)?.1) / 2.0).round(), f32::MAX)?;
+            }
+            if text.is_empty() {
+                let hint = crate::say("Title", "Título");
+                return pen.tinted(Color { A: 90, ..WHITE }).draw(dc, hint, 0.0, y, wide);
+            }
+            if words.is_empty() { return Ok(()) }
+            pen.draw(dc, words, from, y, f32::MAX)?;
+            if done {
+                let w = pen.measure(words.trim_end())?.0;
+                fill(dc, Shape { x: from, y: (high / 2.0).round(), w, h: px(1.0).max(1.0), r: 0.0 }, PALE)?;
+            }
+            Ok(())
+        })
+    }
+
     /// What the note says, and its caret.
     pub(super) fn lay_text(&mut self, board: &mut Board, desk: &Desk, spots: &mut Spots) -> Result<()> {
         let scale = board.scale;
@@ -360,25 +390,9 @@ impl Bar {
         let (tall, x) = (if n < titled { px(TITLE) } else { px(LINE) }, board.indent(&row) + wide(n < titled, &text[row.from..caret]));
         let high = if n < titled { px(24.0) } else { px(17.0) };
         let at = Shape { x, y: board.tops[n] + ((tall - high) / 2.0).round(), w: px(2.0).max(1.0), h: high, r: px(1.0) };
-        let mut to = board.text.roll.to();
-        if another || (caret != board.was && on) {
-            to = to.min(board.tops[n]).max(board.tops[n] + tall - room.h);
-        }
-        let to = if another { rolled(0.0, 0.0, y, room.h) } else { rolled(to, 0.0, y, room.h) };
-        let first = !board.told || another;
-        if first { board.text.roll.put(to)? } else { board.text.roll.go(to)? }
-        if board.caret.to() != at {
-            if first { board.caret.put(at)? } else { board.caret.go(at)? }
-        }
-        if on && (first || caret != board.was || board.caret.seen() == 0.0) {
-            board.caret.show(1.0, 1)?;
-            board.caret.blink()?;
-        } else if !on {
-            board.caret.show(0.0, 1)?;
-        }
-        board.was = caret;
+        board.caret_at(at, (caret, on), (board.tops[n], tall, room.h), another)?;
 
-        // Its rows: each the one that said the same, in its place or as far from the end; or else the one that was there.
+        // Its rows.
         let (some, mut old) = (desk.page.selection(), std::mem::take(&mut board.lines));
         if another {
             for line in old.drain(..) {
@@ -386,7 +400,7 @@ impl Bar {
                 self.bin(line);
             }
         }
-        let (accent, count) = (self.accent(false), board.rows.all.len());
+        let count = board.rows.all.len();
         let mut rows: Vec<(usize, String, f32)> = Vec::new();
         for (n, row) in board.rows.all.iter().enumerate() {
             let high = px(if n < titled { TITLE } else { LINE });
@@ -395,24 +409,10 @@ impl Bar {
                 rows.push((n, format!("{}{:?}{:?}{}", n < titled, row.check, sign, &text[row.from..row.to]), high));
             }
         }
-        let shift = count as isize - was as isize;
-        let mut found: Vec<Option<Line>> = rows.iter().map(|_| None).collect();
-        for pass in 0..3 {
-            for (slot, (n, says, high)) in found.iter_mut().zip(&rows) {
-                let there = |line: &Line| match pass {
-                    0 => line.n == *n && line.says == *says,
-                    1 => line.n as isize + shift == *n as isize && line.says == *says,
-                    _ => line.n == *n && line.high == *high,
-                };
-                if slot.is_none() && let Some(i) = old.iter().position(there) {
-                    *slot = Some(old.swap_remove(i));
-                }
-            }
-        }
+        let found = same_lines(&rows, &mut old, count as isize - was as isize);
         for (slot, (n, says, high)) in found.into_iter().zip(rows) {
             let row = board.rows.all[n].clone();
             let (title, from) = (n < titled, board.indent(&row));
-            let words = &text[row.from..row.to];
             let lit = (some.start < row.to.max(row.from + 1) && some.end > row.from && !some.is_empty()).then(|| {
                 let mut far = |at: usize| from + wide(title, &text[row.from..at.clamp(row.from, row.to)]);
                 // (A line's end that is selected too is seen as such.)
@@ -425,31 +425,7 @@ impl Bar {
                 None => Line { n, says: String::new(), lit: None, high, piece: board.text.stand.piece(room.w as u32, high as u32)? },
             };
             if new || line.says != says || line.lit != lit {
-                let done = row.check == Some(true);
-                let pen = if title { board.title.tinted(WHITE) } else { board.body.tinted(if done { PALE } else { WHITE }) };
-                line.piece.surface.paint(|dc| {
-                    let h = pen.measure(if words.is_empty() { " " } else { words })?.1;
-                    let y = ((high - h) / 2.0).round();
-                    if let Some((a, b)) = lit {
-                        fill(dc, Shape { x: a, y: px(1.0), w: b - a, h: high - px(2.0), r: px(4.0) }, Color { A: 110, ..accent })?;
-                    }
-                    if row.first && let Some(done) = row.check {
-                        let sign = self.glyph.tinted(if done { accent } else { PALE });
-                        let sign_of = if done { TICKED } else { BOXED };
-                        sign.draw(dc, sign_of, px(1.0), ((high - sign.measure(sign_of)?.1) / 2.0).round(), f32::MAX)?;
-                    }
-                    if text.is_empty() {
-                        let hint = crate::say("Title", "Título");
-                        return pen.tinted(Color { A: 90, ..WHITE }).draw(dc, hint, 0.0, y, room.w);
-                    }
-                    if words.is_empty() { return Ok(()) }
-                    pen.draw(dc, words, from, y, f32::MAX)?;
-                    if done {
-                        let w = pen.measure(words.trim_end())?.0;
-                        fill(dc, Shape { x: from, y: (high / 2.0).round(), w, h: px(1.0).max(1.0), r: 0.0 }, PALE)?;
-                    }
-                    Ok(())
-                })?;
+                self.paint_line(board, &line.piece.surface, (&row, title), text, (lit, from), (room.w, high))?;
             }
             (line.n, line.says, line.lit) = (n, says, lit);
             if new {
@@ -474,4 +450,22 @@ impl Bar {
         }
         Ok(())
     }
+}
+
+/// For each of the rows there are to be, the line there was that said the same, in its place or as far from the end; or else the one that was there.
+fn same_lines(rows: &[(usize, String, f32)], old: &mut Vec<Line>, shift: isize) -> Vec<Option<Line>> {
+    let mut found: Vec<Option<Line>> = rows.iter().map(|_| None).collect();
+    for pass in 0..3 {
+        for (slot, (n, says, high)) in found.iter_mut().zip(rows) {
+            let there = |line: &Line| match pass {
+                0 => line.n == *n && line.says == *says,
+                1 => line.n as isize + shift == *n as isize && line.says == *says,
+                _ => line.n == *n && line.high == *high,
+            };
+            if slot.is_none() && let Some(i) = old.iter().position(there) {
+                *slot = Some(old.swap_remove(i));
+            }
+        }
+    }
+    found
 }

@@ -315,4 +315,26 @@ impl Board {
         thing.piece.put(x, -y)?;
         if self.told { thing.piece.surface.enter(from.0, from.1) } else { Ok(()) }
     }
+
+    /// The caret goes there, and the text to where it is seen: in the row that is `top` down and as high as `tall`, in that `room`.
+    pub(super) fn caret_at(&mut self, at: Shape, (caret, on): (usize, bool), (top, tall, room): (f32, f32, f32), another: bool) -> Result<()> {
+        let mut to = self.text.roll.to();
+        if another || (caret != self.was && on) {
+            to = to.min(top).max(top + tall - room);
+        }
+        let to = if another { rolled(0.0, 0.0, self.text.long, room) } else { rolled(to, 0.0, self.text.long, room) };
+        let first = !self.told || another;
+        if first { self.text.roll.put(to)? } else { self.text.roll.go(to)? }
+        if self.caret.to() != at {
+            if first { self.caret.put(at)? } else { self.caret.go(at)? }
+        }
+        if on && (first || caret != self.was || self.caret.seen() == 0.0) {
+            self.caret.show(1.0, 1)?;
+            self.caret.blink()?;
+        } else if !on {
+            self.caret.show(0.0, 1)?;
+        }
+        self.was = caret;
+        Ok(())
+    }
 }

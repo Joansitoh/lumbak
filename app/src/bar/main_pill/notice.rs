@@ -100,6 +100,43 @@ pub struct Notice<'a> {
     pub until: Option<Instant>,
 }
 
+/// What there is to read on the card besides its text: who sends it, its title, how many more wait, and what a Mac's has at the end of the title.
+struct Words<'a> {
+    name: &'a str,
+    title: &'a str,
+    more: String,
+    end: String,
+}
+
+impl<'a> Words<'a> {
+    /// (`mac`: as a Mac's.)
+    fn of(n: &Notice<'a>, mac: bool) -> Self {
+        // (One without a title goes by its sender's name, which isn't said twice.)
+        let (name, title) = if n.note.title.trim().is_empty() { ("", n.name) } else { (n.name, &n.note.title[..]) };
+        let more = match n.more {
+            0 => String::new(),
+            many => crate::say(format!("{many} more"), format!("{many} más")),
+        };
+        // (A Mac's says whose it is by the icon alone; and at the end of the title when it came, or how many wait.)
+        let (name, end) = if mac { ("", if more.is_empty() { crate::say("now", "ahora").to_string() } else { more.clone() }) } else { (name, String::new()) };
+        let more = if end.is_empty() { more } else { String::new() };
+        Words { name, title, more, end }
+    }
+}
+
+/// The sender's icon.
+fn paint_sender(dc: &Context, icon: Option<&Icon>, glyph: &Text, at: Shape, raised: Color) -> Result<()> {
+    match icon {
+        Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), at),
+        // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
+        None => {
+            fill(dc, at, raised)?;
+            let (w, h) = glyph.measure("\u{EA8F}")?;
+            glyph.draw(dc, "\u{EA8F}", ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX)
+        }
+    }
+}
+
 pub(in crate::bar) struct Card {
     pieces: Pieces,
     /// What a click on it can land on, from its corner.
@@ -156,6 +193,26 @@ impl Card {
                 _ => {}
             }
         }
+    }
+
+    /// It is about that one now: how much is left of its time, and which code it brings. False if it said just the same.
+    fn is_about(&mut self, n: &Notice, said: (Notification, usize, Extra, bool), code: Option<String>, copied: bool) -> Result<bool> {
+        if self.until != Some(n.until) {
+            self.until = Some(n.until);
+            match n.until {
+                Some(at) => self.level.drain(at.saturating_duration_since(Instant::now()))?,
+                None => self.level.go(1.0)?,
+            }
+        }
+        if self.said.as_ref() == Some(&said) {
+            return Ok(false);
+        }
+        self.said = Some(said);
+        if !copied || code != self.code {
+            self.green.drain(..).try_for_each(|green| green.leave())?;
+        }
+        self.code = code;
+        Ok(true)
     }
 
     /// The digit `n` of the code, in the middle of its plate.
@@ -418,23 +475,11 @@ impl Bar {
             Some(card) => card,
             None => self.new_card(painter)?,
         };
-        if card.until != Some(n.until) {
-            card.until = Some(n.until);
-            match n.until {
-                Some(at) => card.level.drain(at.saturating_duration_since(Instant::now()))?,
-                None => card.level.go(1.0)?,
-            }
-        }
-        if card.said.as_ref() == Some(&said) {
+        let copied = code.is_some() && code == card.copied;
+        if !card.is_about(n, said, code.clone(), copied)? {
             self.notice = Some(card);
             return Ok(());
         }
-        card.said = Some(said);
-        let copied = code.is_some() && code == card.copied;
-        if !copied || code != card.code {
-            card.green.drain(..).try_for_each(|green| green.leave())?;
-        }
-        card.code = code.clone();
 
         let none = Extra::default();
         let (id, extra) = (n.note.id, n.extra.unwrap_or(&none));
@@ -448,16 +493,8 @@ impl Bar {
         let left = edge + side + beside;
         let key = if code.is_some() { self.copy_wide()? } else { 0.0 };
         let room = wide - left - edge - if code.is_some() { key + px(NEAR) } else { aside };
-        // (One without a title goes by its sender's name, which isn't said twice.)
-        let (name, title) = if n.note.title.trim().is_empty() { ("", n.name) } else { (n.name, &n.note.title[..]) };
+        let Words { name, title, more, end } = Words::of(n, mac && code.is_none());
         let text = n.note.text.trim();
-        let more = match n.more {
-            0 => String::new(),
-            many => crate::say(format!("{many} more"), format!("{many} más")),
-        };
-        // (A Mac's says whose it is by the icon alone; and at the end of the title when it came, or how many wait.)
-        let (name, end) = if mac && code.is_none() { ("", if more.is_empty() { crate::say("now", "ahora").to_string() } else { more.clone() }) } else { (name, String::new()) };
-        let more = if end.is_empty() { more } else { String::new() };
         // (On a white balloon, dark.)
         let ink = toast.map_or(WHITE, |t| t.ink);
         let (face, dim, plain) = (&toast.map_or(self.face.clone(), |t| self.face.tinted(t.title)), &toast.map_or(self.dim.clone(), |t| self.dim.tinted(Color { A: 200, ..t.ink })), self.dim.tinted(ink));
@@ -503,16 +540,7 @@ impl Bar {
             Ok(())
         })?;
         told.show(Key::Face(n.note.sender.clone()), (edge, if code.is_some() { foot } else { edge }), (side, side), format!("{side} {}", icon.is_some()), &mut |dc, _| {
-            let at = Shape { x: 0.0, y: 0.0, w: side, h: side, r: round((side * CURVE / SENDER).round()) };
-            match icon {
-                Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), at),
-                // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
-                None => {
-                    fill(dc, at, raised)?;
-                    let (w, h) = glyph.measure("\u{EA8F}")?;
-                    glyph.draw(dc, "\u{EA8F}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
-                }
-            }
+            paint_sender(dc, icon, &glyph, Shape { x: 0.0, y: 0.0, w: side, h: side, r: round((side * CURVE / SENDER).round()) }, raised)
         })?;
         let (tw, tall) = face.measure(title)?;
         let ends = small.measure(&end)?;

@@ -139,6 +139,47 @@ impl Board {
         out.piece.go(to.0, to.1, swing)?;
         out.piece.surface.leave()
     }
+
+    /// What is typed is now that: the same with more or less at its end, or another. (`answers`: it is what said it, on its way up.)
+    fn types(&mut self, says: String, same: bool, answers: bool, was_comes: Option<String>, shows: bool, gone: &mut Vec<Said>) -> Result<()> {
+        let px = |v: f32| (v * self.scale).round();
+        let (step, written, size) = self.fits(&says)?;
+        let to = self.corner(TYPED, size);
+        match &mut self.typed {
+            Some(typed) if same => {
+                let more = typed.size.1 / size.1;
+                // (So long, it is made bigger only now and then.)
+                let long = ((size.0 / px(160.0)).ceil() * px(160.0)) as u32;
+                typed.piece.surface.resize(long, size.1 as u32)?;
+                typed.piece.surface.paint(|dc| self.big[step].draw(dc, &written, 0.0, 0.0, f32::MAX))?;
+                if typed.step != step {
+                    typed.piece.size(more, 1.0, Swing::alone())?;
+                }
+                typed.piece.go(to.0, to.1, Swing::alone())?;
+                (typed.says, typed.size, typed.step) = (says, size, step);
+            }
+            old => {
+                let old = old.take();
+                let piece = self.stand.piece(size.0 as u32, size.1 as u32)?;
+                piece.surface.paint(|dc| self.big[step].draw(dc, &written, 0.0, 0.0, f32::MAX))?;
+                let new = Said { piece, says, size, step };
+                // (An answer comes out of what said it.)
+                let out = self.comes.as_ref().filter(|_| answers && was_comes.as_ref() == Some(&new.says));
+                self.takes(&new, to, out, shows)?;
+                if let Some(old) = old {
+                    if !answers {
+                        old.piece.surface.leave()?;
+                    }
+                    gone.push(old);
+                }
+                if out.is_some() {
+                    gone.extend(self.comes.take());
+                }
+                self.typed = Some(new);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Whether one is the other with something more, or less, at its end: then it is the same being typed.
@@ -150,15 +191,9 @@ fn goes_on(was: &str, now: &str, way: &Way) -> bool {
 }
 
 impl Bar {
-    /// The calculator says how it is, if that is what is open.
-    pub(super) fn tell_calc(&mut self, painter: &Painter, body: &mut Body) -> Result<()> {
-        let Content::Calc(board) = &mut body.content else { return Ok(()) };
-        let (soft, shows) = (self.soft(), self.open == Some(Panel::Quick));
-        let px = |v: f32| self.px(v);
-        let (edge, way) = (px(EDGE), board.way.clone());
-        let mut gone: Vec<Said> = Vec::new();
-
-        // The keys: painted once, but for another accent.
+    /// The keys: painted once, but for another accent.
+    fn calc_keys(&self, painter: &Painter, board: &mut Board, way: &Way) -> Result<()> {
+        let (px, soft, edge) = (|v: f32| self.px(v), self.soft(), self.px(EDGE));
         let accent = self.accent(false);
         let ink = accent::ink(accent, accent::WORDS);
         let equals = board.key(BOARD.len() - 1, COLUMNS - 1, soft);
@@ -204,6 +239,19 @@ impl Bar {
             }
             board.board.iter_mut().for_each(|b| b.3 = accent);
         }
+        Ok(())
+    }
+
+    /// The calculator says how it is, if that is what is open.
+    pub(super) fn tell_calc(&mut self, painter: &Painter, body: &mut Body) -> Result<()> {
+        let Content::Calc(board) = &mut body.content else { return Ok(()) };
+        let (soft, shows) = (self.soft(), self.open == Some(Panel::Quick));
+        let px = |v: f32| self.px(v);
+        let (edge, way) = (px(EDGE), board.way.clone());
+        let mut gone: Vec<Said> = Vec::new();
+
+        let equals = board.key(BOARD.len() - 1, COLUMNS - 1, soft);
+        self.calc_keys(painter, board, &way)?;
 
         // What was asked, over its answer; the answer; and what is typed comes to.
         let calc = &self.quick.calc;
@@ -229,42 +277,8 @@ impl Bar {
             }
         }
         if was_typed.as_ref() != Some(&says) {
-            let (step, written, size) = board.fits(&says)?;
-            let to = board.corner(TYPED, size);
             let same = !answers && was_typed.as_ref().is_some_and(|was| goes_on(was, &says, &way));
-            match &mut board.typed {
-                Some(typed) if same => {
-                    let more = typed.size.1 / size.1;
-                    // (So long, it is made bigger only now and then.)
-                    let long = ((size.0 / px(160.0)).ceil() * px(160.0)) as u32;
-                    typed.piece.surface.resize(long, size.1 as u32)?;
-                    typed.piece.surface.paint(|dc| board.big[step].draw(dc, &written, 0.0, 0.0, f32::MAX))?;
-                    if typed.step != step {
-                        typed.piece.size(more, 1.0, Swing::alone())?;
-                    }
-                    typed.piece.go(to.0, to.1, Swing::alone())?;
-                    (typed.says, typed.size, typed.step) = (says, size, step);
-                }
-                old => {
-                    let old = old.take();
-                    let piece = board.stand.piece(size.0 as u32, size.1 as u32)?;
-                    piece.surface.paint(|dc| board.big[step].draw(dc, &written, 0.0, 0.0, f32::MAX))?;
-                    let new = Said { piece, says, size, step };
-                    // (An answer comes out of what said it.)
-                    let out = board.comes.as_ref().filter(|_| answers && was_comes.as_ref() == Some(&new.says));
-                    board.takes(&new, to, out, shows)?;
-                    if let Some(old) = old {
-                        if !answers {
-                            old.piece.surface.leave()?;
-                        }
-                        gone.push(old);
-                    }
-                    if out.is_some() {
-                        gone.extend(board.comes.take());
-                    }
-                    board.typed = Some(new);
-                }
-            }
+            board.types(says, same, answers, was_comes, shows, &mut gone)?;
         }
         if board.comes.as_ref().map(|c| &c.says) != comes.as_ref() {
             if let Some(old) = board.comes.take() {

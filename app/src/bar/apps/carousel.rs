@@ -86,6 +86,11 @@ fn short(from: usize, to: usize, many: usize) -> i32 {
     (by + many / 2).rem_euclid(many) - many / 2
 }
 
+/// Where something that takes `of` begins, in the middle of `room`.
+fn middle(of: f32, room: f32) -> f32 {
+    ((room - of) / 2.0).round()
+}
+
 /// Which show, from the one in the middle: as many at each side as there is room for a part of, and none twice.
 fn seen(many: usize, reach: i32) -> std::ops::RangeInclusive<i32> {
     let many = many as i32;
@@ -114,12 +119,65 @@ fn to(piece: &Piece, x: f32, y: f32, swing: Option<Swing>) -> Result<()> {
 }
 
 impl Bar {
+    /// The card, before there is any picture on it.
+    fn carousel_stage(&self, painter: &Painter, stand: &Stand, (wide, high): (f32, f32), ground: Shape, places: [Shape; 2], lit: Shape) -> Result<Stage> {
+        let px = |v: f32| self.px(v);
+        let card = stand.piece(wide as u32, high as u32)?;
+        card.surface.cut()?; // (nothing in it goes past its sides)
+        let under = Plate::new(painter, ground, Color { A: 17, ..WHITE })?;
+        card.surface.visual().Children()?.InsertAtBottom(under.visual())?;
+        let holds = stand.within(&card, 1, 1)?;
+        let sign = |what: &str, pen: &Text, side: f32, tint: Color| -> Result<Piece> {
+            let piece = stand.within(&card, side as u32, side as u32)?;
+            piece.surface.paint(|dc| {
+                let (gw, gh) = pen.measure(what)?;
+                fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, tint)?;
+                pen.draw(dc, what, middle(gw, side), middle(gh, side), f32::MAX)
+            })?;
+            Ok(piece)
+        };
+        let dark = Color { A: 225, R: 46, G: 48, B: 56 };
+        let arrows = [sign("\u{E76B}", &self.glyph, px(ARROW), dark)?, sign("\u{E76C}", &self.glyph, px(ARROW), dark)?];
+        for (piece, at) in arrows.iter().zip(places) {
+            piece.put(at.x, -at.y)?;
+        }
+        let dots = stand.within(&card, 1, 1)?;
+        let lit = Plate::new(painter, lit, WHITE)?;
+        card.surface.visual().Children()?.InsertAtTop(lit.visual())?;
+        Ok(Stage { card, ground: under, holds, arrows, dots, many: 0, lit, wide })
+    }
+
+    /// Its name, and what is said of it, come from the side the pictures do, `way`. (`first`: at once; `other`: the card has another width.)
+    fn carousel_names(&self, stand: &Stand, one: &mut Carousel, told: &Told, (way, first, other): (f32, bool, bool), gone: &mut Vec<Box<dyn Any>>) -> Result<()> {
+        let Told { sizes, wide, swing, .. } = *told;
+        let (px, Some(stage)) = (|v: f32| self.px(v), &one.stage) else { return Ok(()) };
+        let [name, about] = told.words;
+        let room = wide - px(20.0);
+        if one.said.as_ref().is_none_or(|(_, was)| was != name) {
+            let sizes_of = [(&self.title, name, 0.0), (&self.dim, about, px(sizes.said - sizes.name))].map(|(pen, what, y)| pen.measure(what).map(|size| (pen, what, y, size.0.min(room))));
+            let lines = sizes_of.into_iter().collect::<Result<Vec<_>>>()?;
+            let long = lines.iter().fold(1.0f32, |long, line| long.max(line.3.ceil()));
+            let (aside, piece) = (px(18.0) * way, stand.within(&stage.card, long as u32, px(sizes.dots - sizes.name) as u32)?);
+            piece.surface.paint(|dc| lines.iter().try_for_each(|(pen, what, y, wide)| pen.draw(dc, what, middle(*wide, long), *y, room)))?;
+            piece.put(middle(long, wide), -px(sizes.name))?;
+            if !first {
+                piece.surface.enter_after(60, aside, 0.0)?;
+            }
+            if let Some((old, _)) = one.said.replace((piece, name.to_string())) {
+                old.surface.exit(-aside, 0.0)?;
+                gone.push(Box::new(old));
+            }
+        } else if let Some((piece, _)) = one.said.as_ref().filter(|_| other) {
+            to(piece, middle(piece.surface.size().0 as f32, wide), px(sizes.name), swing)?;
+        }
+        Ok(())
+    }
+
     /// It says that. What can be clicked in it, from the card's top left corner, what is over the rest first; what is on its way out is
     /// put in `gone`. The first time there is a card that nobody has put in its place ([`Carousel::card`]), and only then is `painter` needed.
     pub(in crate::bar) fn tell_carousel(&self, painter: Option<&Painter>, stand: &Stand, one: &mut Carousel, told: &Told, gone: &mut Vec<Box<dyn Any>>) -> Result<Vec<(Shape, On)>> {
         let Told { sizes, wide, swing, all, now, .. } = *told;
         let px = |v: f32| self.px(v);
-        let middle = |of: f32, in_: f32| ((in_ - of) / 2.0).round();
         let ((w, h), high, first) = ((px(sizes.picture.0), px(sizes.picture.1)), px(sizes.high), one.stage.is_none());
         // (Closer, if there are many and it is narrow.)
         let (dot, apart) = (px(5.0), px(APART).min(((wide - px(20.0)) / all.len() as f32).floor()));
@@ -129,29 +187,7 @@ impl Bar {
         let ground = Shape { x: 0.0, y: 0.0, w: wide, h: high, r: self.round(18.0) };
 
         if let Some(painter) = painter.filter(|_| first) {
-            let card = stand.piece(wide as u32, high as u32)?;
-            card.surface.cut()?; // (nothing in it goes past its sides)
-            let under = Plate::new(painter, ground, Color { A: 17, ..WHITE })?;
-            card.surface.visual().Children()?.InsertAtBottom(under.visual())?;
-            let holds = stand.within(&card, 1, 1)?;
-            let sign = |what: &str, pen: &Text, side: f32, tint: Color| -> Result<Piece> {
-                let piece = stand.within(&card, side as u32, side as u32)?;
-                piece.surface.paint(|dc| {
-                    let (gw, gh) = pen.measure(what)?;
-                    fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, tint)?;
-                    pen.draw(dc, what, middle(gw, side), middle(gh, side), f32::MAX)
-                })?;
-                Ok(piece)
-            };
-            let dark = Color { A: 225, R: 46, G: 48, B: 56 };
-            let arrows = [sign("\u{E76B}", &self.glyph, px(ARROW), dark)?, sign("\u{E76C}", &self.glyph, px(ARROW), dark)?];
-            for (piece, right) in arrows.iter().zip([false, true]) {
-                piece.put(arrow(right).x, -arrow(right).y)?;
-            }
-            let dots = stand.within(&card, 1, 1)?;
-            let lit = Plate::new(painter, lit_at(now), WHITE)?;
-            card.surface.visual().Children()?.InsertAtTop(lit.visual())?;
-            one.stage = Some(Stage { card, ground: under, holds, arrows, dots, many: 0, lit, wide });
+            one.stage = Some(self.carousel_stage(painter, stand, (wide, high), ground, [arrow(false), arrow(true)], lit_at(now))?);
         }
         let Some(stage) = &mut one.stage else { return Ok(Vec::new()) };
         let was = std::mem::replace(&mut stage.wide, wide);
@@ -227,26 +263,7 @@ impl Bar {
             gone.push(Box::new(slot));
         }
 
-        // Its name, and what is said of it, come from the side the pictures do.
-        let [name, about] = told.words;
-        let room = wide - px(20.0);
-        if one.said.as_ref().is_none_or(|(_, was)| was != name) {
-            let sizes_of = [(&self.title, name, 0.0), (&self.dim, about, px(sizes.said - sizes.name))].map(|(pen, what, y)| pen.measure(what).map(|size| (pen, what, y, size.0.min(room))));
-            let lines = sizes_of.into_iter().collect::<Result<Vec<_>>>()?;
-            let long = lines.iter().fold(1.0f32, |long, line| long.max(line.3.ceil()));
-            let (aside, piece) = (px(18.0) * by.signum() as f32, stand.within(&stage.card, long as u32, px(sizes.dots - sizes.name) as u32)?);
-            piece.surface.paint(|dc| lines.iter().try_for_each(|(pen, what, y, wide)| pen.draw(dc, what, middle(*wide, long), *y, room)))?;
-            piece.put(middle(long, wide), -px(sizes.name))?;
-            if !first {
-                piece.surface.enter_after(60, aside, 0.0)?;
-            }
-            if let Some((old, _)) = one.said.replace((piece, name.to_string())) {
-                old.surface.exit(-aside, 0.0)?;
-                gone.push(Box::new(old));
-            }
-        } else if let Some((piece, _)) = one.said.as_ref().filter(|_| was != wide) {
-            to(piece, middle(piece.surface.size().0 as f32, wide), px(sizes.name), swing)?;
-        }
+        self.carousel_names(stand, one, told, (by.signum() as f32, first, was != wide), gone)?;
 
         // (A dot before the picture it is of: with both the same click, it is the dot that is lit.)
         let mut spots: Vec<(Shape, On)> = [false, true].map(|right| (arrow(right), On::Turn(right))).into();
