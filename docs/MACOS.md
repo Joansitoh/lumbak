@@ -83,7 +83,7 @@ They hang from the menu bar, each under what it is of, but for two that are in t
 | A notification that comes | a card in the top right corner, from the side | S [NC] | the same, and it goes back to the side |
 | Menus | rows of 24, 5 from the sides, corners of 8 in one of 13; the accent under the pointer | M~ | rows of 24, 5 and 8, the accent. The icons at the left of each row are there since macOS 26 |
 | Apps | over the Dock, some 640 × 547: the search on top, five across every 122, icons of 64 with the name under | M~ [APPS] | Start: 638 wide, the same five and the same icons; the pinned ones first, then the most used if they are asked for, and all the rest. What is found is in rows, with what can be done with it beside |
-| Volume and brightness | a small one under the sign since 26 | M~ | in the menu bar, where the main pill speaks |
+| Volume and brightness | a small one under the signs since 26 | M~ | the volume, the PC's or an app's: a card of 290 × 66 in the corner, with a line between two signs (`bar/hud.rs`). With the control centre open there is none, for it has the same line |
 | Command and Tab | the icons of the apps in a row, a grey plate under the one chosen and its name under it | M~ | the style "Icons" of our Alt+Tab, with a white plate in place of the accent's. Which style there is stays the user's choice, and Windows' own is what there is if they never chose |
 
 The control centre's sign (two switches, one on and one off) is drawn from boxes, at the end of the system's signs; all of them open the same panel.

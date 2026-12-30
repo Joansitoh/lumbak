@@ -46,6 +46,7 @@ mod folders;
 mod home;
 mod hint;
 mod hooked;
+mod hud;
 pub mod joined;
 mod load;
 mod loud;
@@ -657,6 +658,7 @@ impl Bar {
     pub fn tidy(&mut self) {
         self.gone.clear();
         self.tidy_card();
+        self.mac.iter_mut().for_each(|mac| mac.hud.tidy());
         self.quick.vault.tidies();
         self.still();
         self.tidy_risen();
@@ -1036,6 +1038,7 @@ impl Bar {
         }
         self.lay_risen()?;
         self.lay_notice()?;
+        self.lay_hud()?;
         if self.fit != was {
             self.give(was)?;
         }
@@ -1392,6 +1395,20 @@ impl Bar {
         if self.flat() || !self.holds_part(Part::Pill) {
             return Ok(());
         }
+        // (In the menu bar of macOS' look a volume has a card of its own, and the pill goes on with what it said.)
+        let was;
+        let face = if self.is_menu() {
+            let turned = match face {
+                Face::Volume(v) => Some((None, *v)),
+                Face::App(app, v) => Some((Some(&app[..]), *v)),
+                _ => None,
+            };
+            self.hud(turned, icons)?;
+            was = turned.map(|_| self.said.clone().unwrap_or(Face::Idle(pill::Greeting::Morning)));
+            was.as_ref().unwrap_or(face)
+        } else {
+            face
+        };
         // (Of another accent, what is painted with it gives its place as another face would.)
         let tint = accent::now();
         let tinted = matches!(face, Face::Idle(_)) && std::mem::replace(&mut self.tint, tint) != tint;

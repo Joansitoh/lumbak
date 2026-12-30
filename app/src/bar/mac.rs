@@ -73,6 +73,8 @@ pub(super) struct Mac {
     pub(super) flags: [Surface; 2],
     /// The lines between the pinned apps and those that are there because they are open, and before the bin.
     rules: [Plate; 2],
+    /// The card of a volume that is being turned (`bar/hud.rs`).
+    pub(super) hud: super::hud::Hud,
 }
 
 thread_local! {
@@ -107,7 +109,7 @@ impl Mac {
         let line = || Plate::new(painter, Shape::default(), RULE)?.hidden();
         let swell = if strip == Strip::Dock { Some(Swell::new(painter, edge, Growth::new(px(SLOT)))?) } else { None };
         let big = if swell.is_some() { edge.pair((BIG * px(SLOT), BIG * px(DOCK))) } else { (1.0, 1.0) };
-        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), words: Vec::new(), plain: Text::new(painter, px(13.0), 400, WHITE)?, front: 0, over: None, menu: None, swell, flags: two(big)?, rules: [line()?, line()?] })
+        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), words: Vec::new(), plain: Text::new(painter, px(13.0), 400, WHITE)?, front: 0, over: None, menu: None, swell, flags: two(big)?, rules: [line()?, line()?], hud: super::hud::Hud::new(painter, scale)? })
     }
 }
 
