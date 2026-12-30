@@ -5205,3 +5205,6 @@ Rimuovi dall'area di notifica
 
 Choose a shortcut…
 Scegli una scorciatoia…
+
+Time format
+Formato dell'ora

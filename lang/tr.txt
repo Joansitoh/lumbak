@@ -5205,3 +5205,6 @@ Tepsiden kaldır
 
 Choose a shortcut…
 Kısayol seç…
+
+Time format
+Saat biçimi

@@ -5205,3 +5205,6 @@ Odepnij z zasobnika
 
 Choose a shortcut…
 Wybierz skrót…
+
+Time format
+Format godziny

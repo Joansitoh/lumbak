@@ -64,8 +64,9 @@ pub(super) fn on_foot(edge: Edge, (long, deep): (f32, f32), foot: f32, middle: f
 /// any; and the day, if there is one.
 fn lines(text: &str) -> [&str; 3] {
     let (day, time) = text.split_once("   ").unwrap_or(("", text));
-    let minutes = time.match_indices(':').nth(1).map_or(time.len(), |(n, _)| n);
-    [&time[..minutes], time[minutes..].trim_start_matches(':'), day]
+    // (What a day in halves has after its time goes under it too.)
+    let minutes = time.match_indices([':', ' ', '\u{202F}', '\u{A0}']).find(|(n, sign)| *sign != ":" || time[..*n].contains(':')).map_or(time.len(), |(n, _)| n);
+    [&time[..minutes], time[minutes..].trim_start_matches([':', ' ', '\u{202F}', '\u{A0}']), day]
 }
 
 impl Bar {
@@ -489,6 +490,24 @@ mod tests {
         assert_eq!(lines("12:34"), ["12:34", "", ""]);
         assert_eq!(lines("12:34:56"), ["12:34", "56", ""]);
         assert_eq!(lines("26 Dec   12:34"), ["12:34", "", "26 Dec"]);
+        assert_eq!(lines("3:07 PM"), ["3:07", "PM", ""]);
+        assert_eq!(lines("26 Dec   3:07:56 PM"), ["3:07", "56 PM", "26 Dec"]);
+    }
+
+    #[test]
+    fn a_day_in_halves_has_room_for_its_letters() -> Result<()> {
+        crate::lang::count(lumbak_core::settings::Hours::Twelve);
+        for (look, position) in [(Look::Islands, Edge::Bottom), (Look::Islands, Edge::Left), (Look::Base, Edge::Bottom), (Look::Windows10, Edge::Bottom), (Look::Windows10, Edge::Left), (Look::Windows7, Edge::Left)] {
+            let mut t = super::super::seen::Seen::with(Settings { look, position, clock_seconds: true, ..Settings::default() }, 1.5)?;
+            t.bar.tell("26 Dec   3:07:56 PM")?;
+            super::super::seen::looked_at(&t, &format!("hours-{look:?}-{position:?}"))?;
+        }
+        crate::lang::count(lumbak_core::settings::Hours::Windows);
+        Ok(())
+    }
+
+    #[test]
+    fn and_with_its_seconds() {
         assert_eq!(lines("26 dic   12:34:56"), ["12:34", "56", "26 dic"]);
     }
 

@@ -74,6 +74,16 @@ pub enum AltTab {
     List,
 }
 
+/// How the hours of a day are counted, wherever a time is written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Hours {
+    /// As the user's region has them in Windows.
+    #[default]
+    Windows,
+    Twelve,
+    Whole,
+}
+
 /// What comes up with Win+Tab.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WinTab {
@@ -590,6 +600,7 @@ pub struct Settings {
     pub start_own: Menu,
     /// Where the menu's search looks for files.
     pub search: Search,
+    pub hours: Hours,
     pub clock_seconds: bool,
     pub clock_date: bool,
     /// The month comes out of the clock, by itself. Off, it is in the main pill's panel, which a click on the clock opens too.
@@ -715,6 +726,7 @@ impl Default for Settings {
             start_blocks: Menu::default(),
             start_own: Menu::default(),
             search: Search::default(),
+            hours: Hours::default(),
             clock_seconds: false,
             clock_date: false,
             calendar_on_clock: false,
@@ -1073,6 +1085,11 @@ impl Settings {
                 hidden: t.flag("search_hidden").unwrap_or(d.search.hidden),
                 windows: t.flag("search_windows").unwrap_or(d.search.windows),
             },
+            hours: match t.text("hours") {
+                Some("12") => Hours::Twelve,
+                Some("24") => Hours::Whole,
+                _ => Hours::Windows,
+            },
             clock_seconds: t.flag("clock_seconds").unwrap_or(d.clock_seconds),
             clock_date: t.flag("clock_date").unwrap_or(d.clock_date),
             // (Once, a joined clock had the month whatever this said: those who had it so keep it.)
@@ -1243,6 +1260,11 @@ impl Settings {
             ("search_leave_out", Value::List(self.search.leave_out.clone())),
             ("search_hidden", Value::Bool(self.search.hidden)),
             ("search_windows", Value::Bool(self.search.windows)),
+            ("hours", text(match self.hours {
+                Hours::Windows => "windows",
+                Hours::Twelve => "12",
+                Hours::Whole => "24",
+            })),
             ("clock_seconds", Value::Bool(self.clock_seconds)),
             ("clock_date", Value::Bool(self.clock_date)),
             ("month_on_clock", Value::Bool(self.calendar_on_clock)),
@@ -1518,6 +1540,7 @@ mod tests {
             start_blocks: Menu::of(crate::blocks::Style::Work.laid(), 16),
             start_own: Menu::of(crate::blocks::first(true, 1, true), 12),
             search: Search { folders: vec![r"D:\".into(), r"C:\Mis 'cosas'".into()], leave_out: vec!["*.bak".into()], hidden: true, windows: false },
+            hours: Hours::Twelve,
             clock_seconds: true,
             clock_date: true,
             calendar_on_clock: true,

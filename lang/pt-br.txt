@@ -5205,3 +5205,6 @@ Desafixar da bandeja
 
 Choose a shortcut…
 Escolher um atalho…
+
+Time format
+Formato da hora

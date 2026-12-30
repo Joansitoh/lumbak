@@ -1617,8 +1617,9 @@ fn since_start() -> f64 {
 // `compose::Digits` if that ever shows in the budget.
 fn clock(seconds: bool, date: bool) -> (String, u32) {
     let t = unsafe { GetLocalTime() };
-    let mut text = format!("{:02}:{:02}", t.wHour, t.wMinute);
-    if seconds {
+    // (In halves it has what the region says after it. Whole, always as wide: it moves nothing at ten.)
+    let mut text = if lang::halves() { lang::time(Some(&t), seconds) } else { format!("{:02}:{:02}", t.wHour, t.wMinute) };
+    if seconds && !lang::halves() {
         text += &format!(":{:02}", t.wSecond);
     }
     if date {
@@ -2326,6 +2327,7 @@ fn run() -> Result<()> {
     let mut rested = None::<Instant>;
     if demo && !chosen.has(Widget::Lumbi) { chosen.widgets.push(Widget::Lumbi); }
     lang::choose(chosen.language);
+    lang::count(chosen.hours);
     if let Some(undone) = undone {
         proof::tell(undone, trial);
     }
@@ -3845,6 +3847,7 @@ fn run() -> Result<()> {
                             }
                             // And a bar is of one look, one language and at one edge for life: these go, and others come in their place.
                             let reworded = was.language != chosen.language && lang::choose(chosen.language);
+                            lang::count(chosen.hours); // (the clock is told below, and the rest as it opens)
                             if reworded {
                                 system.changed(); // (what the signs say is kept in `SYSTEM`)
                             }

@@ -552,7 +552,7 @@ fn tell(news: News) -> Told {
 /// The time of the user's clock then, and the day.
 fn clock(then: i64) -> String {
     let (at, today) = (crate::lang::local(then), unsafe { GetLocalTime() });
-    let time = format!("{:02}:{:02}", at.wHour, at.wMinute);
+    let time = crate::lang::time(Some(&at), false);
     if (at.wYear, at.wMonth, at.wDay) == (today.wYear, today.wMonth, today.wDay) { say(format!("today, {time}"), format!("hoy, {time}")) } else { format!("{}-{:02}-{:02}, {time}", at.wYear, at.wMonth, at.wDay) }
 }
 

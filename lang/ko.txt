@@ -5205,3 +5205,6 @@ Unpin from the tray
 
 Choose a shortcut…
 바로 가기 키 선택…
+
+Time format
+시간 형식

@@ -27,7 +27,7 @@ use lumbak_compose::{Context, Roll, View, Window, flag};
 use lumbak_core::files::{self, Search};
 use lumbak_core::icon_look::{self, IconLook};
 use lumbak_core::own_icons as own;
-use lumbak_core::settings::{self, AltTab, AltTabBehind, AltTabSize, Language, Settings, StartIcon, StartMenu, StartPlace, StartSide, Widget, WinTab};
+use lumbak_core::settings::{self, AltTab, AltTabBehind, AltTabSize, Hours, Language, Settings, StartIcon, StartMenu, StartPlace, StartSide, Widget, WinTab};
 use lumbak_platform::{clipboard, keys};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetKeyState, ReleaseCapture, SetCapture, VK_SHIFT};
@@ -1510,6 +1510,16 @@ impl Plan<'_> {
                         say("The day and month, before the time.", "El día y el mes, delante de la hora."),
                         Control::Switch(chosen.clock_date, Some(with(&|s| s.clock_date ^= true))),
                         ours,
+                    ),
+                    (
+                        say("Time format", "Formato de hora"),
+                        "",
+                        Control::Words(&[
+                            (say("As Windows", "Como Windows"), Some(with(&|s| s.hours = Hours::Windows)), chosen.hours == Hours::Windows),
+                            ("12 h", Some(with(&|s| s.hours = Hours::Twelve)), chosen.hours == Hours::Twelve),
+                            ("24 h", Some(with(&|s| s.hours = Hours::Whole)), chosen.hours == Hours::Whole),
+                        ]),
+                        true,
                     ),
                     (
                         say("Seconds", "Segundos"),

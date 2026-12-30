@@ -5205,3 +5205,6 @@ Unpin from the tray
 
 Choose a shortcut…
 Выбрать сочетание клавиш…
+
+Time format
+Формат времени

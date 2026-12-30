@@ -5205,3 +5205,6 @@ Unpin from the tray
 
 Choose a shortcut…
 選擇快速鍵…
+
+Time format
+時間格式

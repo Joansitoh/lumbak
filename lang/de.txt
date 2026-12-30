@@ -5205,3 +5205,6 @@ Vom Infobereich lösen
 
 Choose a shortcut…
 Tastenkombination wählen…
+
+Time format
+Uhrzeitformat

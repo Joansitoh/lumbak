@@ -493,7 +493,7 @@ mod tests {
             }
             let all = [Tile::Mail, Tile::Vault, Tile::Ai, Tile::Devices, Tile::Notes, Tile::Calc, Tile::Dark];
             all.iter().for_each(|tile| crate::signs::pin(&mut state, *tile, true, None));
-            let mut sign = |t: &mut Seen, state: &mut State| crate::signs::sign(std::slice::from_mut(&mut t.bar), &t.painter, "\u{E839}\u{E767}", state);
+            let sign = |t: &mut Seen, state: &mut State| crate::signs::sign(std::slice::from_mut(&mut t.bar), &t.painter, "\u{E839}\u{E767}", state);
             let known = sign(&mut t, &mut state)?;
             // (What only our own panel has is on no bar of Windows' looks.)
             let there: Vec<Tile> = (0..known.len()).filter_map(|n| crate::signs::tile(&known, n)).collect();

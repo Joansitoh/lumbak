@@ -5206,3 +5206,6 @@ Unpin from the tray
 
 Choose a shortcut…
 ショートカットを選ぶ…
+
+Time format
+時刻の形式

@@ -5205,3 +5205,6 @@ Odepnout z oznamovací oblasti
 
 Choose a shortcut…
 Vybrat zkratku…
+
+Time format
+Formát času

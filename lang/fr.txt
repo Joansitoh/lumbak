@@ -5205,3 +5205,6 @@ Détacher de la zone de notification
 
 Choose a shortcut…
 Choisir un raccourci…
+
+Time format
+Format de l’heure

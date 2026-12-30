@@ -5205,3 +5205,6 @@ Losmaken van het systeemvak
 
 Choose a shortcut…
 Sneltoets kiezen…
+
+Time format
+Tijdnotatie

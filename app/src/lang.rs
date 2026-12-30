@@ -10,12 +10,12 @@
 //! another look, so whatever a bar keeps is followed with nobody having to remember it. What outlives a bar, and keeps
 //! words, has to be told there (`Said::Chosen` in main.rs): the signs' words and the settings window.
 use lumbak_core::calc::Way;
-use lumbak_core::settings::Language;
+use lumbak_core::settings::{Hours, Language};
 use std::collections::HashMap;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::Relaxed};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows::Win32::Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLCID, GetUserDefaultUILanguage, LOCALE_IMEASURE, LOCALE_SDECIMAL, LOCALE_SSHORTTIME, LOCALE_STHOUSAND, LOCALE_STIMEFORMAT, TIME_FORMAT_FLAGS, TIME_NOSECONDS};
+use windows::Win32::Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLCID, GetUserDefaultUILanguage, LOCALE_IMEASURE, LOCALE_SDECIMAL, LOCALE_SSHORTTIME, LOCALE_STHOUSAND, LOCALE_STIMEFORMAT, TIME_FORMAT_FLAGS};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows::core::{PCWSTR, w};
 
@@ -27,6 +27,8 @@ struct Marks {
     spoken: AtomicUsize,
     /// Dates are written as the user's region has them: it is of the language spoken, or was not asked to be.
     region: AtomicBool,
+    /// The [`Hours`] of a day, by their number.
+    hours: AtomicU8,
 }
 
 const ENGLISH: usize = 0;
@@ -34,14 +36,14 @@ const SPANISH: usize = 1;
 
 #[cfg(not(test))]
 fn marks<T>(ask: impl FnOnce(&Marks) -> T) -> T {
-    static MARKS: Marks = Marks { spoken: AtomicUsize::new(ENGLISH), region: AtomicBool::new(true) };
+    static MARKS: Marks = Marks { spoken: AtomicUsize::new(ENGLISH), region: AtomicBool::new(true), hours: AtomicU8::new(0) };
     ask(&MARKS)
 }
 
 /// The tests run at once, each in its thread: the language one chooses is only its own.
 #[cfg(test)]
 fn marks<T>(ask: impl FnOnce(&Marks) -> T) -> T {
-    thread_local!(static MARKS: Marks = const { Marks { spoken: AtomicUsize::new(ENGLISH), region: AtomicBool::new(true) } });
+    thread_local!(static MARKS: Marks = const { Marks { spoken: AtomicUsize::new(ENGLISH), region: AtomicBool::new(true), hours: AtomicU8::new(0) } });
     MARKS.with(ask)
 }
 
@@ -94,6 +96,46 @@ pub fn choose(language: Language) -> bool {
         TABLES[n].get_or_init(|| Table::of(spoken.code()));
     }
     marks(|m| (m.spoken.swap(n, Relaxed), m.region.swap(own, Relaxed))) != (n, own)
+}
+
+/// Count the hours so from now on.
+pub fn count(hours: Hours) {
+    marks(|m| m.hours.store(hours as u8, Relaxed));
+}
+
+/// The day goes in two halves of twelve hours.
+pub fn halves() -> bool {
+    match marks(|m| m.hours.load(Relaxed)) {
+        0 => counted(&pattern(LOCALE_SSHORTTIME)).contains('h'),
+        n => n == Hours::Twelve as u8,
+    }
+}
+
+/// How the user's region writes a time, as Windows calls it.
+fn pattern(which: u32) -> String {
+    let mut how = [0u16; 80];
+    let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), which, Some(&mut how)) };
+    String::from_utf16_lossy(&how[..(n as usize).saturating_sub(1)])
+}
+
+/// Such a pattern without what it has between quotes, which is written as it is.
+fn counted(how: &str) -> String {
+    how.split('\'').step_by(2).collect()
+}
+
+/// That pattern with the day in halves, or whole: what else it has stays as it is.
+fn recount(how: &str, halves: bool) -> String {
+    let plain = counted(how);
+    if plain.contains('h') == halves {
+        return how.into();
+    }
+    // (What is between quotes is of the odd pieces.)
+    let mut all: Vec<String> = how.split('\'').map(String::from).collect();
+    for piece in all.iter_mut().step_by(2) {
+        *piece = if halves { piece.replace("HH", "h").replace('H', "h") } else { piece.replace('h', "H").replace('t', "") };
+    }
+    let how = all.join("'");
+    if halves && !plain.contains('t') { how + " tt" } else { how.trim().into() }
 }
 
 /// The text in the user's language: one of the two here, or what the table of another has for the English one.
@@ -256,19 +298,13 @@ pub fn locale() -> PCWSTR {
     if marks(|m| m.region.load(Relaxed)) { PCWSTR::null() } else { tongue(Language::ALL[marks(|m| m.spoken.load(Relaxed))].0).locale }
 }
 
-/// That time (none: now) as Windows writes it for the user. Whether the day has 12 hours or 24 is the region's habit in any
-/// language: of the one chosen are only the letters after it.
+/// That time (none: now) as Windows writes it for the user. Whether the day has 12 hours or 24 is what they chose, or the region's habit in
+/// any language: of the one chosen are only the letters after it.
 pub fn time(at: Option<&SYSTEMTIME>, seconds: bool) -> String {
-    let (mut text, mut how) = ([0u16; 80], [0u16; 80]);
-    let at = at.map(std::ptr::from_ref);
-    let n = unsafe {
-        if marks(|m| m.region.load(Relaxed)) {
-            GetTimeFormatEx(PCWSTR::null(), if seconds { TIME_FORMAT_FLAGS(0) } else { TIME_NOSECONDS }, at, None, Some(&mut text))
-        } else {
-            GetLocaleInfoEx(PCWSTR::null(), if seconds { LOCALE_STIMEFORMAT } else { LOCALE_SSHORTTIME }, Some(&mut how));
-            GetTimeFormatEx(locale(), TIME_FORMAT_FLAGS(0), at, PCWSTR(how.as_ptr()), Some(&mut text))
-        }
-    };
+    let how = pattern(if seconds { LOCALE_STIMEFORMAT } else { LOCALE_SSHORTTIME });
+    let how: Vec<u16> = recount(&how, halves()).encode_utf16().chain([0]).collect();
+    let mut text = [0u16; 80];
+    let n = unsafe { GetTimeFormatEx(locale(), TIME_FORMAT_FLAGS(0), at.map(std::ptr::from_ref), PCWSTR(how.as_ptr()), Some(&mut text)) };
     String::from_utf16_lossy(&text[..(n as usize).saturating_sub(1)]) // (it counts the 0 at the end)
 }
 
@@ -336,6 +372,26 @@ mod tests {
 
     fn file(code: &str) -> &'static str {
         std::fs::read_to_string(format!("{}/../lang/{code}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap_or_else(|e| panic!("{code}: {e}")).leak()
+    }
+
+    #[test]
+    fn the_day_is_counted_in_halves_or_whole_as_it_is_chosen() {
+        for (how, halves, whole) in [
+            ("H:mm", "h:mm tt", "H:mm"),
+            ("HH:mm:ss", "h:mm:ss tt", "HH:mm:ss"),
+            ("h:mm tt", "h:mm tt", "H:mm"),
+            ("hh:mm:ss tt", "hh:mm:ss tt", "HH:mm:ss"),
+            ("tth:mm", "tth:mm", "H:mm"),
+            ("HH 'h' mm", "h 'h' mm tt", "HH 'h' mm"),
+        ] {
+            assert_eq!([recount(how, true), recount(how, false)], [halves, whole], "{how}");
+        }
+        let at = SYSTEMTIME { wYear: 2026, wMonth: 12, wDay: 30, wHour: 15, wMinute: 7, ..Default::default() };
+        count(Hours::Twelve);
+        assert!(halves() && time(Some(&at), false).contains("3:07") && !time(Some(&at), false).contains("15"));
+        count(Hours::Whole);
+        assert!(!halves() && time(Some(&at), false).contains("15:07"));
+        count(Hours::Windows);
     }
 
     #[test]

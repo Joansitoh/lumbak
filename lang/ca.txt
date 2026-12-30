@@ -5205,3 +5205,6 @@ Desancora de la safata
 
 Choose a shortcut…
 Tria una drecera…
+
+Time format
+Format de l'hora
