@@ -19,8 +19,7 @@ impl Lit {
         let visual = comp.CreateContainerVisual()?;
         visual.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })?;
         visual.SetSize(Vector2 { X: at.w, Y: at.h })?;
-        let r = Vector2 { X: at.r, Y: at.r };
-        visual.SetClip(&comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, at.w, at.h, r, r, r, r)?)?;
+        visual.SetClip(&crate::round(comp, at.w, at.h, at.r)?)?;
         let inside = visual.Children()?;
         let under = comp.CreateSpriteVisual()?;
         under.SetSize(Vector2 { X: at.w, Y: at.h })?;

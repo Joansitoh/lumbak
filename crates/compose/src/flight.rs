@@ -13,7 +13,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::DwmUpdateThumbnailProperties;
 use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
 use windows::core::{HSTRING, Interface, Result, h, w};
-use windows_numerics::{Vector2, Vector3};
+use windows_numerics::Vector3;
 
 pub struct Flight {
     comp: Compositor,
@@ -108,8 +108,7 @@ impl Flight {
         let new = Print::new(&self.comp, on, of, (w, h))?;
         new.holder.SetScale(Vector3 { X: self.size.0 / w, Y: self.size.1 / h, Z: 1.0 })?;
         if r > 0.0 {
-            let r = Vector2 { X: r, Y: r };
-            new.holder.SetClip(&self.comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, w, h, r, r, r, r)?)?;
+            new.holder.SetClip(&crate::round(&self.comp, w, h, r)?)?;
         }
         if ms > 0 {
             show(&self.comp, &new.holder.cast()?, Some(0.0), 1.0, 0, ms)?;

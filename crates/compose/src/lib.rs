@@ -112,6 +112,24 @@ impl Engine {
     }
 }
 
+/// A clip of `w` by `h` px with corners of `r`. Windows 11 has one for just that; Windows 10 hasn't, and says so with an
+/// error: there it is one with a geometry (#26).
+pub(crate) fn round(comp: &Compositor, w: f32, h: f32, r: f32) -> windows::core::Result<windows::UI::Composition::CompositionClip> {
+    let corner = windows_numerics::Vector2 { X: r, Y: r };
+    match comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, w, h, corner, corner, corner, corner) {
+        Ok(clip) => windows::core::Interface::cast(&clip),
+        Err(_) => cut(comp, w, h, r),
+    }
+}
+
+/// The same with a geometry.
+fn cut(comp: &Compositor, w: f32, h: f32, r: f32) -> windows::core::Result<windows::UI::Composition::CompositionClip> {
+    let outline = comp.CreateRoundedRectangleGeometry()?;
+    outline.SetSize(windows_numerics::Vector2 { X: w, Y: h })?;
+    outline.SetCornerRadius(windows_numerics::Vector2 { X: r, Y: r })?;
+    windows::core::Interface::cast(&comp.CreateGeometricClipWithGeometry(&outline)?)
+}
+
 /// Have that number of `props` be `v` now, whatever was moving it. Not by stopping what moves it: a spring stopped
 /// in the frame it began in leaves the number where the spring began, and the value set after it is lost (several
 /// moves of the pointer come in one frame). What takes the spring's place is another animation, with one value.
@@ -144,6 +162,27 @@ mod tests {
     use super::*;
     use windows::UI::Color;
     use windows::core::Result;
+
+    /// Windows 10's rounded clip cuts as Windows 11's own.
+    #[test]
+    fn both_rounded_clips_cut_the_corners() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        for clip in [round, cut] {
+            let (screen, box_) = (Screen::unseen(&engine, 100, 100, 1.0)?, Surface::new(&painter, 100, 100)?);
+            box_.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: 100.0, h: 100.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 }))?;
+            let holder = engine.comp.CreateContainerVisual()?;
+            holder.SetSize(windows_numerics::Vector2 { X: 100.0, Y: 100.0 })?;
+            holder.SetClip(&clip(&engine.comp, 80.0, 60.0, 20.0)?)?;
+            holder.Children()?.InsertAtTop(box_.visual())?;
+            screen.over(&holder)?;
+            let shot = shots(&painter, &[&screen], &[60])?.remove(0);
+            let lit = |x, y| shot.at(x, y)[1] > 200;
+            assert!(lit(40, 30) && lit(78, 30) && lit(40, 58), "all of it but its corners");
+            assert!(!lit(1, 1) && !lit(78, 58) && !lit(90, 30), "its corners and what is past it");
+        }
+        Ok(())
+    }
 
     /// What somebody still has when the box it is in goes can be moved, lit and put in another, whatever box it was. (It was the bar
     /// going away and coming back: one error is enough for all of it to be made again.)

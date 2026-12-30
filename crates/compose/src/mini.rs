@@ -34,8 +34,7 @@ impl Mini {
         let visual = comp.CreateContainerVisual()?;
         visual.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })?;
         visual.SetSize(Vector2 { X: at.w, Y: at.h })?;
-        let r = Vector2 { X: at.r, Y: at.r };
-        visual.SetClip(&comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, at.w, at.h, r, r, r, r)?)?;
+        visual.SetClip(&crate::round(&comp, at.w, at.h, at.r)?)?;
         Ok(Mini { comp, on: screen.showing(), visual, size: (at.w, at.h), prints: RefCell::default() })
     }
 
@@ -70,8 +69,7 @@ impl Mini {
         let print = Print::new(&self.comp, self.on, of, (at.w.max(1.0), at.h.max(1.0)))?;
         print.holder.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })?;
         if at.r > 0.0 {
-            let r = Vector2 { X: at.r, Y: at.r };
-            print.holder.SetClip(&self.comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, at.w, at.h, r, r, r, r)?)?;
+            print.holder.SetClip(&crate::round(&self.comp, at.w, at.h, at.r)?)?;
         }
         self.visual.Children()?.InsertAtTop(&print.holder)?;
         self.keep(of, print)
