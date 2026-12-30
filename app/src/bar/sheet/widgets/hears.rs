@@ -84,8 +84,7 @@ impl<'a> Plan<'a> {
         }
         // (Who holds the conversation answers with its own voice.)
         if matches!(hears, Hears::Live(_)) { return Ok(()) }
-        let aloud = [(say("Read its answers aloud", "Leer sus respuestas en voz alta"), say("In a conversation by voice, with one of Windows' voices.", "En una conversación por voz, con una de las voces de Windows."),
-            Control::Switch(chosen.lumbi_aloud, Some(Settings { lumbi_aloud: !chosen.lumbi_aloud, ..chosen.clone() })), on)];
+        let aloud = [switch(chosen, |s| &mut s.lumbi_aloud, say("Read its answers aloud", "Leer sus respuestas en voz alta"), say("In a conversation by voice, with one of Windows' voices.", "En una conversación por voz, con una de las voces de Windows."), on)];
         self.under(parts, "aloud", |plan| plan.lines(0.0, 0.0, w, &aloud, true))
     }
 }

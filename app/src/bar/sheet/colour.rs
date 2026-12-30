@@ -254,6 +254,83 @@ fn hues(w: u32) -> Vec<u8> {
     (0..w).map(|x| mixed((x as f32 / (w.max(2) - 1) as f32, 1.0, 1.0))).flat_map(|[r, g, b]| [b, g, r, 255]).collect()
 }
 
+impl Sheet {
+    /// The hand has something whose every step is a choice.
+    pub(super) fn sliding(&self) -> bool {
+        matches!(self.held, Some(Held::Slider(_) | Held::Colour(_)))
+    }
+
+    /// The app whose own look the Icons page has.
+    pub(super) fn app(&self) -> Option<&str> {
+        self.body.page.leaf.icons.as_ref()?.app.as_deref()
+    }
+
+    /// The settings as a control for that look sees them: with an app's own in place of the look of all.
+    pub(super) fn seen(&self, whose: Whose, chosen: &Settings) -> Settings {
+        let own = self.app().filter(|_| whose == Whose::App).map(|app| own::own_look(&own_icons::there().looks, app));
+        Settings { icon_look: own.unwrap_or(chosen.icon_look), ..chosen.clone() }
+    }
+
+    /// What such a control said: for an app's own look, that isn't in the settings, it is done here.
+    pub(super) fn done(&self, whose: Whose, said: Said) -> Said {
+        match (whose, said) {
+            (Whose::App, Said::Chosen(to, last)) => {
+                self.app().into_iter().for_each(|app| own_icons::give(app, to.icon_look, last));
+                Said::Nothing
+            }
+            (_, said) => said,
+        }
+    }
+
+    /// The colour being picked is this.
+    pub(super) fn paint(&self, is: icon_look::Rgb, chosen: &Settings, last: bool) -> Said {
+        let Some(of) = self.picker.as_ref().map(|picker| picker.of) else { return Said::Nothing };
+        let mut to = self.seen(of.whose(), chosen);
+        match of {
+            Hue::Accent => to.accent = lumbak_core::accent::Accent::Fixed(is),
+            Hue::Ground => to.bar_tint = icon_look::Tint::Fixed(is),
+            Hue::Quick => to.quick_accent = icon_look::Tint::Fixed(is),
+            Hue::Start => to.start_tint = icon_look::Tint::Fixed(is),
+            Hue::Icons(_, which) => to.icon_look = which.with(icon_look::Tint::Fixed(is), to.icon_look),
+        }
+        self.done(of.whose(), Said::Chosen(to, last))
+    }
+
+    /// The card to pick that colour comes out by its swatch, on the one there is; and it is the one chosen.
+    pub(super) fn pick_colour(&mut self, painter: &Painter, chosen: &Settings, of: Hue, at: Shape) -> Result<Said> {
+        let is = match of {
+            Hue::Accent => accent::rgb(),
+            Hue::Ground => chosen.bar_tint.colour(accent::rgb()).unwrap_or([TINT.R, TINT.G, TINT.B]),
+            Hue::Quick => chosen.quick_accent.colour(accent::rgb()).or(lumbak_core::theme::named(chosen.quick_theme).accent).unwrap_or_else(accent::rgb),
+            Hue::Start => chosen.start_tint.colour(accent::rgb()).unwrap_or(FIRST),
+            Hue::Icons(whose, which) => which.of(&self.seen(whose, chosen).icon_look).colour(accent::rgb()).unwrap_or(FIRST),
+        };
+        let body = &self.body;
+        let by = Shape { x: at.x + body.px(SIDE), y: at.y + body.px(HEAD) - body.page.roll.to(), ..at };
+        self.picker = Some(Picker::new(painter, &self.window, (body.size, body.scale), &body.texts[Pen::Face as usize], of, is, by)?);
+        let said = self.paint(is, chosen, true);
+        self.tell(painter, chosen)?;
+        Ok(said)
+    }
+
+    /// That card goes.
+    pub(super) fn put_away(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
+        if let Some(picker) = self.picker.take() {
+            picker.leave()?;
+            self.bin(picker);
+            self.tell(painter, chosen)?;
+        }
+        Ok(())
+    }
+
+    /// The hand takes the colour being picked to there.
+    pub(super) fn drag_colour(&mut self, track: Track, x: f32, y: f32, chosen: &Settings) -> Result<Said> {
+        let Some(picker) = &mut self.picker else { return Ok(Said::Nothing) };
+        let is = picker.drag(track, x, y)?;
+        Ok(self.paint(is, chosen, false))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

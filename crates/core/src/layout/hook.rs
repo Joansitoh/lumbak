@@ -20,7 +20,7 @@ pub const PARTS: [Part; 9] = [Part::Load, Part::Pill, Part::Status, Part::Clock,
 /// How many sections an edge may have.
 pub const SECTIONS: [u8; 4] = [3, 5, 7, 9];
 
-const EDGES: [(Edge, &str); 4] = [(Edge::Bottom, "bottom"), (Edge::Top, "top"), (Edge::Left, "left"), (Edge::Right, "right")];
+pub(crate) const EDGES: [(Edge, &str); 4] = [(Edge::Bottom, "bottom"), (Edge::Top, "top"), (Edge::Left, "left"), (Edge::Right, "right")];
 
 impl Hook {
     /// As the settings write it down: "load:right:5000".

@@ -99,7 +99,7 @@ They hang from the menu bar, each under what it is of, but for two that are in t
 **The menu of an app of the Dock** (`menu.rs`, `docked`) has a Mac's order: its windows, a new one, keep it in the Dock or take it out, hide it and quit; Force
 quit with them. What else ours can do goes with the pin.
 
-**The settings window** (`sheet/system.rs`) is as System Settings: close and minimise are circles at the top left, whose signs come out under the pointer
+**The settings window** (`sheet/macos.rs`) is as System Settings: close and minimise are circles at the top left, whose signs come out under the pointer
 (the third is grey: the window has one size), each page has its white sign on a square of its colour, the chosen one is full of the accent, the groups have
 no name, and rows are of 52. The colours of the squares are ours (P). It goes from one shape to the other as the look is changed.
 
