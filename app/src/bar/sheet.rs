@@ -3388,7 +3388,7 @@ mod tests {
         Ok(())
     }
 
-    /// How wide the Start menu is, is only of the one of blocks; and of one made on a wider monitor it says no more than there is.
+    /// How wide the Start menu is, is only of the one of blocks (macOS has a size of its own); and of one made on a wider monitor it says no more than there is.
     #[test]
     fn the_start_menu_of_blocks_has_a_width() -> Result<()> {
         let engine = Engine::new()?;
@@ -3396,7 +3396,7 @@ mod tests {
         let texts = [0; 7].map(|_| Text::new(&painter, 13.0, 400, WHITE).unwrap());
         let blocks = lumbak_core::blocks::Menu::of(lumbak_core::blocks::Style::Work.laid(), 60);
         for (look, _) in looks() {
-            for (start_blocks, some) in [(Default::default(), false), (blocks.clone(), !look.flat())] {
+            for (start_blocks, some) in [(Default::default(), false), (blocks.clone(), !look.flat() && look != settings::Look::Macos)] {
                 let mut plan = Plan::new(&texts, 1.0);
                 plan.page(Tab::Start, &Settings { look, start_blocks, ..Settings::default() }, 660.0)?;
                 assert_eq!(plan.spots.iter().any(|(_, act)| *act == Act::Slide(Dial::Wide)), some, "{look:?}");

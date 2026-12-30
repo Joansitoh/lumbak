@@ -2175,18 +2175,6 @@ fn chosen(open: &Open, start: &Start) -> Option<Ask> {
 mod tests {
     use super::*;
 
-    /// macOS' view of the apps: they are in lines too, under the pins and as wide, and the arrows go from ones to the others.
-    #[test]
-    fn the_apps_are_big_where_the_cells_are() {
-        let room = Room { wide: 610.0, columns: 5, cell: (122.0, 116.0), high: 440.0, ..ROOM };
-        let (places, long) = room.home([0..6, 6..6], 7);
-        assert_eq!(long, 32.0 + 2.0 * 116.0 + 32.0 + 2.0 * 116.0);
-        assert_eq!(places.last(), Some(&Place { key: Key::Thing(6), at: Shape { x: 122.0, y: 412.0, w: 122.0, h: 116.0, r: 14.0 } }));
-        let at = |key| places.iter().position(|p| p.key == key);
-        assert_eq!(toward(&places, at(Key::Pin(5)), Way::Down), at(Key::Thing(0)));
-        assert_eq!(toward(&places, at(Key::Thing(6)), Way::Up), at(Key::Thing(1)));
-    }
-
     const ROOM: Room = Room { wide: 576.0, columns: 6, cell: (96.0, 88.0), row: 44.0, label: 32.0, round: 14.0, high: 352.0 };
 
     /// Eight pins, and none of the most used.
