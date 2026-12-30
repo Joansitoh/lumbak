@@ -121,7 +121,7 @@ impl Bar {
         if panel == Panel::Home { &mut self.home } else { self.aside_of(panel) }
     }
 
-    /// Whether what is over the notifications shows: with any; with none while they are quiet, for it is where that is turned off;
+    /// Whether what is over the notifications shows: with any; with none while they are quiet, for it is where that is turned off (and otherwise if there is room, as the panel sees);
     /// and until the panel shuts after that, for what was clicked not to go from under the pointer.
     pub(super) fn tops(&self, panel: Panel, home: &Home, any: bool) -> bool {
         let there = |is: fn(&Key) -> bool| self.open == Some(panel) && self.pieces(panel).parts.iter().any(|p| is(&p.key));
@@ -1002,8 +1002,8 @@ mod tests {
         Ok(())
     }
 
-    /// The key that quiets them is after the word, the same with any and with none; and while they are quiet it is there with none. Turned off
-    /// there, it stays until the panel shuts.
+    /// The key that quiets them is after the word, the same with any and with none; and it is there with none, over the card
+    /// that says so, whether they are quiet or not.
     #[test]
     fn they_can_be_heard_again_with_none() -> Result<()> {
         const KEY: Spot = Spot::Tile(lumbak_core::quick::Tile::Quiet);
@@ -1023,16 +1023,20 @@ mod tests {
             tell(&mut t, place.1, quiet(&[], true))?;
             let key = t.bar.home_spot(KEY);
             assert!(across(&t) == at && !there(&t, Spot::Clear) && whole(&t, place.1), "{of}");
+            let says = |t: &Seen| t.bar.pieces(place.1).parts.iter().any(|p| matches!(p.key, Key::Nothing(_)));
+            assert!(says(&t), "{of}");
             looked_at(&t, &format!("stacks-quiet-none-{look:?}-{edge:?}-{:?}", place.0))?;
             tell(&mut t, place.1, quiet(&[], false))?;
             assert_eq!(t.bar.home_spot(KEY), key, "{of}");
             t.bar.open(None)?;
             tell(&mut t, place.1, quiet(&[], false))?;
-            assert!(!there(&t, KEY), "{of}");
+            t.bar.open(Some(place.1))?;
+            assert!(there(&t, KEY) && says(&t) && whole(&t, place.1), "{of}");
+            looked_at(&t, &format!("stacks-none-{look:?}-{edge:?}-{:?}", place.0))?;
         }
         // With none, and a pill of their own that isn't there, it is in the main one's.
         let mut t = open(Look::Islands, Edge::Bottom, (News::Own, Panel::Home), 1.0, &[])?;
-        assert!(!there(&t, KEY));
+        assert!(there(&t, KEY));
         tell(&mut t, Panel::Home, quiet(&[], true))?;
         assert!(there(&t, KEY));
         tell(&mut t, Panel::Home, quiet(&[(1, 0)], true))?;
