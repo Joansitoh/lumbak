@@ -537,7 +537,8 @@ impl Bar {
     /// it was hooked before, or of its edge.
     pub fn comes(&mut self, mut from: impl FnMut(Part, Shape) -> Result<Option<Shape>>) -> Result<()> {
         let Some(tab) = &mut self.hooks.tab else { return Ok(()) };
-        let (fresh, first) = (std::mem::take(&mut tab.fresh), tab.fresh.len() == tab.parts.len());
+        let first = tab.fresh.len() == tab.parts.len();
+        let fresh = std::mem::take(&mut tab.fresh);
         if first {
             self.born(false, false);
             if !self.out() {
@@ -981,6 +982,9 @@ mod tests {
                 hooks::come(&mut bars)?;
             }
             self.tabs = bars.split_off(1);
+            for tab in &self.tabs {
+                assert!(unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(tab.screen.input()) }.as_bool(), "it takes the pointer");
+            }
             self.t.bar = bars.remove(0);
             Ok(())
         }
