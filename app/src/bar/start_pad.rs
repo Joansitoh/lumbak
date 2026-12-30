@@ -161,7 +161,7 @@ impl Bar {
         let (w, h) = self.screen.size();
         let at = Shape { x: 0.0, y: 0.0, w, h, r: 0.0 };
         // (Behind the Dock, which is used with it as ever.)
-        let glass = Glass::new(engine, &self.screen, at, SHADE)?.steady().unlined()?;
+        let glass = Glass::new(engine, &self.screen, at, SHADE)?.steady().unlined()?.whole()?;
         glass.under(&self.apps)?;
         let dock = self.shapes()[2];
         let (top, foot) = (self.px(TOP), if self.stands() { h - self.px(12.0) } else { dock.y });
@@ -515,7 +515,7 @@ mod tests {
     fn open() -> Result<(Seen, Start)> {
         let mut t = made(&Settings::default(), Strip::Dock, 1.0, false)?;
         let mut icons = Icons::new();
-        for (n, side) in (0..ALL).flat_map(|n| [32, 78, 80].map(|side| (n, side))) {
+        for (n, side) in (0..ALL).flat_map(|n| (56..90).chain([32]).map(move |side| (n, side))) {
             icons.have.insert((Seen::app(n + 10), side, true), Some(icon(side, n)));
         }
         let mut start = Start::of_these((0..ALL).map(|n| (Seen::app(n + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })), icons);

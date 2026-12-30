@@ -340,6 +340,13 @@ impl Glass {
         Ok(self)
     }
 
+    /// It is all the screen: the blur reads nothing past its edges, for there is nothing there, and what is behind would show through at them.
+    pub fn whole(self) -> Result<Self> {
+        self.behind.SetSize(Vector2::default())?;
+        self.behind.SetOffset(Vector3::default())?;
+        Ok(self)
+    }
+
     /// It is against its edge of the screen, hooked to it, from now on: flat there, with no line, and round on the other side. (What it looks as
     /// goes on past the edge by as much as its corners are round; what it holds goes by its own box, as ever. And it never goes past its place
     /// and back: something would show between it and the edge.) Said before its [`look`](Self::look).
