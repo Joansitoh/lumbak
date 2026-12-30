@@ -1,5 +1,5 @@
 //! Opening an app, a file or a page as a double click on it does, by Explorer's own hand: what a program opens itself is its child for
-//! Windows, so Task Manager counted a game's memory as lumbak's, and ended the game with lumbak.
+//! Windows, so Task Manager had a game under lumbak and counted its memory as lumbak's.
 use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IDispatch, IServiceProvider};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::{
