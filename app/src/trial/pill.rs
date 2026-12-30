@@ -56,7 +56,7 @@ pub fn begin() {
         };
         let does = |step: Step| {
             let n = STEPS.iter().position(|s| *s == step).unwrap_or(0);
-            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_FAKE_PILL, WPARAM(n), LPARAM(0)) };
+            crate::post_with(WM_FAKE_PILL, n, 0);
         };
         let song = |on: bool| {
             let track = media::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: String::new(), playing: true, position: None, length: None, can_next: true, can_previous: true, can_seek: false, shuffle: None, repeat: None, rate: 1.0, read: Instant::now() };
@@ -103,7 +103,7 @@ pub fn begin() {
         step("they have hung up", 800);
         song(false);
         step("done", 900);
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }
 
@@ -129,7 +129,7 @@ pub fn pace() {
             step("open", &[one]);
             step("away", &[]);
         }
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }
 

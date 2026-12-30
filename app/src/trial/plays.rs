@@ -301,17 +301,18 @@ pub fn made_up_pins() -> Vec<String> {
 impl App {
     /// Each trial begins, with the bars there.
     pub fn plays(&mut self) -> Result<()> {
+        let is = self.args.plays();
         self.plays_sheet()?;
-        if let (true, Some(bar)) = (self.args.plays().fake && !self.args.plays().songs && !self.args.plays().start && !self.args.plays().pill && !self.args.plays().resume && !self.args.plays().admin, self.bars.first_mut().filter(|bar| !self.args.plays().flyouts || !bar.flat())) {
+        if let (true, Some(bar)) = (is.fake && !is.songs && !is.start && !is.pill && !is.resume && !is.admin, self.bars.first_mut().filter(|bar| !is.flyouts || !bar.flat())) {
             home(bar, &self.engine, &self.painter, &mut self.start, &self.pins, &mut self.mind, &mut self.icons)?;
         }
-        if self.args.plays().joined {
+        if is.joined {
             trial::joined::begin();
         }
-        if let (true, Some(bar)) = (self.args.plays().flyouts, self.bars.first()) {
+        if let (true, Some(bar)) = (is.flyouts, self.bars.first()) {
             bar::flyout::pretend(bar.screen.input(), || post(WM_PLACES), bar.flat(), bar.aero());
         }
-        if let (true, Some(bar)) = (self.args.plays().made_up && !self.args.plays().flyouts && !self.args.plays().accents && !self.args.plays().side && !self.args.plays().blocks && !self.args.plays().joined && !self.args.plays().update, self.bars.first_mut()) {
+        if let (true, Some(bar)) = (is.made_up && !is.flyouts && !is.accents && !is.side && !is.blocks && !is.joined && !is.update, self.bars.first_mut()) {
             quick::play(0, quick::Stage { bar, tuned: &mut self.tuned, leaving: &mut self.leaving, chosen: &mut self.chosen })?;
             tune_one(bar, &self.painter, self.heard, &self.tuned, self.leaving)?;
             bar.open(Some(Panel::Quick))?;
@@ -334,13 +335,13 @@ impl App {
         if let (true, Some(bar)) = (self.args.fake("--fake-windows"), self.bars.first()) {
             trial::windows::play(bar.screen.input());
         }
-        if let (true, Some(bar)) = (self.args.plays().previews, self.bars.first()) {
+        if let (true, Some(bar)) = (is.previews, self.bars.first()) {
             trial::windows::previews(bar.screen.input());
         }
         if let (true, Some(bar)) = (self.args.fake("--fake-monitors"), self.bars.first()) {
             trial::windows::monitors(bar.screen.input());
         }
-        if self.args.plays().start && !self.bars.is_empty() {
+        if is.start && !self.bars.is_empty() {
             let i = bar::with_apps(&self.bars, |_| true);
             if !own_start(&self.chosen) {
                 eprintln!("Start is Windows' own: there is nothing of ours to play");
@@ -349,7 +350,7 @@ impl App {
                 // (Windows 10's has a play of its own, after what both have.)
                 let bar = self.bars[i].screen.input().0 as isize;
                 let first = move || bar::start_pretend(HWND(bar as _), [|| post(WM_PLACES), || post(WM_START_RAISE)]);
-                if self.args.plays().blocks {
+                if is.blocks {
                     blocks::pretend(self.bars[i].screen.input(), self.bars[i].screen.scale, self.args.has("--wide"));
                 } else if !self.bars[i].flat() && self.args.fake("--fake-start-options") {
                     trial::start::pretend_start_options(self.chosen.start_menu);
@@ -367,13 +368,13 @@ impl App {
         if let (true, true, Some(bar)) = (self.args.fake("--fake-panels"), self.args.trial, self.bars.first()) {
             hand::pace(bar.screen.input(), self.args.faked("--fake-panels").and_then(|n| n.parse().ok()).unwrap_or(1));
         }
-        if self.args.plays().update {
+        if is.update {
             update::pretend();
         }
         if self.args.fake("--fake-languages") {
             Sheet::pretend_languages();
         }
-        if self.args.plays().accents {
+        if is.accents {
             accent::pretend();
         }
         if self.args.fake("--fake-icons") {

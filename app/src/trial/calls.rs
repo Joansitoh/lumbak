@@ -85,7 +85,7 @@ pub fn begin() {
         calls::pretend_number(3, "");
         state(3, 0);
         step("done", 700);
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }
 

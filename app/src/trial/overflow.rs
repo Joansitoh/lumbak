@@ -14,7 +14,7 @@
 //! any look (a flat one lies: `Settings::edge`). The icons of the tray, the sound, the outputs and the notification are made up too, and the app with a
 //! preview has two windows of the run's own. It ends 49 s after the start; in Windows 10's look, 41.
 use crate::bar::{Bar, Hit};
-use crate::{Apps, MAIN, MEDIA, NOTES, SYSTEM, TUNED, Tuned, WM_MEDIA_READ, WM_NOTES_READ, WM_OVERFLOW, WM_QUICK_READ, WM_START, WM_STATUS_READ, media, notes, post, status, wins, wins_changed};
+use crate::{Apps, MEDIA, NOTES, SYSTEM, TUNED, Tuned, WM_MEDIA_READ, WM_NOTES_READ, WM_OVERFLOW, WM_QUICK_READ, WM_START, WM_STATUS_READ, media, notes, post, status, wins, wins_changed};
 use lumbak_core::ai::Ai;
 use lumbak_core::settings::{Load, LoadDisks, Overflow, Settings, Widget};
 use lumbak_platform::{brightness, outputs, radios};
@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, PostThreadMessageW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP};
+use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP};
 
 /// How many apps there are and which is in front, while it plays.
 static APPS: Mutex<Option<(usize, usize)>> = Mutex::new(None);
@@ -206,11 +206,11 @@ pub fn begin(chosen: &mut Settings, side: bool) {
         for (n, (what, _, times, wait)) in run.iter().enumerate() {
             eprintln!("overflow {n} at {:.1} s: {what}", 3.0 + from.elapsed().as_secs_f32());
             for _ in 0..*times {
-                unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_OVERFLOW, WPARAM(n), LPARAM(0)) };
+                crate::post_with(WM_OVERFLOW, n, 0);
                 nap(150);
             }
             nap(*wait);
-            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_OVERFLOW, WPARAM(run.len()), LPARAM(0)) };
+            crate::post_with(WM_OVERFLOW, run.len(), 0);
         }
         eprintln!("overflow: done");
     });

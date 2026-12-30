@@ -129,7 +129,7 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
 
 - The ring is one animation of the compositor's (`Level::drain`), told when the time starts and not again. With the pointer on the card, or
   while it is answered, it fills and stops, and then all the time starts again.
-- With more than one monitor all of them have it, but while it is read or answered on one (`reader`, in `main.rs`) the others only say it in their row.
+- With more than one monitor all of them have it, but while it is read or answered on one (`reader`, in `app/src/run/mind.rs`) the others only say it in their row.
 - What the card and that row both have (the picture, the title, the text) is one thing that goes from one to the other and changes
   size; only the rest comes and goes (`said_line`).
 - The next one waits (`State::turn`): the card says how many do, five at most (of more, the oldest are only in the panel), and goes from one to the next
@@ -359,7 +359,7 @@ Another subview is:
    The way in and back, the height, the rolling and which spots show are the same for all. What comes later (an answer from the net) tells the body again and ends in `subview_settle`,
    as `in_subview` does.
 4. What it reads, only while `Pieces::view` is its tile and the panel is open (`Bar::widgets_seen` is that for the widgets').
-5. With a field, its keys: an arm of its own in the loop *before* the one that goes back (`viewing()`, in `main.rs`), or Backspace would leave while one types.
+5. With a field, its keys: an arm of its own in the loop *before* the one that goes back (`viewing()`, in `app/src/run/typed.rs`), or Backspace would leave while one types.
 
 *A widget's panel there* is the widget's own: what tells its panel (`Bar::busy`, `plans`, `devices`) tells the subview too, by `in_subview`, which lends it the subview's lines
 as `in_block` does those of a block of the Start menu; so its options are the widget's, and so is the button at its end. Its reader is awake while the widget is on the bar or in
@@ -614,7 +614,7 @@ on; `app/src/bar/widget/lumbi.rs` shows it; `core::lumbi` decides what an order 
   never on a command line, and with nothing of its own allowed: what it asks leave for is refused. If the AI accounts know that nobody is signed in to it, it isn't run (`brain::signed`);
   Antigravity's is run only for an account of lumbak's own, the first of the person's, in that account's home, and never for the one the PC has. Its box in Lumbi's page
   begins that sign-in at once (`Doing::sign_in_for_lumbi`, `ai::for_lumbi`), and with somebody in it is what thinks for Lumbi, and that page is back.
-- *Only who is connected can be chosen* (`crate::thinks::stands`): its program or its key is there, and where the AI accounts know of that very program's sign-in (`Maker::signs`), it is signed in to.
+- *Only who is connected can be chosen* (`lumbi::thinks::stands`): its program or its key is there, and where the AI accounts know of that very program's sign-in (`Maker::signs`), it is signed in to.
   The programs and keys are looked for on a thread when the page comes (`look_around`). Of the other programs only that they are there is known: they say themselves if they aren't signed in to. One that
   was chosen and isn't connected any more stays chosen; its row, and Lumbi when it is asked, say what it lacks and where to connect it.
 - *What such a program does by itself ends it; what it only wants to do doesn't.* By the Agent Client Protocol a call of its own that is announced may still be waiting for a leave, which
@@ -1080,7 +1080,7 @@ many pins); nothing of the screen is looked at.
   and Enter presses. Esc and the cross can close at any point. With animation off the offer is complete from the outset.
   The film timer is cancelled on skip, close or rebuild, and ends on the last beat.
 - *When it comes.* Before the tour, in the installed copy, at every start with no `moved` in `state.toml` and an old lumbak found (`found` in
-  `main.rs`). An answer writes `moved` and has the old settings deleted, on a thread of its own (`docs/MIGRATE.md`), and the tour comes after it if it was due. Closed without one nothing is written and no tour comes: it is asked at the
+  `app/src/run/sheets.rs`). An answer writes `moved` and has the old settings deleted, on a thread of its own (`docs/MIGRATE.md`), and the tour comes after it if it was due. Closed without one nothing is written and no tour comes: it is asked at the
   next start. The System page has the film again, with no offer. The two windows are never there at once.
 - *Bringing them* (`app/src/program/migrate.rs`) is done by the lumbak that runs, over the settings and the state in its memory. The files are written (the state,
   then the settings; if these fail the state goes back, nothing is marked and no tour comes: both come at the next start). Then the settings go the way of
@@ -2462,5 +2462,5 @@ tests copy to a folder of their own, and never have Windows ask.
 `--take`. Not a value under Run: Explorer starts those ten to thirty seconds after the desktop, with Windows' taskbar
 there meanwhile. Made through the Task Scheduler's interface (never schtasks.exe, which antivirus flags), on a thread
 that ends at once, at start and when the option changes, and only by the copy in place as the taskbar (`placed` in
-`main.rs`: `--take` from the place it is installed in, no `--trial`, no `--data`, a release build): a trial never touches it. With no Explorer yet at
+`app/src/run/args.rs`: `--take` from the place it is installed in, no `--trial`, no `--data`, a release build): a trial never touches it. With no Explorer yet at
 sign-in nothing is taken, and it is tried again when Explorer says its taskbar is there.

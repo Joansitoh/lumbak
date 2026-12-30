@@ -166,9 +166,7 @@ impl App {
                 // What has a copy of something of the state: the icons, the apps' order (with nothing of the one they had, as at
                 // the start), and the Start menu while it is open. The bars show it, their folders and the tray's icons once the
                 // windows are looked at again, which the settings ask for: they go the way of those chosen by hand.
-                self.apps.reorder(&[], &self.pins);
-                bar::own_icons::anew(&self.pins, &now, &mut self.icons, &mut self.start);
-                self.start_has()?;
+                self.pins_brought(&now)?;
                 film = Some(Said::Chosen(now, true));
             } else {
                 tours = false;

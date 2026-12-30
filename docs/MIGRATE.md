@@ -32,7 +32,7 @@ What the offer calls, all in `platform::migrate`:
 ## When it is asked, and what is deleted
 
 It is asked **at every start until it is answered** (`moved` in `state.toml`), whatever was changed here meanwhile, if there is something to be read in the
-old folder. Only the installed copy asks (`placed` in `main.rs`): not one that runs from elsewhere or with `--data`, as the owner's.
+old folder. Only the installed copy asks (`placed` in `app/src/run/args.rs`): not one that runs from elsewhere or with `--data`, as the owner's.
 
 | Answer | What happens |
 |---|---|

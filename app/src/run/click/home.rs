@@ -20,8 +20,7 @@ impl App {
             Spot::Lyrics | Spot::Verses | Spot::Hush(_) | Spot::Shuffle | Spot::Repeat | Spot::Player | Spot::Bring | Spot::Previous | Spot::Play | Spot::Next | Spot::Own => self.song_does(spot, i, y),
             Spot::Back if self.bars[i].sings() => self.song_does(spot, i, y),
             Spot::Pin => {
-                float::off(i, &mut self.mind, &mut float_room!(self))?;
-                return Ok(());
+                return float::off(i, &mut self.mind, &mut float_room!(self));
             }
             Spot::Back => {
                 self.bars[i].shrink()?;
@@ -104,12 +103,7 @@ impl App {
             Spot::Group(id) => self.bars[i].unfold_app(id),
             Spot::Whole(id) => self.bars[i].turn_note(id),
             Spot::Settings => {
-                self.open_sheet(self.bars[i].screen.rect, Sheet::NOTICES)?;
-                // (The window may be there, on another page.)
-                if let Some(open) = &mut self.sheet {
-                    open.look(&self.painter, &self.chosen, Sheet::NOTICES)?;
-                }
-                return Ok(());
+                return self.look_at(self.bars[i].screen.rect, Sheet::NOTICES);
             }
             Spot::Resume(yes) if pill::behind(&self.mind.state, now) == Face::Resume(pill::Resume::Admin) => self.administrators.answer(yes, &mut self.pins, &mut self.mind.state),
             Spot::Resume(yes) if pill::behind(&self.mind.state, now) == Face::Resume(pill::Resume::Update) => {

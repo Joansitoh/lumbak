@@ -199,7 +199,7 @@ impl Hand {
 }
 
 fn tell(what: usize) {
-    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_FAKE_WINDOWS, WPARAM(what), LPARAM(0)) };
+    crate::post_with(WM_FAKE_WINDOWS, what, 0);
 }
 
 /// The run, over the first bar, whose input window is `bar`.
@@ -390,7 +390,7 @@ pub fn previews(bar: HWND) {
         };
         let space = |what: &str| {
             step(&format!("Space: {what}"));
-            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_HOTKEY, WPARAM(cards::SPACE as usize), LPARAM(0)) };
+            crate::post_with(WM_HOTKEY, cards::SPACE as usize, 0);
             pause(900);
             eprintln!("  the song plays: {:?}", MEDIA.lock().unwrap().0.as_ref().map(|t| t.playing));
         };

@@ -127,18 +127,8 @@ impl App {
                     open.quick(&self.painter, &self.chosen)?;
                 }
             }
-            Spot::Updates => {
-                self.open_sheet(self.bars[i].screen.rect, Sheet::SYSTEM)?;
-                if let Some(open) = &mut self.sheet {
-                    open.look(&self.painter, &self.chosen, Sheet::SYSTEM)?;
-                }
-            }
-            Spot::Connect => {
-                self.open_sheet(self.bars[i].screen.rect, Sheet::ACCOUNTS)?;
-                if let Some(open) = &mut self.sheet {
-                    open.look(&self.painter, &self.chosen, Sheet::ACCOUNTS)?;
-                }
-            }
+            Spot::Updates => self.look_at(self.bars[i].screen.rect, Sheet::SYSTEM)?,
+            Spot::Connect => self.look_at(self.bars[i].screen.rect, Sheet::ACCOUNTS)?,
             Spot::Lock => really(Spot::Lock, || _ = power::run(power::Action::Lock)),
             Spot::Leave(n) => {
                 if let Some(action) = [power::Action::Sleep, power::Action::Restart, power::Action::ShutDown].get(n).copied() {

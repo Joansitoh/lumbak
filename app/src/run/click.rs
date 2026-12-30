@@ -209,15 +209,9 @@ impl App {
                     && let Some(ask) = self.bars[i].start_pick(&self.painter, &mut self.start, pick)?
                 {
                     // (Ctrl+Shift+click: as administrator.)
-                    if let Ask::Keep(what, key) = &ask {
-                        if self.start_keep(*what, key)? {
-                            self.speak()?;
-                        }
-                        return Ok(true);
-                    }
-                    let raised = [0x10, 0x11].iter().all(|key| is_down(*key));
+                    let raised = !matches!(ask, Ask::Keep(..)) && [0x10, 0x11].iter().all(|key| is_down(*key));
                     let ask = if raised { self.start.raised(ask) } else { ask };
-                    self.start_does(i, ask)?;
+                    self.start_took(i, ask)?;
                 }
                 return Ok(true);
             }

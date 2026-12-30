@@ -4,7 +4,7 @@ use crate::*;
 /// The code of notification `id` goes to the clipboard, and its card says so once it is there. In a trial the user's stays
 /// as it is.
 pub fn copy(id: u32, code: String, pretend: bool) {
-    let told = move || unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_COPIED, WPARAM(0), LPARAM(id as isize)) };
+    let told = move || crate::post_with(WM_COPIED, 0, id as isize);
     std::thread::spawn(move || {
         if pretend {
             eprintln!("would copy a code");

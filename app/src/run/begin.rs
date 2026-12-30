@@ -1,6 +1,33 @@
 //! The start. The order is measured (`--timing` says where the time goes, part by part): what takes long is asked for before it is needed.
 use crate::*;
 
+/// The loop's thread hears from here on of what changes among the windows.
+fn watch_windows() {
+    MAIN.store(unsafe { GetCurrentThreadId() }, Relaxed);
+    wins::watch(wins_changed);
+    fullscreen::watch(|| post(WM_FULL));
+    fullscreen::watch_order(|| {
+        if !ORDER.swap(true, Relaxed) {
+            post(WM_ORDER);
+        }
+    });
+}
+
+/// What the pill chooses from, with nothing read yet but what is written down in `keep`.
+fn begin_mind(args: &Args, pins: &State, keep: Option<PathBuf>) -> Mind {
+    let mut mind = Mind::new();
+    mind.float = float::Float::new(pins.float.clone());
+    mind.pinned = pinned::Pinned::new(pins.vault.clone());
+    mind.todo_in = keep.clone();
+    mind.todo = mind.todo_in.as_deref().map(Todo::load).unwrap_or_default();
+    desk::begin(mind.todo_in.clone());
+    plan::begin(mind.todo_in.clone());
+    plan::with(|plan| plan.todo = mind.todo.things.clone());
+    trial::plays::to_do(&args, &mut mind);
+    mind.state.hour = unsafe { GetLocalTime() }.wHour as u8;
+    mind
+}
+
 impl App {
     pub fn begin(args: Args) -> Result<App> {
         unsafe { _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -80,30 +107,14 @@ impl App {
         let pull = pull::Pull::new(args.trial, args.timing);
         mark("settings, state, icons of the user's, updater, switcher");
 
-        MAIN.store(unsafe { GetCurrentThreadId() }, Relaxed);
-        wins::watch(wins_changed);
-        fullscreen::watch(|| post(WM_FULL));
-        fullscreen::watch_order(|| {
-            if !ORDER.swap(true, Relaxed) {
-                post(WM_ORDER);
-            }
-        });
+        watch_windows();
         mark("the windows' and fullscreen's watch");
         // ponytail: the first list takes ~40 ms, nearly all of it the Apps folder's first answer (`wins::warm` has it half
         // done by now). The whole list on a worker thread if the start ever needs those too.
         apps.look(&pins, &chosen);
         mark("the apps there are");
         let (time, next) = bar_clock(&chosen);
-        let mut mind = Mind::new();
-        mind.float = float::Float::new(pins.float.clone());
-        mind.pinned = pinned::Pinned::new(pins.vault.clone());
-        mind.todo_in = keep.clone();
-        mind.todo = mind.todo_in.as_deref().map(Todo::load).unwrap_or_default();
-        desk::begin(mind.todo_in.clone());
-        plan::begin(mind.todo_in.clone());
-        plan::with(|plan| plan.todo = mind.todo.things.clone());
-        trial::plays::to_do(&args, &mut mind);
-        mind.state.hour = unsafe { GetLocalTime() }.wHour as u8;
+        let mut mind = begin_mind(&args, &pins, keep.clone());
         let mut bars = build(&engine, &painter, &sound, lift, &chosen, &mut icons, &mut apps, &pins, &time, &pill::face(&mind.state, Instant::now()), None, Vec::new())?;
         mark("the bars built");
         if let (true, Some(bar)) = (args.fake("--fake-tray") || args.plays().side, bars.first()) {

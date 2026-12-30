@@ -95,7 +95,6 @@ impl App {
             (Act::Window(w), _) => wins::activate(w),
             (Act::New | Act::Minimize | Act::Close | Act::End | Act::Tasks | Act::Quit, _) if self.args.trial => eprintln!("would do: {act:?}"),
             (Act::Quit, _) => leave(),
-            // A window of its own: open already, it comes to the front.
             // Of a notification.
             (Act::Clear(spot), _) => silence::clear(spot, &self.mind.held, (self.args.plays().fake, self.args.trial)),
             (Act::Hush(id), _) => {
@@ -107,18 +106,16 @@ impl App {
             }
             (Act::Notices, _) if self.args.trial => eprintln!("would do: {act:?}"),
             (Act::Notices, _) => wins::launch("ms-settings:notifications"),
+            // A window of its own: open already, it comes to the front.
             (Act::Settings, _) => self.open_sheet(self.bars[i].screen.rect, self.tab)?,
             (Act::Update, _) => update::press(),
             (Act::Word(what), app) => word_does(what, app.as_ref(), &self.apps),
             (Act::Lock, _) => {
                 self.chosen.lock_bar ^= true;
-                self.save_settings();
-                self.bars.iter_mut().try_for_each(|bar| bar.set(&self.chosen))?;
-                self.tell_sheet()?;
+                self.settings_turned()?;
             }
             (Act::Rename, Some(b)) => {
-                let room = &mut room!(self);
-                folders::rename(room, i, &b.app, &self.apps, &mut self.opened)?;
+                folders::rename(&mut room!(self), i, &b.app, &self.apps, &mut self.opened)?;
                 self.take_keyboard();
             }
             (Act::New, Some(b)) => wins::launch(&b.app),
@@ -161,9 +158,7 @@ impl App {
             (Act::Wake, _) => self.lumbi.turn(),
             (Act::Unhook(part), _) => {
                 self.chosen.hook(part, None, None);
-                self.save_settings();
-                self.bars.iter_mut().try_for_each(|bar| bar.set(&self.chosen))?;
-                self.tell_sheet()?;
+                self.settings_turned()?;
             }
             (Act::Far(on), _) => self.far(on)?,
             (Act::Hide(widget), _) => {
@@ -191,13 +186,8 @@ impl App {
             }
             // Of the Start menu: it goes with what is asked of the PC, and shows the rest.
             (Act::Thing(what), Some(b)) => {
-                if let Some(ask) = bar::start_asks(what, &b.app) {
-                    self.start_does(i, ask)?;
-                    return Ok(());
-                }
-                if self.start_keep(what, &b.app)? {
-                    self.speak()?; // (its panel may be of another height)
-                }
+                let ask = bar::start_asks(what, &b.app).unwrap_or_else(|| Ask::Keep(what, b.app));
+                self.start_took(i, ask)?;
             }
             _ => {}
         }

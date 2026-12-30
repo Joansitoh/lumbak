@@ -142,7 +142,7 @@ crossed globe; it exists in MDL2: keep it.
 | Rests on it | - | the long date, as a name (K) | v2 says the day already |
 
 `clock_seconds` adds the seconds; `clock_date` has nothing to do here: the date is always there. v2's `clock()`
-(`app/src/main.rs`) is fixed to 24 h and one line.
+(`app/src/run/clock.rs`) is fixed to 24 h and one line.
 
 ### Notifications button and desktop strip
 
@@ -281,11 +281,11 @@ Which of today's settings count here (the others are asleep in the settings wind
 | v2 lacks | Where |
 |---|---|
 | One bar instead of islands: `shapes()` centres five glasses in a row, and `lay`, `middle`, `beneath`, `tray_box`, `show`, `sign`, `peek`, `press` and `shine` count on it | `app/src/bar.rs` |
-| A bar on the edge itself: `thickness()` is `lift + HEIGHT + MARGIN` (6 + 40 + 6 with `--take`; here just 40, so both are 0) | `bar/row/away.rs`, `main.rs` |
+| A bar on the edge itself: `thickness()` is `lift + HEIGHT + MARGIN` (6 + 40 + 6 with `--take`; here just 40, so both are 0) | `bar/row/away.rs`, `run/begin.rs` |
 | A glass with no rim, no swing and its own saturation: the white rim (α 46 of 255), blur 30 and saturation 1.5 are fixed | `crates/compose/src/glass.rs` |
 | Segoe UI and MDL2 by name: `Text::new` takes Segoe UI Variable first, `Text::glyphs` Segoe Fluent Icons | `crates/compose/src/paint.rs` |
 | Windows' accent and modes | the accent done: `app/src/accent.rs`, `crates/platform/src/shell/colours.rs` |
-| The desktop shown and brought back; three signs apart; the notifications button; the clock by the locale | `crates/platform`, `bar.rs`, `main.rs` |
+| The desktop shown and brought back; three signs apart; the notifications button; the clock by the locale | `crates/platform`, `bar.rs`, `run/` |
 | Tiles, a lettered list | done: `app/src/bar/start/ten.rs` |
 | Folders of programs | `platform::programs`; not built |
 | Attention, progress, badges | done: `app/src/bar/apps/calls.rs`, `crates/platform/src/shell/calls.rs` |
