@@ -2,6 +2,7 @@
 //! options that `lumbak_core::mac::dress` makes of the user's. The Dock is one island with the apps and Start; the menu bar is our look
 //! Base at the top, thinner, with all the rest and, at its left, our mark and the name of the app in front. Here is what the rest of the
 //! bar asks for that to be so. (That Windows has no menus of the programs to put there is why there are none.)
+use super::words::Word;
 use super::*;
 use lumbak_compose::{BIG, Swell};
 use lumbak_core::mac::{self as core, Growth, Strip};
@@ -32,7 +33,9 @@ pub(super) const AIR: f32 = 8.0;
 /// Our mark, from the part's end; how big it is; from it to the name; and the longest a name can be.
 const MARK: f32 = 12.0;
 const SIDE: f32 = 17.0;
-const AFTER: f32 = 14.0;
+const AFTER: f32 = 20.0;
+/// From a word of its menus to the side of what lights under it.
+const BESIDE: f32 = 10.0;
 const LONGEST: f32 = 240.0;
 /// What stands for the sign of the control centre among the system's, which no typeface has.
 pub(super) const CONTROLS: char = '\u{1}';
@@ -58,6 +61,13 @@ pub(super) struct Mac {
     mark: Surface,
     names: [Surface; 2],
     name: String,
+    /// What the menus are of and where the word of each is, from the part's end; how they are written; the window in front, or none; the word
+    /// the pointer is on, and the one whose menu is open.
+    words: Vec<(Word, f32, f32)>,
+    plain: Text,
+    front: isize,
+    over: Option<Word>,
+    menu: Option<Word>,
     /// What the Dock's icons grow by, and Start's two pictures at the size they grow to: `Bar::flags`, in that order.
     swell: Option<Swell>,
     pub(super) flags: [Surface; 2],
@@ -96,7 +106,7 @@ impl Mac {
         let px = |v: f32| (v * scale).round();
         let swell = if strip == Strip::Dock { Some(Swell::new(painter, edge, Growth::new(px(SLOT)))?) } else { None };
         let big = if swell.is_some() { edge.pair((BIG * px(SLOT), BIG * px(DOCK))) } else { (1.0, 1.0) };
-        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), swell, flags: two(big)?, rule: Plate::new(painter, Shape::default(), RULE)?.hidden()? })
+        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), words: Vec::new(), plain: Text::new(painter, px(13.0), 400, WHITE)?, front: 0, over: None, menu: None, swell, flags: two(big)?, rule: Plate::new(painter, Shape::default(), RULE)?.hidden()? })
     }
 }
 
@@ -147,7 +157,7 @@ impl Bar {
 
     pub(super) fn apps_long_of(&self, apps: usize, step: f32) -> f32 {
         match &self.mac {
-            Some(mac) if mac.strip == Strip::Menu => self.px(MARK + SIDE + AFTER) + mac.names[0].size().0 as f32 + self.px(MARK),
+            Some(mac) if mac.strip == Strip::Menu => self.px(MARK + SIDE + AFTER) + mac.names[0].size().0 as f32 + self.px(BESIDE),
             _ => self.px(self.first()) + step * apps as f32 + self.px(self.last()),
         }
     }
@@ -352,19 +362,82 @@ impl Bar {
     /// The menu bar says whose the window in front is. (With none, the desktop is what is in front.)
     pub(super) fn name_front(&mut self, apps: &[Button], front: isize) -> Result<()> {
         let window = apps.iter().flat_map(|app| &app.windows).find(|window| window.hwnd == front);
+        let front = window.map_or(0, |window| window.hwnd);
         let name = window.map_or_else(|| crate::say("Desktop", "Escritorio").to_string(), |window| wins::name(&window.app, Some(front)));
-        let Some(mac) = self.mac.as_mut().filter(|mac| mac.name != name) else { return Ok(()) };
+        let Some(mac) = self.mac.as_mut() else { return Ok(()) };
+        let window = (std::mem::replace(&mut mac.front, front) != 0) == (front != 0);
+        if mac.name == name && window && !mac.words.is_empty() {
+            return Ok(());
+        }
         mac.name = name;
         mac.names.swap(0, 1);
-        let (high, on) = (self.px(MENU), self.mac.as_ref().map(|mac| (&mac.names, &mac.name)));
-        let Some((names, name)) = on else { return Ok(()) };
-        let (w, h) = self.face.measure(name)?;
-        let most = self.px(LONGEST);
-        names[0].resize(w.min(most).ceil() as u32 + 1, high as u32)?;
-        names[0].paint(|dc| self.face.draw(dc, name, 0.0, ((high - h) / 2.0).round(), most))?;
+        let (high, beside, first) = (self.px(MENU), self.px(BESIDE), self.px(MARK + SIDE + AFTER));
+        let Some(mac) = &self.mac else { return Ok(()) };
+        let (names, most) = (&mac.names, self.px(LONGEST));
+        // (The name, and the words of ours after it, are one picture.)
+        let (mut words, mut x) = (vec![(Word::Mark, 0.0, first - beside)], 0.0);
+        for word in &Word::all(front != 0)[1..] {
+            let w = if *word == Word::App { self.face.measure(&mac.name)?.0.min(most) } else { mac.plain.measure(word.text())?.0 }.ceil();
+            words.push((*word, first + x - beside, w + 2.0 * beside));
+            x += w + 2.0 * beside;
+        }
+        names[0].resize((x - 2.0 * beside) as u32 + 1, high as u32)?;
+        names[0].paint(|dc| words[1..].iter().try_for_each(|(word, at, _)| {
+            let (ink, text) = if *word == Word::App { (&self.face, &mac.name[..]) } else { (&mac.plain, word.text()) };
+            ink.draw(dc, text, at + beside - first, ((high - ink.measure(text)?.1) / 2.0).round(), if *word == Word::App { most } else { f32::MAX })
+        }))?;
         names[1].leave()?;
         names[0].arrive()?;
+        if let Some(mac) = &mut self.mac {
+            mac.words = words;
+        }
         self.lay()
+    }
+
+    /// Where the word of a menu is, from side to side of its part.
+    pub(super) fn word_box(&self, on: Hit) -> Option<Shape> {
+        let (Hit::Word(word), Some(mac)) = (on, &self.mac) else { return None };
+        let part = self.shapes()[Part::Apps as usize];
+        mac.words.iter().find(|one| one.0 == word).map(|(_, x, w)| Shape { x: part.x + x, w: *w, ..part })
+    }
+
+    /// The word there.
+    pub fn word_at(&self, x: f32, y: f32) -> Option<Word> {
+        let part = self.shapes()[Part::Apps as usize];
+        let mac = self.mac.as_ref().filter(|mac| mac.strip == Strip::Menu && y >= part.y && y < part.y + part.h)?;
+        mac.words.iter().find(|(_, at, w)| x - part.x >= *at && x - part.x < at + w).map(|one| one.0)
+    }
+
+    /// The one whose menu is open; and the next to it, or the one before.
+    pub fn word_open(&self) -> Option<Word> {
+        self.mac.as_ref().and_then(|mac| mac.menu)
+    }
+
+    pub fn word_beside(&self, next: bool) -> Option<Word> {
+        let (open, words) = (self.word_open()?, &self.mac.as_ref()?.words);
+        let at = words.iter().position(|one| one.0 == open)?;
+        words.get((at + if next { 1 } else { words.len() - 1 }) % words.len()).map(|one| one.0)
+    }
+
+    /// The word the light is under is that one: whether it was another.
+    pub(super) fn word_lit(&mut self, over: Option<Word>) -> bool {
+        self.mac.as_mut().is_some_and(|mac| std::mem::replace(&mut mac.over, over) != over)
+    }
+
+    pub(super) fn word_over(&self) -> Option<Shape> {
+        self.mac.as_ref().and_then(|mac| mac.over).and_then(|word| self.word_box(Hit::Word(word)))
+    }
+
+    /// That one's menu is about to open: what the app in front is called, and its window.
+    pub(super) fn front_said(&mut self, word: Word) -> Option<(String, isize)> {
+        self.word_lit(Some(word));
+        let mac = self.mac.as_mut()?;
+        mac.menu = Some(word);
+        Some((mac.name.clone(), mac.front))
+    }
+
+    pub(super) fn word_shut(&mut self) {
+        self.mac.iter_mut().for_each(|mac| mac.menu = None);
     }
 }
 
@@ -566,6 +639,35 @@ pub(super) mod tests {
         t.bar.spread_tray(&t.painter)?;
         assert_eq!((t.bar.middle(Hit::Arrow), t.bar.hit(to, 12.0) == Some(Hit::Tray(1))), (arrow, false));
         Ok(())
+    }
+
+    /// Each word has its menu under it, and from one the arrows go to the next; with the desktop in front there are others.
+    #[test]
+    fn the_words_have_menus() -> Result<()> {
+        let mut t = made(&Settings::default(), Strip::Menu, 1.0, false)?;
+        let all = apps();
+        t.bar.show(&t.painter, &mut t.icons, &all, 4)?;
+        let app = all.iter().find(|app| app.windows.iter().any(|w| w.hwnd == 4));
+        let middle = |t: &Seen, word| { let at = t.bar.word_box(Hit::Word(word)).expect("it is there"); (at.x + at.w / 2.0, at.y + at.h / 2.0) };
+        for word in Word::all(true) {
+            let (x, y) = middle(&t, *word);
+            assert_eq!(t.bar.word_at(x, y), Some(*word));
+            t.bar.point(Some((x, y)))?;
+            t.bar.word_menu(&t.engine, &t.painter, *word, app)?;
+            let (at, on) = (t.bar.menu.as_ref().expect("it opened").at, t.bar.word_box(Hit::Word(*word)).expect("it is there"));
+            assert!(at.y > on.y + on.h && (at.x - on.x).abs() < 9.0, "{word:?}: {at:?} under {on:?}");
+            assert_eq!(t.bar.word_open(), Some(*word));
+            looked_at(&t, &format!("words-{word:?}").to_lowercase())?;
+        }
+        assert_eq!((t.bar.word_beside(true), t.bar.word_beside(false)), (Some(Word::Mark), Some(Word::View)));
+        t.bar.word_asks(&t.engine, &t.painter, lumbak_platform::power::Action::ShutDown)?;
+        looked_at(&t, "words-ask")?;
+        t.bar.menu_away()?;
+        assert!(t.bar.word_open().is_none());
+        t.bar.show(&t.painter, &mut t.icons, &all, 0)?;
+        assert!(t.bar.word_box(Hit::Word(Word::File)).is_none() && t.bar.word_box(Hit::Word(Word::Go)).is_some());
+        t.bar.word_menu(&t.engine, &t.painter, Word::Go, None)?;
+        looked_at(&t, "words-go")
     }
 
     /// For somebody to look at.

@@ -98,9 +98,11 @@ pub enum Act {
     Tray(Tile, bool),
     /// Its shortcut is chosen.
     Keys(Tile),
+    /// Of the menus of the menu bar.
+    Word(super::words::Do),
 }
 
-/// Something a menu offers that is told by who asks for it.
+/// Something a menu offers that is told by who asks for it. (In its name, after a tab, its keys.)
 pub struct Offer {
     pub act: Act,
     pub sign: &'static str,
@@ -244,6 +246,11 @@ fn wake(on: bool) -> Item<'static> {
     Item { act: Act::Wake, sign, name: name.into(), able: true }
 }
 
+/// What an item is called, and its keys if it says them.
+fn parted(name: &str) -> (&str, &str) {
+    name.split_once('\t').unwrap_or((name, ""))
+}
+
 /// The top left corner of a menu of that size asked for at `x`, `y`: its middle over the point, its
 /// foot there or, down on the bar, over it (`over`); and all of it on the screen, `air` from its sides.
 fn place((w, h): (f32, f32), (x, y): (f32, f32), over: f32, (wide, high): (f32, f32), air: f32) -> (f32, f32) {
@@ -372,16 +379,19 @@ impl Bar {
             None => 0.0,
         };
         for item in groups.iter().flatten() {
-            wide = label.measure(&item.name)?.0.max(wide);
+            let (name, keys) = parted(&item.name);
+            let keys = if keys.is_empty() { 0.0 } else { px(28.0) + label.measure(keys)?.0 };
+            wide = (label.measure(name)?.0 + keys).max(wide);
         }
         let start = px(EDGE + PAD);
         let w = (start + px(SIGN + PAD) + wide + px(EDGE + PAD + 4.0)).clamp(px(WIDE.0), px(WIDE.1));
         let (mut rows, mut lines, mut down) = (Vec::new(), Vec::new(), px(edge));
-        if about.is_some() {
+        let headed = about.is_some_and(|a| !a.name.is_empty());
+        if headed {
             down += px(HEAD);
         }
         for (n, group) in groups.iter().enumerate() {
-            if n > 0 || about.is_some() {
+            if n > 0 || headed {
                 lines.push(down + (px(GAP) / 2.0).floor());
                 down += px(GAP);
             }
@@ -400,7 +410,7 @@ impl Bar {
         page.put(0.0, h)?;
         stand.tall(h, None)?;
         page.surface.paint(|dc| {
-            if let Some(about) = about {
+            if let Some(about) = about.filter(|_| headed) {
                 let th = self.face.measure(about.name)?.1;
                 head.draw(dc, about.name, start, px(EDGE) + ((px(HEAD) - th) / 2.0).round(), w - 2.0 * start)?;
             }
@@ -408,17 +418,23 @@ impl Bar {
                 fill(dc, Shape { x: start, y: *y, w: w - 2.0 * start, h: 1.0, r: 0.0 }, Color { A: 26, ..ink })?;
             }
             for (item, (at, ..)) in groups.iter().flatten().zip(&rows) {
-                let ends = matches!(item.act, Act::Close | Act::End | Act::Quit);
+                let ends = !mac && matches!(item.act, Act::Close | Act::End | Act::Quit);
+                let (what, keys) = parted(&item.name);
                 let (sign, name) = match (item.able, ends) {
                     (false, _) => (self.glyph.tinted(Color { A: OFF, ..ink }), &label.tinted(Color { A: OFF, ..ink })),
                     // (On white the red of the dark ones would hardly be seen.)
                     (true, true) if ink == WHITE => (self.glyph.tinted(ENDS), &label),
                     (true, _) => (self.glyph.tinted(Color { A: 210, ..ink }), &label),
                 };
-                let ((gw, gh), (_, th)) = (sign.measure(item.sign)?, name.measure(&item.name)?);
+                let ((gw, gh), (_, th)) = (sign.measure(item.sign)?, name.measure(what)?);
                 sign.draw(dc, item.sign, start + ((px(SIGN) - gw) / 2.0).round(), at.y + ((at.h - gh) / 2.0).round(), f32::MAX)?;
                 let x = start + px(SIGN + PAD);
-                name.draw(dc, &item.name, x, at.y + ((at.h - th) / 2.0).round(), w - x - px(EDGE + 4.0))?;
+                let y = at.y + ((at.h - th) / 2.0).round();
+                name.draw(dc, what, x, y, w - x - px(EDGE + 4.0))?;
+                if !keys.is_empty() {
+                    let keyed = label.tinted(Color { A: 130, ..ink });
+                    keyed.draw(dc, keys, (w - px(EDGE + PAD) - keyed.measure(keys)?.0).round(), y, f32::MAX)?;
+                }
             }
             Ok(())
         })?;
@@ -441,9 +457,13 @@ impl Bar {
         let (long, high) = self.pair((w, h));
         // (A list of windows begins where their button does.)
         let along = about.filter(|a| matches!(a.of, Of::Windows(_))).and_then(|a| self.span(a.on)).map_or(along, |at| at.x + long / 2.0);
+        // (And one of the menu bar's where its word does.)
+        let word = about.and_then(|a| self.word_box(a.on));
+        let (along, deep) = word.map_or((along, deep), |at| (at.x + long / 2.0, self.screen.lay(at).y));
         let corner = place((long, high), (along, deep), self.screen.lay(apps).y - self.above(), (self.screen.long(), self.screen.deep()), if self.aero() { px(AIR) } else { self.apart_by(AIR) });
         let at = self.screen.turn(Shape { x: corner.0, y: corner.1, w: long, h: high, r: round });
         let from = if self.flat() { self.low(at, flat::UP_LITTLE) } else { self.screen.turn(Shape { x: along - px(self.slot() / 2.0), y: deep - px(12.0), w: px(self.slot()), h: px(24.0), r: px(12.0) }) };
+        let from = word.map_or(from, |word| Shape { y: at.y - px(6.0), w: at.w, h: px(24.0), r: round, x: at.x.min(word.x) });
 
         // (Windows 7's doesn't go about: another comes in its place.)
         let seven = self.aero();
@@ -485,6 +505,7 @@ impl Bar {
         menu.glass.go(menu.from)?;
         menu.glass.fade(0.0)?;
         self.bin(menu);
+        self.word_shut();
         self.shine(None)?;
         self.point_base(None)?;
         self.lay()

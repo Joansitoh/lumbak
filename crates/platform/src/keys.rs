@@ -253,6 +253,21 @@ pub(crate) fn down(vk: u32) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
+/// Those keys at once in that window, once it has the keyboard back from a menu of ours; if another gets it, in none.
+pub fn press_in(window: isize, keys: &'static [u32]) {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let there = move || unsafe { GetForegroundWindow() }.0 as isize == window;
+    std::thread::spawn(move || {
+        let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+        if (0..60).any(|_| there() || { wait(10); false }) {
+            wait(30); // (it says which of its boxes has it)
+            if there() {
+                send(keys.iter().map(|vk| (*vk, false)).chain(keys.iter().rev().map(|vk| (*vk, true))).collect::<Vec<_>>());
+            }
+        }
+    });
+}
+
 /// Types `keys` (key, released), all at once: nothing else that is typed comes between them. Whether Windows took
 /// them all.
 pub(crate) fn send(keys: impl AsRef<[(u32, bool)]>) -> bool {

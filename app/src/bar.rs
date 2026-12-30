@@ -79,6 +79,7 @@ mod stem;
 mod tips;
 pub mod titles;
 mod widget;
+pub mod words;
 mod zones;
 #[cfg(test)]
 pub use fit::tests::Trial;
@@ -289,6 +290,8 @@ pub enum Hit {
     Quick(Spot, f32),
     /// A window among the live pictures, by its place.
     Peek(usize),
+    /// What has a menu at the left of the menu bar, in the look of macOS.
+    Word(words::Word),
     /// The Start menu's tile; and something in the menu, or nothing in particular.
     Start,
     Found(Option<Pick>),
@@ -1751,7 +1754,7 @@ impl Bar {
         }
         // (The pill's end is the tile's too; where there is no tile, that app's.)
         if self.is_menu() {
-            return within(apps).then_some(Hit::Pill);
+            return self.word_at(x, y).map(Hit::Word);
         }
         let i = ((along - self.run(apps).0 - self.px(self.first())) / self.step()).floor();
         let on_tile = if self.start_end() == StartSide::End { i >= self.shown.len() as f32 } else { i < 0.0 };

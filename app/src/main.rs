@@ -216,6 +216,7 @@ mod vaults;
 
 use lang::say;
 use bar::talk::Key;
+use bar::words::{self, Word};
 use bar::{mail_view, vault_view, reply, About, Act, Ask, Bar, Hit, Home, Icons, Latest, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
 use lumbak_compose::{Engine, Look, PAINTS, Painter, Result, Screen, Sound};
 use lumbak_core::buttons::Button;
@@ -1638,12 +1639,12 @@ fn clock(seconds: bool, date: bool) -> (String, u32) {
     (text, if seconds { 1000 - passed % 1000 } else { 60_000 - passed } + 20)
 }
 
-/// What the bar's clock says, by those options. (A menu bar's begins with the day of the week, with or without its date.)
+/// What the bar's clock says, by those options. (A menu bar's has always the day of the week and its date.)
 fn bar_clock(chosen: &Settings) -> (String, u32) {
-    let (mut text, next) = clock(chosen.clock_seconds, chosen.clock_date);
-    if chosen.look == settings::Look::Macos {
-        let day = lang::date(&unsafe { GetLocalTime() }, w!("ddd"));
-        text = format!("{day}{}{text}", if chosen.clock_date { " " } else { "   " });
+    let mac = chosen.look == settings::Look::Macos;
+    let (mut text, next) = clock(chosen.clock_seconds, chosen.clock_date || mac);
+    if mac {
+        text = format!("{} {text}", lang::date(&unsafe { GetLocalTime() }, w!("ddd")).trim_end_matches('.'));
     }
     (text, next)
 }
@@ -1863,6 +1864,48 @@ fn dismiss(bars: &mut [Bar], opened: &mut Option<(HWND, HWND)>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The menu of that word of the menu bar `i` opens, in the place of whatever panel is out: the app it is about.
+fn word_opens(bars: &mut [Bar], i: usize, (engine, painter): (&Engine, &Painter), word: Word, apps: &Apps, opened: &mut Option<(HWND, HWND)>) -> Result<Option<wins::Button>> {
+    let before = opened.take().map(|(of, before)| (bars.iter_mut().find(|b| b.screen.input() == of && b.opened().is_some()), before));
+    let before = match before {
+        Some((bar, before)) => {
+            bar.map_or(Ok(()), |bar| bar.open(None))?;
+            before
+        }
+        None => unsafe { GetForegroundWindow() },
+    };
+    *opened = Some((bars[i].screen.input(), before));
+    let app = apps.all.iter().find(|app| app.windows.iter().any(|w| w.hwnd == apps.front)).cloned();
+    bars[i].word_menu(engine, painter, word, app.as_ref())?;
+    Ok(app)
+}
+
+/// What one of those menus was asked for.
+fn word_does(what: words::Do, app: Option<&wins::Button>, apps: &Apps) {
+    let front = apps.front;
+    let all = || apps.all.iter().flat_map(|app| &app.windows);
+    if only_said() {
+        return eprintln!("would do: {what:?}");
+    }
+    match what {
+        words::Do::Open(what) => wins::launch(what),
+        words::Do::Power(action) => _ = std::thread::spawn(move || power::run(action)),
+        words::Do::Ask(_) | words::Do::Never => {}
+        words::Do::Others => all().filter(|w| !w.minimized && app.is_none_or(|app| app.windows.iter().all(|own| own.hwnd != w.hwnd))).for_each(|w| wins::minimize(w.hwnd)),
+        words::Do::All => {
+            all().filter(|w| w.minimized).for_each(|w| wins::bring_back(w.hwnd));
+            if app.is_some() {
+                wins::activate(front);
+            }
+        }
+        _ if app.is_none() => {} // (it went meanwhile)
+        words::Do::Close => wins::close_window(front),
+        words::Do::Minimize => wins::minimize(front),
+        words::Do::Grow => wins::grow(front),
+        words::Do::Keys(keys) => lumbak_platform::keys::press_in(front, keys),
+    }
 }
 
 /// The keys the bar wants for itself, with these options.
@@ -3979,6 +4022,31 @@ fn run() -> Result<()> {
                         continue;
                     }
                 };
+                // The menus of a menu bar: one opens as the button goes down on its word, and then any other as the pointer, or an arrow, gets to its.
+                let word = match e {
+                    Event::Press(_, x, y) | Event::Click(_, x, y) | Event::Move(_, x, y) => bars[i].word_at(x, y),
+                    Event::Key(_, key @ (0x25 | 0x27)) => bars[i].word_beside(key == 0x27),
+                    _ => None,
+                };
+                if let Some(word) = word {
+                    match (&e, bars[i].word_open()) {
+                        (Event::Click(..), _) => continue,
+                        (Event::Press(..), Some(open)) if open == word => {
+                            dismiss(&mut bars, &mut opened)?;
+                            continue;
+                        }
+                        (Event::Move(..), open) if open.is_none_or(|open| open == word) => {}
+                        _ => {
+                            ask(&mut wanted, &mut waiting, None, h, None);
+                            rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
+                            about = word_opens(&mut bars, i, (&engine, &painter), word, &apps, &mut opened)?;
+                            if !trial {
+                                post(WM_KEYBOARD);
+                            }
+                            continue;
+                        }
+                    }
+                }
                 // A menu that shows hears of a click on it and of the keys first.
                 let act = match e {
                     Event::Click(_, x, y) if bars[i].on_menu(x, y) => {
@@ -3998,6 +4066,10 @@ fn run() -> Result<()> {
                 };
                 // Where the pins are written down. None in a trial with no folder of its own.
                 let keep = (!trial || has("--data")).then_some(&*data);
+                if let Some(Act::Word(words::Do::Ask(action))) = act {
+                    bars[i].word_asks(&engine, &painter, action)?;
+                    continue;
+                }
                 if let Some(act) = act {
                     dismiss(&mut bars, &mut opened)?;
                     match (act, about.take()) {
@@ -4019,6 +4091,7 @@ fn run() -> Result<()> {
                         (Act::Notices, _) => wins::launch("ms-settings:notifications"),
                         (Act::Settings, _) => Sheet::open(&mut sheet, &engine, &painter, &chosen, bars[i].screen.rect, tab)?,
                         (Act::Update, _) => update::press(),
+                        (Act::Word(what), app) => word_does(what, app.as_ref(), &apps),
                         (Act::Lock, _) => {
                             chosen.lock_bar ^= true;
                             if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
@@ -5099,6 +5172,7 @@ fn run() -> Result<()> {
                                     post(WM_KEYBOARD);
                                 }
                             }
+                            Some(Hit::Word(_)) => {} // (its menu opened as the button went down)
                             Some(Hit::Pill | Hit::Clock) => {}
                             // The status pill grows into the quick settings, the same way. What they
                             // show is as last read until the new read comes.

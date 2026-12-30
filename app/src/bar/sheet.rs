@@ -1594,7 +1594,7 @@ impl Plan<'_> {
                         say("Date", "Fecha"),
                         say("The day and month, before the time.", "El día y el mes, delante de la hora."),
                         Control::Switch(chosen.clock_date, Some(with(&|s| s.clock_date ^= true))),
-                        ours,
+                        ours && !mac,
                     ),
                     (
                         say("Time format", "Formato de hora"),

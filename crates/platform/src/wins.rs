@@ -33,7 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED,
     EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GWL_STYLE,
     GetClassNameW, GetCursorPos, GetForegroundWindow, GetLastActivePopup, GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
-    IsIconic, IsWindowVisible, IsZoomed, KillTimer, OBJID_WINDOW, PostMessageW, SC_CLOSE, SC_MINIMIZE, SC_RESTORE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOZORDER,
+    IsIconic, IsWindowVisible, IsZoomed, KillTimer, OBJID_WINDOW, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOZORDER,
     SetTimer, SetWindowPlacement, SetWindowPos, ShowWindowAsync, SwitchToThisWindow,
     WINDOWPLACEMENT, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_SYSCOMMAND, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     WPF_ASYNCWINDOWPLACEMENT, WS_THICKFRAME,
@@ -666,6 +666,17 @@ pub fn loose() -> Vec<isize> {
 /// Minimize a window, without waiting for it: it may hang.
 pub fn minimize(hwnd: isize) {
     told(hwnd, |h| unsafe { ShowWindowAsync(h, SW_MINIMIZE).ok() }, SC_MINIMIZE, Do::Minimize);
+}
+
+/// As the button of its frame does: as big as its monitor, or back to the size it had.
+pub fn grow(hwnd: isize) {
+    let h = HWND(hwnd as _);
+    unsafe { _ = PostMessageW(Some(h), WM_SYSCOMMAND, WPARAM(if IsZoomed(h).as_bool() { SC_RESTORE } else { SC_MAXIMIZE } as usize), LPARAM(0)) };
+}
+
+/// Back from minimised.
+pub fn bring_back(hwnd: isize) {
+    unsafe { _ = PostMessageW(Some(HWND(hwnd as _)), WM_SYSCOMMAND, WPARAM(SC_RESTORE as usize), LPARAM(0)) };
 }
 
 /// `tell` tells a window something, and whether it was told. Windows keeps from the bar those of an administrator (UIPI: "access
