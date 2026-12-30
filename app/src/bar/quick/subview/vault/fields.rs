@@ -317,26 +317,10 @@ impl Bar {
         self.form_button(painter, laying, key(Bit::Button(use_it.into(), false)), (x + w - wide + px(PAD), y, wide), (use_it, false), Some(Spot::Vault(Act::Put(Put::Offer))))
     }
 
-    /// Every field of the entry, each in its box, and what is chosen of it. How long it is, and where what has the keyboard is.
-    pub(super) fn vault_edit(&self, painter: &Painter, laying: &mut Laying) -> Result<(f32, Option<(f32, f32)>)> {
-        let (px, say, desk, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, &self.quick.vault, self.form_inside());
-        let Some(edit) = &desk.edit else { return Ok((0.0, None)) };
-        let (draft, entry) = (&edit.draft, edit.at.and_then(|at| desk.entry(at)));
-        let (login, inside) = (draft.kind() == Of::Login, w - px(PRESS - 4.0));
-        // Its circle, as it was, and its name beside it.
-        let (side, beside) = (px(FACE), px(FACE + 12.0));
-        let (circle, tag) = (Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, edit.at.map_or(u64::MAX, |at| at.tag));
-        laying.piece(key(Bit::Round(tag)), Shape { x, y: px(IN), ..circle }, |dc| match entry {
-            Some(entry) => self.vault_face(painter, dc, circle, entry),
-            None => self.vault_face(painter, dc, circle, &Item { kind: draft.kind(), ..Item::default() }),
-        })?;
-        let top = px(IN) + ((side - px(WRITES)) / 2.0).round();
-        let end = self.edit_line(painter, laying, (Slot::Part(0), Twin::Name), (x + beside, top, w - beside - px(4.0)), say("Name", "Nombre"), 0.0)?;
-        let end = self.edit_under(laying, Some(Slot::Part(0)), Clash::Line(NAME), (x + beside, end, w - beside))?;
-        let mut from = self.form_card(painter, laying, key(Bit::Card(0)), (0.0, end.max(px(IN) + side) + px(IN)))?;
-
-        // What each kind has, and where a login is used.
-        let mut y = from + px(12.0);
+    /// The lines of its kind.
+    fn edit_lines(&self, painter: &Painter, laying: &mut Laying, edit: &Edit, entry: Option<&Item>, mut y: f32) -> Result<f32> {
+        let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside());
+        let draft = &edit.draft;
         for (n, line) in draft.lines().iter().enumerate().filter(|(_, line)| ![NAME, NOTES].contains(&line.part)) {
             let slot = Slot::Part(n);
             let field = match line.part {
@@ -370,33 +354,30 @@ impl Bar {
                 y = self.edit_offer(painter, laying, made, (x, y, w))? + px(NEXT + 4.0);
             }
         }
-        if login {
-            for (n, id) in edit.sites.iter().enumerate() {
-                let slot = Slot::Site(*id);
-                let name = say("Website", "Sitio web");
-                y = self.edit_label(laying, (slot, Twin::None), (x, y, w), name)?;
-                let end = self.edit_line(painter, laying, (slot, if entry.is_some_and(|entry| n < entry.sites.len().min(6)) { Twin::Site(n) } else { Twin::None }), (x, y, w), "example.com", 1.0)?;
-                self.vault_press(laying, (x + w - px(PRESS - 6.0), y, end - y), Act::Put(Put::NoSite(*id)), LESS, false)?;
-                y = self.edit_under(laying, Some(slot), Clash::Line(""), (x, end, w))? + px(NEXT);
-            }
-            let text = say("Add a website", "Añadir un sitio web");
-            let end = self.form_button(painter, laying, key(Bit::Button(text.into(), false)), (x - px(PAD), y, w + 2.0 * px(PAD)), (text, false), Some(Spot::Vault(Act::Put(Put::Site))))?;
-            y = self.edit_under(laying, Some(Slot::Press(Put::Site)), Clash::Sites, (x, end, w))? + px(NEXT);
-        }
-        if draft.lines().len() > 2 {
-            from = self.form_card(painter, laying, key(Bit::Card(1)), (from, y + px(6.0)))?;
-        }
+        Ok(y)
+    }
 
-        // The notes, in as many rows as they take.
-        if let Some(slot) = edit.part(NOTES) {
-            y = self.edit_label(laying, (slot, if entry.is_some_and(|entry| entry.notes) { Twin::Of(Field::Notes) } else { Twin::None }), (x, from + px(12.0), w), say("Notes", "Notas"))?;
-            let end = self.edit_line(painter, laying, (slot, Twin::Of(Field::Notes)), (x, y, w), "", 0.0)?;
-            y = self.edit_under(laying, Some(slot), Clash::Line(NOTES), (x, end, w))?;
-            from = self.form_card(painter, laying, key(Bit::Card(2)), (from, y + px(IN)))?;
+    /// Where a login is used.
+    fn edit_sites(&self, painter: &Painter, laying: &mut Laying, edit: &Edit, entry: Option<&Item>, mut y: f32) -> Result<f32> {
+        let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside());
+        for (n, id) in edit.sites.iter().enumerate() {
+            let slot = Slot::Site(*id);
+            let name = say("Website", "Sitio web");
+            y = self.edit_label(laying, (slot, Twin::None), (x, y, w), name)?;
+            let end = self.edit_line(painter, laying, (slot, if entry.is_some_and(|entry| n < entry.sites.len().min(6)) { Twin::Site(n) } else { Twin::None }), (x, y, w), "example.com", 1.0)?;
+            self.vault_press(laying, (x + w - px(PRESS - 6.0), y, end - y), Act::Put(Put::NoSite(*id)), LESS, false)?;
+            y = self.edit_under(laying, Some(slot), Clash::Line(""), (x, end, w))? + px(NEXT);
         }
+        let text = say("Add a website", "Añadir un sitio web");
+        let end = self.form_button(painter, laying, key(Bit::Button(text.into(), false)), (x - px(PAD), y, w + 2.0 * px(PAD)), (text, false), Some(Spot::Vault(Act::Put(Put::Site))))?;
+        y = self.edit_under(laying, Some(Slot::Press(Put::Site)), Clash::Sites, (x, end, w))? + px(NEXT);
+        Ok(y)
+    }
 
-        // The user's own, with what each is called.
-        y = from + px(12.0);
+    /// The user's own fields, each with what it is called, and what adds one.
+    fn edit_owns(&self, painter: &Painter, laying: &mut Laying, edit: &Edit, entry: Option<&Item>, mut y: f32) -> Result<f32> {
+        let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside());
+        let (draft, inside) = (&edit.draft, w - px(PRESS - 4.0));
         for (id, own) in edit.owns.iter().zip(&draft.fields) {
             if own.sort == Is::Stays {
                 continue;
@@ -430,15 +411,13 @@ impl Bar {
         for (n, (text, sort)) in all.into_iter().enumerate() {
             end = self.form_button(painter, laying, key(Bit::Button(text.into(), false)), (x - px(PAD) + (third + px(GAP)) * n as f32, y, third), (text, false), Some(Spot::Vault(Act::Put(Put::Own(sort)))))?;
         }
-        y = self.edit_under(laying, None, Clash::Fields, (x, end, w))?;
-        // (What isn't changed here is all the same in what is saved, and it is said.)
-        for text in self.vault_stays(entry, draft.fields.iter().filter(|own| own.sort == Is::Stays).count()) {
-            y = self.form_says(laying, said(&text), (x, y + px(10.0), w), &text, &self.dim)?;
-        }
-        from = self.form_card(painter, laying, key(Bit::Card(3)), (from, y + px(IN)))?;
+        self.edit_under(laying, None, Clash::Fields, (x, end, w))
+    }
 
-        // Where it is kept, and how it is told from the rest.
-        y = from + px(4.0);
+    /// The folder it is in.
+    fn edit_place(&self, laying: &mut Laying, edit: &Edit, y: f32) -> Result<f32> {
+        let (px, say, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, self.form_inside());
+        let (draft, desk) = (&edit.draft, &self.quick.vault);
         let place = draft.folder.as_ref().and_then(|id| desk.held(edit.vault)?.places().iter().find(|place| place.sort == In::Folder && place.id.as_ref() == Some(id)));
         let name = place.map_or(say("No folder", "Sin carpeta"), |place| &place.name);
         let at = Shape { x, y, w, h: px(WRITES), r: 0.0 };
@@ -451,7 +430,54 @@ impl Bar {
             self.dim.draw(dc, name, w - iw - px(8.0) - nw.min(room), y, room)?;
             mark.draw(dc, INTO, w - iw, ((at.h - ih) / 2.0).round(), f32::MAX)
         })?;
-        y = self.edit_turn(painter, laying, (x, y + at.h, w), Some(say("Favourite", "Favorita")), Put::Favourite, draft.favourite)?;
+        Ok(y + at.h)
+    }
+
+    /// Every field of the entry, each in its box, and what is chosen of it. How long it is, and where what has the keyboard is.
+    pub(super) fn vault_edit(&self, painter: &Painter, laying: &mut Laying) -> Result<(f32, Option<(f32, f32)>)> {
+        let (px, say, desk, (x, w)) = (|v: f32| self.px(v), crate::say::<&'static str>, &self.quick.vault, self.form_inside());
+        let Some(edit) = &desk.edit else { return Ok((0.0, None)) };
+        let (draft, entry) = (&edit.draft, edit.at.and_then(|at| desk.entry(at)));
+        // Its circle, as it was, and its name beside it.
+        let (side, beside) = (px(FACE), px(FACE + 12.0));
+        let (circle, tag) = (Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, edit.at.map_or(u64::MAX, |at| at.tag));
+        laying.piece(key(Bit::Round(tag)), Shape { x, y: px(IN), ..circle }, |dc| match entry {
+            Some(entry) => self.vault_face(painter, dc, circle, entry),
+            None => self.vault_face(painter, dc, circle, &Item { kind: draft.kind(), ..Item::default() }),
+        })?;
+        let top = px(IN) + ((side - px(WRITES)) / 2.0).round();
+        let end = self.edit_line(painter, laying, (Slot::Part(0), Twin::Name), (x + beside, top, w - beside - px(4.0)), say("Name", "Nombre"), 0.0)?;
+        let end = self.edit_under(laying, Some(Slot::Part(0)), Clash::Line(NAME), (x + beside, end, w - beside))?;
+        let mut from = self.form_card(painter, laying, key(Bit::Card(0)), (0.0, end.max(px(IN) + side) + px(IN)))?;
+
+        // What each kind has, and where a login is used.
+        let mut y = self.edit_lines(painter, laying, edit, entry, from + px(12.0))?;
+        if draft.kind() == Of::Login {
+            y = self.edit_sites(painter, laying, edit, entry, y)?;
+        }
+        if draft.lines().len() > 2 {
+            from = self.form_card(painter, laying, key(Bit::Card(1)), (from, y + px(6.0)))?;
+        }
+
+        // The notes, in as many rows as they take.
+        if let Some(slot) = edit.part(NOTES) {
+            y = self.edit_label(laying, (slot, if entry.is_some_and(|entry| entry.notes) { Twin::Of(Field::Notes) } else { Twin::None }), (x, from + px(12.0), w), say("Notes", "Notas"))?;
+            let end = self.edit_line(painter, laying, (slot, Twin::Of(Field::Notes)), (x, y, w), "", 0.0)?;
+            y = self.edit_under(laying, Some(slot), Clash::Line(NOTES), (x, end, w))?;
+            from = self.form_card(painter, laying, key(Bit::Card(2)), (from, y + px(IN)))?;
+        }
+
+        // The user's own, with what each is called.
+        y = self.edit_owns(painter, laying, edit, entry, from + px(12.0))?;
+        // (What isn't changed here is all the same in what is saved, and it is said.)
+        for text in self.vault_stays(entry, draft.fields.iter().filter(|own| own.sort == Is::Stays).count()) {
+            y = self.form_says(laying, said(&text), (x, y + px(10.0), w), &text, &self.dim)?;
+        }
+        from = self.form_card(painter, laying, key(Bit::Card(3)), (from, y + px(IN)))?;
+
+        // Where it is kept, and how it is told from the rest.
+        y = self.edit_place(laying, edit, from + px(4.0))?;
+        y = self.edit_turn(painter, laying, (x, y, w), Some(say("Favourite", "Favorita")), Put::Favourite, draft.favourite)?;
         y = self.edit_turn(painter, laying, (x, y, w), Some(say("Ask for the master password again", "Pedir otra vez la contraseña maestra")), Put::Again, draft.again)?;
         let long = self.form_card(painter, laying, key(Bit::Card(4)), (from, y + px(4.0)))? - px(GAP);
         let on = match desk.form.on {

@@ -121,8 +121,7 @@ impl Answer {
         caret.visual().SetOpacity(0.0)?;
         line.visual().Children()?.InsertAtTop(caret.visual())?;
         let arrow = Surface::new(painter, side as u32, side as u32)?;
-        let (w, h) = glyph.measure(SEND)?;
-        arrow.paint(|dc| glyph.draw(dc, SEND, ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX))?;
+        arrow.paint(|dc| amid(dc, glyph, SEND, (side, side)))?;
         arrow.place(at.x + at.w - side, at.y)?;
         arrow.visual().SetOpacity(DIM)?;
         let on = card.visual().Children()?;

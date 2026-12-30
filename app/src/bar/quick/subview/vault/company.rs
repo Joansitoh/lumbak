@@ -63,8 +63,7 @@ impl Bar {
         let (side, back) = (px(WAITS), desk.works());
         let at = Shape { x, y: px(IN), w: side, h: side, r: 0.0 };
         let part = laying.piece(key(Bit::Turns), at, |dc| {
-            let (gw, gh) = self.glyph.measure(BROWSER)?;
-            self.glyph.draw(dc, BROWSER, ((side - gw) / 2.0).round(), ((side - gh) / 2.0).round(), f32::MAX)
+            amid(dc, &self.glyph, BROWSER, (side, side))
         })?;
         if part.new {
             // (It turns by the compositor, for as long as it is waited for and no longer.)

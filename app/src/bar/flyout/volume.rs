@@ -74,8 +74,7 @@ impl Volume {
         let arrow = Surface::new(painter, px(32.0) as u32, px(32.0) as u32)?;
         arrow.paint(|dc| {
             let what = if body.hangs() { "\u{E70D}" } else { "\u{E70E}" };
-            let (w, h) = small.measure(what)?;
-            small.draw(dc, what, ((px(32.0) - w) / 2.0).round(), ((px(32.0) - h) / 2.0).round(), f32::MAX)
+            amid(dc, &small, what, (px(32.0), px(32.0)))
         })?;
         arrow.place(px(WIDE - ARROW - 16.0), foot - px(NAME) - px(16.0))?;
         arrow.visual().SetOpacity(0.0)?;
@@ -142,8 +141,7 @@ impl Volume {
                 let (what, one) = (&mut [0; 4], glyph);
                 let what = &*one.encode_utf8(what);
                 // (All of them stand on their left end: the waves come and go, the speaker stays.)
-                let (w, h) = self.sign.measure(what)?;
-                self.sign.draw(dc, what, ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+                amid(dc, &self.sign, what, (side, side))
             })?;
             on.place(self.px(SPEAKER) - side / 2.0, self.foot() - self.px(SLIDER) - side / 2.0)?;
             body.hold(on.visual())?;

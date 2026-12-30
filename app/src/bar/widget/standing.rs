@@ -128,22 +128,7 @@ impl Bar {
         };
         // (As wide as the pill: `tell_standing` goes by it.)
         let name = sheet(1.0)?;
-        name.visual().SetOpacity(seen(value.old))?;
-        let inside = name.visual().Children()?;
-        inside.InsertAtTop(tag.visual())?;
-        counts.iter().try_for_each(|(count, ..)| inside.InsertAtTop(count.visual()))?;
-        if let Some(ring) = &ring {
-            inside.InsertAtTop(ring.visual())?;
-        }
-        if let Some((chart, ..)) = &chart {
-            inside.InsertAtTop(chart.visual())?;
-        }
-        let pin = Pin::new(painter, (across, wide))?;
-        pin.visual().Children()?.InsertAtTop(name.visual())?;
-        if self.grown(widget) && !self.apart() {
-            pin.visual().SetOpacity(0.0)?;
-        }
-        pin.on(&self.widgets[widget as usize].glass, across)?;
+        let pin = self.pinned(painter, (widget, value.old), &name, (&tag, &counts, &ring, &chart), ((across, wide), across))?;
         // (Its air at the top and the foot of its box goes over what is before and after it.)
         let item = Item { mark: value.mark.clone(), mold: value.mold(), look, pin, name, tag, counts, _ring: ring, chart, at, wide: wide - closer, slim: slim - closer, old: value.old, stands: true };
         if self.fit.narrow[widget as usize] {

@@ -305,8 +305,7 @@ impl Notes {
         light.plates.iter().chain(&on_cross.plates).chain(&on_part.plates).try_for_each(|plate| roll.hold(plate.visual()))?;
         let side = px(page.cross);
         let (cross, sign) = (Surface::new(painter, side as u32, side as u32)?, Text::plain_glyphs(painter, px(if page.counts { 9.0 } else { 12.0 }), page.ink)?);
-        let (w, h) = sign.measure("\u{E711}")?;
-        cross.paint(|dc| sign.draw(dc, "\u{E711}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX))?;
+        cross.paint(|dc| amid(dc, &sign, "\u{E711}", (side, side)))?;
         cross.visual().SetOpacity(0.0)?;
         roll.hold(cross.visual())?;
         let thumb = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, page.thumb)?;

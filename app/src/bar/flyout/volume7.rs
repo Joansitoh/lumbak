@@ -141,8 +141,7 @@ impl Volume {
         let on = Surface::new(painter, side as u32, side as u32)?;
         let mut one = [0; 4];
         let what = &*glyph.encode_utf8(&mut one);
-        let (w, h) = self.sign.measure(what)?;
-        on.paint(|dc| self.sign.draw(dc, what, ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX))?;
+        on.paint(|dc| amid(dc, &self.sign, what, (side, side)))?;
         on.place(self.left + self.px(MIDDLE) - side / 2.0, self.px(SPEAKER) - side / 2.0)?;
         body.hold(on.visual())?;
         change(&mut self.speaker, glyph, on, new).map(Some)

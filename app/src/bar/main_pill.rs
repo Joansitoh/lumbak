@@ -3,6 +3,7 @@
 pub mod afloat;
 pub mod center;
 pub mod cover;
+pub mod face;
 pub mod home;
 pub mod loud;
 pub mod music;

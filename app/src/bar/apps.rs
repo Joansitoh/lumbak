@@ -6,6 +6,8 @@ pub mod folders;
 pub mod menu;
 pub mod own_icons;
 pub mod packs;
+pub mod peek;
 pub mod peek_controls;
 pub mod pull;
 pub mod starting;
+pub mod tiles;

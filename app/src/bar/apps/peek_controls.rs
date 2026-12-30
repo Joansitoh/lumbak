@@ -239,14 +239,7 @@ impl Card {
         if on.map(|o| o.0) == strip.hot {
             return Ok(());
         }
-        if let Some((_, at)) = on {
-            // (It was out: it appears there.)
-            let at = Shape { r: at.r.min(strip.at.r), ..at };
-            if strip.hot.is_some() { strip.light.go(at)? } else { strip.light.put(at)? }
-        }
-        if on.is_some() != strip.hot.is_some() {
-            strip.light.fade(if on.is_some() { 1.0 } else { 0.0 })?;
-        }
+        pointer::follow(&strip.light, strip.hot.is_some(), on.is_some(), on.map(|(_, at)| Shape { r: at.r.min(strip.at.r), ..at }))?;
         strip.hot = on.map(|o| o.0);
         Ok(())
     }
