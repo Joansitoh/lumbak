@@ -6,10 +6,10 @@
 //! The magnifier of the menu bar opens it as a search alone ([`Bar::seeks`]): a capsule high in the middle of the screen with only the field,
 //! that grows downward with a row for each thing found.
 //!
-//! As with [Windows 8.1's](super::start81), only the layout is its own: what it shows, what is found, the icons, the folders and the
+//! As with [Windows 8.1's](super::eight), only the layout is its own: what it shows, what is found, the icons, the folders and the
 //! order by hand are start.rs's and its children's. Only what is near is painted, and the compositor moves it.
-use lumbak_core::line_up::LineUp;
 use super::*;
+use lumbak_core::line_up::LineUp;
 use std::collections::HashMap;
 
 // Its measures, px at 100 %.
@@ -145,16 +145,16 @@ fn grouped<'a>(apps: impl Iterator<Item = (usize, &'a str, &'a str)> + Clone, wi
 
 /// It while it is open.
 pub(in crate::bar) struct Pad {
-    at: Shape,
+    pub(super) at: Shape,
     head: f32,
     cut: Cut,
     /// How much of the strip shows, and how long it is.
     shown: f32,
     long: f32,
-    field: Field,
+    pub(super) field: Field,
     /// It is a search alone.
     seek: bool,
-    hurry: bool,
+    pub(super) hurry: bool,
     near: Option<(f32, f32)>,
     on: Option<usize>,
     keyed: bool,
@@ -302,9 +302,7 @@ impl Bar {
         }
         pad.glass.appear()?;
         self.pad = Some(pad);
-        if start.timing {
-            eprintln!("start: open in {:.1} ms", ms(begun.elapsed()));
-        }
+        start.opened(begun);
         self.lay()
     }
 
@@ -325,19 +323,10 @@ impl Bar {
         Ok(())
     }
 
-    pub(super) fn pad_at(&self) -> Option<Shape> {
-        self.pad.as_ref().map(|pad| pad.at)
-    }
-
-    pub(super) fn pad_text(&self) -> Option<&str> {
-        self.pad.as_ref().map(|pad| pad.field.text())
-    }
-
     /// What of it is at that point of the screen's window. (An icon that has grown in the Dock may be over it.)
     pub(in crate::bar) fn hit_pad(&self, x: f32, y: f32) -> Option<Hit> {
         let (pad, dock) = (self.pad.as_ref()?, self.dock_box(self.above()));
-        let within = |at: Shape| x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h;
-        (within(pad.at) && !within(dock)).then(|| Hit::Found(pad.pick(x, y).map(Pick::Pad)))
+        (pad.at.has(x, y) && !dock.has(x, y)).then(|| Hit::Found(pad.pick(x, y).map(Pick::Pad)))
     }
 
     fn pad_write(&self, pad: &Pad) -> Result<()> {
@@ -424,11 +413,8 @@ impl Bar {
         }
         // (The first name has no line over it, and another may be the first now.)
         let other = |t: &Thing| matches!(t.key, Key::Shelf(..)) && pad.places.iter().any(|p| p.key == t.key && (p.at.y > 0.0) != (t.at.y > 0.0));
-        for old in pad.things.extract_if(.., |t| other(t)) {
-            old.face.leave()?;
-            self.bin(old);
-        }
-        self.start_settle(&pad.places, &mut pad.things)?.into_iter().for_each(|thing| self.bin(thing));
+        self.start_leaves(pad.things.extract_if(.., |t| other(t)))?;
+        self.start_settle(&pad.places, &mut pad.things)?;
         if pad.seek {
             self.seek_grows(pad)?;
         }
@@ -456,20 +442,11 @@ impl Bar {
         pad.things.retain(|t| t.at.y + t.at.h > to - 2.0 * high && t.at.y < to + 3.0 * high);
         // (Far away, only the last of it is seen to pass.)
         let (from, until) = (was.min(to).max(to - high), (was.max(to) + high).min(to + 2.0 * high));
-        for place in pad.places.iter().filter(|p| p.at.y + p.at.h > from && p.at.y < until) {
-            if pad.things.iter().any(|t| t.key == place.key) {
-                continue;
-            }
+        let near = pad.places.iter().filter(|p| p.at.y + p.at.h > from && p.at.y < until);
+        stocked(&mut pad.things, &pad.roll, near, (seen && was == to).then_some((0.0, 0.0)), |place| {
             let mut thing = self.thing(painter, start, place, pad.seek)?;
-            self.dress(painter, start, &mut thing, false)?;
-            pad.roll.hold(thing.face.visual())?;
-            if place.key == Key::Reading {
-                thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
-            } else if seen && was == to {
-                thing.face.enter(0.0, 0.0)?;
-            }
-            pad.things.push(thing);
-        }
+            self.dress(painter, start, &mut thing, false).map(|()| thing)
+        })?;
         start.icons.fetch(start.tell[1]);
         Ok(())
     }
@@ -498,12 +475,6 @@ impl Bar {
         Some((place.key, Shape { x: pad.at.x + place.at.x, y: pad.at.y + pad.head + place.at.y - pad.roll.to(), ..place.at }))
     }
 
-    pub(super) fn pad_calm(&mut self) {
-        if let Some(pad) = &mut self.pad {
-            pad.hurry = false;
-        }
-    }
-
     /// An icon was read.
     pub(super) fn pad_icons(&mut self, painter: &Painter, start: &mut Start) -> Result<()> {
         let Some(mut pad) = self.pad.take() else { return Ok(()) };
@@ -521,10 +492,7 @@ impl Bar {
             let kept = if pad.keyed { found::gone_to(&pad.places, pad.on) } else { None };
             // (The apps read again have other numbers: what was called by one is another now.)
             if other == Some(true) && !start.only_found() {
-                for old in pad.things.extract_if(.., |t| matches!(t.key, Key::Thing(_))) {
-                    old.face.leave()?;
-                    self.bin(old);
-                }
+                self.start_leaves(pad.things.extract_if(.., |t| matches!(t.key, Key::Thing(_))))?;
             }
             self.pad_tells(painter, start, &mut pad, true)?;
             let on = found::again(&pad.places, kept).or_else(|| typed.then_some(0));
@@ -565,41 +533,30 @@ impl Bar {
 
     /// A key that isn't text: the arrows go about the icons, Page Up and Down roll it, Enter starts the one chosen, and Esc empties the
     /// field and then closes it.
-    pub(super) fn pad_key(&mut self, painter: &Painter, start: &mut Start, key: usize) -> Result<Option<Ask>> {
-        let Some(mut pad) = self.pad.take() else { return Ok(None) };
-        let ask = self.pad_does(painter, start, &mut pad, key);
-        self.pad = Some(pad);
-        ask
-    }
-
-    fn pad_does(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad, key: usize) -> Result<Option<Ask>> {
+    pub(super) fn pad_key(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad, key: usize) -> Result<Option<Ask>> {
         // (From nowhere, any arrow is the first there is.)
         let step = |way| if pad.keyed { toward(&pad.places, pad.on, way) } else { toward(&pad.places, None, Way::Down) };
         let to = match key {
-            0x1B /* Esc */ => {
+            ESC => {
                 if !pad.field.clear() {
                     return Ok(Some(Ask::Close));
                 }
                 self.pad_sought(painter, start, pad)?;
                 None
             }
-            0x0D /* Enter */ => {
+            ENTER => {
                 let ask = pad.on.and_then(|i| Self::pad_starts(start, pad, i));
                 pad.hurry = ask.is_none() && start.looking() && !pad.field.text().is_empty();
                 return Ok(ask);
             }
-            0x21 /* Page Up */ | 0x22 /* Page Down */ => {
-                let by = if key == 0x21 { -pad.shown } else { pad.shown };
+            PAGE_UP | PAGE_DOWN => {
+                let by = if key == PAGE_UP { -pad.shown } else { pad.shown };
                 pad.choose(None, false)?;
                 return self.pad_roll(painter, start, pad, pad.roll.to() + 0.8 * by, true).map(|()| None);
             }
-            0x24 /* Home */ => toward(&pad.places, None, Way::Down),
-            0x23 /* End */ => pad.places.iter().rposition(Place::can_be_chosen),
-            0x25 => step(Way::Left),
-            0x26 => step(Way::Up),
-            0x27 => step(Way::Right),
-            0x28 => step(Way::Down),
-            _ => None,
+            HOME => toward(&pad.places, None, Way::Down),
+            END => pad.places.iter().rposition(Place::can_be_chosen),
+            _ => Way::of(key).and_then(step),
         };
         if let Some(to) = to {
             pad.choose(Some(to), true)?;
@@ -635,15 +592,12 @@ impl Bar {
     }
 
     /// A click on that.
-    pub(super) fn pad_pick(&mut self, painter: &Painter, start: &mut Start, spot: Spot) -> Result<Option<Ask>> {
-        let Some(mut pad) = self.pad.take() else { return Ok(None) };
-        let ask = match spot {
-            Spot::Thing(i) => Ok(Self::pad_starts(start, &pad, i)),
-            Spot::More(i) => self.pad_more(painter, start, &mut pad, i).map(|()| None),
-            Spot::Every => self.pad_every(painter, start, &mut pad).map(|()| None),
-        };
-        self.pad = Some(pad);
-        ask
+    pub(super) fn pad_do(&mut self, painter: &Painter, start: &mut Start, pad: &mut Pad, spot: Spot) -> Result<Option<Ask>> {
+        match spot {
+            Spot::Thing(i) => Ok(Self::pad_starts(start, pad, i)),
+            Spot::More(i) => self.pad_more(painter, start, pad, i).map(|()| None),
+            Spot::Every => self.pad_every(painter, start, pad).map(|()| None),
+        }
     }
 
     /// That group shows whole, or no more than its first ones. Its name stays where it is, and so what was clicked.
@@ -673,170 +627,4 @@ impl Bar {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::super::looks::mac::tests::{NAMES, icon, made};
-    use super::super::super::seen::{Seen, looked_at};
-    use super::*;
-    use lumbak_core::mac::Strip;
-
-    const ALL: usize = 60;
-
-    /// It open over a Dock, with sixty apps and the first nine pinned, two of them in a folder.
-    fn open() -> Result<(Seen, Start)> {
-        let mut t = made(&Settings::default(), Strip::Dock, 1.0, false)?;
-        let mut icons = Icons::new();
-        for (n, side) in (0..ALL).flat_map(|n| (16..64).map(move |side| (n, side))) {
-            icons.have.extend([true, false].map(|worn| ((Seen::app(n + 10), side, worn), Some(icon(side, n)))));
-        }
-        let mut start = Start::of_these((0..ALL).map(|n| (Seen::app(n + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })), icons);
-        let folder = folders::Folder { id: 7, name: "Made up".into(), sign: None, apps: vec![Seen::app(12), Seen::app(13)] };
-        let mut pins: Vec<String> = (0..9).map(|n| Seen::app(n + 10)).collect();
-        pins.splice(2..4, [folder.key()]);
-        start.folding.all = vec![folder];
-        t.bar.start(&t.engine, &t.painter, &mut start, &pins)?;
-        Ok((t, start))
-    }
-
-    fn pad(t: &Seen) -> &Pad {
-        t.bar.pad.as_ref().expect("it is open")
-    }
-
-    fn middle(t: &Seen, i: usize) -> (f32, f32) {
-        let at = t.bar.pad_place(Some(Spot::Thing(i))).expect("it is there").1;
-        (at.x + at.w / 2.0, at.y + at.h / 2.0)
-    }
-
-    #[test]
-    fn a_group_shows_its_first_ones_till_the_rest_is_asked_for() {
-        let cut = Cut { wide: 590.0, columns: COLUMNS, side: 20.0, cell: (110.0, 100.0), named: 34.0, into: 4.0, under: 20.0, round: 0.0 };
-        let some = |n: usize| (0..n).map(Key::Thing).collect::<Vec<_>>();
-        let shelves = [(Shelf::Pins, some(7)), (Shelf::Rest, some(12)), (Shelf::Tools, some(3))];
-        let tops = |open: &[Shelf]| {
-            let (places, long) = cut.lay(&shelves, open);
-            let heads: Vec<_> = places.iter().filter_map(|p| if let Key::Shelf(_, more) = p.key { Some((p.at.y, more)) } else { None }).collect();
-            (places.len() - heads.len(), heads, long)
-        };
-        assert_eq!(tops(&[]), (5 + 10 + 3, vec![(0.0, Some(true)), (150.0, Some(true)), (400.0, None)], 550.0));
-        assert_eq!(tops(&[Shelf::Pins]), (7 + 10 + 3, vec![(0.0, Some(false)), (250.0, Some(true)), (500.0, None)], 650.0));
-    }
-
-    #[test]
-    fn each_app_is_in_one_group() {
-        let apps = [("a.exe", "Tools of A"), (r"c:\windows\system32\b.exe", ""), ("c.exe", "Tools of A"), ("d.exe", "Alone"), (r"shell:AppsFolder\Microsoft.WindowsMade_up!App", ""), ("e.exe", "Tools of A"), ("f.exe", "")];
-        let all = grouped(apps.iter().enumerate().map(|(i, one)| (i, one.0, one.1)), r"c:\windows\");
-        let of = |all: &[usize]| all.iter().map(|i| Key::Thing(*i)).collect::<Vec<_>>();
-        assert_eq!(all, [(Shelf::Rest, of(&[3, 6])), (Shelf::Folder(0), of(&[0, 2, 5])), (Shelf::Tools, of(&[1, 4]))]);
-    }
-
-    #[test]
-    fn it_is_in_the_middle_with_the_pins_first_and_what_is_clicked_stays() -> Result<()> {
-        let (mut t, mut start) = open()?;
-        let at = pad(&t).at;
-        let dock = t.bar.shapes()[2];
-        assert!((at.x + at.w / 2.0 - 720.0).abs() <= 1.0 && at.y > 30.0 && at.y + at.h < dock.y, "{at:?}");
-        assert!(matches!((pad(&t).places[0].key, pad(&t).places[1].key), (Key::Shelf(Shelf::Pins, Some(true)), Key::Pin(0))));
-        looked_at(&t, "pad")?;
-        // The rest of the pins come under the first, and the words that ask for them are where they were.
-        let more = Hit::Found(Some(Pick::Pad(Spot::More(0))));
-        let there = (at.x + at.w - 40.0, at.y + pad(&t).head + 18.0);
-        assert_eq!(t.bar.hit(there.0, there.1), Some(more));
-        let before = pad(&t).places.len();
-        t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::More(0)))?;
-        assert_eq!((pad(&t).places.len(), t.bar.hit(there.0, there.1)), (before + 3, Some(more)));
-        looked_at(&t, "pad-more")?;
-        t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::More(0)))?;
-        assert_eq!(pad(&t).places.len(), before);
-        // It rolls no further than it goes; and only what is near is painted.
-        t.bar.start_wheel(&t.painter, &mut start, (700.0, 400.0), 1.0)?;
-        assert_eq!(pad(&t).roll.to(), 0.0);
-        // All by name.
-        t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::Every))?;
-        assert!(pad(&t).places.len() == ALL && pad(&t).things.len() < ALL);
-        looked_at(&t, "pad-every")?;
-        t.bar.start_key(&t.painter, &mut start, 0x23)?;
-        let pad = pad(&t);
-        assert_eq!((pad.on, pad.roll.to()), (Some(ALL - 1), pad.long - pad.shown));
-        Ok(())
-    }
-
-    #[test]
-    fn only_what_is_found_stays_and_the_dock_closes_it() -> Result<()> {
-        let (mut t, mut start) = open()?;
-        let before = pad(&t).places.len();
-        for unit in "maps".encode_utf16() {
-            t.bar.start_typed(&t.painter, &mut start, unit)?;
-        }
-        assert!(pad(&t).places.len() < 10 && pad(&t).on == Some(0));
-        assert!(matches!(pad(&t).places[0].key, Key::Pin(_)), "a pin that is found is the same icon, which only goes to its place");
-        looked_at(&t, "pad-found")?;
-        assert!(matches!(t.bar.start_key(&t.painter, &mut start, 0x0D)?, Some(Ask::Start(_))));
-        assert_eq!(t.bar.start_key(&t.painter, &mut start, 0x1B)?, None);
-        assert_eq!(pad(&t).places.len(), before);
-        assert_eq!(t.bar.start_key(&t.painter, &mut start, 0x1B)?, Some(Ask::Close));
-        let (x, y) = middle(&t, 9);
-        assert_eq!(t.bar.hit(x, y), Some(Hit::Found(Some(Pick::Pad(Spot::Thing(9))))));
-        // Beside it there is nothing of it; and what opened it closes it.
-        assert_eq!(t.bar.hit(5.0, 400.0), None);
-        let dock = t.bar.shapes()[2];
-        assert_eq!(t.bar.hit(dock.x + 20.0, dock.y + dock.h / 2.0), Some(Hit::Start));
-        t.bar.open(None)?;
-        assert!(t.bar.pad.is_none());
-        Ok(())
-    }
-
-    /// From the magnifier: a field alone, that grows with what is found and is itself again without it.
-    #[test]
-    fn a_search_alone_is_as_high_as_what_it_finds() -> Result<()> {
-        let (mut t, mut start) = open()?;
-        t.bar.open(None)?;
-        t.bar.seeks();
-        t.bar.start(&t.engine, &t.painter, &mut start, &[])?;
-        let at = pad(&t).at;
-        assert!(t.bar.seeking() && pad(&t).places.is_empty() && at.h == pad(&t).head);
-        assert_eq!(t.bar.hit(at.x + at.w - 10.0, at.y + 20.0), Some(Hit::Found(None)));
-        looked_at(&t, "seek")?;
-        for unit in "ma".encode_utf16() {
-            t.bar.start_typed(&t.painter, &mut start, unit)?;
-        }
-        let high = pad(&t).at.h;
-        assert!(high > at.h && pad(&t).on == Some(0) && pad(&t).places.iter().all(|p| matches!(p.key, Key::Thing(_))));
-        looked_at(&t, "seek-found")?;
-        assert!(matches!(t.bar.start_key(&t.painter, &mut start, 0x0D)?, Some(Ask::Start(_))));
-        for unit in "zzz".encode_utf16() {
-            t.bar.start_typed(&t.painter, &mut start, unit)?;
-        }
-        assert!(pad(&t).at.h > at.h && pad(&t).at.h < high);
-        looked_at(&t, "seek-none")?;
-        assert_eq!(t.bar.start_key(&t.painter, &mut start, 0x1B)?, None);
-        assert_eq!(pad(&t).at, at);
-        assert_eq!(t.bar.start_key(&t.painter, &mut start, 0x1B)?, Some(Ask::Close));
-        // The next one is the apps' again.
-        t.bar.open(None)?;
-        t.bar.start(&t.engine, &t.painter, &mut start, &[])?;
-        assert!(!t.bar.seeking());
-        Ok(())
-    }
-
-    #[test]
-    fn a_folder_opens_over_it_and_a_pin_goes_where_it_is_let_go() -> Result<()> {
-        let (mut t, mut start) = open()?;
-        let Some(Ask::Keep(_, folder)) = t.bar.start_pick(&t.painter, &mut start, Pick::Pad(Spot::Thing(3)))? else { panic!("it asks for its folder") };
-        start.turn(&folder, false);
-        let pins = start.buttons();
-        t.bar.start_pinned(&t.painter, &mut start, &pins)?;
-        assert!(t.bar.start_card());
-        looked_at(&t, "pad-folder")?;
-        start.shut();
-        let pins = start.buttons();
-        t.bar.start_pinned(&t.painter, &mut start, &pins)?;
-        let (from, to, was) = (middle(&t, 1), middle(&t, 5), start.buttons());
-        assert!(t.bar.take_pin(&start, from.0, from.1));
-        for part in 1..=8 {
-            let k = part as f32 / 8.0;
-            t.bar.drag_pin(&t.painter, &mut start, (from.0 + (to.0 + 40.0 - from.0) * k, from.1))?;
-        }
-        t.bar.drop_pin(&t.painter, &mut start)?.expect("it was dragged");
-        assert_eq!(start.buttons().iter().position(|p| *p == was[0]), Some(4));
-        Ok(())
-    }
-}
+mod tests;

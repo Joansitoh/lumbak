@@ -39,13 +39,33 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Instant;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
 
-/// Windows 10's, over all that is here: under this module, so that nothing of it has to be shown to the rest.
+/// Which menu is open, and all that is asked of it; lumbak's own, and those of the looks, over all that is here: under this
+/// module, so that nothing of them has to be shown to the rest.
+mod which;
+mod own;
 mod ten;
-pub(super) use ten::{Light, Ten, seven::Seven};
+pub(super) use ten::Ten;
 mod eight;
 pub(super) use eight::Eight;
+mod seven;
+pub(super) use seven::Seven;
 mod pad;
 pub(super) use pad::Pad;
+/// What those have in common: a column that rolls and its light, the keys, and the user's picture.
+mod pane;
+pub(super) use pane::Light;
+use pane::*;
+mod keys;
+use keys::*;
+mod face;
+use face::*;
+/// They are played by themselves.
+mod trial;
+pub use trial::steps;
+/// A line one types on.
+mod line;
+use line::typed;
+pub(super) use line::{SELECT_ALL, letter, written};
 /// What a right click on a thing of it does.
 mod item;
 pub(super) use item::told;
@@ -122,7 +142,7 @@ pub enum Pick {
     /// Of Windows 8.1's.
     Eight(eight::Spot),
     /// Of Windows 7's.
-    Seven(ten::seven::Spot),
+    Seven(seven::Spot),
     /// Of macOS'.
     Pad(pad::Spot),
     /// Of the open folder's card: an app, by its place; its name; and anywhere out of it.
@@ -387,6 +407,19 @@ impl Start {
         programs::start(key);
         self.started.add(typed, key);
         self.save();
+    }
+
+    /// For who asked for the times (`timing`): the menu is open, or what is typed was searched.
+    fn opened(&self, begun: Instant) {
+        if self.timing {
+            eprintln!("start: open in {:.1} ms", ms(begun.elapsed()));
+        }
+    }
+
+    fn searched(&self, text: &str, took: std::time::Duration, painted: usize, begun: Instant) {
+        if self.timing {
+            eprintln!("start: \"{text}\" searched in {:.0} µs, {painted} painted, {:.1} ms in all", took.as_secs_f64() * 1e6, ms(begun.elapsed()));
+        }
     }
 
     /// Write down what is started, off this thread.
@@ -884,16 +917,6 @@ impl Bar {
         self.chosen.start_menu == StartMenu::Pill && !self.ten_look()
     }
 
-    /// Whether the Start menu shows, on a glass of its own or on the pill's.
-    pub fn starting(&self) -> bool {
-        self.start.is_some() || self.ten.is_some() || self.eight.is_some() || self.seven.is_some() || self.pad.is_some()
-    }
-
-    /// Where the menu is, while it shows.
-    pub(super) fn start_at(&self) -> Option<Shape> {
-        self.start.as_ref().map(|open| if open.glass.is_some() { open.at } else { self.panel_at(Panel::Home) }).or_else(|| self.ten_at()).or_else(|| self.eight_at()).or_else(|| self.seven_at()).or_else(|| self.pad_at())
-    }
-
     /// The end of the apps the tile is at: as chosen, or as it would be let go now. (Windows' looks have it where that Windows had it.)
     pub(super) fn start_end(&self) -> StartSide {
         if self.flat() { StartSide::Start } else { self.start_held().unwrap_or(self.chosen.start_side) }
@@ -1276,9 +1299,7 @@ impl Bar {
         }
         let blocks = open.grid.is_some();
         self.start = Some(open);
-        if start.timing {
-            eprintln!("start: open in {:.1} ms", ms(begun.elapsed()));
-        }
+        start.opened(begun);
         self.lay()?;
         if blocks && !own { self.start_rides() } else { Ok(()) }
     }
@@ -1496,7 +1517,7 @@ impl Bar {
             // The same list with other things in it: those that stay go to their place.
             let page = &mut open.page;
             (page.places, page.long) = (places, long);
-            self.start_settle(&page.places, &mut page.things)?.into_iter().for_each(|thing| self.bin(thing));
+            self.start_settle(&page.places, &mut page.things)?;
         }
         if list != List::Found {
             self.shut_side(open)?;
@@ -1508,8 +1529,8 @@ impl Bar {
         if list == List::Found {
             page.choose(page.places.iter().position(Place::can_be_chosen))?;
         }
-        if start.timing && list == List::Found {
-            eprintln!("start: \"{}\" searched in {:.0} µs, {painted} painted, {:.1} ms in all", open.field.text(), searched.as_secs_f64() * 1e6, ms(begun.elapsed()));
+        if list == List::Found {
+            start.searched(open.field.text(), searched, painted, begun);
         }
         Ok(())
     }
@@ -1526,27 +1547,12 @@ impl Bar {
 
     /// The same of a list of which so much shows.
     fn stock_in(&self, painter: &Painter, start: &mut Start, page: &mut Page, high: f32, was: f32, seen: bool) -> Result<usize> {
-        let to = page.roll.to();
-        let (least, most) = (to - 3.0 * high, to + 4.0 * high);
-        page.things.retain(|t| t.at.y + t.at.h > least && t.at.y < most);
-        let (from, until) = (was.min(to).max(least), (was.max(to) + high).min(most));
-        let mut painted = 0;
-        let rolling = was != to;
-        for place in page.places.iter().filter(|p| p.at.y + p.at.h > from && p.at.y < until) {
-            if page.things.iter().any(|t| t.key == place.key) {
-                continue;
-            }
-            let mut thing = self.thing(painter, start, place, page.list == List::Found)?;
-            self.dress(painter, start, &mut thing, false)?;
-            page.roll.hold(thing.face.visual())?;
-            if place.key == Key::Reading {
-                thing.face.enter_after(400, 0.0, 0.0)?; // (most times it has been read by then)
-            } else if seen && !rolling {
-                thing.face.enter(0.0, self.px(8.0))?;
-            }
-            page.things.push(thing);
-            painted += 1;
-        }
+        let near = passing(&page.places, &mut page.things, &page.roll, high, was);
+        let (seen, searching) = ((seen && was == page.roll.to()).then(|| (0.0, self.px(8.0))), page.list == List::Found);
+        let painted = stocked(&mut page.things, &page.roll, near, seen, |place| {
+            let mut thing = self.thing(painter, start, place, searching)?;
+            self.dress(painter, start, &mut thing, false).map(|()| thing)
+        })?;
         start.icons.fetch(start.tell[1]);
         Ok(painted)
     }
@@ -1704,448 +1710,6 @@ impl Bar {
         })?;
         Ok(Some(icon))
     }
-
-    /// An icon the menu asked for was read.
-    pub fn start_icons(&mut self, painter: &Painter, start: &mut Start) -> Result<()> {
-        start.icons.arrived();
-        self.card_icons(painter, start)?;
-        if self.ten.is_some() {
-            return self.ten_icons(painter, start);
-        }
-        if self.eight.is_some() {
-            return self.eight_icons(painter, start);
-        }
-        if self.pad.is_some() {
-            return self.pad_icons(painter, start);
-        }
-        if self.seven.is_some() {
-            return self.seven_icons(painter, start);
-        }
-        let Some(mut open) = self.start.take() else { return Ok(()) };
-        let blocks = open.grid.iter_mut().flat_map(Grid::pages).flat_map(|p| &mut p.1.things);
-        for thing in open.page.things.iter_mut().chain(blocks) {
-            self.dress(painter, start, thing, true)?;
-        }
-        self.side_icons(painter, start, &mut open)?;
-        self.start = Some(open);
-        Ok(())
-    }
-
-    /// What there is to find, or the user's name, was read. An Enter that was waiting for it is answered.
-    pub fn start_read(&mut self, painter: &Painter, start: &mut Start, other: Option<bool>) -> Result<Option<Ask>> {
-        if self.ten.is_some() {
-            return self.ten_read(painter, start, other);
-        }
-        if self.eight.is_some() {
-            return self.eight_read(painter, start, other);
-        }
-        if self.pad.is_some() {
-            return self.pad_read(painter, start, other);
-        }
-        if self.seven.is_some() {
-            return self.seven_read(painter, start, other);
-        }
-        let Some(mut open) = self.start.take() else { return Ok(None) };
-        let was = open.page.list;
-        self.sign_foot(&mut open, start)?;
-        self.near_read(painter, start, &mut open)?;
-        // (What is found is news only for a list of it.)
-        let other = other.filter(|_| !start.only_found() || was == List::Found);
-        if let Some(known) = other {
-            let kept = found::gone_to(&open.page.places, open.page.chosen).filter(|_| start.only_found());
-            self.fill(painter, start, &mut open, known)?;
-            if let Some(i) = found::again(&open.page.places, kept) {
-                open.page.choose(Some(i))?;
-            }
-        }
-        let ask = if other.is_some() && open.hurry { chosen(&open, start) } else { None };
-        open.hurry &= ask.is_none() && start.looking();
-        self.put_back(open, was)?;
-        Ok(ask)
-    }
-
-    /// Something was typed: a letter, or what Windows makes of Backspace and the like.
-    pub fn start_typed(&mut self, painter: &Painter, start: &mut Start, unit: u16) -> Result<()> {
-        // (An open folder closes, and what is typed goes on as with none.)
-        if self.start_card() {
-            if unit < 0x20 || unit == 0x7F {
-                return Ok(());
-            }
-            start.shut();
-            self.start_pinned(painter, start, &start.buttons())?;
-        }
-        if self.ten.is_some() {
-            return self.ten_typed(painter, start, unit);
-        }
-        if self.eight.is_some() {
-            return self.eight_typed(painter, start, unit);
-        }
-        if self.pad.is_some() {
-            return self.pad_typed(painter, start, unit);
-        }
-        if self.seven.is_some() {
-            return self.seven_typed(painter, start, unit);
-        }
-        // (What is typed is to find something: the blocks are as they are to be.)
-        if unit >= 0x20 && unit != 0x7F {
-            self.blocks_edit(painter, start, false)?;
-        }
-        let Some(mut open) = self.start.take() else { return Ok(()) };
-        open.side_out()?;
-        let was = open.page.list;
-        let before = open.field.text().len();
-        let first = open.field.selected();
-        if open.field.typed(unit) {
-            if open.keyed {
-                open.glow(None, false)?;
-            }
-            self.write(&open)?;
-            // (All of it selected is the same text.)
-            if first || open.field.text().len() != before {
-                open.hurry = false;
-                self.fill(painter, start, &mut open, false)?;
-            }
-        }
-        self.put_back(open, was)
-    }
-
-    /// What is typed now.
-    pub fn start_text(&self) -> &str {
-        self.start.as_ref().map(|open| open.field.text()).or_else(|| self.ten_text()).or_else(|| self.eight_text()).or_else(|| self.seven_text()).or_else(|| self.pad_text()).unwrap_or_default()
-    }
-
-    /// A key that isn't text: Esc empties the field and then closes the menu (all the apps, in the pill, go in
-    /// between), Enter does what is chosen, and the arrows and their like choose. Tab goes through the foot's buttons,
-    /// where the arrows to the sides do too.
-    pub fn start_key(&mut self, painter: &Painter, start: &mut Start, key: usize) -> Result<Option<Ask>> {
-        if self.start_card() {
-            return self.card_key(start, key);
-        }
-        if self.ten.is_some() {
-            return self.ten_key(painter, start, key);
-        }
-        if self.eight.is_some() {
-            return self.eight_key(painter, start, key);
-        }
-        if self.pad.is_some() {
-            return self.pad_key(painter, start, key);
-        }
-        if self.seven.is_some() {
-            return self.seven_key(painter, start, key);
-        }
-        if self.grid_key(painter, start, key)? {
-            return Ok(None);
-        }
-        let Some(mut open) = self.start.take() else { return Ok(None) };
-        let (mut ask, was) = (None, open.page.list);
-        if let Some(ask) = self.side_key(painter, start, &mut open, key)? {
-            self.start = Some(open);
-            return Ok(ask);
-        }
-        if key == 0x09 /* Tab */ || open.keyed && matches!(key, 0x0D | 0x25 | 0x27) {
-            if key == 0x0D {
-                let Some(pick) = open.hot else { return self.put_back(open, was).map(|_| None) };
-                self.start = Some(open);
-                let ask = self.start_pick(painter, start, pick)?;
-                // The foot may have others now: the light stays on the one that brought them.
-                if let Some(open) = &mut self.start {
-                    open.glow(Some(pick), true)?;
-                }
-                return Ok(ask);
-            }
-            let back = key == 0x25 || key == 0x09 && !cfg!(test) && unsafe { GetKeyState(VK_SHIFT.0.into()) } < 0;
-            // (The shelf's dots are for the pointer: its arrows go to each of them.)
-            let doors: Vec<Pick> = open.doors.iter().map(|d| d.1).filter(|pick| !matches!(pick, Pick::Grid(Touch::Look(_)))).collect();
-            let at = doors.iter().position(|pick| open.keyed && Some(*pick) == open.hot);
-            let to = tab(at, doors.len(), back);
-            // (An arrow stays at the ends; Tab goes on to the list.)
-            if to.is_some() || key == 0x09 {
-                // One light at a time: it says what Enter is for.
-                let best = open.page.places.iter().position(Place::can_be_chosen).filter(|_| to.is_none() && was == List::Found);
-                open.page.choose(best)?;
-                open.glow(to.map(|i| doors[i]), true)?;
-                open.follow(side::TYPED);
-            }
-            self.start = Some(open);
-            return Ok(None);
-        }
-        if open.keyed {
-            open.glow(None, false)?;
-        }
-        if open.page.list == List::Blocks
-            && let Some(way) = [(0x25, Way::Left), (0x26, Way::Up), (0x27, Way::Right), (0x28, Way::Down)].into_iter().find(|w| w.0 == key).map(|w| w.1)
-        {
-            self.grid_step(painter, start, &mut open, way)?;
-            self.start = Some(open);
-            return Ok(None);
-        }
-        let page = &open.page;
-        let step = |from, way| toward(&page.places, from, way);
-        // A page is as many rows as show, but one.
-        let leap = |way| (1..(open.room.high / open.room.row) as usize).fold(page.chosen, |at, _| step(at, way).or(at));
-        let to = match key {
-            0x1B /* Esc */ => {
-                if open.field.clear() {
-                    self.write(&open)?;
-                    self.fill(painter, start, &mut open, false)?;
-                } else if std::mem::take(&mut open.all) {
-                    self.doors(&mut open)?;
-                    self.fill(painter, start, &mut open, false)?;
-                } else {
-                    ask = Some(Ask::Close);
-                }
-                None
-            }
-            0x0D /* Enter */ => {
-                ask = chosen(&open, start);
-                open.hurry = ask.is_none() && start.looking() && !open.field.text().is_empty();
-                None
-            }
-            0x25 => step(page.chosen, Way::Left),
-            0x26 => step(page.chosen, Way::Up),
-            0x27 => step(page.chosen, Way::Right),
-            0x28 => step(page.chosen, Way::Down),
-            0x21 /* Page Up */ => leap(Way::Up),
-            0x22 /* Page Down */ => leap(Way::Down),
-            0x24 /* Home */ => page.places.iter().position(Place::can_be_chosen),
-            0x23 /* End */ => page.places.iter().rposition(Place::can_be_chosen),
-            _ => None,
-        };
-        if let Some(to) = to {
-            let page = &mut open.page;
-            page.choose(Some(to))?;
-            let (from, at) = (page.roll.to(), page.places[to].at);
-            let first = page.places.iter().find(|p| p.can_be_chosen()).is_some_and(|p| p.at.y == at.y);
-            page.roll.go(shows(at, from, &open.room, first))?;
-            self.stock(painter, start, &mut open, from, true)?;
-        }
-        self.put_back(open, was)?;
-        Ok(ask)
-    }
-
-    /// The wheel turned over the menu, with the pointer at `at`: the list rolls, and the light is under whatever comes to be there.
-    pub fn start_wheel(&mut self, painter: &Painter, start: &mut Start, at: (f32, f32), notches: f32) -> Result<()> {
-        if self.start_card() {
-            return self.card_wheel(at, notches);
-        }
-        if self.ten.is_some() {
-            return self.ten_wheel(painter, start, at, notches);
-        }
-        if self.eight.is_some() {
-            return self.eight_wheel(painter, start, at, notches);
-        }
-        if self.pad.is_some() {
-            return self.pad_wheel(painter, start, at, notches);
-        }
-        if self.seven.is_some() {
-            return self.seven_wheel(painter, start, at, notches);
-        }
-        if self.start.as_ref().is_some_and(|open| open.grid().is_some()) {
-            return self.grid_wheel(painter, start, at, notches);
-        }
-        let Some(mut open) = self.start.take() else { return Ok(()) };
-        let was = open.page.roll.to();
-        open.page.roll.go((was - (notches * 3.0 * open.room.row).round()).min(open.page.long - open.room.high).max(0.0))?;
-        self.stock(painter, start, &mut open, was, true)?;
-        let at = open.near.take();
-        self.start = Some(open);
-        self.point_start(at)
-    }
-
-    /// The pointer moved, with the menu open or not: what it is on is chosen.
-    /// Windows 8.1's is open, which has all of the screen.
-    pub(super) fn start_covers(&self) -> bool {
-        self.eight.is_some()
-    }
-
-    pub(super) fn point_start(&mut self, at: Option<(f32, f32)>) -> Result<()> {
-        if self.start_card() {
-            return self.card_point(at);
-        }
-        if self.ten.is_some() {
-            return self.ten_point(at);
-        }
-        if self.eight.is_some() {
-            return self.eight_point(at);
-        }
-        if self.pad.is_some() {
-            return self.pad_point(at);
-        }
-        if self.seven.is_some() {
-            return self.seven_point(at);
-        }
-        let Some(glass) = self.start_at() else { return Ok(()) };
-        let Some(open) = &mut self.start else { return Ok(()) };
-        if open.near == at {
-            return Ok(()); // Windows says so too when only what is under it changed
-        }
-        open.near = at;
-        if open.grid().is_some() {
-            return self.point_grid(glass, at);
-        }
-        let pick = at.and_then(|(x, y)| open.pick(glass, x, y));
-        open.side_point(glass, at, matches!(pick, Some(Pick::Thing(_))))?;
-        if let Some(Pick::Thing(i)) = pick {
-            open.page.choose(Some(i))?;
-        }
-        open.follow(side::RESTED);
-        open.glow(pick.filter(|p| !matches!(p, Pick::Thing(_) | Pick::Do(_))), false)
-    }
-
-    /// A click on something of the menu.
-    pub fn start_pick(&mut self, painter: &Painter, start: &mut Start, pick: Pick) -> Result<Option<Ask>> {
-        match pick {
-            Pick::In(i) => return Ok(start.starts(Key::In(i))),
-            Pick::Name => return self.name_start(painter, start).map(|()| None),
-            Pick::Out => return Ok(self.card_shuts(start)),
-            _ => {}
-        }
-        if let Pick::Ten(spot) = pick {
-            return self.ten_pick(painter, start, spot);
-        }
-        if let Pick::Eight(spot) = pick {
-            return self.eight_pick(painter, start, spot);
-        }
-        if let Pick::Pad(spot) = pick {
-            return self.pad_pick(painter, start, spot);
-        }
-        if let Pick::Seven(spot) = pick {
-            return self.seven_pick(painter, start, spot);
-        }
-        if let Pick::Grid(touch) = pick {
-            return self.grid_pick(painter, start, touch);
-        }
-        let Some(mut open) = self.start.take() else { return Ok(None) };
-        let was = open.page.list;
-        let ask = match pick {
-            Pick::Thing(i) => {
-                open.page.choose(Some(i))?;
-                chosen(&open, start)
-            }
-            Pick::Do(what) => self.side_does(painter, &mut open, what)?,
-            Pick::Account => Some(Ask::Account),
-            Pick::Power(action) => Some(Ask::Power(action)),
-            Pick::Ten(_) | Pick::Eight(_) | Pick::Seven(_) | Pick::Pad(_) | Pick::Grid(_) | Pick::In(_) | Pick::Name | Pick::Out => None,
-            Pick::Leaving | Pick::All => {
-                if pick == Pick::Leaving {
-                    open.leaving = !open.leaving;
-                } else {
-                    // (From what was found, to all of them.)
-                    open.all = open.field.clear() || !open.all;
-                    self.write(&open)?;
-                    self.fill(painter, start, &mut open, false)?;
-                }
-                self.doors(&mut open)?;
-                self.sign_foot(&mut open, start)?;
-                // The button there now is under the pointer without a move of it.
-                let at = open.near.take();
-                self.put_back(open, was)?;
-                self.point_start(at)?;
-                return Ok(None);
-            }
-        };
-        self.start = Some(open);
-        Ok(ask)
-    }
-}
-
-/// A step of the trial of the options (`--fake-start-options`): what is changed, and whether the menu is asked for
-/// then, which opens it or puts it away.
-pub struct Step {
-    pub says: &'static str,
-    pub change: fn(&mut Settings),
-    pub turns: bool,
-}
-
-/// The steps for a menu of that kind. They end as they began.
-pub fn steps(kind: StartMenu) -> Vec<Step> {
-    let step = |says, change: fn(&mut Settings)| Step { says, change, turns: false };
-    let turn = |says, change: fn(&mut Settings)| Step { says, change, turns: true };
-    let mut all = vec![
-        step("the most used come", |s| s.start_used = true),
-        step("the pins go (the most used may be others: then the list changes whole)", |s| s.start_pins = false),
-        step("the most used go", |s| s.start_used = false),
-        step("the pins come back", |s| s.start_pins = true),
-        step("the user's name goes", |s| s.start_user = false),
-        step("lock and power go (from its own tile, the whole foot)", |s| s.start_power = false),
-    ];
-    if kind == StartMenu::Pill {
-        all.extend([
-            step("the greeting goes", |s| s.start_greeting = false),
-            step("it goes to the middle", |s| s.start_place = StartPlace::Middle),
-            turn("the menu goes into its pill", |_| {}),
-            turn("it opens in the middle", |_| {}),
-            step("it goes back to its pill", |s| s.start_place = StartPlace::Tile),
-        ]);
-    }
-    all.extend([
-        turn("the menu goes", |_| {}),
-        turn("it opens with no more than it shows now", |s| s.start_pins = false),
-        step("all of it comes back", |s| (s.start_pins, s.start_user, s.start_power, s.start_greeting) = (true, true, true, true)),
-    ]);
-    if kind == StartMenu::Tile {
-        all.extend([
-            step("it goes to the middle", |s| s.start_place = StartPlace::Middle),
-            turn("the menu goes into its tile", |_| {}),
-            turn("it opens in the middle", |_| {}),
-            step("it goes back over its tile", |s| s.start_place = StartPlace::Tile),
-            turn("the menu goes, for the tile to be seen", |_| {}),
-            step("the tile's mark: Windows' panes", |s| s.start_icon = StartIcon::Windows),
-            step("the tile's mark: dots", |s| s.start_icon = StartIcon::Dots),
-            step("the tile's mark: lumbak's", |s| s.start_icon = StartIcon::Lumbak),
-            step("the tile's mark: a circle", |s| s.start_icon = StartIcon::Circle),
-            step("the tile's mark: the first again", |s| s.start_icon = StartIcon::Tiles),
-        ]);
-    }
-    all.extend([step("the key is left to Windows", |s| s.start_key = false), step("and taken again", |s| s.start_key = true)]);
-    all
-}
-
-/// What `Field::typed` takes for Ctrl+A.
-pub(super) const SELECT_ALL: u16 = 0x01;
-
-/// Between the end of a text too long for its line and the end of that, for the caret.
-const TIP: f32 = 3.0;
-
-/// The byte of what is typed in `field` that is nearest to `x`, from the start of the line it is painted on.
-pub(super) fn letter(pen: &Text, field: &Field, x: f32) -> Result<usize> {
-    let (text, x) = (field.text(), x - field.rolled.get());
-    let ends: Vec<usize> = text.char_indices().map(|c| c.0).chain([text.len()]).collect();
-    let wide = |n: usize| if n == 0 { Ok(0.0) } else { pen.measure(&text[..ends[n]]).map(|m| m.0) };
-    let (mut low, mut high) = (0, ends.len() - 1);
-    while low + 1 < high {
-        let mid = (low + high) / 2;
-        if wide(mid)? <= x { low = mid } else { high = mid }
-    }
-    Ok(ends[if x - wide(low)? > wide(high)? - x { high } else { low }])
-}
-
-/// What is typed in `field`, painted on its line (with nothing typed, the `hint`), with what is selected of it, and the caret
-/// taken to its place.
-pub(super) fn written(line: &Surface, caret: &Plate, pen: &Text, field: &Field, hint: &str, scale: f32) -> Result<()> {
-    let px = |v: f32| (v * scale).round();
-    let (wide, high) = (line.size().0 as f32, line.size().1 as f32);
-    let text = field.text();
-    let (tw, th) = pen.measure(if text.is_empty() { " " } else { text })?;
-    let tw = if text.is_empty() { 0.0 } else { tw };
-    let y = ((high - th) / 2.0).round();
-    let upto = |n: usize| if n == 0 { Ok(0.0) } else if n == text.len() { Ok(tw) } else { pen.measure(&text[..n]).map(|m| m.0) };
-    let (at, some) = (upto(field.caret())?, field.selection());
-    let (from, to) = (upto(some.start)?, upto(some.end)?);
-    // Too long, it is rolled only as far as its caret needs to be seen.
-    let x = field.rolled.get().max(-at).min(wide - at - px(TIP)).clamp((wide - tw - px(TIP)).min(0.0), 0.0);
-    field.rolled.set(x);
-    line.paint(|dc| {
-        if text.is_empty() {
-            return pen.tinted(Color { A: 140, ..pen.colour() }).draw(dc, hint, 0.0, y, wide);
-        }
-        if !some.is_empty() {
-            let left = (x + from).max(0.0);
-            fill(dc, Shape { x: left, y: y - px(1.0), w: (x + to).min(wide) - left, h: th + px(2.0), r: px(4.0) }, Color { A: SELECTED, ..accent::now() })?;
-        }
-        pen.draw(dc, text, x, y, f32::MAX)
-    })?;
-    caret.go(Shape { x: x + at + px(if at > 0.0 { 1.0 } else if tw > 0.0 { 0.0 } else { -3.0 }), ..caret.to() })
 }
 
 /// A list with nothing in it yet.
@@ -2172,136 +1736,4 @@ fn chosen(open: &Open, start: &Start) -> Option<Ask> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ROOM: Room = Room { wide: 576.0, columns: 6, cell: (96.0, 88.0), row: 44.0, label: 32.0, round: 14.0, high: 352.0 };
-
-    /// Eight pins, and none of the most used.
-    const PINS: [Range<usize>; 2] = [0..8, 8..8];
-
-    /// What an arrow goes to from there, with eight pins and three apps.
-    fn from(key: Key, way: Way) -> Option<Key> {
-        let (places, _) = ROOM.home(PINS, 3);
-        let at = places.iter().position(|p| p.key == key);
-        toward(&places, at, way).map(|i| places[i].key)
-    }
-
-    #[test]
-    fn the_pins_come_first_and_all_the_apps_under_them() {
-        let (places, long) = ROOM.home(PINS, 3);
-        let keys: Vec<Key> = places.iter().map(|p| p.key).collect();
-        assert!(keys[0] == Key::Pinned && keys[1] == Key::Pin(0) && keys[9] == Key::All && keys[10] == Key::Thing(0));
-        assert_eq!(long, 32.0 + 2.0 * 88.0 + 32.0 + 3.0 * 44.0);
-        assert!(places.windows(2).all(|p| p[1].at.y > p[0].at.y || p[1].at.x > p[0].at.x));
-    }
-
-    #[test]
-    fn in_the_pill_the_pins_are_one_line() {
-        let (places, long) = Room { wide: 412.0, columns: 5, cell: (82.0, 88.0), ..ROOM }.row(PINS);
-        assert_eq!((places.len(), long), (5, 88.0));
-        assert_eq!(places[4], Place { key: Key::Pin(4), at: Shape { x: 328.0, y: 0.0, w: 82.0, h: 88.0, r: 14.0 } });
-    }
-
-    #[test]
-    fn what_is_left_out_leaves_no_hole() {
-        // The most used under the pins, with words of their own; and alone, at the top.
-        let (places, long) = ROOM.home([0..8, 8..11], 3);
-        assert!(places[9].key == Key::Used && places[9].at.y == 208.0 && places[10].key == Key::Pin(8) && places[10].at.x == 0.0);
-        assert_eq!(long, 208.0 + 32.0 + 88.0 + 32.0 + 3.0 * 44.0);
-        let (places, _) = ROOM.home([0..0, 8..11], 3);
-        assert!(places[0].key == Key::Used && places[0].at.y == 0.0 && places[1].key == Key::Pin(8));
-        // And in the pill, where the room for them is made by the same count (`make_room`).
-        assert_eq!(ROOM.row([0..8, 8..11]).1, 88.0 + 32.0 + 88.0);
-        assert_eq!(ROOM.row([0..0, 8..11]).1, 32.0 + 88.0);
-        assert_eq!(ROOM.row([0..0, 8..8]), (Vec::new(), 0.0));
-    }
-
-    #[test]
-    fn every_mark_fits_its_square_and_no_two_are_alike() {
-        for scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
-            let side = (GLYPH * scale).round();
-            let marks = StartIcon::ALL.map(|(icon, _)| mark(icon, 0.0, 0.0, side, scale));
-            // (The last is the user's own picture: until it is here, the first stands for it.)
-            let marks = &marks[..marks.len() - 1];
-            for (n, boxes) in marks.iter().enumerate() {
-                // (lumbak's own is on a tile as big as an app's icon, around the square.)
-                let out = if StartIcon::ALL[n].0 == StartIcon::Lumbak { (((ICON - GLYPH) * scale).round() / 2.0).ceil() } else { 0.0 };
-                assert!(boxes.iter().all(|(s, _)| s.x >= -out && s.y >= -out && s.w >= 1.0 && s.x + s.w <= side + out && s.y + s.h <= side + out), "{n} at {scale}: {boxes:?}");
-                assert!(marks[..n].iter().all(|other| other != boxes), "{n} at {scale}");
-            }
-        }
-    }
-
-    #[test]
-    fn tab_goes_through_the_foot_and_back_to_the_list() {
-        let round = |back| std::iter::successors(Some(tab(None, 3, back)), |at| at.map(|_| tab(*at, 3, back))).collect::<Vec<_>>();
-        assert_eq!(round(false), [Some(0), Some(1), Some(2), None]);
-        assert_eq!(round(true), [Some(2), Some(1), Some(0), None]);
-        assert_eq!((tab(None, 0, false), tab(None, 0, true)), (None, None));
-    }
-
-    #[test]
-    fn without_pins_or_apps_nothing_is_said_of_them() {
-        assert_eq!(ROOM.home([0..0, 0..0], 1).0[0].key, Key::All);
-        assert!(ROOM.home([0..2, 2..2], 0).0.iter().all(|p| p.key != Key::All));
-        assert!(ROOM.home([0..0, 0..0], 0).0.is_empty());
-    }
-
-    #[test]
-    fn rows_go_side_by_side_where_one_would_be_too_long() {
-        let wide = Room { wide: 1072.0, columns: 9, ..ROOM };
-        let (places, long) = wide.home([0..0, 0..0], 3);
-        assert_eq!((places[1].at.w, places[2].at.x, places[2].at.y, places[3].at.y, long), (536.0, 536.0, 32.0, 76.0, 32.0 + 2.0 * 44.0));
-        // What is found goes down first, as in a narrow one, and then down the next column.
-        let found: Vec<usize> = (0..wide.most()).collect();
-        let (places, long) = wide.results(&found, true);
-        assert_eq!((places.len(), places[7].at.x, places[8].at.x, places[8].at.y, long), (16, 0.0, 536.0, 0.0, 352.0));
-        assert_eq!(toward(&places, Some(1), Way::Down), Some(2));
-        assert_eq!(toward(&places, Some(1), Way::Right), Some(9));
-        assert_eq!(ROOM.most(), 8);
-    }
-
-    #[test]
-    fn nothing_found_is_told_from_not_read_yet() {
-        assert_eq!(ROOM.results(&[], true).0[0].key, Key::Nothing);
-        assert_eq!(ROOM.results(&[], false).0[0].key, Key::Reading);
-        assert_eq!(ROOM.results(&[7, 2], true).0[1], Place { key: Key::Thing(2), at: Shape { x: 0.0, y: 44.0, w: 576.0, h: 44.0, r: 14.0 } });
-    }
-
-    #[test]
-    fn the_arrows_go_along_the_grid_and_down_to_the_list() {
-        assert_eq!(from(Key::Pin(0), Way::Right), Some(Key::Pin(1)));
-        assert_eq!(from(Key::Pin(1), Way::Down), Some(Key::Pin(7)));
-        assert_eq!(from(Key::Pin(7), Way::Down), Some(Key::Thing(0)));
-        assert_eq!(from(Key::Thing(0), Way::Down), Some(Key::Thing(1)));
-        assert_eq!(from(Key::Thing(1), Way::Up), Some(Key::Thing(0)));
-        // From the middle of the list to the nearest pin of the last line.
-        assert_eq!(from(Key::Thing(0), Way::Up), Some(Key::Pin(7)));
-    }
-
-    #[test]
-    fn at_an_end_the_arrows_stay() {
-        assert_eq!(from(Key::Pin(5), Way::Right), None);
-        assert_eq!(from(Key::Pin(6), Way::Left), None);
-        assert_eq!(from(Key::Pin(3), Way::Up), None);
-        assert_eq!(from(Key::Thing(2), Way::Down), None);
-    }
-
-    #[test]
-    fn with_none_chosen_down_is_the_first() {
-        let (places, _) = ROOM.home(PINS, 3);
-        assert_eq!(toward(&places, None, Way::Down), Some(1));
-        assert_eq!(toward(&places, None, Way::Up), None);
-        assert_eq!(toward(&ROOM.results(&[], true).0, None, Way::Down), None);
-    }
-
-    #[test]
-    fn the_strip_moves_only_as_much_as_it_must() {
-        let row = |y| Shape { x: 0.0, y, w: 576.0, h: 44.0, r: 14.0 };
-        assert_eq!(shows(row(100.0), 50.0, &ROOM, false), 50.0); // it shows already
-        assert_eq!(shows(row(400.0), 0.0, &ROOM, false), 92.0); // its foot at the list's foot
-        assert_eq!(shows(row(100.0), 300.0, &ROOM, false), 100.0); // its top at the list's top
-        assert_eq!(shows(row(32.0), 300.0, &ROOM, true), 0.0); // the first: with the words over it
-    }
-}
+mod tests;
