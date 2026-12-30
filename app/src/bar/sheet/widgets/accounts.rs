@@ -215,8 +215,8 @@ impl<'a> Plan<'a> {
         if all.is_empty() {
             self.under(parts, "no such", |plan| {
                 plan.rule(w);
-                plan.word(Pen::Dim, say("There is no other provider with that name.", "No hay otro proveedor con ese nombre."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
-                Ok(plan.px(ROW))
+                plan.word(Pen::Dim, say("There is no other provider with that name.", "No hay otro proveedor con ese nombre."), plan.px(18.0), plan.row / 2.0, w - plan.px(36.0))?;
+                Ok(plan.row)
             })?;
             return Ok(());
         }
@@ -265,7 +265,7 @@ impl Plan<'_> {
     /// One of the user's providers: whose it is, and at its end its buttons: one place up, its name, and away with it. (The way up is
     /// the outermost, and the first has none: so no row has a hole, and with another order the other two stay where they are.)
     fn provider(&mut self, ai: Ai, n: usize, w: f32, chosen: &Settings, doing: &Doing) -> Result<f32> {
-        let (say, high, pad) = (crate::say::<&'static str>, self.px(ROW), self.px(18.0));
+        let (say, high, pad) = (crate::say::<&'static str>, self.row, self.px(18.0));
         let (mid, side) = (high / 2.0, self.px(BRAND.0));
         self.rule(w);
         self.logos.push((Emblem::Brand(ai), (pad, mid - side / 2.0), side, 1.0));

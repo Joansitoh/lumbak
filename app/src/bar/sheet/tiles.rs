@@ -130,7 +130,7 @@ impl<'a> Plan<'a> {
 
     /// A section: whether it is there, and a place up or down.
     fn section(&mut self, one: Section, w: f32, chosen: &Settings) -> Result<f32> {
-        let (high, pad) = (self.px(ROW), self.px(18.0));
+        let (high, pad) = (self.row, self.px(18.0));
         let ((name, about), mid) = (section(one), high / 2.0);
         let shown = chosen.quick_sections.contains(&one);
         self.rule(w);
@@ -159,7 +159,7 @@ impl<'a> Plan<'a> {
 
     /// One of the user's tiles, the `n`th of the wide ones or of the small: away with it, a place up or down, and to the other section.
     fn tile(&mut self, one: Tile, (wide, n): (bool, usize), w: f32, chosen: &Settings) -> Result<f32> {
-        let (high, pad) = (self.px(ROW), self.px(18.0 + INSIDE));
+        let (high, pad) = (self.row, self.px(18.0 + INSIDE));
         let ((sign, name), mid) = (tile(one), high / 2.0);
         self.fill(Shape { x: pad, y: 0.0, w: w - pad - self.px(18.0), h: 1.0, r: 0.0 }, Color { A: 14, ..WHITE });
         let with = |change: &dyn Fn(&mut Vec<Tile>)| {
@@ -183,10 +183,10 @@ impl<'a> Plan<'a> {
     /// A row's name and what it is about, from `x` to `right`. How high the row is.
     fn told(&mut self, name: &str, about: &str, x: f32, mid: f32, right: f32) -> Result<f32> {
         let room = right - self.px(14.0) - x;
-        self.name(name, about, 0.0, self.px(ROW));
+        self.name(name, about, 0.0, self.row);
         self.word(Pen::Face, name, x, mid - self.px(9.0), room)?;
         self.word(Pen::Dim, about, x, mid + self.px(10.0), room)?;
-        Ok(self.px(ROW))
+        Ok(self.row)
     }
 
     /// Some of the tiles there are to add, side by side: a click, and it goes after the user's.

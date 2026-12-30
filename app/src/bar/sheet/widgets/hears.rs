@@ -37,7 +37,7 @@ impl<'a> Plan<'a> {
         let there = hears.to().is_none_or(|maker| keys.contains(&maker.id));
         let pens = if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) };
         self.under(parts, "hears", |plan| {
-            let (pad, mid) = (plan.px(18.0), plan.px(ROW / 2.0));
+            let (pad, mid) = (plan.px(18.0), plan.row / 2.0);
             plan.rule(w);
             let mut room = w - 2.0 * pad;
             let goes = match hears {
@@ -55,7 +55,7 @@ impl<'a> Plan<'a> {
                 plan.word(Pen::Glyph, "\u{E7BA}", x, plan.px(22.0), f32::MAX)?;
             }
             for (pen, words, y) in [(pens.0, say("How it hears you", "Cómo te oye"), 22.0), (pens.1, &*about(hears, there, here), 41.0)] { plan.word(pen, words, pad, plan.px(y), room)?; }
-            Ok(plan.px(ROW))
+            Ok(plan.row)
         })?;
         if matches!(hears, Hears::Here) {
             self.under(parts, "takes", |plan| {

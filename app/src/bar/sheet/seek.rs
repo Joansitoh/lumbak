@@ -144,7 +144,7 @@ impl Plan<'_> {
         if found.is_empty() {
             self.word(Pen::Face, crate::say("Nothing by that name", "No hay nada con ese nombre"), x, y + self.px(20.0), w)?;
             self.word(Pen::Dim, crate::say("Try another word.", "Prueba con otra palabra."), x, y + self.px(40.0), w)?;
-            return Ok(y + self.px(ROW));
+            return Ok(y + self.row);
         }
         let (row, pad) = (self.px(54.0), self.px(18.0));
         self.fill(Shape { x, y, w, h: row * found.len() as f32, r: self.px(16.0) }, RAISED);
@@ -163,8 +163,11 @@ impl Plan<'_> {
 }
 
 /// Where the box is, on the window's side.
-pub(super) fn place(scale: f32) -> Shape {
+pub(super) fn place(scale: f32, mac: bool) -> Shape {
     let px = |v: f32| (v * scale).round();
+    if mac {
+        return super::system::seek(scale);
+    }
     Shape { x: px(12.0), y: px(14.0), w: px(SIDE - 24.0), h: px(34.0), r: px(10.0) }
 }
 
@@ -177,10 +180,10 @@ pub(super) struct Line {
 }
 
 impl Line {
-    pub fn new(painter: &Painter, side: &Surface, scale: f32) -> Result<Line> {
-        let (px, at) = (|v: f32| (v * scale).round(), place(scale));
+    pub fn new(painter: &Painter, side: &Surface, scale: f32, mac: bool) -> Result<Line> {
+        let (px, at) = (|v: f32| (v * scale).round(), place(scale, mac));
         let line = Surface::new(painter, (at.w - px(50.0)) as u32, at.h as u32)?;
-        line.place(at.x + px(38.0), at.y)?;
+        line.place(at.x + px(if mac { 32.0 } else { 38.0 }), at.y)?;
         side.visual().Children()?.InsertAtTop(line.visual())?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: px(8.0), w: px(2.0), h: at.h - 2.0 * px(8.0), r: px(1.0) }, accent::LIVE)?;
         caret.visual().SetOpacity(0.0)?;

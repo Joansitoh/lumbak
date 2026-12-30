@@ -86,7 +86,7 @@ impl<'a> Plan<'a> {
         if let Some(maker) = Maker::of(&chosen.lumbi_ai) {
             let lacks = if let Stands::Lacks(why) = thinks::stands(maker, chosen) { Some(why) } else { None };
             self.under(parts, "mind", |plan| {
-                let (high, pad, side) = (plan.px(ROW), plan.px(18.0), plan.px(BRAND.0));
+                let (high, pad, side) = (plan.row, plan.px(18.0), plan.px(BRAND.0));
                 let mid = high / 2.0;
                 plan.rule(w);
                 plan.logos.push((emblem(maker), (pad, mid - side / 2.0), side, if on { 1.0 } else { ASLEEP }));

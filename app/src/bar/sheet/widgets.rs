@@ -463,7 +463,7 @@ const BAR: &str = "\u{E90E}";
 impl<'a> Plan<'a> {
     /// Another part under those there are, as high as `draw` says.
     pub(super) fn under(&self, parts: &mut Vec<Part<'a>>, key: impl Into<String>, draw: impl FnOnce(&mut Plan<'a>) -> Result<f32>) -> Result<()> {
-        let mut plan = Plan::new(self.texts, self.scale);
+        let mut plan = Plan { row: self.row, ..Plan::new(self.texts, self.scale) };
         let h = draw(&mut plan)?;
         parts.push(Part { key: key.into(), y: parts.last().map_or(0.0, |part| part.y + part.h), h, plan });
         Ok(())
@@ -589,8 +589,8 @@ impl<'a> Plan<'a> {
         self.under(parts, "hint", |plan| {
             plan.rule(w);
             let pen = if chosen.has(Widget::Talk) { Pen::Dim } else { Pen::FaintDim };
-            plan.word(pen, crate::say("Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.", "Discord muestra que está silenciado. A las demás las silencia Windows, y su icono no cambia."), plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
-            Ok(plan.px(ROW))
+            plan.word(pen, crate::say("Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.", "Discord muestra que está silenciado. A las demás las silencia Windows, y su icono no cambia."), plan.px(18.0), plan.row / 2.0, w - plan.px(36.0))?;
+            Ok(plan.row)
         })
     }
 
@@ -613,7 +613,7 @@ impl<'a> Plan<'a> {
                 plan.rule(w);
                 let pens = if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) };
                 for (pen, words, y) in [(pens.0, say("Microphone", "Micrófono"), 22.0), (pens.1, about, 41.0)] { plan.word(pen, words, plan.px(18.0), plan.px(y), w - plan.px(36.0))?; }
-                Ok(plan.px(ROW))
+                Ok(plan.row)
             })?;
             let first = (String::new(), say("Windows' default", "Predeterminado").to_string());
             let all: Vec<(String, String)> = std::iter::once(first).chain(all).collect();
@@ -635,8 +635,8 @@ impl<'a> Plan<'a> {
     fn hint(&self, parts: &mut Vec<Part<'a>>, key: &str, w: f32, says: &'static str, on: bool) -> Result<()> {
         self.under(parts, key, |plan| {
             plan.rule(w);
-            plan.word(if on { Pen::Dim } else { Pen::FaintDim }, says, plan.px(18.0), plan.px(ROW / 2.0), w - plan.px(36.0))?;
-            Ok(plan.px(ROW))
+            plan.word(if on { Pen::Dim } else { Pen::FaintDim }, says, plan.px(18.0), plan.row / 2.0, w - plan.px(36.0))?;
+            Ok(plan.row)
         })
     }
 

@@ -81,7 +81,7 @@ impl Plan<'_> {
             (say("Most memory", "Memoria máxima"), say("The most it has used at any moment.", "Lo máximo que ha usado en algún momento."), value(), true),
             (say("Threads", "Hilos"), say("lumbak's own and those Windows adds.", "Los de lumbak y los que añade Windows."), value(), true),
         ])?;
-        let row = self.px(ROW);
+        let row = self.row;
         self.usage = Some(Places { big, lines, right: x + w - pad, rows: std::array::from_fn(|n| from + row * n as f32 + row / 2.0) });
         self.note(say("With this window open it uses a little more: the window is lumbak's too.", "Con esta ventana abierta consume algo más: la ventana también es de lumbak."), x, end, w)
     }

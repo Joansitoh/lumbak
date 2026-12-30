@@ -353,7 +353,7 @@ impl Plan<'_> {
         let (sample, end) = self.sample(x, y, w, own)?;
 
         let top = self.part("\u{E71D}", say("All icons", "Todos los iconos"), x, end + between, w, false)?;
-        let mut rows = Plan { free: self.free, ..Plan::new(self.texts, self.scale) };
+        let mut rows = Plan { free: self.free, row: self.row, ..Plan::new(self.texts, self.scale) };
         let high = rows.all_rows(w, chosen)?;
         let end = self.card_of(x, top, w, (rows, high), None);
 
@@ -386,7 +386,7 @@ impl Plan<'_> {
         let mut head = Plan::new(self.texts, self.scale);
         let high = head.app_rows(w, own, app)?;
         let rows = if own::is_plain(&own.plain, app) {
-            let mut rows = Plan { free: self.free, ..Plan::new(self.texts, self.scale) };
+            let mut rows = Plan { free: self.free, row: self.row, ..Plan::new(self.texts, self.scale) };
             let to = |look| Act::Icons(Ask::Do(Change::Given(app.into(), look, true)));
             let more = rows.look_rows(w, own::own_look(&own.looks, app), Whose::App, &to, Vec::new(), true)?;
             Some((rows, more))

@@ -42,6 +42,7 @@ pub mod latest;
 pub mod moved;
 pub(super) mod languages;
 mod seek;
+mod system;
 mod themes;
 mod tiles;
 mod tour;
@@ -389,6 +390,8 @@ struct Plan<'a> {
     free: Option<Hue>,
     /// In macOS' look what doesn't apply isn't there: one who has a Mac would look for no such thing.
     mac: bool,
+    /// How high a row is.
+    row: f32,
     /// The cards that unfold: the Widgets page's, and one in the Content page. And what is being done in them.
     widgets: Vec<widgets::Laid<'a>>,
     doing: Option<&'a Doing>,
@@ -396,7 +399,7 @@ struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     fn new(texts: &'a [Text; 7], scale: f32) -> Self {
-        Plan { texts, scale, fills: Vec::new(), desks: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, mac: false, widgets: Vec::new(), doing: None }
+        Plan { texts, scale, fills: Vec::new(), desks: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, mac: false, row: (ROW * scale).round(), widgets: Vec::new(), doing: None }
     }
 }
 
@@ -638,13 +641,13 @@ impl Plan<'_> {
         if there == 0 {
             return Ok(y);
         }
-        self.fill(Shape { x, y, w, h: self.px(ROW) * there as f32, r: self.px(16.0) }, RAISED);
+        self.fill(Shape { x, y, w, h: self.row * there as f32, r: self.px(if self.mac { 12.0 } else { 16.0 }) }, RAISED);
         self.lines(x, y, w, rows, false)
     }
 
     /// The rows by themselves, on a card there is already. `under`: something of it is over the first. Where they end.
     fn lines(&mut self, x: f32, y: f32, w: f32, rows: &[Row], under: bool) -> Result<f32> {
-        let (row, pad) = (self.px(ROW), self.px(18.0));
+        let (row, pad) = (self.row, self.px(18.0));
         let mac = self.mac;
         let there = || rows.iter().filter(|row| row.3 || !mac);
         for (n, (name, about, control, awake)) in there().enumerate() {
@@ -1296,6 +1299,7 @@ impl Plan<'_> {
         let edge = self.px(EDGE);
         let (x, y, inner) = (edge, self.px(4.0), wide - 2.0 * edge);
         self.mac = chosen.look == settings::Look::Macos;
+        self.row = self.px(if self.mac { system::ROW } else { ROW });
         // The settings there would be with one of them another.
         let with = |change: &dyn Fn(&mut Settings)| {
             let mut to = chosen.clone();
@@ -1765,15 +1769,18 @@ pub(super) fn knob(track: Shape, on: bool, scale: f32) -> Shape {
 }
 
 /// Where the name of entry `n` is, down the side. Its group's name, if it starts one, is over it.
-fn item(n: usize, scale: f32) -> Shape {
+fn item(n: usize, scale: f32, mac: bool) -> Shape {
     let px = |v: f32| (v * scale).round();
+    if mac {
+        return system::item(n, scale);
+    }
     let before = entries().iter().take(n + 1).filter_map(|e| e.group).map(|name| if name.is_empty() { px(14.0) } else { px(28.0) }).sum::<f32>();
     Shape { x: px(12.0), y: px(58.0) + n as f32 * px(32.0) + before, w: px(SIDE - 24.0), h: px(30.0), r: px(9.0) }
 }
 
 /// The line beside the name of the page chosen.
-fn line(n: usize, scale: f32) -> Shape {
-    let (at, px) = (item(n, scale), |v: f32| (v * scale).round());
+fn line(n: usize, scale: f32, mac: bool) -> Shape {
+    let (at, px) = (item(n, scale, mac), |v: f32| (v * scale).round());
     Shape { x: at.x, y: at.y + at.h / 2.0 - px(8.0), w: px(3.0), h: px(16.0), r: px(1.5) }
 }
 
@@ -1832,8 +1839,8 @@ impl News {
 }
 
 /// The dot that says a new version waits, beside the name of the page that has it.
-fn sign_of_new(scale: f32) -> Shape {
-    let (at, side) = (item(Sheet::SYSTEM, scale), (8.0 * scale).round());
+fn sign_of_new(scale: f32, mac: bool) -> Shape {
+    let (at, side) = (item(Sheet::SYSTEM, scale, mac), (8.0 * scale).round());
     Shape { x: at.x + at.w - (12.0 * scale).round() - side, y: at.y + ((at.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }
 }
 
@@ -2096,6 +2103,8 @@ struct Page {
 /// All that is painted in the window, for its size and its monitor's scale.
 struct Body {
     scale: f32,
+    /// As macOS' own settings are, in its look.
+    mac: bool,
     size: (f32, f32),
     texts: [Text; 7],
     // In the order they go.
@@ -2109,7 +2118,9 @@ struct Body {
     thumb: Plate,
     page: Page,
     view: View,
-    _tops: Surface,
+    tops: Surface,
+    /// In macOS' look, the signs in its circles: they come out under the pointer.
+    signs: Surface,
     /// The side's words, by themselves for [`Sheet::reword`]; and the side, which holds them.
     names: Surface,
     side: Surface,
@@ -2117,14 +2128,18 @@ struct Body {
 }
 
 /// The search's sign and the pages' names in their groups, on the window's side.
-fn names(painter: &Painter, texts: &[Text; 7], scale: f32, side: &Surface) -> Result<Surface> {
+fn names(painter: &Painter, texts: &[Text; 7], (scale, mac): (f32, bool), side: &Surface) -> Result<Surface> {
     let px = |v: f32| (v * scale).round();
     let mut down = Plan::new(texts, scale);
-    let at = seek::place(scale);
-    down.word(Pen::Glyph, "\u{E721}", at.x + px(12.0), at.y + at.h / 2.0, f32::MAX)?;
+    let at = seek::place(scale, mac);
+    down.word(Pen::Glyph, "\u{E721}", at.x + px(if mac { 8.0 } else { 12.0 }), at.y + at.h / 2.0, f32::MAX)?;
     for (n, entry) in entries().iter().enumerate() {
-        let at = item(n, scale);
+        let at = item(n, scale, mac);
         let mid = at.y + at.h / 2.0;
+        if mac {
+            down.word(Pen::Face, entry.name, at.x + px(36.0), mid, at.w - px(40.0))?;
+            continue;
+        }
         if let Some(group) = entry.group {
             down.word(Pen::Small, group, px(26.0), at.y - px(11.0), f32::MAX)?;
         }
@@ -2134,11 +2149,15 @@ fn names(painter: &Painter, texts: &[Text; 7], scale: f32, side: &Surface) -> Re
         down.word(Pen::Face, entry.name, at.x + px(44.0), mid, at.w - px(48.0))?;
     }
     let names = Surface::new(painter, side.size().0, side.size().1)?;
+    let small = Text::glyphs(painter, px(12.0), WHITE)?;
     names.paint(|dc| {
+        if mac {
+            entries().iter().enumerate().try_for_each(|(n, entry)| system::badge(dc, &small, entry, system::badge_at(item(n, scale, mac), scale)))?;
+        }
         down.paint_words(dc)?;
         entries().iter().enumerate().filter(|(_, entry)| entry.tab == Tab::Lumbi).try_for_each(|(n, entry)| {
-            let at = item(n, scale);
-            super::widget::lumbi::alpha(dc, &texts[Pen::Small as usize], (at.x + px(44.0) + down.wide(Pen::Face, entry.name)?, at.y + at.h / 2.0), scale)
+            let at = item(n, scale, mac);
+            super::widget::lumbi::alpha(dc, &texts[Pen::Small as usize], (at.x + px(if mac { 36.0 } else { 44.0 }) + down.wide(Pen::Face, entry.name)?, at.y + at.h / 2.0), scale)
         })
     })?;
     side.visual().Children()?.InsertAtTop(names.visual())?;
@@ -2168,24 +2187,26 @@ impl Body {
     /// Of that size and scale, which are the window's.
     fn sized(painter: &Painter, window: &Window, (size, scale): ((f32, f32), f32), (tab, picked, doing): (usize, Option<&str>, &Doing), chosen: &Settings) -> Result<Body> {
         let px = |v: f32| (v * scale).round();
-        let ((w, h), side) = (size, px(SIDE));
+        let ((w, h), side, mac) = (size, px(SIDE), chosen.look == settings::Look::Macos);
         let texts = pens(painter, scale, 19.0)?;
         let side_there = Surface::new(painter, side as u32, h as u32)?;
         side_there.paint(|dc| {
             fill(dc, Shape { x: 0.0, y: 0.0, w: side, h, r: 0.0 }, Color { A: 70, R: 0, G: 0, B: 0 })?;
-            fill(dc, seek::place(scale), Color { A: 26, ..WHITE })
+            fill(dc, seek::place(scale, mac), Color { A: 26, ..WHITE })
         })?;
         window.hold(side_there.visual())?;
-        let names = names(painter, &texts, scale, &side_there)?;
-        let marks = [Plate::new(painter, item(tab, scale), Color { A: 28, ..WHITE })?, Plate::new(painter, line(tab, scale), accent::LIVE)?];
+        let names = names(painter, &texts, (scale, mac), &side_there)?;
+        // (macOS' is full of the accent, under the words, and has no line.)
+        let marks = [Plate::new(painter, item(tab, scale, mac), if mac { accent::faint(system::CHOSEN) } else { Color { A: 28, ..WHITE }.into() })?, Plate::new(painter, line(tab, scale, mac), if mac { Color::default().into() } else { accent::LIVE })?];
         for mark in &marks {
-            side_there.visual().Children()?.InsertAtTop(mark.visual())?;
+            let all = side_there.visual().Children()?;
+            if mac { all.InsertAtBottom(mark.visual())? } else { all.InsertAtTop(mark.visual())? }
             if tab == Sheet::FOUND { mark.visual().SetOpacity(0.0)?; }
         }
-        let waits = Plate::new(painter, sign_of_new(scale), accent::LIVE)?.hidden()?;
+        let waits = Plate::new(painter, sign_of_new(scale, mac), accent::LIVE)?.hidden()?;
         waits.show(if crate::update::waits().is_some() { 1.0 } else { 0.0 }, 1)?;
         side_there.visual().Children()?.InsertAtTop(waits.visual())?;
-        let seek = seek::Line::new(painter, &side_there, scale)?;
+        let seek = seek::Line::new(painter, &side_there, scale, mac)?;
 
         let view = View::new(painter, w - side, h - px(HEAD))?;
         view.place(side, px(HEAD))?;
@@ -2194,21 +2215,29 @@ impl Body {
         thumb.visual().SetOpacity(0.0)?;
         window.hold(thumb.visual())?;
         // The buttons at the top, which stay while the pages turn.
-        let (tops, signs) = (Surface::new(painter, px(2.0 * TOP.0) as u32, px(TOP.1) as u32)?, Text::glyphs(painter, px(10.0), WHITE)?);
-        tops.paint(|dc| {
-            ["\u{E921}", "\u{E8BB}"].iter().enumerate().try_for_each(|(n, sign)| {
-                let (gw, gh) = signs.measure(sign)?;
-                signs.draw(dc, sign, (px(TOP.0) * n as f32 + (px(TOP.0) - gw) / 2.0).round(), ((px(TOP.1) - gh) / 2.0).round(), f32::MAX)
-            })
-        })?;
-        tops.place(w - px(CORNER + 2.0 * TOP.0), px(CORNER))?;
+        let (tops, signs) = if mac { system::circles(painter, scale)? } else {
+            let (tops, signs) = (Surface::new(painter, px(2.0 * TOP.0) as u32, px(TOP.1) as u32)?, Text::glyphs(painter, px(10.0), WHITE)?);
+            tops.paint(|dc| {
+                ["\u{E921}", "\u{E8BB}"].iter().enumerate().try_for_each(|(n, sign)| {
+                    let (gw, gh) = signs.measure(sign)?;
+                    signs.draw(dc, sign, (px(TOP.0) * n as f32 + (px(TOP.0) - gw) / 2.0).round(), ((px(TOP.1) - gh) / 2.0).round(), f32::MAX)
+                })
+            })?;
+            tops.place(w - px(CORNER + 2.0 * TOP.0), px(CORNER))?;
+            (tops, Surface::new(painter, 1, 1)?)
+        };
         window.hold(tops.visual())?;
         let lights = [Light::new(painter, &side_there)?, Light::new(painter, &tops)?];
         let page = Page::new(painter, window, &view, &texts, (scale, size), (tab, picked, doing), chosen)?;
-        let body = Body { scale, size, texts, marks, waits, lights, thumb, page, view, _tops: tops, names, side: side_there, seek };
+        let body = Body { scale, mac, size, texts, marks, waits, lights, thumb, page, view, tops, signs, names, side: side_there, seek };
         body.fades()?;
         body.show_thumb()?;
         Ok(body)
+    }
+
+    /// All that is seen of it but the page's thumb.
+    fn parts(&self) -> [&Surface; 4] {
+        [&self.side, &self.tops, &self.page.head, &self.page.leaf.back]
     }
 
     fn px(&self, v: f32) -> f32 {
@@ -2217,20 +2246,26 @@ impl Body {
 
     /// Where one of the two buttons at the top is, in the window.
     fn top(&self, n: usize) -> Shape {
+        if self.mac {
+            return system::circle(1 - n, self.scale);
+        }
         Shape { x: self.size.0 - self.px(CORNER + 2.0 * TOP.0) + self.px(TOP.0) * n as f32, y: self.px(CORNER), w: self.px(TOP.0), h: self.px(TOP.1), r: self.px(10.0) }
     }
 
     /// What can be clicked at that point.
     fn at(&self, x: f32, y: f32) -> Option<Place> {
         let within = |s: Shape, x: f32, y: f32| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
-        if let Some(n) = (0..2).find(|n| within(self.top(*n), x, y)) {
+        // (A circle is small: what is around it is its own too.)
+        let more = if self.mac { self.px(4.0) } else { 0.0 };
+        let around = |s: Shape| Shape { x: s.x - more, y: s.y - more, w: s.w + 2.0 * more, h: s.h + 2.0 * more, r: 0.0 };
+        if let Some(n) = (0..2).find(|n| within(around(self.top(*n)), x, y)) {
             return Some(Place::Top(n));
         }
-        if within(seek::place(self.scale), x, y) {
+        if within(seek::place(self.scale, self.mac), x, y) {
             return Some(Place::Seek);
         }
         if x < self.px(SIDE) {
-            return (0..entries().len()).find(|n| within(item(*n, self.scale), x, y)).map(Place::Side);
+            return (0..entries().len()).find(|n| within(item(*n, self.scale, self.mac), x, y)).map(Place::Side);
         }
         let (x, down) = (x - self.px(SIDE), y - self.px(HEAD));
         (down >= 0.0).then(|| self.page.leaf.spots.iter().position(|(s, _)| within(*s, x, down + self.page.roll.to())).map(Place::Page))?
@@ -2247,15 +2282,21 @@ impl Body {
     /// The light is over that place, pressed or not, and over no other.
     fn shine(&mut self, on: Option<(Place, bool)>) -> Result<()> {
         let at = |n| match on {
-            Some((Place::Seek, pressed)) if n == 0 => Some((seek::place(self.scale), pressed)),
-            Some((Place::Side(i), pressed)) if n == 0 => Some((item(i, self.scale), pressed)),
-            Some((Place::Top(i), pressed)) if n == 1 => Some((Shape { x: self.px(TOP.0) * i as f32, y: 0.0, ..self.top(i) }, pressed)),
+            Some((Place::Seek, pressed)) if n == 0 => Some((seek::place(self.scale, self.mac), pressed)),
+            Some((Place::Side(i), pressed)) if n == 0 => Some((item(i, self.scale, self.mac), pressed)),
+            Some((Place::Top(i), pressed)) if n == 1 => {
+                let (at, first) = (self.top(i), self.top(if self.mac { 1 } else { 0 }));
+                Some((Shape { x: at.x - first.x, y: 0.0, ..at }, pressed))
+            }
             // (The slider's is a ring around its knob.)
             Some((Place::Page(i), pressed)) if n == 2 => self.page.leaf.spots.get(i).map(|(at, act)| (if matches!(act, Act::Slide(_)) { self.halo(*at) } else { *at }, pressed)),
             _ => None,
         };
         let (side, top, page) = (at(0), at(1), at(2));
         let held = matches!(on, Some((Place::Page(i), true)) if matches!(self.page.leaf.spots.get(i), Some((_, Act::Slide(_)))));
+        if self.mac {
+            self.signs.fade(top.is_some() as u8 as f32)?;
+        }
         self.lights[0].go(side, self.scale, false)?;
         self.lights[1].go(top, self.scale, false)?;
         self.page.leaf.light.go(page, self.scale, held)
@@ -2290,14 +2331,20 @@ impl Page {
         let px = |v: f32| (v * scale).round();
         let (wide, high) = (size.0 - px(SIDE), size.1 - px(HEAD));
         let entry = entry(tab);
-        let head = Surface::new(painter, (wide - px(CORNER + 2.0 * TOP.0)) as u32, px(HEAD) as u32)?;
+        let mac = chosen.look == settings::Look::Macos;
+        let head = Surface::new(painter, (wide - if mac { 0.0 } else { px(CORNER + 2.0 * TOP.0) }) as u32, px(HEAD) as u32)?;
         let mut plan = Plan::new(texts, scale);
-        plan.word(Pen::Title, entry.name, px(EDGE), px(38.0), f32::MAX)?;
-        plan.word(Pen::Dim, entry.about, px(EDGE), px(64.0), head.size().0 as f32 - px(EDGE))?;
+        // (macOS has the page's sign beside its name.)
+        let badge = (mac && entry.tab != Tab::Found).then(|| Shape { x: px(EDGE), y: px(30.0), w: px(42.0), h: px(42.0), r: px(10.0) });
+        let from = badge.map_or(px(EDGE), |at| at.x + at.w + px(14.0));
+        plan.word(Pen::Title, entry.name, from, px(if mac { 41.0 } else { 38.0 }), f32::MAX)?;
+        plan.word(Pen::Dim, entry.about, from, px(64.0), head.size().0 as f32 - from)?;
+        let big = Text::glyphs(painter, px(22.0), WHITE)?;
         head.paint(|dc| {
+            badge.map_or(Ok(()), |at| system::badge(dc, &big, &entry, at))?;
             plan.paint_words(dc)?;
             if entry.tab != Tab::Lumbi { return Ok(()) }
-            super::widget::lumbi::alpha(dc, &texts[Pen::Small as usize], (px(EDGE) + plan.wide(Pen::Title, entry.name)?, px(38.0)), scale)
+            super::widget::lumbi::alpha(dc, &texts[Pen::Small as usize], (from + plan.wide(Pen::Title, entry.name)?, px(if mac { 41.0 } else { 38.0 })), scale)
         })?;
         head.place(px(SIDE), 0.0)?;
         window.hold(head.visual())?;
@@ -2512,6 +2559,28 @@ impl Sheet {
         self.lit = None;
         self.say_sought()?;
         self.dress(painter)
+    }
+
+    /// The look goes to macOS' or comes from it: the window is as the other's, and one fades into the other.
+    fn recast(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
+        self.put_list_away()?;
+        (self.held, self.picker, self.hint, self.lit) = (None, None, None, None);
+        let new = Body::new(painter, &self.window, (self.tab, self.picked.as_deref(), &self.doing), chosen)?;
+        let old = std::mem::replace(&mut self.body, new);
+        for part in old.parts() {
+            part.exit(0.0, 0.0)?;
+        }
+        old.thumb.fade(0.0)?;
+        for part in self.body.parts() {
+            part.enter(0.0, 0.0)?;
+        }
+        self.body.page.roll.put(old.page.roll.to().min(self.body.page.most))?;
+        self.body.show_thumb()?;
+        self.bin(old);
+        self.say_sought()?;
+        self.dress(painter)?;
+        self.hot = self.pointer.and_then(|(x, y)| self.body.at(x, y));
+        self.light()
     }
 
     /// The Icons page has its icons as they are now, if that is the page. (With another, none is kept.)
@@ -2819,6 +2888,9 @@ impl Sheet {
     /// that has a say again, or no longer), the page comes through itself.
     pub fn tell(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         self.doing.settle(chosen);
+        if self.body.mac != (chosen.look == settings::Look::Macos) {
+            return self.recast(painter, chosen);
+        }
         self.body.waits.show(if crate::update::waits().is_some() { 1.0 } else { 0.0 }, 260)?;
         let (held, high_box) = (self.sliding(), |body: &Body| body.page.leaf.widgets.iter().find_map(|card| card.place(widgets::BOX)));
         let was = high_box(&self.body).map(|(top, end)| end - top);
@@ -2875,8 +2947,8 @@ impl Sheet {
         let body = &self.body;
         let seen = tab != Self::FOUND;
         if seen {
-            body.marks[0].go(item(tab, body.scale))?;
-            body.marks[1].go(line(tab, body.scale))?;
+            body.marks[0].go(item(tab, body.scale, body.mac))?;
+            body.marks[1].go(line(tab, body.scale, body.mac))?;
         }
         if seen != (self.tab != Self::FOUND) {
             body.marks.iter().try_for_each(|mark| mark.fade(seen as u8 as f32))?;
@@ -2914,7 +2986,7 @@ impl Sheet {
     pub fn reword(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         unsafe { _ = SetWindowTextW(self.window.hwnd(), &windows::core::HSTRING::from(title())) };
         let body = &mut self.body;
-        let new = names(painter, &body.texts, body.scale, &body.side)?;
+        let new = names(painter, &body.texts, (body.scale, body.mac), &body.side)?;
         new.enter(0.0, 0.0)?;
         let (old, down) = (std::mem::replace(&mut body.names, new), body.page.roll.to());
         old.leave()?;
@@ -3386,6 +3458,36 @@ mod tests {
         Ok(())
     }
 
+    /// In macOS' look the two buttons are circles at the left, the close one first; and the names go on under the search, all in
+    /// the window and none over another.
+    #[test]
+    fn as_macos_the_buttons_are_at_the_left() -> Result<()> {
+        let engine = Engine::new()?;
+        let painter = Painter::new(&engine)?;
+        let mut open = None;
+        let chosen = |look| Settings { look, ..Settings::default() };
+        TRIAL.store(true, Relaxed);
+        Sheet::open(&mut open, &engine, &painter, &chosen(settings::Look::Islands), RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, 0)?;
+        let sheet = open.as_mut().unwrap();
+        let middle = |at: Shape| (at.x + at.w / 2.0, at.y + at.h / 2.0);
+        let (x, _) = middle(sheet.body.top(1));
+        assert!(x > sheet.body.size.0 / 2.0);
+        sheet.tell(&painter, &chosen(settings::Look::Macos))?;
+        let body = &sheet.body;
+        let (close, less) = (middle(body.top(1)), middle(body.top(0)));
+        assert!(close.0 < less.0 && less.0 < body.px(SIDE));
+        assert!(body.at(close.0, close.1) == Some(Place::Top(1)) && body.at(less.0, less.1) == Some(Place::Top(0)));
+        let mut under = seek::place(body.scale, true);
+        for n in 0..Sheet::PAGES {
+            let at = item(n, body.scale, true);
+            assert!(at.y >= under.y + under.h && at.y + at.h < body.size.1, "{n}");
+            under = at;
+        }
+        sheet.tell(&painter, &chosen(settings::Look::Islands))?;
+        assert!(!sheet.body.mac && !matches!(sheet.body.at(close.0, close.1), Some(Place::Top(_))));
+        Ok(())
+    }
+
     /// The pages that are otherwise with macOS' look, to look at (`LUMBAK_SHOTS`).
     #[test]
     fn what_macos_has_can_be_seen() -> Result<()> {
@@ -3628,7 +3730,7 @@ mod tests {
         let painter = Painter::new(&engine)?;
         let texts = [(19.0, 600), (13.0, 600), (13.0, 400), (GLYPH, 400), (12.0, 600), (13.0, 600), (13.0, 400)].map(|(size, weight)| Text::new(&painter, size, weight, WHITE).unwrap());
         let mut cut = Vec::new();
-        for (language, look) in crate::lang::measured().into_iter().flat_map(|l| [settings::Look::Islands, settings::Look::Base, settings::Look::Windows10, settings::Look::Windows81].map(|look| (l.0, look))) {
+        for (language, look) in crate::lang::measured().into_iter().flat_map(|l| [settings::Look::Islands, settings::Look::Base, settings::Look::Macos, settings::Look::Windows10, settings::Look::Windows81].map(|look| (l.0, look))) {
             crate::lang::choose(language);
             for entry in entries() {
                 let mut plan = Plan::new(&texts, 1.0);
