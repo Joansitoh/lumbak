@@ -27,6 +27,16 @@ impl Edge {
         matches!(self, Edge::Left | Edge::Right)
     }
 
+    /// The one that faces it.
+    pub fn across(self) -> Edge {
+        match self {
+            Edge::Bottom => Edge::Top,
+            Edge::Top => Edge::Bottom,
+            Edge::Left => Edge::Right,
+            Edge::Right => Edge::Left,
+        }
+    }
+
     /// What it has along the bar and across it, as x and y; or x and y as along and across: twice is the first again.
     pub fn pair<T>(self, (a, b): (T, T)) -> (T, T) {
         if self.stands() { (b, a) } else { (a, b) }

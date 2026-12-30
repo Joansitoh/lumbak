@@ -5164,6 +5164,15 @@ Bericht für GitHub erstellen
 Back to the taskbar
 Zurück zur Taskleiste
 
+Make a bar at the top
+Leiste oben erstellen
+
+Make a bar at the bottom
+Leiste unten erstellen
+
+Remove this bar
+Diese Leiste entfernen
+
 Places at the other edges
 Plätze an den anderen Rändern
 

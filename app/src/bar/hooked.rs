@@ -2,8 +2,12 @@
 //! the other, over whatever is there. No strip of the screen is kept for it. Any can be but the apps; of a bar as Windows has it, any but the
 //! main pill, which that has not.
 //!
-//! What holds it is a bar of its own that has nothing else ([`Tab`]), at that edge and on a pair of windows of its own: so what is on it,
-//! its panel, its menu and going out of the way of a full-screen app are those of any bar. Which there are is `crate::hooks`'.
+//! What holds them is a bar of their own for each edge ([`Tab`]), on a pair of windows of its own: so what is on it, its panels, its menu
+//! and going out of the way of a full-screen app are those of any bar. Which there are is `crate::hooks`'. Those in one section are one piece:
+//! a single glass under them, which is the panel's while one is open. The others keep apart (`lumbak_core::hook::pack`).
+//!
+//! At the edge that faces the bar's they may be on a bar too (`Settings::far_bar`), from end to end and with its strip kept from windows: it is
+//! as the user's own is, and what it holds goes by its places. A button beside them offers it (`far.rs`).
 //!
 //! The bar it came from keeps its pill, told and out of sight right under the tab, and it is that one that is in the hand from the
 //! moment it leaves the row, or the tab is pulled ([`Free`]). It is small there, and goes with the pointer; near an edge it sticks to it, and
@@ -33,13 +37,41 @@ pub(super) const CATCHES: f32 = 1.0 / 70.0;
 const TIME_DOWN: f32 = 56.0;
 const LYING: f32 = 110.0;
 
-/// Of a bar that is one hooked part of another.
-struct Tab {
-    hook: Hook,
+/// Between two that are one piece, with a line of light so long in the middle; and between two that aren't.
+const TOGETHER: f32 = 1.0;
+const PARTED: (f32, f32) = (1.0, 0.4);
+const APART: f32 = 8.0;
+
+/// Of a bar that has the hooked parts of another at one edge.
+pub(super) struct Tab {
+    edge: Edge,
+    /// Along the edge, and those of one section in their order.
+    parts: Vec<Hook>,
+    /// It is a bar from end to end.
+    pub whole: bool,
     /// What it leaves free at the two ends of its edge: the bar is at one of them, maybe.
     keep: (f32, f32),
-    /// It hasn't been told to come yet.
-    fresh: bool,
+    /// Those that haven't been told to come yet, and where on the screen each was, if it was hooked at another edge.
+    fresh: Vec<(Part, Option<Shape>)>,
+    /// The glass under each section that has more than one, by its place; which parts are on one; and the lines between them.
+    grounds: Vec<(u16, Glass)>,
+    shed: [bool; Part::ALL.len()],
+    lines: Vec<Plate>,
+    pub offer: Option<far::Offer>,
+}
+
+/// One of a tab's, as it is shut: where it is along the edge.
+#[derive(Clone, Copy, Debug)]
+pub struct Spot {
+    pub hook: Hook,
+    pub from: f32,
+    pub long: f32,
+}
+
+impl Spot {
+    fn end(&self) -> f32 {
+        self.from + self.long
+    }
 }
 
 #[derive(Default)]
@@ -52,6 +84,8 @@ pub(super) struct Hooks {
     line: Option<(Edge, Plate)>,
     /// On one bar a pill has no glass of its own: this is under the one in the hand.
     shell: Option<Glass>,
+    /// What is hooked on this monitor, while something is in the hand: where each is (`crate::hooks`).
+    near: Vec<Spot>,
     /// What tells that it can go to any edge; and it has told, of the one that is in the hand.
     hint: Option<hint::Hint>,
     hinted: bool,
@@ -64,6 +98,8 @@ pub(super) struct Free {
     since: Instant,
     /// Where it would hook, let go now. None: back in the row.
     pub aim: Option<Hook>,
+    /// The one of the same section that it would be before. None: after all of them.
+    pub before: Option<Part>,
     /// It is stuck there already: its tab is what is seen.
     stuck: bool,
 }
@@ -81,43 +117,88 @@ fn corners(chosen: &Settings) -> u8 {
     }
 }
 
-/// The options of a bar that has only that one.
-fn own(chosen: &Settings, hook: Hook) -> Settings {
-    let widgets = chosen.widgets.iter().copied().filter(|w| w.part() == hook.part).collect();
+/// The options of a bar that has only those, at that edge.
+fn own(chosen: &Settings, edge: Edge, parts: &[Hook]) -> Settings {
+    let has = |part: Part| parts.iter().any(|hook| hook.part == part);
+    let widgets = chosen.widgets.iter().copied().filter(|w| has(w.part())).collect();
     // (The clock's panel is of its own: the main pill, which else has the month, may be anywhere.)
-    let (clock_in_status, calendar_on_clock) = (chosen.clock_in_status && hook.part == Part::Status && !chosen.look.flat(), chosen.calendar_on_clock || hook.part == Part::Clock);
-    Settings { look: Style::Islands, corners: corners(chosen), position: hook.edge, hide_automatically: false, widgets, hooks: Vec::new(), order: Part::FIRST, order_cuts: None, clock_in_status, calendar_on_clock, strip: None, ..chosen.clone() }
+    let (clock_in_status, calendar_on_clock) = (chosen.clock_in_status && has(Part::Status) && !chosen.look.flat(), chosen.calendar_on_clock || has(Part::Clock));
+    Settings { look: own_look(chosen, edge), corners: corners(chosen), position: edge, hide_automatically: false, widgets, hooks: Vec::new(), order: Part::FIRST, order_cuts: None, clock_in_status, calendar_on_clock, strip: None, ..chosen.clone() }
+}
+
+/// And its look: pills, or one bar if it is a whole one and the user's isn't of pills.
+fn own_look(chosen: &Settings, edge: Edge) -> Style {
+    if chosen.far_bar_at(edge) && chosen.look != Style::Islands { Style::Base } else { Style::Islands }
 }
 
 impl Bar {
-    /// A bar with only that part of `on`, out of sight until it is told what it says and to [come](Bar::comes).
-    pub fn hook(engine: &Engine, painter: &Painter, sound: &Sound, on: &Bar, hook: Hook) -> Result<Bar> {
+    /// A bar with only those parts of `on`, at that edge, out of sight until they are told what they say and to [come](Bar::comes).
+    pub fn hook(engine: &Engine, painter: &Painter, sound: &Sound, on: &Bar, edge: Edge) -> Result<Bar> {
         let mut screen = on.screen.another(engine)?;
-        (screen.edge, screen.id) = (hook.edge, on.screen.id.clone());
-        let mine = own(&on.chosen, hook);
-        let mut bar = Bar::new(engine, painter, sound, screen, on.lift, &mine)?;
-        bar.lift = 0.0;
-        bar.hooks.tab = Some(Tab { hook, keep: on.keeps(hook.edge), fresh: true });
-        for (glass, (part, _)) in bar.glasses().into_iter().zip(Part::ALL) {
-            if part != hook.part && !(mine.clock_in_status && part == Part::Clock) {
-                glass.hide()?;
-            }
-        }
-        match (hook.part, widget_of(hook.part)) {
-            (_, Some(widget)) => bar.widgets[widget as usize].glass.hook()?,
-            (Part::Pill, _) => bar.pill.hook()?,
-            (Part::Status, _) => bar.status.hook()?,
-            (Part::Clock, _) => bar.clock.hook()?,
-            _ => {}
-        }
+        (screen.edge, screen.id) = (edge, on.screen.id.clone());
+        let (whole, may) = (on.chosen.far_bar_at(edge), on.chosen.may_have_bar(edge));
+        let mut bar = Bar::new(engine, painter, sound, screen, on.lift, &own(&on.chosen, edge, &[]))?;
+        bar.lift = if whole { on.lift } else { 0.0 };
+        bar.glasses().into_iter().try_for_each(Glass::hide)?;
+        bar.look = on.look;
+        let offer = if may && !whole { Some(far::Offer::new(engine, painter, &bar)?) } else { None };
+        bar.hooks.tab = Some(Tab { edge, parts: Vec::new(), whole, keep: on.keeps(edge), fresh: Vec::new(), grounds: Vec::new(), shed: Default::default(), lines: Vec::new(), offer });
         bar.set(&on.chosen)?;
         bar.look(on.look)?;
         Ok(bar)
     }
 
+    fn glass_mut(&mut self, part: Part) -> &mut Glass {
+        match (part, widget_of(part)) {
+            (_, Some(widget)) => &mut self.widgets[widget as usize].glass,
+            (Part::Status, _) => &mut self.status,
+            (Part::Clock, _) => &mut self.clock,
+            (Part::Apps, _) => &mut self.apps,
+            _ => &mut self.pill,
+        }
+    }
+
+    /// Those are what it has from now on, of the bar `on`: each new one is to come yet, from where `was` has it, and what is no longer there fades.
+    pub fn tab_has(&mut self, painter: &Painter, on: &Bar, mut parts: Vec<Hook>, was: &[(Part, Shape)]) -> Result<()> {
+        parts.sort_by_key(|hook| hook.place);
+        let keep = on.keeps(self.screen.edge);
+        let Some(tab) = self.hooks.tab.as_mut().filter(|tab| tab.parts != parts || tab.keep != keep) else { return Ok(()) };
+        tab.keep = keep;
+        let had = std::mem::replace(&mut tab.parts, parts.clone());
+        let missing = |one: &[Hook], part: Part| one.iter().all(|hook| hook.part != part);
+        let new: Vec<Part> = parts.iter().map(|hook| hook.part).filter(|part| missing(&had, *part)).collect();
+        tab.fresh.retain(|(part, _)| !missing(&parts, *part));
+        tab.fresh.extend(new.iter().map(|part| (*part, was.iter().find(|was| was.0 == *part).map(|was| was.1))));
+        let whole = tab.whole;
+        while tab.lines.len() + 1 < parts.len() {
+            let line = Plate::new(painter, Shape::default(), Color { A: 52, ..WHITE })?.hidden()?;
+            self.screen.over(line.visual())?;
+            tab.lines.push(line);
+        }
+        let joined = self.joined();
+        if had.len() + new.len() != parts.len() || !new.is_empty() {
+            self.set(&on.chosen)?; // (what widgets it has)
+        }
+        for gone in had.into_iter().map(|hook| hook.part).filter(|part| missing(&parts, *part)) {
+            self.glasses()[gone as usize].fade(0.0)?;
+            if gone == Part::Status && joined {
+                self.clock.fade(0.0)?;
+            }
+        }
+        for part in new.into_iter().filter(|_| !whole) {
+            self.glass_mut(part).hook()?;
+        }
+        if self.is_fresh() { Ok(()) } else { self.lay() }
+    }
+
     /// What a tab at that edge leaves free at its ends: some air, the bar, or what may be hooked at the edge beside.
     fn keeps(&self, edge: Edge) -> (f32, f32) {
         let (air, bar) = (self.px(GAP), self.px(self.lift + self.high() + self.margin()) + self.px(GAP));
+        // (A bar is at its ends as the user's is.)
+        if self.chosen.far_bar_at(edge) {
+            let end = if self.apart() { 0.0 } else { air };
+            return (end, end);
+        }
         // (The corners are of the edges that lie: what is at a side starts past them.)
         let corner = if edge.stands() { self.px(standing::high(None, false, false)) + air } else { air };
         match (edge.stands(), self.screen.edge) {
@@ -127,22 +208,31 @@ impl Bar {
         }
     }
 
-    /// It is one hooked part of another bar.
+    /// It has the hooked parts of another bar.
     pub fn is_tab(&self) -> bool {
         self.hooks.tab.is_some()
     }
 
-    /// Which, and where.
-    pub fn tab(&self) -> Option<Hook> {
-        self.hooks.tab.as_ref().map(|tab| tab.hook)
+    pub(super) fn tab(&self) -> Option<&Tab> {
+        self.hooks.tab.as_ref()
     }
 
-    /// It has that part, for what the bars are told: it is a whole one, or that is the part it is. (With the clock in the status pill, both.)
+    /// At which edge, and whether it is a bar from end to end.
+    pub fn tab_edge(&self) -> Option<(Edge, bool)> {
+        self.tab().map(|tab| (tab.edge, tab.whole))
+    }
+
+    /// It is one, and has that part.
+    pub fn tab_holds(&self, part: Part) -> bool {
+        self.tab().is_some_and(|tab| tab.parts.iter().any(|hook| hook.part == part))
+    }
+
+    /// It has that part, for what the bars are told: it is a whole one, or that is one it has. (With the clock in the status pill, both.)
     pub fn holds_part(&self, part: Part) -> bool {
         if self.is_dock() {
             return part == Part::Apps;
         }
-        self.tab().is_none_or(|tab| tab.part == part || tab.part == Part::Status && part == Part::Clock && self.joined())
+        !self.is_tab() || self.tab_holds(part) || part == Part::Clock && self.joined() && self.tab_holds(Part::Status)
     }
 
     /// And has it itself: it isn't hooked elsewhere.
@@ -152,13 +242,14 @@ impl Bar {
 
     /// Whether, being a tab, it is as those options have it.
     pub(super) fn tab_suits(&self, chosen: &Settings) -> Option<bool> {
-        let hook = self.tab()?;
-        Some(chosen.hooked(hook.part).is_some_and(|now| now.edge == hook.edge))
+        let tab = self.tab()?;
+        let base = own_look(chosen, tab.edge) == Style::Base;
+        Some(tab.whole == chosen.far_bar_at(tab.edge) && self.base.is_some() == base && tab.offer.is_some() == (!tab.whole && chosen.may_have_bar(tab.edge)))
     }
 
     /// The options of a tab, out of everybody's.
     pub(super) fn own_options(&self, chosen: &Settings) -> Option<Settings> {
-        self.tab().map(|hook| own(chosen, hook))
+        self.tab().map(|tab| own(chosen, tab.edge, &tab.parts))
     }
 
     /// The parts of this bar that are to be hooked now, and where. (One that is in the hand, only if it is stuck to an edge.)
@@ -167,8 +258,17 @@ impl Bar {
             return Vec::new();
         }
         let there = |hook: &Hook| self.hooked(hook.part) && widget_of(hook.part).is_none_or(|widget| self.chosen.has(widget));
-        let in_hand = self.off_row().filter(|free| free.stuck).and_then(|free| free.aim);
-        self.chosen.hooks.iter().copied().filter(there).chain(in_hand).collect()
+        let mut all: Vec<Hook> = self.chosen.hooks.iter().filter(|hook| there(hook)).filter_map(|hook| self.chosen.hooked(hook.part)).collect();
+        if let Some((free, aim)) = self.off_row().filter(|free| free.stuck).and_then(|free| Some((free, free.aim?))) {
+            let at = all.iter().position(|hook| Some(hook.part) == free.before).unwrap_or(all.len());
+            all.insert(at, aim);
+        }
+        all
+    }
+
+    /// Where those of its monitor are, for what is in the hand to know.
+    pub fn told_near(&mut self, near: Vec<Spot>) {
+        self.hooks.near = near;
     }
 
     /// On the same monitor as that one.
@@ -213,11 +313,6 @@ impl Bar {
 
     // ---- The tab
 
-    /// Where a tab is that is so long and so deep: against its edge.
-    fn tab_box(&self, tab: &Tab, size: (f32, f32)) -> Shape {
-        self.spot(tab.hook, tab.keep, size)
-    }
-
     /// What is so long and so deep, against that edge and in the middle of its section.
     fn spot(&self, hook: Hook, (from, to): (f32, f32), (along, high): (f32, f32)) -> Shape {
         let (long, deep) = hook.edge.pair(self.screen.size());
@@ -233,58 +328,235 @@ impl Bar {
         (whole * f32::from(corners(&self.chosen)) / 20.0).round()
     }
 
-    /// `Bar::laid` of one: all the rest is past the edge.
-    pub(super) fn tab_row(&self) -> Option<Row> {
-        let tab = self.hooks.tab.as_ref()?;
-        let mut row = [self.screen.turn(Shape { x: 0.0, y: self.screen.deep() + self.px(8.0), w: 0.0, h: 0.0, r: 0.0 }); Part::ALL.len()];
-        let size = self.part_sizes()[tab.hook.part as usize];
-        if size.0 > 0.0 {
-            let at = self.screen.lay(self.tab_box(tab, size));
-            let at = Shape { y: at.y + self.sunk(), ..at };
-            row[tab.hook.part as usize] = self.screen.turn(at);
-            if self.joined() {
-                row[Part::Clock as usize] = self.clock_of(self.screen.turn(at));
+    /// Where each of its parts is along the edge, shut: those of a section together, and no two sections over each other.
+    pub fn spots_of(&self) -> Vec<Spot> {
+        let Some(tab) = self.tab() else { return Vec::new() };
+        let sizes = self.part_sizes();
+        let mut all: Vec<Spot> = tab.parts.iter().filter(|hook| sizes[hook.part as usize].0 > 0.0).map(|hook| Spot { hook: *hook, from: 0.0, long: self.part_long(hook.part) }).collect();
+        let gap = if tab.whole { self.gap() } else { self.px(TOGETHER) };
+        let ((start, stop), long) = (tab.keep, self.screen.long());
+        let room = long - start - stop;
+        // (The first and the last section, in halves of one: a bar has what is there at its very ends.)
+        let half = f32::from(hook::middle(0, self.chosen.hook_sections)) / f32::from(hook::WHOLE);
+        let runs: Vec<(f32, f32)> = all.chunk_by(|a, b| a.hook.place == b.hook.place).map(|run| {
+            let total = run.iter().map(|spot| spot.long).sum::<f32>() + gap * (run.len() - 1) as f32;
+            let middle = f32::from(run[0].hook.place) / f32::from(hook::WHOLE);
+            let from = if tab.whole { (room - total) * (middle - half) / (1.0 - 2.0 * half) } else { room * middle - total / 2.0 };
+            (start + from, total)
+        }).collect();
+        let mut places = hook::pack(&runs, (start, long - stop), if tab.whole { gap } else { self.px(APART) }).into_iter();
+        for run in all.chunk_by_mut(|a, b| a.hook.place == b.hook.place) {
+            let mut at = places.next().unwrap_or(start);
+            for spot in run {
+                (spot.from, at) = (at.round(), at + spot.long + gap);
             }
+        }
+        all
+    }
+
+    /// So long and so high at that place along its edge.
+    fn tab_box(&self, (from, long): (f32, f32), high: f32) -> Shape {
+        let foot = self.screen.deep() - self.px(self.lift);
+        let r = if high > self.px(self.high()) { self.corner(self.px(28.0)) } else { self.round_part(high) };
+        self.screen.turn(Shape { x: from, y: foot - high, w: long, h: high, r })
+    }
+
+    /// Which of them is bigger than it is shut, and where it is so, along the edge.
+    fn tab_grown(&self, spots: &[Spot]) -> Option<(Part, (f32, f32))> {
+        let sizes = self.part_sizes();
+        let out = self.panel_of_row().map(|(part, size)| (part, self.pair(size).0));
+        let (part, long) = out.or_else(|| spots.iter().map(|spot| (spot.hook.part, sizes[spot.hook.part as usize])).find(|(_, size)| size.1 > self.px(self.high())).map(|(part, size)| (part, size.0)))?;
+        Some((part, self.grown_at(spots, part, long)?))
+    }
+
+    /// Where along the edge the panel of that part is, if it is so long: over the middle of what it grows out of.
+    fn grown_at(&self, spots: &[Spot], part: Part, long: f32) -> Option<(f32, f32)> {
+        let (spot, keep) = (spots.iter().find(|spot| spot.hook.part == part)?, self.tab()?.keep);
+        let from = (spot.from + (spot.long - long) / 2.0).round();
+        Some((from.clamp(keep.0, (self.screen.long() - keep.1 - long).max(keep.0)), long))
+    }
+
+    /// The same, out of the way with the bar if that is.
+    fn tab_place(&self, run: (f32, f32), high: f32) -> Shape {
+        let at = self.screen.lay(self.tab_box(run, high));
+        self.screen.turn(Shape { y: at.y + self.sunk(), ..at })
+    }
+
+    /// `Bar::laid` of one: what it hasn't is past the edge. While one of them is a panel, what is one piece with it is in it, and so is what it would be over.
+    pub(super) fn tab_row(&self) -> Option<Row> {
+        let tab = self.tab()?;
+        let mut row = [self.screen.turn(Shape { x: 0.0, y: self.screen.deep() + self.px(8.0), w: 0.0, h: 0.0, r: 0.0 }); Part::ALL.len()];
+        let (spots, sizes, high) = (self.spots_of(), self.part_sizes(), self.px(self.high()));
+        let grown = self.tab_grown(&spots);
+        for spot in &spots {
+            let part = spot.hook.part;
+            let own = self.tab_place((spot.from, spot.long), high);
+            row[part as usize] = match grown {
+                Some((of, run)) if of == part && !self.stands() => self.tab_place(run, sizes[part as usize].1),
+                Some((of, run)) if of != part && self.gives_way(&spots, spot, of, run) => self.shut(own),
+                _ => own,
+            };
+        }
+        if self.joined() && self.tab_holds(Part::Status) {
+            row[Part::Clock as usize] = self.clock_of(row[Part::Status as usize]);
+        }
+        // (A bar's ground is where its apps would be.)
+        if tab.whole {
+            row[Part::Apps as usize] = self.tab_place((0.0, 0.0), high);
         }
         Some(row)
     }
 
-    /// The panel of one that stands grows out of it and stays against the edge.
-    pub(super) fn tab_panel(&self, size: (f32, f32)) -> Option<Shape> {
-        self.hooks.tab.as_ref().map(|tab| self.tab_box(tab, self.pair(size)))
-    }
-
-    /// Where the tab is, shut or open.
-    pub fn tab_at(&self) -> Shape {
-        self.tab().map_or_else(Shape::default, |hook| self.shapes()[hook.part as usize])
-    }
-
-    /// Whether that point is where the tab is when it is shut: a click there shuts its panel, as it opened it.
-    pub(super) fn on_tab(&self, (x, y): (f32, f32)) -> Option<bool> {
-        let part = self.tab()?.part;
-        let (from, long) = self.run(self.in_row()[part as usize]);
-        let (along, deep) = self.screen.point((x, y));
-        let closed = self.part_long(part);
-        let from = from + (long - closed) / 2.0;
-        Some(along >= from && along < from + closed && deep >= self.screen.deep() - self.px(self.high()))
-    }
-
-    /// It is there from now on, out of `from`, where the pill it was is in the user's hand or in its row; else out of its edge.
-    pub fn comes(&mut self, from: Option<Shape>) -> Result<()> {
-        let Some(tab) = &mut self.hooks.tab else { return Ok(()) };
-        tab.fresh = false;
-        let part = tab.hook.part;
-        self.born(false, false);
-        if !self.out() {
-            self.screen.show(true);
-            self.screen.listen(true);
+    /// That one is out of sight while the panel of `of` is out, which takes that `run` of the edge.
+    fn gives_way(&self, spots: &[Spot], one: &Spot, of: Part, run: (f32, f32)) -> bool {
+        let with = |part: Part| spots.iter().find(|spot| spot.hook.part == part).map(|spot| spot.hook.place);
+        let over = |spot: &Spot| spot.from < run.0 + run.1 && spot.end() > run.0;
+        if self.tab().is_some_and(|tab| tab.whole) {
+            return over(one);
         }
-        if let Some(from) = from.filter(|_| self.has(part)) {
+        with(of) == Some(one.hook.place) || spots.iter().any(|spot| spot.hook.place == one.hook.place && over(spot))
+    }
+
+    /// The panel of one that stands grows out of it and stays against the edge.
+    pub(super) fn tab_panel(&self, part: Part, size: (f32, f32)) -> Option<Shape> {
+        let (long, high) = self.pair(size);
+        Some(self.tab_box(self.grown_at(&self.spots_of(), part, long)?, high))
+    }
+
+    /// Each section that has more than one gets its glass, which goes where they are, and gives it back when they are no longer together.
+    pub(super) fn lay_tab(&mut self) -> Result<()> {
+        let Some(tab) = &self.hooks.tab else { return Ok(()) };
+        let (row, spots, look) = (self.shapes(), self.spots_of(), self.look);
+        // (Not what is still to come: nothing says yet where from.)
+        let there = |spot: &&Spot| tab.fresh.iter().all(|fresh| fresh.0 != spot.hook.part);
+        let out = self.tab_grown(&spots);
+        let mut wanted: Vec<(u16, Shape, Swing)> = Vec::new();
+        let mut shed = [false; Part::ALL.len()];
+        let mut between = Vec::new();
+        for run in spots.chunk_by(|a, b| a.hook.place == b.hook.place).filter(|run| run.len() > 1 && !tab.whole) {
+            let Some(first) = run.iter().find(there) else { continue };
+            run.iter().filter(there).for_each(|spot| shed[spot.hook.part as usize] = true);
+            let glasses = self.glasses();
+            // (Its panel is the glass of all of them, on the very spring that panel is on.)
+            if let Some(spot) = run.iter().find(|spot| out.is_some_and(|out| out.0 == spot.hook.part)) {
+                wanted.push((first.hook.place, row[spot.hook.part as usize], glasses[spot.hook.part as usize].swing()));
+                continue;
+            }
+            let (from, long) = (run[0].from, run[run.len() - 1].end() - run[0].from);
+            let own = self.tab_place((from, long), self.px(self.high()));
+            let hidden = self.run(row[first.hook.part as usize]).1 == 0.0;
+            wanted.push((first.hook.place, if hidden { self.shut(own) } else { own }, glasses[first.hook.part as usize].swing()));
+            if !hidden {
+                between.extend(run.windows(2).map(|two| (two[0].end() + two[1].from) / 2.0));
+            }
+        }
+        let high = self.px(self.high());
+        let lines: Vec<Shape> = between.into_iter().map(|at| {
+            let long = (high * PARTED.1).round();
+            let on = self.screen.lay(self.tab_place((at - self.px(PARTED.0) / 2.0, self.px(PARTED.0)), high));
+            self.screen.turn(Shape { y: on.y + ((high - long) / 2.0).round(), h: long, r: 0.0, ..on })
+        }).collect();
+
+        let mut new = Vec::new();
+        for (place, at, swing) in &wanted {
+            match tab.grounds.iter().find(|ground| ground.0 == *place) {
+                Some((_, ground)) if ground.to() == *at => {}
+                Some((_, ground)) => ground.go_as(*at, *swing)?,
+                None => {
+                    // It comes where the first of them is, which nobody sees: it is the same glass.
+                    let of = spots.iter().filter(there).find(|spot| spot.hook.place == *place && !tab.shed[spot.hook.part as usize]).or_else(|| spots.iter().find(|spot| spot.hook.place == *place));
+                    let Some(of) = of.map(|spot| spot.hook.part) else { continue };
+                    let glass = self.glasses()[of as usize];
+                    let mut ground = glass.another_new(&self.screen, glass.now(), TINT)?;
+                    ground.hook()?;
+                    ground.look(&self.screen, look)?;
+                    ground.to_bottom()?;
+                    ground.go_as(*at, *swing)?;
+                    new.push((*place, ground, of));
+                }
+            }
+        }
+        for (part, _) in Part::ALL {
+            let (n, glass) = (part as usize, self.glasses()[part as usize]);
+            if shed[n] != tab.shed[n] {
+                // (The one the glass came under changes unseen; the others as they get there.)
+                glass.shed(shed[n], shed[n] && new.iter().any(|(_, _, of)| *of == part))?;
+                if !shed[n] && tab.parts.iter().any(|hook| hook.part == part) {
+                    glass.look(&self.screen, look)?;
+                }
+            }
+        }
+        let Some(tab) = &mut self.hooks.tab else { return Ok(()) };
+        tab.shed = shed;
+        let (stay, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut tab.grounds).into_iter().partition(|ground| wanted.iter().any(|wanted| wanted.0 == ground.0));
+        tab.grounds = stay;
+        tab.grounds.extend(new.into_iter().map(|(place, ground, _)| (place, ground)));
+        for (n, line) in tab.lines.iter().enumerate() {
+            match lines.get(n) {
+                Some(at) if line.seen() == 0.0 => line.put(*at)?,
+                Some(at) if line.to() != *at => line.go(*at)?,
+                _ => {}
+            }
+            let seen = f32::from(u8::from(n < lines.len()));
+            if line.seen() != seen {
+                line.show(seen, 160)?;
+            }
+        }
+        for (_, ground) in gone {
+            ground.fade(0.0)?;
+            self.bin(ground);
+        }
+        Ok(())
+    }
+
+    pub(super) fn hooks_offer(&mut self) -> Option<&mut far::Offer> {
+        self.hooks.tab.as_mut()?.offer.as_mut()
+    }
+
+    /// Where that part is on it, shut or open.
+    pub fn tab_at(&self, part: Part) -> Shape {
+        self.shapes()[part as usize]
+    }
+
+    /// Where all of them are on the screen now, with the edge each is at.
+    pub fn tab_places(&self) -> Vec<(Part, Shape)> {
+        self.tab().map_or_else(Vec::new, |tab| tab.parts.iter().map(|hook| (hook.part, self.glasses()[hook.part as usize].now())).collect())
+    }
+
+    /// Whether that point is where what is open is when it is shut: a click there shuts its panel, as it opened it. (Of a bar, as on any.)
+    pub(super) fn on_tab(&self, (x, y): (f32, f32)) -> Option<bool> {
+        self.tab().filter(|tab| !tab.whole)?;
+        let spots = self.spots_of();
+        let open = self.open.map(|panel| self.part_of(panel));
+        let (along, deep) = self.screen.point((x, y));
+        let on = spots.iter().filter(|spot| open.is_none_or(|open| open == spot.hook.part)).any(|spot| along >= spot.from && along < spot.end());
+        Some(on && deep >= self.screen.deep() - self.px(self.high()))
+    }
+
+    /// Those that hadn't come are there from now on, each out of `from`, where the pill it was is in the user's hand or in its row; else out of where
+    /// it was hooked before, or of its edge.
+    pub fn comes(&mut self, mut from: impl FnMut(Part, Shape) -> Result<Option<Shape>>) -> Result<()> {
+        let Some(tab) = &mut self.hooks.tab else { return Ok(()) };
+        let (fresh, first) = (std::mem::take(&mut tab.fresh), tab.fresh.len() == tab.parts.len());
+        if first {
+            self.born(false, false);
+            if !self.out() {
+                self.screen.show(true);
+                self.screen.listen(true);
+            }
+        }
+        for (part, was) in fresh {
+            let to = self.tab_at(part);
+            let from = from(part, to)?.or(was);
             let glass = self.glasses()[part as usize];
-            glass.be(from)?;
+            glass.be(from.filter(|_| self.has(part)).unwrap_or_else(|| self.past(to)))?;
             glass.appear()?;
-            if self.joined() {
-                self.clock.be(Shape { w: self.clock.to().w, h: self.clock.to().h, ..from })?;
+            if !self.apart() {
+                glass.look(&self.screen, self.look)?;
+            }
+            if part == Part::Status && self.joined() {
+                let (w, h) = (self.clock.to().w, self.clock.to().h);
+                self.clock.be(Shape { w, h, ..self.status.now() })?;
                 self.clock.appear()?;
             }
         }
@@ -292,30 +564,37 @@ impl Bar {
     }
 
     pub fn is_fresh(&self) -> bool {
-        self.hooks.tab.as_ref().is_some_and(|tab| tab.fresh)
+        self.tab().is_some_and(|tab| !tab.fresh.is_empty())
     }
 
-    /// It is at another place of its edge now.
-    pub fn tab_moves(&mut self, to: Hook) -> Result<()> {
-        if let Some(tab) = self.hooks.tab.as_mut().filter(|tab| tab.hook != to) {
-            tab.hook = to;
-            self.lay()?;
-        }
-        Ok(())
+    /// The looks of its glasses are these from now on.
+    pub(super) fn tab_looks(&self) -> Result<()> {
+        let Some(tab) = self.tab() else { return Ok(()) };
+        let own = tab.parts.iter().filter(|hook| !tab.shed[hook.part as usize]).map(|hook| self.glasses()[hook.part as usize]);
+        let offer = tab.offer.as_ref().map(|offer| &offer.glass);
+        own.chain(tab.grounds.iter().map(|ground| &ground.1)).chain(offer).try_for_each(|glass| glass.look(&self.screen, self.look))
     }
 
-    /// It was pulled, and is in the hand of the bar it is of from now on.
+    /// One of its parts was pulled, and is in the hand of the bar it is of from now on.
     pub fn is_given(&mut self) -> Result<()> {
         self.hand = None;
+        self.offer_away()?;
         self.press(None)?;
         self.lay()
     }
 
-    /// It goes where it is: its pill is in the hand, or back in the row. To be kept until it has faded.
+    /// It goes where it is: its pills are in the hand, or back in the row, or on another; and if it was a bar, that goes under its edge. To be kept until it has faded.
     pub fn tab_leaves(&mut self) -> Result<()> {
         (self.away.over, self.hand) = (true, None);
         self.screen.listen(false);
-        self.glasses().into_iter().try_for_each(|glass| glass.fade(0.0))
+        self.glasses().into_iter().try_for_each(|glass| glass.fade(0.0))?;
+        self.offer_away()?;
+        if self.base.is_some() {
+            self.lay_base()?;
+        }
+        let Some(tab) = self.tab() else { return Ok(()) };
+        tab.lines.iter().try_for_each(|line| line.fade(0.0))?;
+        tab.grounds.iter().try_for_each(|ground| ground.1.fade(0.0))
     }
 
     // ---- The bar it is of
@@ -416,10 +695,11 @@ impl Bar {
         (long, high)
     }
 
-    /// The button is down on the tab and the pointer has gone far enough: the bar's pill is to take its place in the hand.
-    pub fn is_pulled(&self, (x, y): (f32, f32)) -> bool {
+    /// The button is down on that part of the tab and the pointer has gone far enough: the bar's pill is to take its place in the hand.
+    pub fn pulled(&self, (x, y): (f32, f32)) -> Option<Part> {
         let far = self.px(lumbak_core::order::TRAVEL);
-        self.is_tab() && self.movable() && self.pressed_at().is_some_and(|from| (x - from.0).hypot(y - from.1) >= far)
+        self.pressed_at().filter(|from| self.is_tab() && self.movable() && (x - from.0).hypot(y - from.1) >= far)?;
+        self.pressed_part()
     }
 
     /// Its tab, which is at `from`, was pulled: its pill is in the hand from now on. False: it can't be now.
@@ -508,7 +788,16 @@ impl Bar {
         let (size, of) = (self.screen.size(), self.chosen.hook_sections);
         let aim = hook::aims((x, y), size, self.screen.edge).map(|(edge, far)| {
             let (long, keep, along) = (edge.pair(size).0, self.keeps(edge), edge.pair((x, y)).0);
-            (Hook { part, edge, place: hook::middle(hook::section((along - keep.0) / (long - keep.0 - keep.1), of), of) }, far)
+            let own = hook::middle(hook::section((along - keep.0) / (long - keep.0 - keep.1), of), of);
+            // (Over what is already one piece it is of that one, however far that goes out of its section.)
+            let there = self.hooks.near.iter().filter(|spot| spot.hook.edge == edge).collect::<Vec<_>>();
+            let over = there.chunk_by(|a, b| a.hook.place == b.hook.place).find(|run| run[0].from <= along && along < run[run.len() - 1].end());
+            let place = over.filter(|run| run.iter().any(|spot| spot.hook.part != part)).map_or(own, |run| run[0].hook.place);
+            (Hook { part, edge, place }, far)
+        });
+        let before = aim.and_then(|(aim, _)| {
+            let along = aim.edge.pair((x, y)).0;
+            self.hooks.near.iter().filter(|spot| spot.hook.part != part && (spot.hook.edge, spot.hook.place) == (aim.edge, aim.place)).find(|spot| along < spot.from + spot.long / 2.0).map(|spot| spot.hook.part)
         });
         let stuck = aim.filter(|aim| aim.1 < self.px(if was.flatten().is_some() { FAR } else { NEAR })).map(|aim| aim.0);
         let aim = aim.map(|aim| aim.0);
@@ -522,7 +811,7 @@ impl Bar {
         };
         let let_go = was.flatten().is_some() && stuck.is_none();
         let since = if let_go { Instant::now() } else { since };
-        self.set_free(Some(Free { at, since, aim, stuck: stuck.is_some() }));
+        self.set_free(Some(Free { at, since, aim, before, stuck: stuck.is_some() }));
         if was.is_none() {
             self.spread_part(part)?;
             self.zones_away()?;
@@ -792,13 +1081,13 @@ mod tests {
             if !std::mem::take(&mut first) {
                 // (Pulled off the edge it is at.)
                 let tab = &trial.tabs[0];
-                let from = tab.tab_at();
-                assert_eq!(tab.tab().unwrap().part, part);
+                let from = tab.tab_at(part);
+                assert!(tab.tab_holds(part));
                 let at = (from.x + from.w / 2.0, from.y + from.h / 2.0);
                 assert!(trial.t.bar.takes(&trial.t.painter, part, from, at)?);
                 trial.tabs[0].is_given()?;
                 trial.settle()?;
-                assert_eq!((trial.tabs.len(), trial.tabs[0].tab_at()), (1, from), "by its edge it is still there");
+                assert_eq!((trial.tabs.len(), trial.tabs[0].tab_at(part)), (1, from), "by its edge it is still there");
             }
             trial.haul((SIZE.0 as f32 / 2.0, SIZE.1 as f32 / 2.0))?;
             assert!(trial.tabs.is_empty(), "in the middle it is in the hand");
@@ -811,31 +1100,31 @@ mod tests {
             let first = if edge.stands() { (x, y - 150.0) } else { (x + along, y) };
             trial.haul(first)?;
             trial.film(&format!("sticks-{edge:?}"), &[20, 60, 110, 180, 400])?;
-            let there = trial.tabs[0].tab_at();
+            let there = trial.tabs[0].tab_at(part);
             trial.haul((x, y))?;
-            assert!(trial.tabs.len() == 1 && trial.tabs[0].tab_at() != there, "along its edge it is the same that goes");
+            assert!(trial.tabs.len() == 1 && trial.tabs[0].tab_at(part) != there, "along its edge it is the same that goes");
             trial.film(&format!("along-{edge:?}"), &[60, 120, 400])?;
-            let Some(Dropped::Hook(hook)) = trial.t.bar.let_go()? else { panic!("it hooks to {edge:?}") };
+            let Some(Dropped::Hook(hook, _)) = trial.t.bar.let_go()? else { panic!("it hooks to {edge:?}") };
             assert_eq!((hook.edge, hook.place), (edge, hook::WHOLE / 2));
             trial.settle()?;
             assert_eq!(trial.tabs.len(), 1);
-            let at = trial.tabs[0].tab_at();
+            let at = trial.tabs[0].tab_at(part);
             let on = trial.tabs[0].screen.lay(at);
             assert_eq!(on.y + on.h, trial.tabs[0].screen.deep(), "{look:?} {edge:?}: it is against its edge");
             assert!(trial.t.bar.is_off(part as usize) && on.w > 0.0);
             trial.open()?;
             trial.film(&format!("open-{edge:?}"), &[60, 700])?;
-            let on = trial.tabs[0].screen.lay(trial.tabs[0].tab_at());
+            let on = trial.tabs[0].screen.lay(trial.tabs[0].tab_at(part));
             assert_eq!(on.y + on.h, trial.tabs[0].screen.deep(), "{look:?} {edge:?}: its panel too");
             assert!(on.h > 100.0);
             let middle = (at.x + at.w / 2.0, at.y + at.h / 2.0);
             assert!(trial.tabs[0].on_row(middle), "{look:?} {edge:?}: a click where it was shuts it");
             trial.tabs[0].open(None)?;
             trial.film(&format!("shut-{edge:?}"), &[600])?;
-            assert_eq!(trial.tabs[0].tab_at(), at);
+            assert_eq!(trial.tabs[0].tab_at(part), at);
         }
         let tab = &trial.tabs[0];
-        let from = tab.tab_at();
+        let from = tab.tab_at(part);
         assert!(trial.t.bar.takes(&trial.t.painter, part, from, (from.x, from.y))?);
         trial.tabs[0].is_given()?;
         trial.haul((own.x + own.w / 2.0, own.y + own.h / 2.0))?;
@@ -890,6 +1179,129 @@ mod tests {
         there_and_back(Part::Load, Style::Islands, Kind::Liquid, Edge::Left)
     }
 
+    fn hook(part: Part, edge: Edge, section: u8) -> Hook {
+        Hook { part, edge, place: hook::middle(section, 5) }
+    }
+
+    /// Along its edge, where each is: no one is over another, nor past the ends.
+    fn apart(tab: &Bar) -> Vec<(Part, f32, f32)> {
+        let spots = tab.spots_of();
+        assert!(spots.windows(2).all(|two| two[0].end() <= two[1].from), "{spots:?}");
+        assert!(spots.first().is_none_or(|one| one.from >= 0.0) && spots.last().is_none_or(|one| one.end() <= tab.screen.long()), "{spots:?}");
+        spots.iter().map(|spot| (spot.hook.part, spot.from, spot.end())).collect()
+    }
+
+    /// Hooked beside each other they never are over one another, at any edge and with any of them; those of one section are one piece.
+    #[test]
+    fn none_is_over_another_and_a_section_is_one_piece() -> Result<()> {
+        for edge in [Edge::Top, Edge::Left, Edge::Right] {
+            let hooks = vec![hook(Part::Status, edge, 2), hook(Part::Pill, edge, 3), hook(Part::Clock, edge, 2), hook(Part::Load, edge, 2)];
+            let mut trial = Trial::new(Settings { hooks, ..Settings::default() }, Part::Load, &format!("together-{edge:?}"))?;
+            assert_eq!(trial.tabs.len(), 1, "one for each edge");
+            let there = apart(&trial.tabs[0]);
+            assert_eq!(there.iter().map(|one| one.0).collect::<Vec<_>>(), [Part::Status, Part::Clock, Part::Load, Part::Pill]);
+            let near = trial.t.bar.px(TOGETHER);
+            assert!(there[1].1 - there[0].2 <= near + 1.0 && there[2].1 - there[1].2 <= near + 1.0 && there[3].1 - there[2].2 >= trial.t.bar.px(APART) - 1.0, "{there:?}");
+            let tab = |trial: &Trial| (trial.tabs[0].tab().unwrap().grounds.len(), trial.tabs[0].tab().unwrap().shed);
+            let (grounds, shed) = tab(&trial);
+            assert!(grounds == 1 && shed[Part::Load as usize] && shed[Part::Clock as usize] && !shed[Part::Pill as usize]);
+            trial.film("there", &[600])?;
+            // Its panel is all of the piece; and what is one with it is back after.
+            let shut = trial.tabs[0].shapes();
+            trial.open()?;
+            trial.film("open", &[60, 700])?;
+            let ground = trial.tabs[0].tab().unwrap().grounds[0].1.to();
+            assert_eq!(ground, trial.tabs[0].tab_at(Part::Load));
+            assert!(trial.tabs[0].run(trial.tabs[0].tab_at(Part::Clock)).1 == 0.0);
+            trial.tabs[0].open(None)?;
+            assert_eq!(trial.tabs[0].shapes(), shut);
+            trial.film("shut", &[80, 600])?;
+        }
+        Ok(())
+    }
+
+    /// One taken onto another is one with it, before it or after as the pointer is; and it comes out of it again.
+    #[test]
+    fn one_let_go_on_another_is_joined_to_it() -> Result<()> {
+        let mut trial = Trial::new(Settings { hooks: vec![hook(Part::Status, Edge::Right, 2)], ..Settings::default() }, Part::Load, "joins")?;
+        let (w, h) = (SIZE.0 as f32, SIZE.1 as f32);
+        trial.take()?;
+        trial.haul((w / 2.0, h / 2.0))?;
+        let on = trial.tabs[0].tab_at(Part::Status);
+        for (y, order) in [(on.y + 8.0, [Part::Load, Part::Status]), (on.y + on.h + 30.0, [Part::Status, Part::Load])] {
+            trial.haul((w - 30.0, y))?;
+            trial.film("on-it", &[60, 140, 500])?;
+            for _ in 0..4 {
+                trial.haul((w - 30.0, y))?;
+                assert_eq!(apart(&trial.tabs[0]).iter().map(|one| one.0).collect::<Vec<_>>(), order, "it stays, with the pointer still");
+            }
+        }
+        let Some(Dropped::Hook(to, before)) = trial.t.bar.let_go()? else { panic!("it is hooked") };
+        assert_eq!((to, before), (hook(Part::Load, Edge::Right, 2), None));
+        trial.settle()?;
+        assert_eq!(trial.t.bar.chosen.hooks.iter().map(|hook| hook.part).collect::<Vec<_>>(), [Part::Status, Part::Load]);
+        assert_eq!(trial.tabs[0].tab().unwrap().grounds.len(), 1);
+        let from = trial.tabs[0].tab_at(Part::Load);
+        assert!(trial.t.bar.takes(&trial.t.painter, Part::Load, from, (from.x + 5.0, from.y + 5.0))?);
+        trial.tabs[0].is_given()?;
+        trial.settle()?;
+        assert_eq!(trial.tabs[0].tab_at(Part::Load), from);
+        trial.haul((w / 2.0, h / 2.0))?;
+        trial.film("out-of-it", &[60, 400])?;
+        assert!(trial.tabs[0].tab().unwrap().grounds.is_empty() && !trial.tabs[0].tab_holds(Part::Load) && trial.tabs[0].tab_at(Part::Status) == on);
+        Ok(())
+    }
+
+    /// At the edge that faces the bar's they may be on a bar too: from end to end, with its strip; and no longer.
+    #[test]
+    fn what_faces_the_bar_may_be_on_a_bar_too() -> Result<()> {
+        for (look, corners) in [(Style::Base, 5), (Style::Islands, 20), (Style::Windows10, 20)] {
+            for position in [Edge::Bottom, Edge::Top] {
+                let to = position.across();
+                let hooks = vec![hook(Part::Load, to, 0), hook(Part::Pill, to, 2), hook(Part::Status, to, 4), hook(Part::Clock, to, 4)];
+                let mut trial = Trial::new(Settings { look, corners, position, hooks, ..Settings::default() }, Part::Load, &format!("far-{look:?}-{position:?}"))?;
+                trial.film("before", &[500])?;
+                // The button, while the pointer is on them; and it stays on the way to it.
+                let on = trial.tabs[0].tab_at(Part::Load);
+                trial.tabs[0].point(Some((on.x + on.w / 2.0, on.y + on.h / 2.0)))?;
+                trial.film("offer", &[60, 500])?;
+                let reach = trial.tabs[0].offer_reach().expect("it is offered");
+                let way = (on.x + on.w + 2.0, on.y + on.h / 2.0);
+                assert!(within(reach, way) && trial.tabs[0].hit(way.0, way.1) != Some(Hit::Far));
+                trial.tabs[0].point(Some(way))?;
+                let button = (reach.x + reach.w - 20.0, reach.y + reach.h / 2.0);
+                trial.tabs[0].point(Some(button))?;
+                assert!(trial.tabs[0].hit(button.0, button.1) == Some(Hit::Far));
+                trial.tabs[0].point(None)?;
+                assert!(trial.tabs[0].offer_reach().is_none());
+
+                let far = Settings { far_bar: true, ..trial.t.bar.chosen.clone() };
+                trial.t.bar.set(&far)?;
+                trial.settle()?;
+                trial.film("made", &[40, 120, 600])?;
+                assert_eq!((trial.tabs.len(), trial.tabs[0].tab_edge()), (1, Some((to, true))));
+                let (tab, long) = (&trial.tabs[0], trial.t.bar.screen.long());
+                let there = apart(tab);
+                let air = if look == Style::Islands { tab.px(GAP) } else { 0.0 };
+                assert!(there[0].1 == air && there.last().unwrap().2 == long - air && tab.thickness() == trial.t.bar.thickness().max(tab.px(tab.high()) as i32), "{look:?}: {there:?}");
+                assert!(tab.base.is_some() == (look != Style::Islands) && tab.offer_reach().is_none());
+                trial.open()?;
+                trial.film("open", &[700])?;
+                trial.tabs[0].open(None)?;
+                let near = Settings { far_bar: false, ..trial.t.bar.chosen.clone() };
+                trial.t.bar.set(&near)?;
+                trial.settle()?;
+                trial.film("unmade", &[60, 600])?;
+                assert_eq!((trial.tabs.len(), trial.tabs[0].tab_edge()), (1, Some((to, false))));
+            }
+        }
+        Ok(())
+    }
+
+    fn within(at: Shape, (x, y): (f32, f32)) -> bool {
+        x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h
+    }
+
     /// Esc with it in the hand leaves everything as it was, and with the bar locked it can't be taken.
     #[test]
     fn it_goes_back_with_esc_and_stays_when_locked() -> Result<()> {
@@ -905,8 +1317,8 @@ mod tests {
         let locked = Settings { lock_bar: true, hooks: vec![hook], ..trial.t.bar.chosen.clone() };
         trial.t.bar.set(&locked)?;
         trial.settle()?;
-        assert_eq!(trial.tabs[0].tab(), Some(hook));
-        let from = trial.tabs[0].tab_at();
+        assert_eq!(trial.tabs[0].spots_of()[0].hook, trial.t.bar.chosen.hooked(Part::Load).unwrap());
+        let from = trial.tabs[0].tab_at(Part::Load);
         assert!(!trial.t.bar.takes(&trial.t.painter, Part::Load, from, (from.x, from.y))?);
         Ok(())
     }

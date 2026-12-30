@@ -600,6 +600,8 @@ pub struct Settings {
     pub hooks: Vec<Hook>,
     /// How many sections each edge has for them.
     pub hook_sections: u8,
+    /// What is hooked at the edge that faces the bar's is on a bar too, from end to end, and windows stop at it. ([`Settings::far_bar_at`].)
+    pub far_bar: bool,
     pub start_menu: StartMenu,
     /// Of our own Start menu, in our own looks. The mark is its tile's: with none, not read.
     pub start_icon: StartIcon,
@@ -744,6 +746,7 @@ impl Default for Settings {
             lock_bar: false,
             hooks: Vec::new(),
             hook_sections: 5,
+            far_bar: false,
             drag_previews: true,
             icons_in_start: false,
             start_menu: StartMenu::default(),
@@ -815,11 +818,24 @@ impl Settings {
         if self.look == Look::Macos { Edge::Top } else { self.edge() }
     }
 
-    /// It is hooked there from now on; or back on the bar.
-    pub fn hook(&mut self, part: Part, to: Option<Hook>) {
-        self.hooks.retain(|hook| hook.part != part);
-        self.hooks.extend(to);
+    /// Whether there may be a bar at that edge too: the one that faces ours, if ours lies. (macOS' look has one at each.)
+    pub fn may_have_bar(&self, edge: Edge) -> bool {
+        self.look != Look::Macos && !edge.stands() && edge == self.edge().across()
     }
+
+    /// And whether there is, once something is hooked there.
+    pub fn far_bar_at(&self, edge: Edge) -> bool {
+        self.far_bar && self.may_have_bar(edge)
+    }
+
+    /// It is hooked there from now on, before that other one if it is in the same section, else after all of them; or back on the bar.
+    pub fn hook(&mut self, part: Part, to: Option<Hook>, before: Option<Part>) {
+        self.hooks.retain(|hook| hook.part != part);
+        let Some(to) = to else { return };
+        let at = self.hooks.iter().position(|hook| Some(hook.part) == before).unwrap_or(self.hooks.len());
+        self.hooks.insert(at, to);
+    }
+
 
     /// The edge the bar is at: `position`. (Of the two of macOS', the Dock. At a side, one of a flat look lies at the bottom, for now.)
     pub fn edge(&self) -> Edge {
@@ -1110,6 +1126,7 @@ impl Settings {
                 _ => StartPlace::Tile,
             },
             hook_sections: t.int("hook_sections").and_then(|n| hook::SECTIONS.into_iter().find(|of| i64::from(*of) == n)).unwrap_or(d.hook_sections),
+            far_bar: t.flag("far_bar").unwrap_or(d.far_bar),
             hooks: t.list("hooks").unwrap_or_default().iter().filter_map(|line| Hook::read(line)).fold(Vec::new(), |mut all, hook| {
                 if all.iter().all(|one: &Hook| one.part != hook.part) {
                     all.push(hook);
@@ -1290,6 +1307,7 @@ impl Settings {
             ("start_tint", Value::Text(self.start_tint.text())),
             ("start_place", text(if self.start_place == StartPlace::Middle { "middle" } else { "tile" })),
             ("hook_sections", Value::Int(self.hook_sections.into())),
+            ("far_bar", Value::Bool(self.far_bar)),
             ("hooks", Value::List(self.hooks.iter().filter_map(Hook::told).collect())),
             ("start_side", text(if self.start_side == StartSide::End { "end" } else { "start" })),
             ("start_key", Value::Bool(self.start_key)),
@@ -1572,6 +1590,7 @@ mod tests {
             lock_bar: true,
             hooks: vec![Hook { part: Part::Load, edge: Edge::Right, place: 2500 }],
             hook_sections: 7,
+            far_bar: true,
             drag_previews: false,
             icons_in_start: true,
             start_menu: StartMenu::Tile,

@@ -2231,9 +2231,19 @@ fn watchdog() {
 /// A bar's strip, for the `taskbar` thread: its window, its monitor, the edge it is at, and how deep.
 type Strip = (isize, RECT, Edge, i32);
 
+/// What is hooked at the edge that faces the bar's is on a bar too from now on, or no longer.
+fn far(on: bool, chosen: &mut Settings, keep: Option<&std::path::Path>, bars: &mut [Bar], sheet: &mut Option<bar::Sheet>, painter: &Painter) -> Result<()> {
+    chosen.far_bar = on;
+    if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
+        eprintln!("lumbak: the settings weren't saved: {e}");
+    }
+    bars.iter_mut().try_for_each(|bar| bar.set(chosen))?;
+    sheet.as_mut().map_or(Ok(()), |open| open.tell(painter, chosen))
+}
+
 fn strips(bars: &[Bar]) -> Vec<Strip> {
-    // (What is hooked is over the windows, and keeps nothing from them.)
-    bars.iter().filter(|b| !b.is_tab()).map(|b| (b.screen.input().0 as isize, b.screen.rect, b.screen.edge, b.thickness())).collect()
+    // (What is hooked is over the windows, and keeps nothing from them, unless it is on a bar.)
+    bars.iter().filter(|b| b.tab_edge().is_none_or(|(_, whole)| whole)).map(|b| (b.screen.input().0 as isize, b.screen.rect, b.screen.edge, b.thickness())).collect()
 }
 
 fn reserve(strips: Vec<Strip>) {
@@ -2637,7 +2647,8 @@ fn run() -> Result<()> {
             show_news(&mut latest, &engine, &painter, on, &mut pins, keep)?;
         }
         // The window that has a panel or a menu, and the one that had the keyboard before it.
-        let mut opened: Option<(HWND, HWND)> = None;
+        let mut far_was: Vec<Strip> = Vec::new();
+    let mut opened: Option<(HWND, HWND)> = None;
         let mut lumbi = lumbi::Lumbi::new(own_plans, demo);
         lumbi.keeps_in(mind.todo_in.as_deref());
         if alive { lumbi.pretend(); }
@@ -4157,7 +4168,7 @@ fn run() -> Result<()> {
                         }
                         (Act::Wake, _) => lumbi.turn(),
                         (Act::Unhook(part), _) => {
-                            chosen.hook(part, None);
+                            chosen.hook(part, None, None);
                             if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
                                 eprintln!("lumbak: the settings weren't saved: {e}");
                             }
@@ -4166,6 +4177,7 @@ fn run() -> Result<()> {
                                 open.tell(&painter, &chosen)?;
                             }
                         }
+                        (Act::Far(on), _) => far(on, &mut chosen, keep, &mut bars, &mut sheet, &painter)?,
                         (Act::Hide(widget), _) => {
                             chosen.turn(widget);
                             if let Some(Err(e)) = keep.map(|dir| chosen.save(dir)) {
@@ -5109,6 +5121,10 @@ fn run() -> Result<()> {
                                 ais.again(&mut bars[i], &painter)?;
                                 continue;
                             }
+                            Some(Hit::Far) => {
+                                far(true, &mut chosen, keep, &mut bars, &mut sheet, &painter)?;
+                                continue;
+                            }
                             Some(Hit::Page(next)) => {
                                 ais.turn(&mut bars[i], &painter, next)?;
                                 continue;
@@ -5267,7 +5283,7 @@ fn run() -> Result<()> {
                             Some(Hit::Switch) => post(WM_VIEW),
                             Some(Hit::Desktop) if trial => eprintln!("would open: the desktop"),
                             Some(Hit::Desktop) => flyouts::desktop(),
-                            Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout) => {}
+                            Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout | Hit::Far) => {}
                             // Windows 10's arrows, to another row of apps.
                             Some(Hit::Turn(next)) => {
                                 bars[i].travel(if next { 1.0 } else { -1.0 })?;
@@ -5549,6 +5565,17 @@ fn run() -> Result<()> {
                 tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
                 mind.speak(&painter, &mut bars, &mut icons)?;
                 hooks::come(&mut bars)?;
+            }
+            // The second bar has come, or is gone: windows stop at it, or reach the edge again.
+            let far: Vec<Strip> = strips(&bars[hooks::whole(&bars)..]);
+            if far != far_was {
+                let old = std::mem::replace(&mut far_was, far.clone());
+                if take {
+                    explorer.ask(move || {
+                        old.iter().filter(|old| far.iter().all(|new| new.0 != old.0)).for_each(|old| taskbar::unreserve(HWND(old.0 as _)));
+                        reserve(far);
+                    });
+                }
             }
             if opened.is_some_and(|(of, _)| !bars.iter().any(|b| b.screen.input() == of)) {
                 opened = None;

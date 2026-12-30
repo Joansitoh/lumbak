@@ -5164,6 +5164,15 @@ Crea un rapporto per GitHub
 Back to the taskbar
 Riporta sulla barra delle applicazioni
 
+Make a bar at the top
+Crea una barra in alto
+
+Make a bar at the bottom
+Crea una barra in basso
+
+Remove this bar
+Rimuovi questa barra
+
 Places at the other edges
 Posti sugli altri bordi
 

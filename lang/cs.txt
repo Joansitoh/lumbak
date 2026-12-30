@@ -5164,6 +5164,15 @@ Vytvořit hlášení pro GitHub
 Back to the taskbar
 Zpět na hlavní panel
 
+Make a bar at the top
+Vytvořit panel nahoře
+
+Make a bar at the bottom
+Vytvořit panel dole
+
+Remove this bar
+Odebrat tento panel
+
 Places at the other edges
 Místa na ostatních okrajích
 

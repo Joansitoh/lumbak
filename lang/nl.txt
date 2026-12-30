@@ -5164,6 +5164,15 @@ Een rapport voor GitHub maken
 Back to the taskbar
 Terug naar de taakbalk
 
+Make a bar at the top
+Balk bovenaan maken
+
+Make a bar at the bottom
+Balk onderaan maken
+
+Remove this bar
+Deze balk verwijderen
+
 Places at the other edges
 Plaatsen aan de andere randen
 

@@ -5164,6 +5164,15 @@ Utwórz raport dla GitHuba
 Back to the taskbar
 Przywróć na pasek zadań
 
+Make a bar at the top
+Utwórz pasek u góry
+
+Make a bar at the bottom
+Utwórz pasek u dołu
+
+Remove this bar
+Usuń ten pasek
+
 Places at the other edges
 Miejsca przy innych krawędziach
 

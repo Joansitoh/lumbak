@@ -5164,6 +5164,15 @@ Crea un informe per a GitHub
 Back to the taskbar
 Torna a la barra de tasques
 
+Make a bar at the top
+Crea una barra a dalt
+
+Make a bar at the bottom
+Crea una barra a baix
+
+Remove this bar
+Treu aquesta barra
+
 Places at the other edges
 Llocs a les altres vores
 

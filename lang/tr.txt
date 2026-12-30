@@ -5164,6 +5164,15 @@ GitHub için rapor oluştur
 Back to the taskbar
 Görev çubuğuna geri al
 
+Make a bar at the top
+Üstte çubuk oluştur
+
+Make a bar at the bottom
+Altta çubuk oluştur
+
+Remove this bar
+Bu çubuğu kaldır
+
 Places at the other edges
 Diğer kenarlardaki yerler
 

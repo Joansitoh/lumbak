@@ -17,6 +17,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
 - Take any part of the taskbar but the apps to another edge of the screen: the main pill, the tray, the clock or a widget, in the Windows looks too. Drag it towards an edge and it sticks there, then moves along it from place to place; its panel opens out of there. How many places there are is in Settings. Drag it back, or right click on it, to have it on the taskbar again.
+- Drop one part on another at the edge of the screen and they are one piece; drag it out to have it apart. What you don't join never overlaps.
+- A second bar: with something at the edge opposite the taskbar, point at it and choose “Make a bar at the top” (or at the bottom). It goes from end to end and maximized windows stop at it. Right click on it to remove it.
 - Lock the mail with Windows Hello, from the gear of the mail: what opens your mailboxes is sealed on your PC until you show your face or your finger, or type your PIN. While it is locked no mail is read and no notifications of it come.
 - With several mailboxes, each message says which one it came to, and you can see one alone.
 - The time in 12 or 24 hours, or as Windows has it: Settings › Clock. (#22)

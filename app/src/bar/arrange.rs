@@ -75,8 +75,8 @@ pub enum Dropped {
     Start(StartSide),
     /// A pill, and the bar's order now, with how many are at each end.
     Part(Order, Cuts),
-    /// A pill, hooked there.
-    Hook(Hook),
+    /// A pill, hooked there, before that one of the same section or after all.
+    Hook(Hook, Option<Part>),
     Nothing,
 }
 
@@ -255,6 +255,14 @@ impl Bar {
     /// Where on the screen the button went down on a pill that isn't dragged yet.
     pub(super) fn pressed_at(&self) -> Option<(f32, f32)> {
         self.hand.as_ref().filter(|hand| !hand.moves && matches!(hand.held, Held::Part { .. })).map(|hand| hand.press)
+    }
+
+    /// And which.
+    pub(super) fn pressed_part(&self) -> Option<Part> {
+        match self.hand.as_ref()?.held {
+            Held::Part { part, .. } => Some(part),
+            _ => None,
+        }
     }
 
     /// Something is being dragged.
@@ -561,14 +569,14 @@ impl Bar {
             }
             Held::Part { part, order, cuts } => {
                 self.fasten()?;
-                if let Some(to) = hand.free.and_then(|free| free.aim) {
-                    self.chosen.hook(part, Some(to));
+                if let Some((to, before)) = hand.free.and_then(|free| Some((free.aim?, free.before))) {
+                    self.chosen.hook(part, Some(to), before);
                     self.lay()?;
                     self.unfree(part)?;
-                    return Ok(Some(Dropped::Hook(to)));
+                    return Ok(Some(Dropped::Hook(to, before)));
                 }
                 // (It may have been hooked before: here it is on the bar again.)
-                self.chosen.hook(part, None);
+                self.chosen.hook(part, None, None);
                 self.chosen.set_order(order, cuts);
                 self.lay()?;
                 self.unfree(part)?;

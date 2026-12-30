@@ -76,6 +76,8 @@ pub enum Act {
     Hide(Widget),
     /// Back on the bar, from the edge of the screen it is hooked to.
     Unhook(Part),
+    /// What is hooked at the edge that faces the bar's is on a bar too, or no longer.
+    Far(bool),
     /// Lumbi listens for its name, or no longer.
     Wake,
     /// The bar's parts can't be dragged, or can again.
@@ -389,8 +391,12 @@ impl Bar {
         let px = move |v: f32| (v * scale).round();
         let mut groups = groups(about.map(|a| a.of), self.chosen.lock_bar, self.chosen.end_task, self.is_dock());
         if about.is_some_and(|a| matches!(a.of, Of::Widget(Widget::Lumbi))) { groups.insert(0, vec![wake(self.chosen.lumbi_wake)]); }
-        if let Some(tab) = self.tab().filter(|_| about.is_some()) {
-            groups.insert(0, vec![Item { act: Act::Unhook(tab.part), sign: "\u{E72B}", name: crate::say("Back to the taskbar", "Volver a la barra de tareas").into(), able: true }]);
+        if let Some((edge, whole)) = self.tab_edge() {
+            let part = self.part_at(x, y).filter(|_| about.is_some());
+            let back = part.map(|part| Item { act: Act::Unhook(part), sign: "\u{E72B}", name: crate::say("Back to the taskbar", "Volver a la barra de tareas").into(), able: true });
+            let far = (whole || self.offers_bar()).then(|| Item { act: Act::Far(!whole), sign: if whole { "\u{E711}" } else { "\u{E710}" }, name: if whole { crate::say("Remove this bar", "Quitar esta barra") } else { far::makes(edge) }.into(), able: true });
+            groups.insert(0, back.into_iter().chain(far).collect());
+            self.offer_away()?;
         }
         // (A flat bar has one order: Windows'.)
         groups.iter_mut().filter(|_| self.flat()).for_each(|g| g.retain(|item| item.act != Act::Lock));

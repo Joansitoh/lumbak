@@ -39,6 +39,7 @@ mod cover;
 mod devices;
 mod dock;
 mod drawer;
+mod far;
 mod fit;
 pub mod flat;
 pub mod flyout;
@@ -326,6 +327,8 @@ pub enum Hit {
     /// In one of Windows 10's flyouts, where there is nothing.
     Flyout,
     Clock,
+    /// Beside what is hooked at the edge that faces the bar's, what makes that a bar too.
+    Far,
 }
 
 /// What is over the thing the pointer rests on: what it is in words (an app's name, the day over
@@ -844,13 +847,12 @@ impl Bar {
         if let Some(start) = &self.start {
             start.look(&self.screen, look)?;
         }
-        if let Some(tab) = self.tab() {
-            if tab.part == Part::Status {
-                self.tray.look(&self.screen, look)?;
-            }
-            return self.glasses()[tab.part as usize].look(&self.screen, look);
+        if self.holds_part(Part::Status) {
+            self.tray.look(&self.screen, look)?;
         }
-        self.tray.look(&self.screen, look)?;
+        if self.is_tab() && self.base.is_none() {
+            return self.tab_looks();
+        }
         // (Its pills, or its one bar and the panels it has had.)
         let own = match &self.base {
             Some(b) => std::iter::once(&b.ground).chain(self.boards.iter().flatten()).collect(),
@@ -916,6 +918,7 @@ impl Bar {
         self.menu_away()?;
         self.hand_back()?;
         if to.is_some() {
+            self.offer_away()?;
             self.notice_away()?;
         }
         if to == Some(Panel::Quick) {
@@ -998,7 +1001,7 @@ impl Bar {
         let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
         let line = if self.lent || self.gripped() { reach(whole) } else { line };
         let flat = if self.apart() { self.flat_reach() } else { [pill; 3] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(if self.is_dock() { self.dock_box(self.above()) } else { apps }), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(if self.is_dock() { self.dock_box(self.above()) } else { apps }), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), reach(self.offer_reach().unwrap_or(pill)), line, ground]);
     }
 
     /// Send the pills where they belong, and take the pointer there.
@@ -1033,12 +1036,14 @@ impl Bar {
         };
         self.glasses().into_iter().zip(row).enumerate().try_for_each(|(i, (glass, place))| match self.rides(i, place) {
             _ if self.is_off(i) => Ok(()), // (its tab has it, and where it waits: `gives`)
+            _ if !self.holds_part(Part::ALL[i].0) && self.is_tab() => Ok(()),
             // (Not by a spring that is over at once: one so short had the compositor draw nothing of the bar any more.)
             _ if self.joint.cuts => glass.be(self.lifted(i, place).unwrap_or(place)),
             // (As one with the pill it is in, or beside.)
             Some((place, swing)) => glass.go_as(place, swing),
             None => glass.go(self.lifted(i, place).unwrap_or_else(|| risen(i, place))),
         })?;
+        self.lay_tab()?;
         self.flow()?;
         self.lay_flat()?;
         self.lay_base()?;
@@ -1700,6 +1705,9 @@ impl Bar {
         let (x, y) = self.in_dock((x, y));
         let row @ [_, pill, apps, status, clock, ..] = self.shapes();
         let within = |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
+        if self.on_offer((x, y)) {
+            return Some(Hit::Far);
+        }
         // (With a folder of the Start menu open, all of the menu is its card's.)
         if let Some(hit) = self.hit_card(x, y) {
             return Some(hit);
@@ -1829,6 +1837,7 @@ impl Bar {
         if self.menu.is_some() {
             return self.point_menu(at);
         }
+        self.point_offer(at)?;
         self.point_start(at)?;
         self.point_base(at)?;
         self.point_dock(at)?;

@@ -5164,6 +5164,15 @@ Create a report for GitHub
 Back to the taskbar
 放回工作列
 
+Make a bar at the top
+在頂端建立列
+
+Make a bar at the bottom
+在底部建立列
+
+Remove this bar
+移除此列
+
 Places at the other edges
 其他邊緣的位置數
 

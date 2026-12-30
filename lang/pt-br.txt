@@ -5164,6 +5164,15 @@ Criar um relatório para o GitHub
 Back to the taskbar
 Voltar para a barra de tarefas
 
+Make a bar at the top
+Criar barra no topo
+
+Make a bar at the bottom
+Criar barra embaixo
+
+Remove this bar
+Remover esta barra
+
 Places at the other edges
 Lugares nas outras bordas
 

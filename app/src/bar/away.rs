@@ -191,7 +191,7 @@ impl Bar {
     /// Where a card that is by itself is, or the one that has just gone, with the bar's pills in `row`.
     pub(super) fn lone(&self, row: &Row) -> Option<Shape> {
         let size = if self.away.alone { self.notice_size() } else { self.away.parting }?;
-        if let Some(at) = self.tab_panel(self.pair(size)) {
+        if let Some(at) = self.tab_panel(Part::Pill, self.pair(size)) {
             return Some(if self.away.alone && !self.away.over { at } else { self.past(at) });
         }
         let foot = self.screen.lay(row[Part::Apps as usize]).y - self.sunk() - self.above();
@@ -300,7 +300,7 @@ impl Bar {
 
     /// The strip the pills are on, if they are apart from each other and no window goes there.
     fn strip(&self) -> Shape {
-        if self.flat() || self.is_tab() || self.away.auto || self.out() {
+        if self.flat() || self.tab_edge().is_some_and(|(_, whole)| !whole) || self.away.auto || self.out() {
             return Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
         }
         let y = self.screen.deep() - self.px(self.lift + self.high() + self.margin());

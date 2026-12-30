@@ -359,6 +359,9 @@ impl Glass {
     /// goes on past the edge by as much as its corners are round; what it holds goes by its own box, as ever. And it never goes past its place
     /// and back: something would show between it and the edge.) Said before its [`look`](Self::look).
     pub fn hook(&mut self) -> Result<()> {
+        if self.hooked.get().is_some() {
+            return Ok(());
+        }
         self.still = true;
         let all = self.comp.CreatePropertySet()?;
         let [x, y, w, h] = match self.edge {
@@ -820,6 +823,13 @@ impl Glass {
         all.InsertBelow(&self.body, over)
     }
 
+    /// Under all there is on its screen.
+    pub fn to_bottom(&self) -> Result<()> {
+        let all = self.body.Parent()?.Children()?;
+        all.Remove(&self.body)?;
+        all.InsertAtBottom(&self.body)
+    }
+
     /// All of it, as what it is in has it.
     pub(crate) fn top(&self) -> &ContainerVisual {
         &self.body
@@ -885,8 +895,9 @@ impl Glass {
         self.body.StartAnimation(h!("Opacity"), &fade)
     }
 
-    /// Come in: all of it fades in from nothing, for one just made where nothing hides its start.
+    /// Come in: all of it fades in from nothing, for one just made where nothing hides its start, or one that was [hidden](Glass::hide).
     pub fn appear(&self) -> Result<()> {
+        self.body.SetIsVisible(true)?;
         self.body.SetOpacity(0.0)?;
         self.fade(1.0)
     }

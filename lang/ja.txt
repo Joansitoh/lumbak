@@ -5164,6 +5164,15 @@ GitHub 用のレポートを作成
 Back to the taskbar
 タスクバーに戻す
 
+Make a bar at the top
+上端にバーを作成
+
+Make a bar at the bottom
+下端にバーを作成
+
+Remove this bar
+このバーを削除
+
 
 Places at the other edges
 ほかの端の位置の数

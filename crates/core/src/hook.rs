@@ -1,6 +1,7 @@
 //! A part of the bar that the user took off it and hooked to another edge of the screen: which one, where along that edge, and
 //! where a thing in the hand would hook. Each edge has so many sections, as the user wants, and they are the same on two that face each
-//! other, so that what is on one side is level with what is on the other.
+//! other, so that what is on one side is level with what is on the other. Those in the same section are one piece, in their order in the
+//! settings; the others keep apart, whatever each is long ([`pack`]).
 use crate::edge::Edge;
 use crate::settings::Part;
 
@@ -66,8 +67,28 @@ pub fn aims((x, y): (f32, f32), (w, h): (f32, f32), bar: Edge) -> Option<(Edge, 
     Edge::ALL.into_iter().map(|edge| (edge, far(edge))).min_by(|a, b| a.1.total_cmp(&b.1)).filter(|aim| aim.0 != bar)
 }
 
+/// Where each starts of what is that long and would start there, one after another in their order: as near to that as they can be with `gap`
+/// between them, those that would be over each other giving way as much on one side as on the other, and between those two ends. (With no
+/// room for all, the last ones are past the end.)
+pub fn pack(wished: &[(f32, f32)], (from, to): (f32, f32), gap: f32) -> Vec<f32> {
+    // (With what goes before each taken off, they are in order if no one is under the one before: what isn't is given the middle of both.)
+    let before: Vec<f32> = wished.iter().scan(0.0, |all, (_, long)| Some(std::mem::replace(all, *all + long + gap))).collect();
+    let mut runs: Vec<(f32, usize)> = Vec::new();
+    for ((start, _), before) in wished.iter().zip(&before) {
+        let mut run = (start - before, 1);
+        while let Some(last) = runs.pop_if(|last| last.0 / last.1 as f32 > run.0 / run.1 as f32) {
+            run = (run.0 + last.0, run.1 + last.1);
+        }
+        runs.push(run);
+    }
+    let total = before.last().zip(wished.last()).map_or(0.0, |(before, last)| before + last.1);
+    let places = runs.into_iter().flat_map(|(sum, n)| std::iter::repeat_n(sum / n as f32, n));
+    places.zip(before).map(|(at, before)| at.clamp(from, (to - total).max(from)) + before).collect()
+}
+
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     #[test]
@@ -91,6 +112,24 @@ mod tests {
                 assert!(WHOLE.abs_diff(middle(n, of) + middle(of - 1 - n, of)) <= 1, "{n} of {of}: level with the other side");
             }
         }
+    }
+
+    #[test]
+    fn none_is_over_another_and_those_with_room_stay() {
+        let ends = (10.0, 1000.0);
+        assert_eq!(pack(&[(100.0, 50.0), (400.0, 50.0)], ends, 6.0), [100.0, 400.0]);
+        // As much on one side as on the other.
+        assert_eq!(pack(&[(100.0, 100.0), (150.0, 100.0)], ends, 6.0), [72.0, 178.0]);
+        // Not past the ends, and pushed from there.
+        assert_eq!(pack(&[(-40.0, 100.0), (60.0, 100.0)], ends, 6.0), [10.0, 116.0]);
+        assert_eq!(pack(&[(850.0, 100.0), (950.0, 100.0)], ends, 6.0), [794.0, 900.0]);
+        assert_eq!(pack(&[], ends, 6.0), [0.0; 0]);
+        let many: Vec<(f32, f32)> = (0..9).map(|n| ((n * 37 % 11) as f32 * 80.0, 40.0 + n as f32 * 9.0)).collect();
+        let at = pack(&many, ends, 6.0);
+        assert!((1..9).all(|n| at[n] >= at[n - 1] + many[n - 1].1 + 5.99), "{at:?}");
+        assert!(at[0] >= 10.0 && at[8] + many[8].1 <= 1000.01, "{at:?}");
+        // With no room for all it starts where it can.
+        assert_eq!(pack(&[(0.0, 700.0), (500.0, 700.0)], ends, 6.0), [10.0, 716.0]);
     }
 
     #[test]

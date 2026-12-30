@@ -1497,13 +1497,17 @@ and with one of ours chosen. The cases, most of them v1's bugs:
 | A bar out of the way | Its window is shown for the while (`Bar::lend`), its pills are not |
 | The pointer rests where it comes up | It chooses nothing until it moves |
 
-**What is hooked to another edge** (`app/src/bar/hooked.rs`, `app/src/hooks.rs`, `lumbak_core::hook`) is a bar of its own at that edge with one part, no lift and no strip kept from the windows, so its panel,
+**What is hooked to another edge** (`app/src/bar/hooked.rs`, `app/src/hooks.rs`, `lumbak_core::hook`) is a bar of its own for each edge with those parts, no lift and no strip kept from the windows, so their panels,
 its menu and its going out of the way of a full-screen app are those of any bar. Those come after the whole bars in the one list (`hooks::whole` says how many are whole). At the end of each turn of the loop
 `hooks::settle` makes and removes them by the settings. The bar it came from keeps the pill, told and out of sight under the tab, and that pill is what is in the hand from the moment it is 52 px off
 its row, or the tab is pulled. Nothing is drawn around the screen for it. Off the row it is small and goes with the pointer; within 110 px of an edge it sticks to it: `hooks_wanted` has it too then, so what is
 seen is the tab itself as it is going to stay, on the same spring as the pill while one fades into the other. Along the edge the tab goes from section to section (`hook_sections` of them, the same on edges
 that face each other), and 150 px away the pill takes over again. Let go of in between, it goes to the nearest edge, which a line of the accent has said meanwhile. While the button is down on it the pointer is
-ours all over the screen (`gripped`): the bar is never the window in front, and Windows gives the moves to whoever is under the pointer, captured or not. Two at the same place aren't kept apart yet.
+ours all over the screen (`gripped`): the bar is never the window in front, and Windows gives the moves to whoever is under the pointer, captured or not. Those in the same section are one piece, in their order in `hooks`: a glass under them all takes the place of their own (`Bar::lay_tab`, `Glass::shed`), and it is that one that grows into the panel of
+any of them, while the others wait shut in it. The rest keep apart whatever each is long (`hook::pack`: those that would be over each other give way as much on one side as on the other). What is in the
+hand knows where they are (`Bar::told_near`), itself among them once it has stuck, so that joining moves nothing from under the pointer and it doesn't swing between in and out.
+At the edge that faces the bar's, if that lies, they may be on a bar from end to end (`far_bar`): the same tab, whole. It is Base's one ground, or loose pills in Islands, its strip is kept from the windows
+as any bar's (`strips`), and its first and last sections are at its very ends. `bar/far.rs` is the button that comes out beside them to make it; the menu takes it back. Without anything hooked there, there is none.
 Any part but the apps can go (`hook::PARTS`, `Bar::can_leave`): what is for one of them is told to, or opened on, the bar that has it (`Bar::has_here`, `hooks::of`). In the looks of Windows the parts keep their
 order, so one is taken only by going off the bar, and its tab is a glass with that look's corners. `bar/hint.rs` lights the edges it can go to each time one is taken, and the first two times
 a card says so too.

@@ -5164,6 +5164,15 @@ Create a report for GitHub
 Back to the taskbar
 Вернуть на панель задач
 
+Make a bar at the top
+Создать панель сверху
+
+Make a bar at the bottom
+Создать панель снизу
+
+Remove this bar
+Убрать эту панель
+
 Places at the other edges
 Места у других краёв
 

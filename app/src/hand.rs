@@ -92,8 +92,8 @@ impl Room<'_> {
                 self.save_pins();
                 wins_changed(); // (a folder that was open holds others now: see `folders::check`)
             }
-            Some(Dropped::Hook(to)) => {
-                self.chosen.hook(to.part, Some(to));
+            Some(Dropped::Hook(to, before)) => {
+                self.chosen.hook(to.part, Some(to), before);
                 self.save("the settings", |dir| self.chosen.save(dir));
                 // (The hint of where they can go isn't for whoever has done it.)
                 let learnt = crate::bar::HOOKS_LEARNT.get() + 1;
@@ -108,7 +108,7 @@ impl Room<'_> {
             }
             Some(Dropped::Part(order, cuts)) if (order, cuts) != (self.chosen.order, self.chosen.cuts()) || held.is_some_and(|part| self.chosen.hooked(part).is_some()) => {
                 if let Some(part) = held {
-                    self.chosen.hook(part, None);
+                    self.chosen.hook(part, None, None);
                 }
                 self.chosen.set_order(order, cuts);
                 self.save("the settings", |dir| self.chosen.save(dir));
@@ -129,11 +129,12 @@ impl Room<'_> {
         Ok(true)
     }
 
-    /// The hooked part that bar `i` is was pulled off its edge, and is in the hand on the bar it is of. (It is that one that is seen while it is by its edge.)
-    fn unhook(&mut self, i: usize, at: (f32, f32)) -> Result<bool> {
-        let Some((hook, j)) = self.bars[i].tab().zip(self.bars.iter().position(|bar| !bar.is_tab() && bar.beside_bar(&self.bars[i]))) else { return Ok(false) };
-        let from = self.bars[i].tab_at();
-        if !self.bars[j].takes(self.painter, hook.part, from, at)? {
+    /// That hooked part, which bar `i` has, was pulled off its edge, and is in the hand on the bar it is of. (It is that one that is seen while it is by its edge.)
+    fn unhook(&mut self, i: usize, part: Part, at: (f32, f32)) -> Result<bool> {
+        let Some(j) = self.bars.iter().position(|bar| !bar.is_tab() && bar.beside_bar(&self.bars[i])) else { return Ok(false) };
+        let from = self.bars[i].tab_at(part);
+        self.bars[j].told_near(self.bars[i].spots_of());
+        if !self.bars[j].takes(self.painter, part, from, at)? {
             return Ok(false);
         }
         self.bars[i].is_given()?;
@@ -158,7 +159,7 @@ pub fn point(e: &Event, i: usize, room: &mut Room) -> Result<bool> {
         Event::Move(h, x, y) => {
             // (What is hooked by itself isn't dragged along its edge, but off it: where it goes is chosen as for any that leaves the bar.)
             if room.bars[i].is_tab() {
-                return if room.bars[i].is_pulled((x, y)) { room.unhook(i, (x, y)) } else { Ok(false) };
+                return room.bars[i].pulled((x, y)).map_or(Ok(false), |part| room.unhook(i, part, (x, y)));
             }
             let before = room.bars[i].carrying();
             let passed = room.bars[i].haul_to(room.painter, (x, y))?;

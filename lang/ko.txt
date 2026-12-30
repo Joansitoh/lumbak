@@ -5164,6 +5164,15 @@ GitHub용 보고서 만들기
 Back to the taskbar
 작업 표시줄로 되돌리기
 
+Make a bar at the top
+위쪽에 막대 만들기
+
+Make a bar at the bottom
+아래쪽에 막대 만들기
+
+Remove this bar
+이 막대 제거
+
 Places at the other edges
 다른 가장자리의 자리 수
 

@@ -222,7 +222,7 @@ impl Bar {
         let from = row[part as usize];
         let spare = self.open.map_or(0.0, |panel| self.month_spare(panel));
         let (more, up) = self.open.map_or((0.0, 0.0), |panel| self.stretched(panel));
-        if let Some(at) = self.tab_panel(size) {
+        if let Some(at) = self.tab_panel(part, size) {
             row[part as usize] = at;
             return row;
         }
