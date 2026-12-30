@@ -11,7 +11,7 @@
 [![Build](https://github.com/Joansitoh/lumbak/actions/workflows/build.yml/badge.svg)](https://github.com/Joansitoh/lumbak/actions/workflows/build.yml)
 [![Downloads](https://img.shields.io/github/downloads/Joansitoh/lumbak/total?color=2ea44f)](https://github.com/Joansitoh/lumbak/releases)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lumbak/)
 
 [**Install**](#install) · [New in 2.3](#new-in-23) · [What it does](#what-it-does) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source) · [Roadmap](ROADMAP.md)
@@ -275,4 +275,5 @@ How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How it insta
 
 ## License
 
-[MIT](LICENSE) © Joansitoh and lumbak contributors. [Third-party notices](THIRD-PARTY.md).
+[GNU GPL v3](LICENSE) © Joansitoh and lumbak contributors. You can use it, change it and share it, giving credit and with your
+source code under the same licence: [how](NOTICE.md). [Third-party notices](THIRD-PARTY.md).

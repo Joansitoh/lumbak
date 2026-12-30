@@ -4,7 +4,8 @@ Thanks for your interest in lumbak! Bug reports, ideas, translations and code ar
 This guide explains how to report problems, how to get the project running, and what we look
 for in a pull request, so your time is well spent.
 
-By contributing you agree that your work is released under the project's [MIT License](LICENSE).
+By contributing you agree that your work is released under the project's licence, the [GNU GPL v3](LICENSE) with
+[its terms on credit](NOTICE.md). It stays yours, and you are one of the lumbak contributors.
 
 **Contents**
 

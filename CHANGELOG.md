@@ -30,6 +30,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- lumbak is now under the GNU GPL v3, with credit required: you can use it, change it and share it, always with its source code and saying where it comes from. What was published before stays under MIT.
 - On Windows 10 (since version 2004) the previews of your windows are live pictures, as on Windows 11. They were an empty card, and an icon in Win+Tab and Alt+Tab.
 - The settings are better sorted: the corners and the font are with the style, Icons goes by parts, and Alt+Tab, Win+Tab and Win+C are together in Keyboard shortcuts.
 - A folder of the Start menu opens beside its icon, not in the middle of the menu, so its apps are close to the pointer.
