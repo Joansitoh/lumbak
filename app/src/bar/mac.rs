@@ -769,7 +769,15 @@ pub(super) mod tests {
             t.bar.say(&Face::Volume(lumbak_core::pill::Volume { level: 40, muted: false }), &mut t.icons, None)?;
             let note = lumbak_core::pill::Notification { id: 1, title: "Somebody".into(), text: "Shall we meet at five, by the door?".into(), sender: Seen::app(11), call: false, code: None };
             t.bar.notice(&t.painter, Some(&notice::Notice { note: &note, name: "Letters", extra: None, more: 0, until: None }), &mut t.icons)?;
+            t.bar.say(&Face::Idle(lumbak_core::pill::Greeting::Morning), &mut t.icons, None)?;
             looked_at(&t, &name("notice"))?;
+            // (The next one has the pointer on it, and its cross.)
+            let next = lumbak_core::pill::Notification { id: 2, title: "Another with a title so long that it has no room beside when it came".into(), text: "Yes".into(), ..note };
+            let on = t.bar.pill_middle();
+            t.bar.point(Some(on))?;
+            t.bar.notice(&t.painter, Some(&notice::Notice { note: &next, name: "Letters", extra: None, more: 2, until: None }), &mut t.icons)?;
+            looked_at(&t, &name("notice-over"))?;
+            t.bar.point(None)?;
             t.bar.notice(&t.painter, None, &mut t.icons)?;
             t.bar.history(&t.painter, &crate::load::Loads::made_up(|_| {}).history)?;
             let song = lumbak_core::pill::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: Seen::app(13), playing: true };

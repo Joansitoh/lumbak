@@ -32,6 +32,9 @@ const CLOSER: f32 = 1.0;
 const CROSS: f32 = 28.0;
 const THICK: f32 = 2.0;
 const SIGN: f32 = 9.0;
+/// On the card of macOS' look, which has no ring: the cross in its corner, seen while the pointer is on the card, and how far in.
+const CORNER: (f32, f32) = (20.0, 5.0);
+const UNDER_CROSS: Color = Color { A: 255, R: 92, G: 95, B: 106 };
 const AWAY: f32 = 10.0;
 /// The buttons: from the words to them, how high each is, from one row to the next, and between two.
 const UNDER: f32 = 10.0;
@@ -109,6 +112,9 @@ pub(super) struct Card {
     tail: Option<Surface>,
     /// What is on it: this, with so many more and what it carries; and whether its sender's icon was there.
     said: Option<(Notification, usize, Extra, bool)>,
+    /// The cross of macOS' look, in the ring's place, and whether the pointer is on the card, which is when it is seen.
+    mark: Option<Surface>,
+    over: bool,
 }
 
 /// They are the same thing, which is now another way: one takes the place of the other where it is.
@@ -297,6 +303,11 @@ impl Bar {
     /// The pointer is on that: the light goes under it. (Not all over the card, which the ring already tells of.)
     pub(super) fn point_notice(&mut self, on: Option<Hit>) -> Result<()> {
         let Some(card) = &mut self.notice else { return Ok(()) };
+        let over = matches!(on, Some(Hit::Home(Spot::Note(_) | Spot::Dismiss(_) | Spot::Act(..) | Spot::Answer(_) | Spot::Send(_) | Spot::Copy(_))));
+        if let Some(mark) = card.mark.as_ref().filter(|_| card.over != over) {
+            card.over = over;
+            mark.fade(if over { 1.0 } else { 0.0 })?;
+        }
         let spot = match on {
             Some(Hit::Home(spot)) if !matches!(spot, Spot::Note(_)) => Some(spot),
             _ => None,
@@ -364,7 +375,10 @@ impl Bar {
 
         let none = Extra::default();
         let (id, extra) = (n.note.id, n.extra.unwrap_or(&none));
-        let (edge, wide, cross) = (px(EDGE), self.notice_wide(), px(CROSS));
+        let mac = self.is_menu();
+        let (edge, wide, cross) = (px(EDGE), self.notice_wide(), px(if mac { CORNER.0 } else { CROSS }));
+        // (What it takes from the words.)
+        let aside = if mac { 0.0 } else { cross + px(AWAY) };
         let toast = self.toast();
         let round = |whole: f32| if toast.is_some() { 0.0 } else { self.corner(whole) };
         let (side, beside) = if code.is_some() { (px(SMALL), px(NEAR)) } else { (px(SENDER), px(BESIDE)) };
@@ -376,7 +390,7 @@ impl Bar {
             Some(_) => (self.glyph.measure(check)?.0 + slit + self.face.measure(done)?.0.max(self.face.measure(copy)?.0) + 2.0 * px(EDGE)).round(),
             None => 0.0,
         };
-        let room = wide - left - edge - if code.is_some() { key + px(NEAR) } else { cross + px(AWAY) };
+        let room = wide - left - edge - if code.is_some() { key + px(NEAR) } else { aside };
         // (One without a title goes by its sender's name, which isn't said twice.)
         let (name, title) = if n.note.title.trim().is_empty() { ("", n.name) } else { (n.name, &n.note.title[..]) };
         let text = n.note.text.trim();
@@ -384,6 +398,9 @@ impl Bar {
             0 => String::new(),
             many => crate::say(format!("{many} more"), format!("{many} más")),
         };
+        // (A Mac's says whose it is by the icon alone; and at the end of the title when it came, or how many wait.)
+        let (name, end) = if mac && code.is_none() { ("", if more.is_empty() { crate::say("now", "ahora").to_string() } else { more.clone() }) } else { (name, String::new()) };
+        let more = if end.is_empty() { more } else { String::new() };
         // (On a white balloon, dark.)
         let ink = toast.map_or(WHITE, |t| t.ink);
         let (face, dim, plain) = (&toast.map_or(self.face.clone(), |t| self.face.tinted(t.title)), &toast.map_or(self.dim.clone(), |t| self.dim.tinted(Color { A: 200, ..t.ink })), self.dim.tinted(ink));
@@ -401,7 +418,7 @@ impl Bar {
         // (With a code there is one row, which isn't its own: those are in the panel, as all it says.)
         let many = if code.is_some() { 1 } else { reply::rows(extra) };
         let high = if many == 0 { edge + block + edge } else { foot + px(STEP) * many as f32 - px(STEP - HIGH) + edge };
-        let digits = self.plates(code.as_ref().map_or(0, String::len), wide - 2.0 * edge - cross - px(AWAY));
+        let digits = self.plates(code.as_ref().map_or(0, String::len), wide - 2.0 * edge - aside);
         let digit = |dc: &Context, n: usize, at: Shape| -> Result<()> {
             let what = code.as_deref().and_then(|code| code.get(n..n + 1)).unwrap_or_default();
             let (w, h) = card.big.measure(what)?;
@@ -446,6 +463,11 @@ impl Bar {
             }
         })?;
         let (tw, tall) = face.measure(title)?;
+        let ends = small.measure(&end)?;
+        if !end.is_empty() {
+            told.show(Key::Sender(end.clone(), n.more), (wide - edge - ends.0.ceil(), top + nh + ((tall - ends.1) / 2.0).round()), (ends.0.ceil(), ends.1.ceil()), String::new(), &mut |dc, _| small.draw(dc, &end, 0.0, 0.0, f32::MAX))?;
+        }
+        let room = if end.is_empty() { room } else { room - ends.0.ceil() - px(NEAR) };
         told.show(Key::Named(title.into()), (left, top + nh), (tw.min(room).ceil().max(1.0), tall.ceil()), room.to_string(), &mut |dc, _| face.draw(dc, title, 0.0, 0.0, room))?;
         if sh > 0.0 {
             let one = sh < 1.5 * dim.measure("0")?.1;
@@ -462,13 +484,16 @@ impl Bar {
                 small.draw(dc, &rest, first, 0.0, f32::MAX)
             })?;
         }
-        told.show(Key::Cross, (wide - edge - cross, edge + ((block - cross) / 2.0).round()), (cross, cross), id.to_string(), &mut |dc, spots| {
+        let corner = (px(CORNER.1), px(CORNER.1));
+        told.show(Key::Cross, if mac { corner } else { (wide - edge - cross, edge + ((block - cross) / 2.0).round()) }, (cross, cross), id.to_string(), &mut |dc, spots| {
+            spots.push((Shape { x: 0.0, y: 0.0, w: cross, h: cross, r: round(cross / 2.0) }, Spot::Dismiss(id)));
+            if mac {
+                return Ok(()); // (what is seen of it is `Card::mark`)
+            }
             let what = "\u{E711}";
             let glyph = &card.cross;
             let (w, h) = glyph.measure(what)?;
-            glyph.draw(dc, what, ((cross - w) / 2.0).round(), ((cross - h) / 2.0).round(), f32::MAX)?;
-            spots.push((Shape { x: 0.0, y: 0.0, w: cross, h: cross, r: round(cross / 2.0) }, Spot::Dismiss(id)));
-            Ok(())
+            glyph.draw(dc, what, ((cross - w) / 2.0).round(), ((cross - h) / 2.0).round(), f32::MAX)
         })?;
         if code.is_some() {
             told.show(Key::Copy(id, copied), (wide - edge - key, foot), (key, px(HIGH)), String::new(), &mut |dc, spots| {
@@ -506,7 +531,11 @@ impl Bar {
         for part in &mut parts {
             // (Windows' own had no ring around it.)
             if part.new && part.key == Key::Cross && toast.is_none() {
-                part.piece.surface.visual().Children()?.InsertAtTop(card.ring.visual())?;
+                let on = part.piece.surface.visual().Children()?;
+                match &card.mark {
+                    Some(mark) => on.InsertAtTop(mark.visual())?,
+                    None => on.InsertAtTop(card.ring.visual())?,
+                }
             }
             // Over the words, once painted, the box to answer in.
             if let (None, Some(reply), Some((at, _))) = (&part.answer, &extra.reply, part.spots.iter().find(|s| matches!(s.1, Spot::Answer(_)))) {
@@ -633,7 +662,20 @@ impl Bar {
         let (small, cross) = (Text::new(painter, self.px(LITTLE), 400, Color { A: 150, ..ink })?, Text::glyphs(painter, self.px(SIGN), ink)?);
         let big = Text::new(painter, self.px(BIG), 600, ink)?;
         pieces.lit_by(Color { A: 22, ..ink })?;
-        Ok(Card { pieces, spots: Vec::new(), glass, level, ring, small, cross, big, until: None, code: None, copied: None, green: Vec::new(), tail: None, said: None })
+        let mark = if self.is_menu() {
+            let side = self.px(CORNER.0);
+            let mark = Surface::new(painter, side as u32, side as u32)?;
+            mark.paint(|dc| {
+                fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, UNDER_CROSS)?;
+                let (w, h) = cross.measure("\u{E711}")?;
+                cross.draw(dc, "\u{E711}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+            })?;
+            mark.visual().SetOpacity(0.0)?;
+            Some(mark)
+        } else {
+            None
+        };
+        Ok(Card { pieces, spots: Vec::new(), glass, level, ring, small, cross, big, until: None, code: None, copied: None, green: Vec::new(), tail: None, said: None, mark, over: false })
     }
 
     /// The pill says that notification in its line, or is about to: where the picture, the title and the text are there, on a card's

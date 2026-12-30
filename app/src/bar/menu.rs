@@ -47,6 +47,8 @@ const RESTING: f32 = 0.6;
 pub(super) const ENDS: Color = Color { A: 255, R: 255, G: 138, B: 138 };
 /// An item that can't be done now.
 const OFF: u8 = 84;
+/// So many of an app's windows are in its menu on the Dock.
+const WINDOWS: usize = 10;
 /// How long the light takes to go out (`Plate::fade`): back before that, it glides from where it was.
 const OUT: Duration = Duration::from_millis(160);
 
@@ -155,7 +157,7 @@ impl About<'_> {
 
 /// What the menu offers, in groups: the things of what it is about, or the bar's, which may be `locked`. With `end`
 /// (`Settings::end_task`), an app that has a window can be ended too.
-fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
+fn groups(of: Option<Of>, locked: bool, end: bool, dock: bool) -> Vec<Vec<Item>> {
     let item = |act, sign, name: &str, able| Item { act, sign, name: name.to_string().into(), able };
     let Some(of) = of else {
         // (Over the rest, and only while one waits: the looks of Windows have no other sign of it on the bar.)
@@ -204,6 +206,9 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
         let (sign, name) = start::told(offers::Do::Empty);
         return vec![vec![item(Act::New, "\u{E8A7}", crate::say("Open", "Abrir"), true)], vec![item(Act::Thing(offers::Do::Empty), sign, name, true)]];
     }
+    if dock {
+        return docked(b, pinned, end);
+    }
     // A key that names a running process says nothing of how to start it.
     let named = !b.app.starts_with("proc:") && !b.app.starts_with("hwnd:");
     let many = b.windows.len();
@@ -242,6 +247,31 @@ fn groups(of: Option<Of>, locked: bool, end: bool) -> Vec<Vec<Item>> {
     if end && many > 0 {
         all.last_mut().into_iter().for_each(|last| last.push(item(Act::End, "\u{E71A}", crate::say("End task", "Finalizar tarea"), true)));
     }
+    all
+}
+
+/// An app's on the Dock of macOS' look, in that order and with those words: its windows, another one, what the Dock does with it, and
+/// what puts it away.
+fn docked(b: &Button, pinned: bool, end: bool) -> Vec<Vec<Item<'_>>> {
+    let item = |act, sign, name: &'static str, able| Item { act, sign, name: name.into(), able };
+    let (named, none) = (!b.app.starts_with("proc:") && !b.app.starts_with("hwnd:"), b.windows.is_empty());
+    let mut all: Vec<Vec<Item>> = vec![b.windows.iter().take(WINDOWS).map(|w| Item { act: Act::Window(w.hwnd), sign: "", name: w.title.replace('\t', " ").into(), able: true }).collect()];
+    all.push(vec![if none { item(Act::New, "\u{E8A7}", crate::say("Open", "Abrir"), named) } else { item(Act::New, "\u{E78B}", crate::say("New window", "Nueva ventana"), named) }]);
+    let mut own = vec![if pinned { item(Act::Unpin, "\u{E77A}", crate::say("Remove from the Dock", "Eliminar del Dock"), true) } else { item(Act::Pin, "\u{E718}", crate::say("Keep in the Dock", "Mantener en el Dock"), named) }];
+    own.push(item(Act::Icon, "\u{E8B9}", crate::say("Customize icon…", "Personalizar icono…"), !b.app.starts_with("hwnd:")));
+    if std::path::Path::new(&b.app).is_absolute() && !b.app.to_ascii_lowercase().ends_with(".exe") {
+        let (sign, name) = start::told(offers::Do::Place);
+        own.push(item(Act::Thing(offers::Do::Place), sign, name, true));
+    }
+    all.push(own);
+    if !none {
+        let mut ends = vec![item(Act::Minimize, "\u{ED1A}", crate::say("Hide", "Ocultar"), b.windows.iter().any(|w| !w.minimized)), item(Act::Close, "\u{E711}", crate::say("Quit", "Salir"), true)];
+        if end {
+            ends.push(item(Act::End, "\u{E71A}", crate::say("Force quit", "Forzar salida"), true));
+        }
+        all.push(ends);
+    }
+    all.retain(|group| !group.is_empty());
     all
 }
 
@@ -357,7 +387,7 @@ impl Bar {
     pub fn menu(&mut self, engine: &Engine, painter: &Painter, (x, y): (f32, f32), about: Option<&About>) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
-        let mut groups = groups(about.map(|a| a.of), self.chosen.lock_bar, self.chosen.end_task);
+        let mut groups = groups(about.map(|a| a.of), self.chosen.lock_bar, self.chosen.end_task, self.is_dock());
         if about.is_some_and(|a| matches!(a.of, Of::Widget(Widget::Lumbi))) { groups.insert(0, vec![wake(self.chosen.lumbi_wake)]); }
         if let Some(tab) = self.tab().filter(|_| about.is_some()) {
             groups.insert(0, vec![Item { act: Act::Unhook(tab.part), sign: "\u{E72B}", name: crate::say("Back to the taskbar", "Volver a la barra de tareas").into(), able: true }]);
@@ -378,10 +408,13 @@ impl Bar {
         let ink = self.ink(Kind::Menu);
         let (label, head) = (self.dim.tinted(ink), self.face.tinted(ink));
 
+        // (The Dock's of an app doesn't say whose it is.)
+        let headed = about.is_some_and(|a| !a.name.is_empty() && !(self.is_dock() && matches!(a.of, Of::App(..))));
+
         // As wide as its widest name, within limits.
         let mut wide = match about {
-            Some(a) => self.face.measure(a.name)?.0 - px(SIGN + PAD), // (it starts where the glyphs do)
-            None => 0.0,
+            Some(a) if headed => self.face.measure(a.name)?.0 - px(SIGN + PAD), // (it starts where the glyphs do)
+            _ => 0.0,
         };
         for item in groups.iter().flatten() {
             let (name, keys) = parted(&item.name);
@@ -391,7 +424,6 @@ impl Bar {
         let start = px(EDGE + PAD);
         let w = (start + px(SIGN + PAD) + wide + px(EDGE + PAD + 4.0)).clamp(px(WIDE.0), px(WIDE.1));
         let (mut rows, mut lines, mut down) = (Vec::new(), Vec::new(), px(edge));
-        let headed = about.is_some_and(|a| !a.name.is_empty());
         if headed {
             down += px(HEAD);
         }
@@ -575,13 +607,13 @@ mod tests {
 
     /// What can be done, in order.
     fn acts(app: Option<(&Button, bool)>) -> Vec<Act> {
-        groups(app.map(|(b, pinned)| Of::App(b, pinned)), false, true).into_iter().flatten().filter(|i| i.able).map(|i| i.act).collect()
+        groups(app.map(|(b, pinned)| Of::App(b, pinned)), false, true, false).into_iter().flatten().filter(|i| i.able).map(|i| i.act).collect()
     }
 
     #[test]
     fn the_bar_offers_only_what_concerns_lumbak() {
         assert_eq!(acts(None), [Act::Lock, Act::Settings, Act::Tasks, Act::Quit]);
-        let tick = |locked| groups(None, locked, true)[0][0].sign;
+        let tick = |locked| groups(None, locked, true, false)[0][0].sign;
         assert_eq!([tick(false), tick(true)], ["\u{E72E}", "\u{E785}"]);
     }
 
@@ -595,9 +627,9 @@ mod tests {
 
     #[test]
     fn a_widget_is_configured_or_hidden_a_group_for_each() {
-        let bar: Vec<Vec<Act>> = groups(None, false, true).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
+        let bar: Vec<Vec<Act>> = groups(None, false, true, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         assert_eq!(bar, [vec![Act::Lock, Act::Settings], vec![Act::Tasks], vec![Act::Quit]]);
-        let groups: Vec<Vec<Act>> = groups(Some(Of::Widget(Widget::Load)), false, true).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
+        let groups: Vec<Vec<Act>> = groups(Some(Of::Widget(Widget::Load)), false, true, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         assert_eq!(groups, [[Act::Configure(Widget::Load)], [Act::Hide(Widget::Load)]]);
     }
 
@@ -609,7 +641,7 @@ mod tests {
     #[test]
     fn a_thing_of_the_start_menu_has_what_core_offers_group_by_group() {
         let thing = offers::Thing { can: offers::Can { elevate: true, place: true, uninstall: true, ..Default::default() }, on_bar: true, ..Default::default() };
-        let made: Vec<Vec<Act>> = groups(Some(Of::Thing(thing)), false, true).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
+        let made: Vec<Vec<Act>> = groups(Some(Of::Thing(thing)), false, true, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         let offered: Vec<Vec<Act>> = offers::groups(thing).iter().map(|g| g.iter().map(|what| Act::Thing(*what)).collect()).collect();
         assert_eq!(made, offered);
     }
@@ -617,7 +649,7 @@ mod tests {
     /// What the cross does by itself, and what stops the rest apart from it; of a sender with no settings in Windows, that can't be.
     #[test]
     fn a_notification_is_cleared_or_its_app_turned_off() {
-        let acts = |clear, able| -> Vec<Vec<(Act, bool)>> { groups(Some(Of::Note(7, clear, able)), false, true).iter().map(|g| g.iter().map(|i| (i.act, i.able)).collect()).collect() };
+        let acts = |clear, able| -> Vec<Vec<(Act, bool)>> { groups(Some(Of::Note(7, clear, able)), false, true, false).iter().map(|g| g.iter().map(|i| (i.act, i.able)).collect()).collect() };
         assert_eq!(acts(Spot::Dismiss(7), true), [vec![(Act::Clear(Spot::Dismiss(7)), true)], vec![(Act::Hush(7), true), (Act::Notices, true)]]);
         assert_eq!(acts(Spot::Forget(7), false), [vec![(Act::Clear(Spot::Forget(7)), true)], vec![(Act::Hush(7), false), (Act::Notices, true)]]);
     }
@@ -639,7 +671,7 @@ mod tests {
 
     #[test]
     fn a_task_can_be_ended_only_with_a_window_and_if_the_user_wants_it() {
-        let ends = |windows: &[bool], end| groups(Some(Of::App(&button("a.exe", windows), false)), false, end).into_iter().flatten().filter(|i| i.act == Act::End).count();
+        let ends = |windows: &[bool], end| groups(Some(Of::App(&button("a.exe", windows), false)), false, end, false).into_iter().flatten().filter(|i| i.act == Act::End).count();
         assert_eq!([ends(&[], true), ends(&[false], true), ends(&[false, true], true), ends(&[false], false)], [0, 1, 1, 0]);
     }
 
@@ -652,8 +684,18 @@ mod tests {
 
     #[test]
     fn a_folder_is_named_and_made_ones_own_and_apart_from_that_undone() {
-        let groups: Vec<Vec<Act>> = groups(Some(Of::App(&button("folder:1\na.exe\nb.exe", &[false, false]), false)), false, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
+        let groups: Vec<Vec<Act>> = groups(Some(Of::App(&button("folder:1\na.exe\nb.exe", &[false, false]), false)), false, false, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         assert_eq!(groups, [vec![Act::Rename, Act::Icon], vec![Act::Undo]]);
+    }
+
+    /// Its windows first, and Quit the last; one that isn't open has only what opens it and what the Dock does with it.
+    #[test]
+    fn the_docks_menu_has_a_macs_order() {
+        let of = |windows: &[bool], pinned| groups(Some(Of::App(&button("a.exe", windows), pinned)), false, false, true).iter().map(|g| g.iter().map(|i| i.act).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let open = of(&[false, false], false);
+        assert!(open[0].iter().all(|act| matches!(act, Act::Window(_))) && open[0].len() == 2);
+        assert_eq!(open[1..], [vec![Act::New], vec![Act::Pin, Act::Icon], vec![Act::Minimize, Act::Close]]);
+        assert_eq!(of(&[], true), [vec![Act::New], vec![Act::Unpin, Act::Icon]]);
     }
 
     #[test]
