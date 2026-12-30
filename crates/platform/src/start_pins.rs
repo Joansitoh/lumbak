@@ -121,6 +121,10 @@ fn known(pin: &Pin, apps: &[Item]) -> Option<(String, String)> {
             let path = placed(path, |name| env::var(name).ok()).filter(|p| p.is_file())?;
             let path = path.to_str()?;
             let link = wins::link(path);
+            // (A folder is itself, whatever app has its name.)
+            if let Some(folder) = link.as_ref().map(|l| &l.target).filter(|target| programs::is_folder(target)) {
+                return Some((folder.clone(), folder.clone()));
+            }
             // With arguments it is another thing that its program does: a browser's profile.
             let file = link.filter(|l| !l.args && !l.target.is_empty()).map(|l| wins::canonical_app(&l.target));
             // The id it carries, if it has one of its own that the shell knows.
@@ -161,7 +165,9 @@ fn placed(path: &str, variable: impl Fn(&str) -> Option<String>) -> Option<PathB
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::UI::Shell::{ILGetSize, SHGetIDListFromObject};
+    use windows::Win32::System::Com::IPersistFile;
+    use windows::Win32::UI::Shell::{ILGetSize, IShellLinkW, SHGetIDListFromObject, ShellLink};
+    use windows::core::Interface;
 
     fn app(name: &str, key: &str, target: &str) -> Item {
         Item { name: name.into(), key: key.into(), target: target.into(), ..Item::default() }
@@ -211,6 +217,28 @@ mod tests {
         assert_eq!(known(&Pin::App("Lumbak.NoSuchApp_0000000000000!App".into()), &[]), None);
     }
 
+    /// As Explorer's "Pin to Start" leaves one: a shortcut to it. With an app of its name, and without.
+    #[test]
+    fn a_folder_is_that_folder() {
+        let folder = env::temp_dir().join(format!("lumbak-pinned-folder-{}", process::id())).join("Acme");
+        fs::create_dir_all(&folder).unwrap();
+        let (file, folder) = (folder.with_extension("lnk"), folder.to_str().unwrap().to_string());
+        unsafe {
+            _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+            link.SetPath(&HSTRING::from(&*folder)).unwrap();
+            link.cast::<IPersistFile>().unwrap().Save(&HSTRING::from(&*file), true).unwrap();
+        }
+        let pin = Pin::Link(file.to_str().unwrap().into());
+        let found = [vec![], vec![app("Acme", "store", "")]].map(|apps| known(&pin, &apps));
+        fs::remove_file(&file).unwrap();
+        fs::remove_dir(&folder).unwrap();
+        fs::remove_dir(file.parent().unwrap()).unwrap();
+        for found in found {
+            assert!(found.is_some_and(|(key, of)| wins::same_key(&key, &folder) && key == of));
+        }
+    }
+
     /// Looks at this PC and says how many, never which: `cargo test -p lumbak-platform this_pcs -- --ignored --nocapture`.
     #[test]
     #[ignore = "it reads this PC's own pins"]
@@ -219,8 +247,8 @@ mod tests {
             let begun = std::time::Instant::now();
             let told = told().and_then(|text| listed(&text)).map(|pins| pins.len());
             let asked = begun.elapsed();
-            let read = read().map(|pins| (pins.len(), pins.iter().filter(|p| p.0.ends_with(".lnk") || p.0.ends_with(".url")).count()));
-            eprintln!("{turn}: stamp {}, {told:?} pinned in {asked:.1?}; {read:?} of them known (and by their file alone), {:.1?} in all", stamp().is_some(), begun.elapsed() - asked);
+            let read = read().map(|pins| (pins.len(), pins.iter().filter(|p| p.0.ends_with(".lnk") || p.0.ends_with(".url")).count(), pins.iter().filter(|p| programs::is_folder(&p.0)).count()));
+            eprintln!("{turn}: stamp {}, {told:?} pinned in {asked:.1?}; {read:?} of them known (by their file alone, and folders), {:.1?} in all", stamp().is_some(), begun.elapsed() - asked);
         }
     }
 }
