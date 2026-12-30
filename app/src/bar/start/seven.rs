@@ -14,7 +14,10 @@
 //! that locks it, and the arrow.
 use super::*;
 use lumbak_compose::{Coat, DOWN, Rise, rise};
-use std::collections::BTreeMap;
+
+mod open;
+mod places;
+use places::*;
 
 const fn ink(a: u8, rgb: u32) -> Color {
     Color { A: a, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 }
@@ -160,6 +163,7 @@ const COMPUTER: Link = (|| crate::say("Computer", "Equipo"), "shell:MyComputerFo
 const CONTROL: Link = (|| crate::say("Control Panel", "Panel de control"), "shell:ControlPanelFolder");
 const PROGRAMS: Link = (|| crate::say("Default Programs", "Programas predeterminados"), "ms-settings:defaultapps");
 const HELP: Link = (|| crate::say("Help and Support", "Ayuda y soporte técnico"), "ms-contact-support:");
+
 fn link_name(link: &Link, user: &str) -> String {
     if link.1 == PERSONAL.1 && !user.is_empty() { user.to_string() } else { (link.0)().to_string() }
 }
@@ -195,104 +199,6 @@ pub enum Spot {
     /// Anywhere else while the ways of leaving show: they go.
     Away,
 }
-
-// ---- Where things go
-
-/// How many programs there is room for: the pins, and some of the most used after them, of `most` that fit.
-fn rows(pins: usize, least: usize, most: usize) -> usize {
-    (pins + 3).clamp(least, most.max(least))
-}
-
-/// How many of the most used there is room for under so many pins, whole.
-fn room_for(high: f32, row: f32, split: f32, pins: usize) -> usize {
-    ((high - row * pins as f32 - if pins > 0 { split } else { 0.0 }) / row).max(0.0) as usize
-}
-
-/// The pins, a line, and the most used. And how long the strip is.
-fn homed(room: &Room, split: f32, pins: usize, often: &[usize]) -> (Vec<Place>, f32) {
-    let mut places: Vec<Place> = (0..pins).map(|i| room.line(Key::Pin(i), room.row * i as f32, room.row)).collect();
-    let mut y = room.row * pins as f32;
-    if pins > 0 && !often.is_empty() {
-        places.push(room.line(Key::Used, y, split));
-        y += split;
-    }
-    places.extend(often.iter().enumerate().map(|(n, i)| room.line(Key::Often(*i), y + room.row * n as f32, room.row)));
-    (places, y + room.row * often.len() as f32)
-}
-
-/// What a thing found is, which is the group it goes in.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Group {
-    Programs,
-    Settings,
-    Files,
-}
-
-const GROUPS: [Group; 3] = [Group::Programs, Group::Settings, Group::Files];
-
-/// The words over a group of what was found: how many there are in it, and which it is.
-/// (Another number is another heading, and is painted anew.)
-fn heading(many: usize, group: Group) -> Key {
-    Key::Letter(GROUPS.len() * many + group as usize)
-}
-
-/// What was found, the best first, each with what it is: in their groups under their headings, first the one that has the
-/// best.
-fn grouped(room: &Room, found: &[(usize, Group)], read: bool) -> (Vec<Place>, f32) {
-    let Some((_, best)) = found.first() else { return (vec![room.line(if read { Key::Nothing } else { Key::Reading }, 0.0, room.label)], room.label) };
-    let (mut places, mut y) = (Vec::new(), 0.0);
-    for group in std::iter::once(*best).chain(GROUPS.into_iter().filter(|group| group != best)) {
-        let many = found.iter().filter(|f| f.1 == group).count();
-        if many > 0 {
-            places.push(room.line(heading(many, group), y, room.label));
-            y += room.label;
-        }
-        for (i, _) in found.iter().filter(|f| f.1 == group) {
-            places.push(room.line(Key::Thing(*i), y, room.row));
-            y += room.row;
-        }
-    }
-    (places, y)
-}
-
-/// All the programs, each by the folder it is in: first those in none, then the folders by name, and in one that is open
-/// what is in it, `inner` px further in.
-fn shelved(room: &Room, inner: f32, folders: &[&str], open: &[Box<str>]) -> (Vec<Place>, f32) {
-    let mut shelves: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    folders.iter().enumerate().for_each(|(i, folder)| shelves.entry(folder.to_lowercase()).or_default().push(i));
-    let mut places: Vec<Place> = Vec::with_capacity(folders.len());
-    let mut add = |key, by: f32| {
-        let line = room.line(key, room.row * places.len() as f32, room.row);
-        places.push(Place { at: Shape { x: line.at.x + by, w: line.at.w - by, ..line.at }, ..line });
-    };
-    // (No name comes before every name.)
-    for apps in shelves.values() {
-        let name = folders[apps[0]];
-        if !name.is_empty() {
-            add(Key::Folder(apps[0]), 0.0);
-            if !open.iter().any(|o| **o == *name) {
-                continue;
-            }
-        }
-        let by = if name.is_empty() { 0.0 } else { inner };
-        apps.iter().for_each(|i| add(Key::Thing(*i), by));
-    }
-    let long = room.row * places.len() as f32;
-    (places, long)
-}
-
-/// A link's middle, from the menu's top.
-fn middle(i: usize, splits: &[usize]) -> f32 {
-    FIRST + LINK * i as f32 + MORE * splits.iter().filter(|after| i > **after).count() as f32
-}
-
-/// The link nearest to that height, of those with their middles there.
-fn nearest(links: &[Shape], y: f32) -> usize {
-    let far = |at: &Shape| (at.y + at.h / 2.0 - y).abs() as i32;
-    links.iter().enumerate().min_by_key(|(_, at)| far(at)).map_or(0, |(i, _)| i)
-}
-
-// ---- What is on it
 
 struct Ways {
     /// In the menu, though it may be out of it.
@@ -356,7 +262,7 @@ pub(in crate::bar) struct Seven {
     /// Where the user's picture is, and that.
     framed: Shape,
     face: Surface,
-    _kept: (Vec<Plate>, Vec<Surface>),
+    _kept: (Vec<Plate>, Surface),
     /// What gives way to what is found: the links, and what is under the programs; and the picture.
     side: View,
     under: View,
@@ -461,249 +367,11 @@ impl Bar {
         if self.titled() { &VISTA } else { &SEVEN }
     }
 
-    /// The menu comes. The pins are told, and what there is to find is being read ([`Bar::start`]).
-    pub(super) fn seven_open(&mut self, painter: &Painter, start: &mut Start, begun: Instant) -> Result<()> {
-        let scale = self.screen.scale;
-        let px = move |v: f32| (v * scale).round();
-        let word = Text::plain(painter, px(12.0), 400, WHITE)?;
-        // As wide as the longest link needs, and as high as the pins.
-        let left = px(INSIDE + SHEET);
-        let cut = self.cut();
-        let mut w = px(cut.wide);
-        for link in &cut.links[1..] {
-            w = w.max(left + px(15.0) + word.measure(&link_name(link, ""))?.0 + px(17.0));
-        }
-        // (With the picture out of its top, that has to be on the screen too.)
-        let tallest = self.tallest() - if self.screen.edge == Edge::Top { 0.0 } else { px(OUT) };
-        let rest = px(cut.rest);
-        let most = ((tallest - rest) / px(ROW)) as usize;
-        let h = (rest + px(ROW) * rows(start.pins.len(), cut.rows.min(most), most) as f32).min(tallest);
-        let at = Shape { r: px(6.0), ..self.on_foot(self.ten_foot(), 0.0, (w, h), 0.0) };
-        let dye = self.flat.as_ref().ok_or(windows::Win32::Foundation::E_UNEXPECTED)?.dye();
-        let body = dye.rise(painter, &self.screen, at, cut.ground)?;
-        body.flush()?;
-        let view = |shown: bool| -> Result<View> {
-            let view = View::new(painter, w, h)?;
-            view.visual().SetOpacity(if shown { 1.0 } else { 0.0 })?;
-            Ok(view)
-        };
-        let plate = |on: &View, at: Shape, tint: Color| -> Result<Plate> {
-            let plate = Plate::new(painter, at, tint)?;
-            on.visual().Children()?.InsertAtTop(plate.visual())?;
-            Ok(plate)
-        };
-        let lights = |on: &View, coat| -> Result<Light> {
-            let light = light(painter, scale, coat)?;
-            light.plates.iter().try_for_each(|p| on.visual().Children()?.InsertAtTop(p.visual()))?;
-            Ok(light)
-        };
-        let put = |on: &View, what: &Surface, x: f32, y: f32| -> Result<()> {
-            what.place(x, y)?;
-            on.visual().Children()?.InsertAtTop(what.visual())
-        };
-        let (mut plates, mut signs) = (Vec::new(), Vec::new());
-
-        // The dark side. (At the top edge the picture has the bar over it: it stands in the menu, and all under it.)
-        let side = view(true)?;
-        body.hold(side.visual())?;
-        let lit = lights(&side, cut.lit)?;
-        let down = if body.hangs() { 32.0 } else { 0.0 };
-        let links: Vec<Shape> = (0..cut.links.len()).map(|i| Shape { x: left + px(3.0), y: px(middle(i, cut.splits) + down) - px(HIGH / 2.0), w: w - left - px(3.0 + 6.0), h: px(HIGH), r: px(3.0) }).collect();
-        for i in cut.splits {
-            let y = px((middle(*i, cut.splits) + middle(i + 1, cut.splits)) / 2.0 + down);
-            for (n, tint) in [ink(110, 0x000000), ink(46, 0xD8E8F8)].into_iter().enumerate() {
-                plates.push(plate(&side, Shape { x: left + px(15.0), y: y + n as f32, w: w - left - px(15.0 + 13.0), h: 1.0, r: 0.0 }, tint)?);
-            }
-        }
-        let names = links.iter().zip(cut.links).map(|(at, link)| self.seven_link(painter, &word, &side, *at, &link_name(link, &start.user))).collect::<Result<Vec<_>>>()?;
-
-        // The white pane, over it: it is the one that widens.
-        let sheet = Shape { x: px(INSIDE), y: px(INSIDE), w: px(SHEET), h: h - px(INSIDE) - px(if cut.band { INSIDE } else { GLASS }), r: px(3.0) };
-        // (Without one, it is a line that isn't seen at the pane's foot.)
-        let tall = if cut.band { px(BAND) } else { 0.0 };
-        let band = Shape { y: sheet.y + sheet.h - tall.max(1.0), h: (tall - 1.0).max(1.0), x: sheet.x + 1.0, w: sheet.w - 2.0, r: if cut.band { px(2.0) } else { 0.0 } };
-        let foot = if cut.band { FOOT } else { [CLEAR; 2] };
-        let pane = [
-            Plate::new(painter, Shape { x: sheet.x - 1.0, y: sheet.y - 1.0, w: sheet.w + 2.0, h: sheet.h + 2.0, r: sheet.r + 1.0 }, cut.rim[0])?,
-            Plate::new(painter, sheet, WHITE)?,
-            Plate::new(painter, band, foot[0])?,
-            Plate::new(painter, Shape { h: 1.0, r: 0.0, ..band }, foot[1])?,
-        ];
-        pane[1].edge(1.0, cut.rim[1])?;
-        pane.iter().try_for_each(|p| body.hold(p.visual()))?;
-
-        let list_at = (sheet.x + px(AIR), sheet.y + px(AIR));
-        let wide = |sheet: f32| sheet - 2.0 * px(AIR);
-        let room = Room { wide: wide(sheet.w), columns: 1, cell: (0.0, 0.0), row: px(ROW), label: px(HEAD), round: px(3.0), high: h - rest };
-        let made = |room: Room| -> Result<Pane> {
-            let mut pane = Pane::new(painter, list_at, room, CLEAR, px(2.0))?;
-            pane.light = light(painter, scale, cut.hot)?;
-            pane.light.plates.iter().try_for_each(|p| pane.roll.hold(p.visual()))?;
-            pane.thumb.tint(ink(90, 0))?;
-            Ok(pane)
-        };
-        let (home, list) = (made(room)?, made(Room { row: px(SMALL), ..room })?);
-        let found = made(Room { wide: if cut.band { wide(w - 2.0 * px(INSIDE)) } else { room.wide }, row: px(FOUND), high: sheet.h - tall - 2.0 * px(AIR), ..room })?;
-        for (pane, shown) in [(&home, 1.0), (&list, 0.0), (&found, 0.0)] {
-            pane.view.visual().SetOpacity(shown)?;
-            body.hold(pane.view.visual())?;
-        }
-
-        // "All Programs", under a line.
-        let pens = Pens { name: Text::plain(painter, px(12.0), 400, INK)?, typed: Text::plain(painter, px(12.0), 400, INK)?, sign: Text::plain_glyphs(painter, px(13.0), BLUE)? };
-        let under = view(true)?;
-        body.hold(under.visual())?;
-        let turn = Shape { x: list_at.0, y: band.y - px(AIR) - px(TURN), w: room.wide, h: px(TURN), r: px(3.0) };
-        plates.push(plate(&under, Shape { x: sheet.x + px(12.0), y: turn.y - px(4.0), w: sheet.w - px(24.0), h: 1.0, r: 0.0 }, RULE)?);
-        let turned = lights(&under, cut.hot)?;
-        let says_all = if cut.band { pens.name.clone() } else { Text::named(painter, "Segoe UI", px(12.0), 700, INK)? };
-        let says = [(crate::say("All Programs", "Todos los programas"), "M8 5L15 12L8 19z"), (crate::say("Back", "Atrás"), "M15 5L8 12L15 19z")].map(|(what, sign)| -> Result<Surface> {
-            let on = Surface::new(painter, turn.w as u32, turn.h as u32)?;
-            let side = px(12.0);
-            on.paint(|dc| {
-                logo(dc, sign, (px(6.0), ((turn.h - side) / 2.0).round()), side, INK)?;
-                says_all.draw(dc, what, px(cut.names[0]), ((turn.h - says_all.measure(what)?.1) / 2.0).round(), f32::MAX)
-            })?;
-            put(&under, &on, turn.x, turn.y)?;
-            Ok(on)
-        });
-        let [all, back] = says;
-        let says = [all?, back?];
-        says[1].visual().SetOpacity(0.0)?;
-
-        // The box in the band.
-        let still = view(true)?;
-        body.hold(still.visual())?;
-        let field = if cut.band {
-            Shape { x: px(INSIDE + 12.0), y: band.y + ((px(BAND) - px(BOX)) / 2.0).round(), w: sheet.w - px(28.0), h: px(BOX), r: px(1.0) }
-        } else {
-            Shape { x: sheet.x - 1.0, y: sheet.y + sheet.h + px(UNDER), w: sheet.w + 2.0, h: px(BOX), r: px(2.0) }
-        };
-        let on = plate(&still, field, WHITE)?;
-        on.edge(1.0, ink(255, 0xA9B5C6))?;
-        plates.push(on);
-        let hint = flyout::words(painter, &Text::leaning(painter, px(12.0), GREY)?, if cut.band { crate::say("Search programs and settings", "Buscar programas y ajustes") } else { crate::say("Start Search", "Iniciar búsqueda") })?;
-        put(&still, &hint, field.x + px(8.0), field.y + ((field.h - hint.size().1 as f32) / 2.0).round())?;
-        let ends = [("\u{E721}", 13.0), ("\u{E711}", 8.0)].map(|(sign, size)| -> Result<Surface> {
-            let on = flyout::words(painter, &Text::plain_glyphs(painter, px(size), BLUE)?, sign)?;
-            let (sw, sh) = (on.size().0 as f32, on.size().1 as f32);
-            put(&still, &on, field.x + field.w - px(BOX / 2.0) - (sw / 2.0).round(), field.y + ((field.h - sh) / 2.0).round())?;
-            Ok(on)
-        });
-        let [glass, cross] = ends;
-        let ends = [glass?, cross?];
-        ends[1].visual().SetOpacity(0.0)?;
-        let line = Surface::new(painter, (field.w - px(8.0) - px(BOX)) as u32, field.h as u32)?;
-        put(&still, &line, field.x + px(8.0), field.y)?;
-        let caret = Plate::new(painter, Shape { x: -px(3.0), y: px(4.0), w: px(1.0), h: field.h - 2.0 * px(4.0), r: 0.0 }, INK)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
-
-        // The button that shuts down, with its arrow in it; or, each by itself, the one that sleeps, the one that locks and the arrow.
-        let says_shut = if cut.band { crate::say("Shut down", "Apagar") } else { "" };
-        let shut = Shape { x: left + px(8.0), y: field.y, w: if cut.band { px(SHUT).max(word.measure(says_shut)?.0 + px(16.0)) } else { px(SLEEP) }, h: field.h, r: px(3.0) };
-        let lock = Shape { x: shut.x + shut.w + px(BETWEEN), w: if cut.band { 0.0 } else { shut.w }, ..shut };
-        let more = Shape { x: if cut.band { shut.x + shut.w } else { lock.x + lock.w + px(BETWEEN) }, w: px(ARROW), ..shut };
-        let whole = Shape { w: more.x + more.w - shut.x, ..shut };
-        for (at, coat) in if cut.band { vec![(whole, &DOOR)] } else { vec![(shut, &AMBER), (lock, &STEEL), (more, &STEEL)] } {
-            let button = Plate::new(painter, at, CLEAR)?.coated(coat)?;
-            still.visual().Children()?.InsertAtTop(button.visual())?;
-            plates.push(button);
-        }
-        let pressed = lights(&still, &PRESS)?;
-        if cut.band {
-            plates.push(plate(&still, Shape { x: more.x, y: more.y + 1.0, w: 1.0, h: more.h - 2.0, r: 0.0 }, ink(170, 0x1E3850))?);
-        }
-        let on = Surface::new(painter, whole.w as u32, whole.h as u32)?;
-        on.paint(|dc| {
-            let ((sw, sh), side) = (word.measure(says_shut)?, px(10.0));
-            word.draw(dc, says_shut, ((shut.w - sw) / 2.0).round(), ((shut.h - sh) / 2.0).round(), f32::MAX)?;
-            let sign = pens.sign.tinted(WHITE);
-            for (at, what) in [(shut, "\u{E7E8}"), (lock, "\u{E72E}")].into_iter().filter(|_| !cut.band) {
-                let (gw, gh) = sign.measure(what)?;
-                sign.draw(dc, what, at.x - shut.x + ((at.w - gw) / 2.0).round(), ((at.h - gh) / 2.0).round(), f32::MAX)?;
-            }
-            logo(dc, "M8 5L15 12L8 19z", (more.x - shut.x + ((more.w - side) / 2.0).round(), ((shut.h - side) / 2.0).round()), side, WHITE)
-        })?;
-        put(&still, &on, shut.x, shut.y)?;
-        signs.push(on);
-
-        // The picture, half out of the menu's top.
-        let framed = Shape { x: left + ((w - left - px(FRAMED)) / 2.0).round(), y: if body.hangs() { px(8.0) } else { -px(OUT) }, w: px(FRAMED), h: px(FRAMED), r: px(4.0) };
-        let over = View::new(painter, framed.w, framed.h)?;
-        over.place(framed.x, framed.y)?;
-        let glass = Plate::new(painter, Shape { x: 0.0, y: 0.0, ..framed }, CLEAR)?.coated(cut.frame)?;
-        over.visual().Children()?.InsertAtTop(glass.visual())?;
-        plates.push(glass);
-        let face = Surface::new(painter, px(FACE) as u32, px(FACE) as u32)?;
-        face.paint(|dc| somebody(dc, px(FACE), [ink(255, 0xB4DDF4), ink(255, 0x2F7DBE)]))?;
-        put(&over, &face, px((FRAMED - FACE) / 2.0), px((FRAMED - FACE) / 2.0))?;
-        body.over(over.visual())?;
-            let mut seven = Seven {
-            at, scale, cut, user: start.user.clone(), field: Field::default(), hurry: false, near: None, on: None, keyed: false, pens, word, home, list, all: false, open: Vec::new(), found, turn, turned, says, links, names, lit, pane,
-            hint, ends, line, caret, boxed: field, doors: [shut, more, lock], pressed, ways: None, framed, face, _kept: (plates, signs), side, under, over, _still: still, body,
-        };
-        self.seven_home(start, &mut seven)?;
-        self.supply(painter, start, &mut seven.home, &seven.pens, 0.0, false)?;
-        self.seven_write(&seven)?;
-        self.seven_face(painter, &mut seven, false)?;
-        seven.body.come(0.0)?;
-        rise(seven.over.visual(), 0.0)?;
-        self.seven = Some(seven);
-        // (An orb that is out over the bar is over the menu's foot too.)
-        if let Some(aero) = self.flat.as_ref().and_then(|f| f.aero.as_ref()) {
-            aero.raise()?;
-        }
-        read_face(start.tell[1], px(FACE) as u32);
-        start.opened(begun);
-        self.lay()
-    }
-
-    /// The menu goes, for `to`, or stays if that is what it is.
-    pub(in crate::bar) fn seven_away(&mut self, to: Option<Panel>) -> Result<()> {
-        if let Some(seven) = self.seven.take_if(|_| to != Some(Panel::Start)) {
-            seven.body.go()?;
-            leave(seven.over.visual())?;
-            self.bin(seven);
-        }
-        Ok(())
-    }
-
     /// What of the menu is at that point of the screen's window.
     // ponytail: what of the picture is out of the menu's top takes no click: that would need a second place for the pointer.
     pub(in crate::bar) fn hit_seven(&self, x: f32, y: f32) -> Option<Hit> {
         let seven = self.seven.as_ref().filter(|seven| seven.at.has(x, y))?;
         Some(Hit::Found(seven.pick(x - seven.at.x, y - seven.at.y).map(Pick::Seven)))
-    }
-
-    /// The words of a link, on `side`.
-    fn seven_link(&self, painter: &Painter, word: &Text, side: &View, at: Shape, says: &str) -> Result<Surface> {
-        let (inset, room) = (self.px(12.0), at.w - self.px(12.0 + 8.0));
-        let (w, h) = word.measure(says)?;
-        let on = Surface::new(painter, w.min(room) as u32, h as u32)?;
-        on.paint(|dc| word.draw(dc, says, 0.0, 0.0, room))?;
-        on.place(at.x + inset, at.y + ((at.h - h) / 2.0).round())?;
-        side.visual().Children()?.InsertAtTop(on.visual())?;
-        Ok(on)
-    }
-
-    /// The user's picture as it was last read, over what was there. `late`: it is seen to come, if it is another.
-    fn seven_face(&mut self, painter: &Painter, seven: &mut Seven, late: bool) -> Result<()> {
-        let mut read = FACE_READ.lock().unwrap_or_else(|e| e.into_inner());
-        if !std::mem::take(&mut read.new) && late {
-            return Ok(());
-        }
-        let Some(p) = &read.face else { return Ok(()) };
-        let side = seven.px(FACE);
-        let on = Surface::new(painter, side as u32, side as u32)?;
-        on.paint(|dc| picture(dc, &p.bgra, (p.w, p.h), (0.0, 0.0), (side, side)))?;
-        let inset = seven.px((FRAMED - FACE) / 2.0);
-        on.place(inset, inset)?;
-        seven.over.visual().Children()?.InsertAtTop(on.visual())?;
-        if late {
-            on.enter(0.0, 0.0)?;
-        }
-        self.bin(std::mem::replace(&mut seven.face, on));
-        Ok(())
     }
 
     /// The pins and the most used have their places.
