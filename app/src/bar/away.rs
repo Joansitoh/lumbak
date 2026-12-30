@@ -159,6 +159,9 @@ impl Bar {
     /// Where a card that is by itself is, or the one that has just gone, with the bar's pills in `row`.
     pub(super) fn lone(&self, row: &Row) -> Option<Shape> {
         let size = if self.away.alone { self.notice_size() } else { self.away.parting }?;
+        if let Some(at) = self.tab_panel(self.pair(size)) {
+            return Some(if self.away.alone && !self.away.over { at } else { self.past(at) });
+        }
         let foot = self.screen.lay(row[Part::Apps as usize]).y - self.sunk() - self.above();
         let at = Shape { r: self.corner(self.px(28.0)), ..self.on_foot(foot, self.screen.long() / 2.0, size, self.above()) };
         Some(if self.away.alone && !self.away.over { at } else { self.past(at) })

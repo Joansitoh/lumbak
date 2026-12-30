@@ -400,7 +400,7 @@ impl Bar {
     }
 
     pub(super) fn parts(&self, f: &Flat) -> Parts {
-        let wide = |widget| Some(self.widget_wide(widget)).filter(|w| *w > 0.0).map_or(0.0, |w| w + self.px(2.0 * ASIDE));
+        let wide = |widget: Widget| Some(self.widget_wide(widget)).filter(|w| *w > 0.0 && !self.is_gone(widget.part())).map_or(0.0, |w| w + self.px(2.0 * ASIDE));
         Parts {
             width: self.screen.long(),
             scale: self.screen.scale,
@@ -408,9 +408,9 @@ impl Bar {
             quick: f.rows.apps().1,
             widgets: Widget::ALL.map(|(widget, _)| wide(widget)),
             // (At a side they go two abreast.)
-            tray: self.tray.wide().div_ceil(self.abreast()),
-            signs: self.system.chars().count().div_ceil(self.abreast()),
-            clock: f.clock,
+            tray: if self.is_gone(Part::Status) { 0 } else { self.tray.wide().div_ceil(self.abreast()) },
+            signs: if self.is_gone(Part::Status) { 0 } else { self.system.chars().count().div_ceil(self.abreast()) },
+            clock: if self.is_gone(Part::Clock) { 0.0 } else { f.clock },
             main: f.main,
         }
     }

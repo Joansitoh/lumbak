@@ -226,7 +226,7 @@ use lumbak_core::offers::Do;
 use lumbak_core::pill::{self, Face};
 use lumbak_core::played::{self, Played};
 use lumbak_core::quick::Change;
-use lumbak_core::settings::{self, Settings, Widget};
+use lumbak_core::settings::{self, Part, Settings, Widget};
 use lumbak_core::state::{self, State};
 use lumbak_core::switch::Takes;
 use lumbak_core::timer::{self, Kind, Status, Timer};
@@ -977,13 +977,14 @@ fn mails_kept(chosen: &Settings, keep: Option<&std::path::Path>, sheet: Option<&
 fn mail_opens(bars: &mut [Bar], i: usize, painter: &Painter, opened: &mut Option<(HWND, HWND)>, (mails, id): (&mut mail::Mail, u32), (mind, heard, tuned): (&mut Mind, Option<status::Sound>, &Tuned)) -> Result<()> {
     let told = mails.told(id).map(|(of, message)| (of.clone(), message.clone()));
     // (The looks of Windows have no such panel: there it is the mailbox on the web, of a provider that is known.)
-    if bars[i].flat() {
+    if bars.first().is_some_and(Bar::flat) {
         mail::put_away(&[id]);
         if let Some(provider) = told.as_ref().and_then(|(of, _)| of.provider()) {
             if TRIAL.load(Relaxed) { eprintln!("would open a mailbox on the web") } else { wins::launch(provider.web) }
         }
         return Ok(());
     }
+    let i = hooks::of(bars, i, Part::Status);
     clear(bars, i, opened)?;
     bars[i].quick_view(lumbak_core::quick::Tile::Mail);
     if let Some((of, message)) = &told {
@@ -1219,7 +1220,7 @@ fn teller(bars: &[Bar]) -> Option<usize> {
 /// Every bar tells of the notification as it has to.
 fn all_told(bars: &[Bar], notified: bool) -> bool {
     let reader = reader(bars);
-    bars.iter().enumerate().all(|(i, bar)| bar.told(notified && reader.is_none_or(|on| on == i)))
+    bars.iter().all(|bar| bar.told(notified && reader.is_none_or(|on| bars[on].beside_bar(bar))))
 }
 
 impl Mind {
@@ -1264,16 +1265,18 @@ impl Mind {
         }
         let new = held().filter(|id| !self.looked.contains(id)).count();
         let from: Vec<&str> = self.held.iter().flatten().map(|n| &n.app[..]).collect();
-        let (reader, teller) = (reader(bars), teller(bars));
-        for (i, bar) in bars.iter_mut().enumerate() {
+        // (Of a monitor: its pill may be hooked to another edge than its bar.)
+        let of = |one: Option<usize>| bars.iter().map(|bar| one.is_none_or(|on| bars[on].beside_bar(bar))).collect::<Vec<bool>>();
+        let (reads, says) = (of(reader(bars)), of(teller(bars)));
+        for ((bar, reads), says) in bars.iter_mut().zip(reads).zip(says) {
             // (Where nothing is told its pill doesn't say it either.)
-            let face = if teller.is_none_or(|on| on == i) { &face } else { &behind };
+            let face = if says { &face } else { &behind };
             bar.know(ourselves(), icons);
             mail::senders(bar.chosen()).for_each(|sender| bar.know(sender, icons));
             bar.noted(painter, new > 0)?;
             bar.heard(painter, icons, &from, new)?;
             // (On a card of its own a notification covers nothing the pill says. And a card that goes is told what it goes into.)
-            let notice = self.notice(now).filter(|_| reader.is_none_or(|on| on == i));
+            let notice = self.notice(now).filter(|_| reads);
             if notice.is_none() {
                 bar.say(face, icons, self.cover.as_ref())?;
             }
@@ -1391,7 +1394,7 @@ fn settle<'a>(bars: &mut [Bar], free: impl Iterator<Item = &'a mut Bar>, waiting
     devices::seen(seen);
     talk::seen(seen);
     // Windows shows its own sign of the volume on the main monitor: the pill is in its place while it is there to be seen.
-    keys::volume(bars.iter().any(|b| (b.screen.rect.left, b.screen.rect.top) == (0, 0) && !b.flat() && !b.out()) && awake::now());
+    keys::volume(bars.iter().any(|b| (b.screen.rect.left, b.screen.rect.top) == (0, 0) && !b.flat() && !b.out() && b.has_here(Part::Pill)) && awake::now());
     if due != waiting.1 {
         unsafe {
             if waiting.0 != 0 {
@@ -2313,6 +2316,7 @@ fn run() -> Result<()> {
     std::thread::spawn(move || named.iter().for_each(|app| _ = wins::name(app, None)));
     bar::flyout::UNFOLDED.store(pins.tiles_unfolded, Relaxed);
     bar::TILES_SEEN.set(pins.tiles_seen);
+    bar::HOOKS_LEARNT.set(pins.hooks_learnt);
     bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);
     // The welcome tour comes by itself only where lumbak is the taskbar: never in a trial, nor beside Windows' own.
     let tour = fake!("--fake-welcome") || real && pins.wants_tour(Settings::are_there(&data));
@@ -3081,6 +3085,7 @@ fn run() -> Result<()> {
                 dismiss(&mut bars, &mut opened)?;
                 if !bars.is_empty() {
                     let i = i.unwrap_or(0);
+                    let i = if bars[i].start_in_pill() { hooks::of(&bars, i, Part::Pill) } else { i };
                     // It opens where the name and the pictures of an app are.
                     ask(&mut wanted, &mut waiting, None, bars[i].screen.input(), None);
                     rest(&mut bars, &engine, &painter, &mut gazed, &mut gazing, None)?;
@@ -3130,6 +3135,7 @@ fn run() -> Result<()> {
                     if let Some(open) = bars.iter().position(|b| b.opened() == Some(panel)) {
                         start_away(&mut bars, open, &mut opened, true)?;
                     } else {
+                        let i = hooks::of_panel(&bars, i, panel);
                         clear(&mut bars, i, &mut opened)?;
                         match panel {
                             Panel::Home => {
@@ -3676,6 +3682,7 @@ fn run() -> Result<()> {
                 // The free player. (Where the sound goes is a subview of the quick settings'.)
                 if let Some(asks) = float::hear(&e, &mut mind, &mut room!())? {
                     if let Some(i) = asks {
+                        let i = hooks::of(&bars, i, Part::Status);
                         clear(&mut bars, i, &mut opened)?;
                         leaving = false;
                         bars[i].quick_view(lumbak_core::quick::Tile::Sound);
@@ -3763,6 +3770,7 @@ fn run() -> Result<()> {
                         // (On the bar of the window's monitor, and with the keyboard, as a click on its pill.)
                         Said::Themes => if let Some(n) = (!bars.is_empty()).then(|| bars.iter().position(|bar| Some(bar.screen.rect) == main(&bars)).unwrap_or(0)) {
                             dismiss(&mut bars, &mut opened)?;
+                            let n = hooks::of(&bars, n, Part::Status);
                             open_quick(&mut bars[n], &painter, &mut mind, heard, &tuned)?;
                             bars[n].quick_view(lumbak_core::quick::Tile::Theme);
                             tune(&mut bars, &painter, heard, &tuned, leaving)?;
@@ -4729,12 +4737,14 @@ fn run() -> Result<()> {
                                     // Where the sound goes is a subview of the quick settings'.
                                     Spot::Outputs => {
                                         leaving = false;
+                                        let i = hooks::quick(&mut bars, i, &mut opened)?;
                                         bars[i].quick_view(lumbak_core::quick::Tile::Sound);
                                         open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
                                         tuning.changed();
                                     }
                                     Spot::Tile(lumbak_core::quick::Tile::Mail) => {
                                         leaving = false;
+                                        let i = hooks::quick(&mut bars, i, &mut opened)?;
                                         bars[i].quick_view(lumbak_core::quick::Tile::Mail);
                                         open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
                                     }
@@ -4819,7 +4829,11 @@ fn run() -> Result<()> {
                                     // A day of any month opens the calendar, and there it does what it says.
                                     Spot::Plan(does) => if bars[i].plan_does(does) {
                                         leaving = false;
-                                        open_quick(&mut bars[i], &painter, &mut mind, heard, &tuned)?;
+                                        let to = hooks::quick(&mut bars, i, &mut opened)?;
+                                        if to != i {
+                                            bars[to].quick_view(if matches!(does, plan::Does::Note(_)) { lumbak_core::quick::Tile::Notes } else { lumbak_core::quick::Tile::Agenda });
+                                        }
+                                        open_quick(&mut bars[to], &painter, &mut mind, heard, &tuned)?;
                                         tuning.changed();
                                     }
                                     Spot::Did(id) => mind.do_this(|todo| todo.turn(id)),
@@ -5384,7 +5398,16 @@ fn run() -> Result<()> {
             }
             }
             if hooks::settle(&mut bars, (&engine, &painter, &sound))? {
+                // (All that a new bar is told: nothing of it is painted again on those that know it.)
+                let time = clock(chosen.clock_seconds, chosen.clock_date).0;
+                bars.iter_mut().filter(|bar| bar.is_fresh()).try_for_each(|bar| bar.tell(&time))?;
                 loads.came(0, &mut chosen, &mut bars, &painter)?;
+                ais.show(&chosen, &mut bars, &painter)?;
+                devices.came(0, &mut chosen, &mut bars, &painter)?;
+                talks.show(&chosen, &mut switch::Room { engine: &engine, painter: &painter, bars: &mut bars, icons: &mut icons }, &mut pins, keep)?;
+                lumbi.show(&mut bars, &painter, &chosen)?;
+                tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
+                mind.speak(&painter, &mut bars, &mut icons)?;
                 hooks::come(&mut bars)?;
             }
             if opened.is_some_and(|(of, _)| !bars.iter().any(|b| b.screen.input() == of)) {

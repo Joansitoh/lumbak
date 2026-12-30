@@ -5,11 +5,12 @@
 //! and then goes back; the user having left it free, it comes again where it was once something plays, also after lumbak
 //! starts again. Only the user puts it back for good.
 use crate::bar::{Bar, Hit, Icons, Spot, moves};
-use crate::{Apps, Event, Mind, WM_FAKE_FLOAT, WM_FLOAT, WM_KEYBOARD, WM_MEDIA, bar, clear, fake_float, mixer, player, post, seek, song_does, start_away};
+use crate::{Apps, Event, Mind, WM_FAKE_FLOAT, WM_FLOAT, WM_KEYBOARD, WM_MEDIA, bar, clear, fake_float, hooks, mixer, player, post, seek, song_does, start_away};
 use lumbak_compose::{Engine, Painter, Result, Shape, Sound, Swing};
 use lumbak_core::pill::Track;
 use lumbak_core::played::Played;
 use lumbak_core::resume::{self, Place};
+use lumbak_core::settings::Part;
 use lumbak_core::state::{self, State};
 use lumbak_core::wins::{Area, Monitor};
 use lumbak_platform::icons::Icon;
@@ -165,7 +166,7 @@ impl Float {
         self.ends.set(None);
         if let Some(mut free) = self.bar.take() {
             player::SHOWS.store(false, std::sync::atomic::Ordering::Relaxed);
-            free.packs(below(bars, &free).map(|i| &bars[i]))?;
+            free.packs(home(bars, &free).map(|i| &bars[i]))?;
             if let Some(bar) = bars.first_mut() {
                 bar.bin(free);
             }
@@ -193,6 +194,11 @@ fn dpi(bar: &Bar) -> u32 {
 /// The bar of the monitor the free player is on.
 pub fn below(bars: &[Bar], free: &Bar) -> Option<usize> {
     bars.iter().position(|bar| bar.screen.rect == free.screen.rect && bar.screen.scale == free.screen.scale)
+}
+
+/// And the one its pill is on, which may be hooked to another edge.
+fn home(bars: &[Bar], free: &Bar) -> Option<usize> {
+    below(bars, free).map(|i| hooks::of(bars, i, Part::Pill))
 }
 
 /// `at`, all of it in what `bar`'s monitor has for it.
@@ -247,7 +253,7 @@ fn back(stays: bool, mind: &mut Mind, room: &mut Room) -> Result<()> {
     let Some(free) = float.bar.as_mut().filter(|_| float.way.is_none()) else { return Ok(()) };
     (float.hand, float.over) = (None, None);
     float.tip.set(None);
-    let Some(i) = below(room.bars, free).filter(|_| stays) else { return float.gone(room.bars) };
+    let Some(i) = home(room.bars, free).filter(|_| stays) else { return float.gone(room.bars) };
     if free.peeked().is_some() {
         free.peek(room.engine, room.painter, None, &[])?;
     }
@@ -261,12 +267,12 @@ fn back(stays: bool, mind: &mut Mind, room: &mut Room) -> Result<()> {
 fn arrived(mind: &mut Mind, room: &mut Room) -> Result<()> {
     let float = &mut mind.float;
     let (Some(way), Some(free)) = (float.way.take(), float.bar.as_mut()) else { return Ok(()) };
-    let Some(i) = below(room.bars, free) else { return float.gone(room.bars) };
+    let Some(i) = home(room.bars, free) else { return float.gone(room.bars) };
     match way {
         Then::Free => {
             // The bars' panels open over it.
             room.bars.iter().for_each(|bar| bar.screen.place());
-            let there = place(room.bars, &float.kept, Bar::player_size).filter(|(on, _)| *on == i).map(|(_, at)| at);
+            let there = place(room.bars, &float.kept, Bar::player_size).filter(|(on, _)| room.bars[*on].beside_bar(&room.bars[i])).map(|(_, at)| at);
             let bar = &mut room.bars[i];
             free.comes_at(there.unwrap_or_else(|| bar.rests_at(bar.player_size())))?;
             float.left_here();
@@ -295,7 +301,8 @@ fn come(mind: &mut Mind, room: &mut Room) -> Result<()> {
         return Ok(());
     }
     let (i, at) = place(room.bars, &mind.float.kept, Bar::player_size).unwrap_or_else(|| {
-        let bar = &mut room.bars[0];
+        let i = hooks::of(room.bars, 0, Part::Pill);
+        let bar = &mut room.bars[i];
         (0, bar.rests_at(bar.player_size()))
     });
     let mut free = Bar::free(room.engine, room.painter, room.sound, &room.bars[i], Shape { r: room.bars[i].round_player(), ..at })?;

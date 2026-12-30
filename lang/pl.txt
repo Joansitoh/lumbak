@@ -5194,8 +5194,8 @@ Przywróć na pasek zadań
 Places at the other edges
 Miejsca przy innych krawędziach
 
-Drag the system widget off the bar to hook it to one.
-Przeciągnij widżet systemu poza pasek, aby przypiąć go do krawędzi.
+Drag a part of the bar off it to hook it to one.
+Przeciągnij część paska poza niego, aby zaczepić ją w jednym z nich.
 
 Pin to the tray
 Przypnij do zasobnika
@@ -5235,3 +5235,18 @@ Windows Hello nie może już jej otworzyć: ma inny kod PIN lub klucz. Usuń blo
 
 Windows Hello can't be used now. Check in Windows' settings that it is set up.
 Nie można teraz użyć Windows Hello. Sprawdź w ustawieniach Windows, czy jest skonfigurowane.
+
+Take it to any edge
+Przenieś na dowolną krawędź
+
+To the top or a side. It stays where you let go of it.
+Na górę lub na bok. Zostanie tam, gdzie je upuścisz.
+
+To the bottom or a side. It stays where you let go of it.
+Na dół lub na bok. Zostanie tam, gdzie je upuścisz.
+
+To the top, the bottom or the right. It stays where you let go of it.
+Na górę, na dół lub w prawo. Zostanie tam, gdzie je upuścisz.
+
+To the top, the bottom or the left. It stays where you let go of it.
+Na górę, na dół lub w lewo. Zostanie tam, gdzie je upuścisz.

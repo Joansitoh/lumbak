@@ -760,10 +760,9 @@ impl Settings {
         self.order = order;
     }
 
-    /// Where that part is hooked, if it is off the bar. (Not in the looks of Windows, nor on the edge that the bar itself is at now: there it is
-    /// on the bar, until either changes.)
+    /// Where that part is hooked, if it is off the bar. (Not on the edge that the bar itself is at now: there it is on the bar, until that changes.)
     pub fn hooked(&self, part: Part) -> Option<Hook> {
-        self.hooks.iter().copied().find(|hook| hook.part == part && hook.edge != self.edge() && !self.look.flat()).map(|hook| Hook { place: hook::settled(hook.place, self.hook_sections), ..hook })
+        self.hooks.iter().copied().find(|hook| hook.part == part && hook.edge != self.edge()).map(|hook| Hook { place: hook::settled(hook.place, self.hook_sections), ..hook })
     }
 
     /// It is hooked there from now on; or back on the bar.

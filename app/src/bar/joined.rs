@@ -163,6 +163,12 @@ impl Bar {
         Shape { x: (status.x + (status.w + self.status_long()) / 2.0 - long).round(), w: long, ..at }
     }
 
+    /// The same of a status pill that is anywhere on the screen.
+    pub(super) fn clock_of(&self, status: Shape) -> Shape {
+        let (h, at) = (self.px(self.high()), self.screen.lay(status));
+        self.screen.turn(self.clock_in(at, Shape { x: 0.0, y: at.y + at.h - h, w: h, h, r: self.corner(h / 2.0) }))
+    }
+
     /// Where the glass of the part in place `n` goes, and how, if it is not by itself: in another, which may be in the hand, or
     /// an end of the water between two.
     pub(super) fn rides(&self, n: usize, place: Shape) -> Option<(Shape, Swing)> {
@@ -179,6 +185,9 @@ impl Bar {
         let of = Part::Status as usize;
         let status = self.shapes()[of];
         let held = self.lifted(of, status).unwrap_or(status);
+        if self.off_row().is_some() {
+            return Some((self.clock_of(held), Swing::slow(super::hooked::CATCHES)));
+        }
         Some((Shape { x: place.x + held.x - status.x, y: place.y + held.y - status.y, ..place }, water.unwrap_or(self.status.swing())))
     }
 

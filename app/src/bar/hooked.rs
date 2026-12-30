@@ -1,5 +1,6 @@
-//! A widget that the user took off the bar and hooked to another edge of the screen: a tab stuck to it, flat on that side and round on
-//! the other, over whatever is there. No strip of the screen is kept for it.
+//! A part of the bar that the user took off it and hooked to another edge of the screen: a tab stuck to it, flat on that side and round on
+//! the other, over whatever is there. No strip of the screen is kept for it. Any can be but the apps; of a bar as Windows has it, any but the
+//! main pill, which that has not.
 //!
 //! What holds it is a bar of its own that has nothing else ([`Tab`]), at that edge and on a pair of windows of its own: so what is on it,
 //! its panel, its menu and going out of the way of a full-screen app are those of any bar. Which there are is `crate::hooks`'.
@@ -27,7 +28,10 @@ const FAR: f32 = 150.0;
 const LINE: f32 = 3.0;
 /// The pill gets small as it leaves its row in this long, on this spring; after that it goes with the pointer at once.
 const SHRINKS: Duration = Duration::from_millis(110);
-const CATCHES: f32 = 1.0 / 70.0;
+pub(super) const CATCHES: f32 = 1.0 / 70.0;
+/// About how long the clock is down a side, and it or the main pill along the top from a bar that stands.
+const TIME_DOWN: f32 = 56.0;
+const LYING: f32 = 110.0;
 
 /// Of a bar that is one hooked part of another.
 struct Tab {
@@ -48,6 +52,9 @@ pub(super) struct Hooks {
     line: Option<(Edge, Plate)>,
     /// On one bar a pill has no glass of its own: this is under the one in the hand.
     shell: Option<Glass>,
+    /// What tells that it can go to any edge; and it has told, of the one that is in the hand.
+    hint: Option<hint::Hint>,
+    hinted: bool,
 }
 
 /// The pill in the hand is off its row.
@@ -65,10 +72,21 @@ fn widget_of(part: Part) -> Option<Widget> {
     Widget::ALL.into_iter().map(|w| w.0).find(|w| w.part() == part)
 }
 
+/// How round the corners are of what is hooked of a bar as Windows has it: as its own.
+fn corners(chosen: &Settings) -> u8 {
+    match chosen.look {
+        Style::Windows10 | Style::Windows81 => 0,
+        look if look.flat() => 5,
+        _ => chosen.corners,
+    }
+}
+
 /// The options of a bar that has only that one.
 fn own(chosen: &Settings, hook: Hook) -> Settings {
     let widgets = chosen.widgets.iter().copied().filter(|w| w.part() == hook.part).collect();
-    Settings { look: Style::Islands, position: hook.edge, hide_automatically: false, widgets, hooks: Vec::new(), order: Part::FIRST, order_cuts: None, clock_in_status: false, ..chosen.clone() }
+    // (The clock's panel is of its own: the main pill, which else has the month, may be anywhere.)
+    let (clock_in_status, calendar_on_clock) = (chosen.clock_in_status && hook.part == Part::Status && !chosen.look.flat(), chosen.calendar_on_clock || hook.part == Part::Clock);
+    Settings { look: Style::Islands, corners: corners(chosen), position: hook.edge, hide_automatically: false, widgets, hooks: Vec::new(), order: Part::FIRST, order_cuts: None, clock_in_status, calendar_on_clock, ..chosen.clone() }
 }
 
 impl Bar {
@@ -76,16 +94,21 @@ impl Bar {
     pub fn hook(engine: &Engine, painter: &Painter, sound: &Sound, on: &Bar, hook: Hook) -> Result<Bar> {
         let mut screen = on.screen.another(engine)?;
         (screen.edge, screen.id) = (hook.edge, on.screen.id.clone());
-        let mut bar = Bar::new(engine, painter, sound, screen, on.lift, &own(&on.chosen, hook))?;
+        let mine = own(&on.chosen, hook);
+        let mut bar = Bar::new(engine, painter, sound, screen, on.lift, &mine)?;
         bar.lift = 0.0;
         bar.hooks.tab = Some(Tab { hook, keep: on.keeps(hook.edge), fresh: true });
         for (glass, (part, _)) in bar.glasses().into_iter().zip(Part::ALL) {
-            if part != hook.part {
+            if part != hook.part && !(mine.clock_in_status && part == Part::Clock) {
                 glass.hide()?;
             }
         }
-        if let Some(widget) = widget_of(hook.part) {
-            bar.widgets[widget as usize].glass.hook()?;
+        match (hook.part, widget_of(hook.part)) {
+            (_, Some(widget)) => bar.widgets[widget as usize].glass.hook()?,
+            (Part::Pill, _) => bar.pill.hook()?,
+            (Part::Status, _) => bar.status.hook()?,
+            (Part::Clock, _) => bar.clock.hook()?,
+            _ => {}
         }
         bar.set(&on.chosen)?;
         bar.look(on.look)?;
@@ -114,6 +137,16 @@ impl Bar {
         self.hooks.tab.as_ref().map(|tab| tab.hook)
     }
 
+    /// It has that part, for what the bars are told: it is a whole one, or that is the part it is. (With the clock in the status pill, both.)
+    pub fn holds_part(&self, part: Part) -> bool {
+        self.tab().is_none_or(|tab| tab.part == part || tab.part == Part::Status && part == Part::Clock && self.joined())
+    }
+
+    /// And has it itself: it isn't hooked elsewhere.
+    pub fn has_here(&self, part: Part) -> bool {
+        self.holds_part(part) && !self.hooked(part)
+    }
+
     /// Whether, being a tab, it is as those options have it.
     pub(super) fn tab_suits(&self, chosen: &Settings) -> Option<bool> {
         let hook = self.tab()?;
@@ -130,7 +163,7 @@ impl Bar {
         if self.is_tab() || self.away.over {
             return Vec::new();
         }
-        let there = |hook: &Hook| self.hooked(hook.part) && widget_of(hook.part).is_some_and(|widget| self.chosen.has(widget));
+        let there = |hook: &Hook| self.hooked(hook.part) && widget_of(hook.part).is_none_or(|widget| self.chosen.has(widget));
         let in_hand = self.off_row().filter(|free| free.stuck).and_then(|free| free.aim);
         self.chosen.hooks.iter().copied().filter(there).chain(in_hand).collect()
     }
@@ -147,7 +180,18 @@ impl Bar {
 
     /// That part is hooked elsewhere: it isn't on this bar.
     pub(super) fn hooked(&self, part: Part) -> bool {
-        !self.is_tab() && !self.flat() && !self.floats() && self.held_part() != Some(part) && self.chosen.hooked(part).is_some()
+        !self.is_tab() && !self.floats() && self.held_part() != Some(part) && self.can_leave(part) && self.chosen.hooked(part).is_some()
+    }
+
+    /// It is a part that this bar has as a pill of its own, and that can be hooked elsewhere. (Joined, the clock is of the status pill. Only the main
+    /// monitor's bar has a tray as Windows has it, and none of those a main pill.)
+    pub(super) fn can_leave(&self, part: Part) -> bool {
+        hook::PARTS.contains(&part) && match part {
+            Part::Pill => !self.flat(),
+            Part::Status => self.has_tray(),
+            Part::Clock => !self.joined(),
+            _ => true,
+        }
     }
 
     /// It is in the hand, off the row.
@@ -178,17 +222,26 @@ impl Bar {
         let x = x.round().clamp(from, (long - to - along).max(from));
         let round = if high > self.px(self.high()) { self.px(28.0) } else { high / 2.0 };
         let [x, y, w, h] = hook.edge.turn([x, deep - high, along, high], deep);
-        Shape { x, y, w, h, r: self.corner(round) }
+        Shape { x, y, w, h, r: self.free_corner(round) }
+    }
+
+    /// `Bar::corner` of what is off the bar.
+    fn free_corner(&self, whole: f32) -> f32 {
+        (whole * f32::from(corners(&self.chosen)) / 20.0).round()
     }
 
     /// `Bar::laid` of one: all the rest is past the edge.
     pub(super) fn tab_row(&self) -> Option<Row> {
         let tab = self.hooks.tab.as_ref()?;
         let mut row = [self.screen.turn(Shape { x: 0.0, y: self.screen.deep() + self.px(8.0), w: 0.0, h: 0.0, r: 0.0 }); Part::ALL.len()];
-        let size = widget_of(tab.hook.part).map(|widget| self.widget_size(widget)).filter(|size| size.0 > 0.0);
-        if let Some((along, high)) = size {
-            let at = self.screen.lay(self.tab_box(tab, (along, high)));
-            row[tab.hook.part as usize] = self.screen.turn(Shape { y: at.y + self.sunk(), ..at });
+        let size = self.part_sizes()[tab.hook.part as usize];
+        if size.0 > 0.0 {
+            let at = self.screen.lay(self.tab_box(tab, size));
+            let at = Shape { y: at.y + self.sunk(), ..at };
+            row[tab.hook.part as usize] = self.screen.turn(at);
+            if self.joined() {
+                row[Part::Clock as usize] = self.clock_of(self.screen.turn(at));
+            }
         }
         Some(row)
     }
@@ -208,7 +261,7 @@ impl Bar {
         let part = self.tab()?.part;
         let (from, long) = self.run(self.in_row()[part as usize]);
         let (along, deep) = self.screen.point((x, y));
-        let closed = widget_of(part).map_or(long, |widget| self.widget_wide(widget) + 2.0 * self.ends());
+        let closed = self.part_long(part);
         let from = from + (long - closed) / 2.0;
         Some(along >= from && along < from + closed && deep >= self.screen.deep() - self.px(self.high()))
     }
@@ -227,6 +280,10 @@ impl Bar {
             let glass = self.glasses()[part as usize];
             glass.be(from)?;
             glass.appear()?;
+            if self.joined() {
+                self.clock.be(Shape { w: self.clock.to().w, h: self.clock.to().h, ..from })?;
+                self.clock.appear()?;
+            }
         }
         self.lay()
     }
@@ -263,7 +320,7 @@ impl Bar {
     /// The pills of what is hooked, or no longer, go out of sight and come back to it. The first step of laying the bar out.
     pub(super) fn turn_off(&mut self) -> Result<()> {
         for (n, (part, _)) in Part::ALL.into_iter().enumerate() {
-            let off = self.hooked(part);
+            let off = self.hooked(part) || part == Part::Clock && self.joined() && self.hooked(Part::Status);
             if std::mem::replace(&mut self.hooks.off[n], off) == off {
                 continue;
             }
@@ -271,10 +328,14 @@ impl Bar {
             if off {
                 let from = seen.then(|| (part, glass.now()));
                 glass.fade(0.0)?;
-                self.hooks.from = from;
+                if !(part == Part::Clock && self.joined()) {
+                    self.hooks.from = from;
+                }
             } else {
                 glass.fade(1.0)?;
-                glass.look(&self.screen, self.look)?;
+                if !self.flat() && !(part == Part::Clock && self.joined()) {
+                    glass.look(&self.screen, self.look)?;
+                }
             }
         }
         Ok(())
@@ -285,6 +346,9 @@ impl Bar {
     pub fn gives(&mut self, part: Part, to: Shape) -> Result<Option<Shape>> {
         let swing = Swing::slow(HOOKS);
         self.glasses()[part as usize].go_as(to, swing)?;
+        if part == Part::Status && self.joined() {
+            self.clock.go_as(to, swing)?;
+        }
         self.shell_goes(to, swing)?;
         Ok(self.hooks.from.take().filter(|from| from.0 == part).map(|from| from.1))
     }
@@ -301,10 +365,25 @@ impl Bar {
         widget_of(part).map_or(Ok(()), |widget| self.spread(widget, |_| false))
     }
 
-    /// How big its pill is, in the row or not.
+    /// How long its pill is, shut, in the row or not.
+    fn part_long(&self, part: Part) -> f32 {
+        match (part, widget_of(part)) {
+            (_, Some(widget)) => self.widget_wide(widget) + 2.0 * self.ends(),
+            (Part::Pill, _) => self.pill_long(),
+            (Part::Status, _) => self.status_long(),
+            (Part::Clock, _) => self.flat.as_ref().map_or_else(|| self.clock_long(), |flat| flat.clock),
+            _ => 0.0,
+        }
+    }
+
     fn pill_size(&self, part: Part) -> (f32, f32) {
-        let long = widget_of(part).map_or(0.0, |widget| self.widget_wide(widget) + 2.0 * self.ends());
-        self.pair((long, self.px(self.high())))
+        self.pair((self.part_long(part), self.px(self.high())))
+    }
+
+    /// Its pill is seen, or not: with the clock, if that is in it.
+    fn part_fades(&self, part: Part, to: f32) -> Result<()> {
+        self.glasses()[part as usize].fade(to)?;
+        if part == Part::Status && self.joined() { self.clock.fade(to) } else { Ok(()) }
     }
 
     /// How big it is in the hand, off the row: only the first of what it says.
@@ -319,6 +398,10 @@ impl Bar {
         let high = self.px(standing::high(None, false, edge.stands()));
         let long = match widget_of(part) {
             Some(widget) if edge.stands() != self.stands() => self.turned_long(widget),
+            // (Down a side the pill is its face alone, and the time one part over the other.)
+            None if edge.stands() && !self.stands() && part == Part::Pill => high,
+            None if edge.stands() && !self.stands() && part == Part::Clock => self.px(TIME_DOWN),
+            None if self.stands() && !edge.stands() && part != Part::Status => self.px(LYING),
             _ => self.pair(self.pill_size(part)).0,
         };
         (long, high)
@@ -332,21 +415,52 @@ impl Bar {
 
     /// Its tab, which is at `from`, was pulled: its pill is in the hand from now on. False: it can't be now.
     pub fn takes(&mut self, painter: &Painter, part: Part, from: Shape, at: (f32, f32)) -> Result<bool> {
-        if !self.movable() || !self.hooked(part) {
+        if !self.can_take(part) || !self.hooked(part) {
             return Ok(false);
         }
         self.glasses()[part as usize].be(from)?;
         let (w, h) = self.pill_size(part);
         self.hand = Some(Hand::of(part, (self.order(), self.cuts()), self.pair((w, h)).0 / 2.0, self.along_at(at.0, at.1)));
-        self.loosen(painter)?;
+        if !self.flat() {
+            self.loosen(painter)?;
+        }
+        self.hooks.hinted = true; // (whoever hooked it knows)
         self.haul_free(painter, at)?;
         Ok(true)
     }
 
     /// What is in the hand goes with the pointer: along the bar, or off it if it is a pill that can be hooked and is taken far enough.
     pub fn haul_to(&mut self, painter: &Painter, at: (f32, f32)) -> Result<Option<(usize, usize)>> {
+        let passed = self.haul_there(painter, at)?;
+        let free = self.held_part().is_some_and(|part| self.can_leave(part)) && !self.off_row().is_some_and(|free| free.stuck);
+        if !free {
+            self.hint_away()?;
+        } else if !std::mem::replace(&mut self.hooks.hinted, true) && hint::LEARNT.get() < hint::ENOUGH {
+            self.hooks.hint = Some(self.hint(painter, self.free_corner(self.px(20.0)))?);
+            // (What is in the hand is over it.)
+            let held = self.held_part().map(|part| self.glasses()[part as usize]);
+            self.hooks.shell.as_ref().into_iter().chain(held).try_for_each(Glass::raise)?;
+        }
+        Ok(passed)
+    }
+
+    /// What told where it can go is over.
+    fn hint_away(&mut self) -> Result<()> {
+        let Some(hint) = self.hooks.hint.take() else { return Ok(()) };
+        hint.leave()?;
+        self.bin(hint);
+        Ok(())
+    }
+
+    /// Nothing is in the hand any more: the next one may be told of again.
+    pub(super) fn hint_ends(&mut self) -> Result<()> {
+        self.hooks.hinted = false;
+        self.hint_away()
+    }
+
+    fn haul_there(&mut self, painter: &Painter, at: (f32, f32)) -> Result<Option<(usize, usize)>> {
         self.take_off(at);
-        if let Some(part) = self.held_part().filter(|part| hook::PARTS.contains(part) && !self.flat()) {
+        if let Some(part) = self.held_part().filter(|part| self.can_leave(*part)) {
             let row = self.screen.deep() - self.px(self.lift) - self.px(self.high()) / 2.0;
             let (off, was) = (row - self.screen.point(at).1, self.off_row().is_some());
             if off > self.px(if was { BACK } else { LEAVES }) {
@@ -357,12 +471,24 @@ impl Bar {
                 self.set_free(None);
                 self.unfree(part)?;
             }
+            // (As Windows has it, a bar has one order: in its row it stays where it is.)
+            if self.flat() {
+                return if was { self.lay().map(|()| None) } else { Ok(None) };
+            }
             let passed = self.haul(painter, self.along_at(at.0, at.1))?;
             if let Some(at) = self.lifted(part as usize, self.shapes()[part as usize]) {
                 self.glasses()[part as usize].hold_at(at)?;
                 self.lay()?;
             }
             return Ok(passed);
+        }
+        // (As Windows has it, a bar's parts stay in their places: one is taken only by going off it.)
+        if let Some(from) = self.pressed_at().filter(|_| self.flat()) {
+            let up = self.screen.point(from).1 - self.screen.point(at).1;
+            if up <= self.px(LEAVES) || !self.taken_off() {
+                return Ok(None);
+            }
+            return self.haul_free(painter, at).map(|()| None);
         }
         self.haul(painter, self.along_at(at.0, at.1))
     }
@@ -383,7 +509,7 @@ impl Bar {
             None => {
                 let (w, h) = self.small_size(part);
                 let place = |v: f32, own: f32, all: f32| (v - own / 2.0).clamp(0.0, (all - own).max(0.0)).round();
-                Shape { x: place(x, w, size.0), y: place(y, h, size.1), w, h, r: self.corner(w.min(h) / 2.0) }
+                Shape { x: place(x, w, size.0), y: place(y, h, size.1), w, h, r: self.free_corner(w.min(h) / 2.0) }
             }
         };
         let let_go = was.flatten().is_some() && stuck.is_none();
@@ -401,24 +527,27 @@ impl Bar {
             // The tab comes out of it (`hooks::settle`), and it is under that, out of sight, for when it is pulled.
             Some(_) => {
                 let from = glass.now();
-                glass.fade(0.0)?;
+                self.part_fades(part, 0.0)?;
                 self.hooks.from = Some((part, from));
                 self.shell_goes(at, Swing::slow(HOOKS))?;
             }
             None => {
                 if was.is_none() || let_go {
-                    glass.fade(1.0)?;
-                    if let Some(base) = &self.base {
-                        let shell = base.ground.another_new(&self.screen, glass.now(), TINT)?;
+                    self.part_fades(part, 1.0)?;
+                    if let Some(ground) = self.base.as_ref().map(|base| &base.ground).or(self.flat.as_ref().map(|flat| &flat.ground)) {
+                        let shell = ground.another_new(&self.screen, glass.now(), TINT)?;
                         shell.look(&self.screen, self.look)?;
                         shell.appear()?;
-                        glass.raise()?;
                         self.hooks.shell = Some(shell);
-                    } else {
-                        glass.raise()?;
+                    }
+                    self.glasses()[part as usize].raise()?;
+                    if part == Part::Status && self.joined() {
+                        self.clock.raise()?;
                     }
                 }
-                for glass in [Some(self.glasses()[part as usize]), self.hooks.shell.as_ref()].into_iter().flatten() {
+                let clock = (part == Part::Status && self.joined()).then(|| (&self.clock, self.clock_of(at)));
+                let own = [Some(self.glasses()[part as usize]), self.hooks.shell.as_ref()].into_iter().flatten().map(|glass| (glass, at));
+                for (glass, at) in own.chain(clock) {
                     if since.elapsed() < SHRINKS { glass.go_as(at, Swing::slow(CATCHES))? } else { glass.hold_at(at)? }
                 }
             }
@@ -437,7 +566,7 @@ impl Bar {
         if self.hooked(part) {
             return Ok(());
         }
-        self.glasses()[part as usize].fade(1.0)?;
+        self.part_fades(part, 1.0)?;
         self.shell_goes(self.shapes()[part as usize], Swing::alone())
     }
 
@@ -471,9 +600,8 @@ mod tests {
     use super::super::seen::{SIZE, Seen};
     use super::*;
     use crate::hooks;
-    use lumbak_core::settings::Glass as Kind;
-
-    const LOAD: usize = Part::Load as usize;
+    use lumbak_core::settings::{Glass as Kind, News};
+    use lumbak_platform::status;
 
     /// The bar and what is hooked of it, as the program has them, on a monitor that isn't there.
     struct Trial {
@@ -482,10 +610,11 @@ mod tests {
         sound: Sound,
         name: String,
         shots: usize,
+        part: Part,
     }
 
     impl Trial {
-        fn new(chosen: Settings, name: &str) -> Result<Trial> {
+        fn new(chosen: Settings, part: Part, name: &str) -> Result<Trial> {
             let mut t = Seen::with(Settings { widgets: vec![Widget::Load], ..chosen }, 1.0)?;
             // (The windows of the tabs are to be where nobody sees them either.)
             t.bar.screen.rect = RECT { left: -30_000, top: -30_000, right: SIZE.0 - 30_000, bottom: SIZE.1 - 30_000 };
@@ -499,12 +628,49 @@ mod tests {
             })?;
             crate::accent::tell(&t.painter, &t.bar.chosen, true)?;
             let sound = Sound::new(&t.painter)?;
-            let track = lumbak_core::pill::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: String::new(), playing: true };
-            t.bar.say(&Face::Media(track), &mut t.icons, None)?;
-            t.bar.busy(&t.painter, &crate::load::Loads::made_up(|_| {}).history, &[])?;
-            let mut trial = Trial { t, tabs: Vec::new(), sound, name: name.into(), shots: 0 };
+            let mut trial = Trial { t, tabs: Vec::new(), sound, name: name.into(), shots: 0, part };
+            Self::tell(&mut [&mut trial.t.bar], &trial.t.painter, &mut trial.t.icons)?;
             trial.settle()?;
             Ok(trial)
+        }
+
+        /// What the loop tells the bars there are, when one is new.
+        fn tell(bars: &mut [&mut Bar], painter: &Painter, icons: &mut Icons) -> Result<()> {
+            let track = lumbak_core::pill::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: String::new(), playing: true };
+            let history = crate::load::Loads::made_up(|_| {}).history;
+            for bar in bars {
+                bar.tell("12:34")?;
+                bar.busy(painter, &history, &[])?;
+                bar.sign(painter, Default::default(), "\u{E701}\u{E995}\u{E83F}")?;
+                bar.say(&Face::Media(track.clone()), icons, None)?;
+                bar.heard(painter, icons, &[&Seen::app(1)], 1)?;
+            }
+            Ok(())
+        }
+
+        /// The panel of that part, open on the tab, as a click there has it.
+        fn open(&mut self) -> Result<()> {
+            let (tab, painter) = (&mut self.tabs[0], &self.t.painter);
+            let home = super::super::joined::tests::day(12);
+            let panel = match self.part {
+                Part::Pill => {
+                    tab.head(painter, &home, &mut self.t.icons)?;
+                    Panel::Home
+                }
+                Part::Status => {
+                    let network = status::Network { kind: status::NetworkKind::Wifi { bars: 4 }, internet: true, name: "Home".into() };
+                    tab.days(&home)?;
+                    tab.quick(painter, &Quick { sound: Some(('\u{E767}', 30)), outputs: &[], apps: None, screens: &[], state: Default::default(), network: &network, devices: &[], battery: None, known: true, leaving: false })?;
+                    Panel::Quick
+                }
+                Part::Clock => {
+                    tab.aside(painter, Panel::Month, &home, &mut self.t.icons)?;
+                    Panel::Month
+                }
+                _ => Panel::Widget(widget_of(self.part).unwrap()),
+            };
+            tab.open(Some(panel))?;
+            if self.part == Part::Load { tab.busy(painter, &crate::load::Loads::made_up(|_| {}).history, &[]) } else { Ok(()) }
         }
 
         /// What the loop does at the end of a turn.
@@ -517,8 +683,7 @@ mod tests {
             bars.append(&mut self.tabs);
             let new = hooks::settle(&mut bars, (&self.t.engine, &self.t.painter, &self.sound))?;
             if new {
-                let history = crate::load::Loads::made_up(|_| {}).history;
-                bars.iter_mut().try_for_each(|bar| bar.busy(&self.t.painter, &history, &[]))?;
+                Self::tell(&mut bars.iter_mut().collect::<Vec<_>>(), &self.t.painter, &mut self.t.icons)?;
                 hooks::come(&mut bars)?;
             }
             self.tabs = bars.split_off(1);
@@ -544,7 +709,7 @@ mod tests {
         }
 
         fn take(&mut self) -> Result<()> {
-            let at = self.t.bar.shapes()[LOAD];
+            let at = self.t.bar.shapes()[self.part as usize];
             let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0);
             self.t.bar.grasp(x, y);
             let (dx, dy) = self.t.bar.screen.edge.towards(-20.0);
@@ -572,9 +737,9 @@ mod tests {
 
     /// Off the bar, onto each edge, from one to the next and back: it is against the edge, level with the grid, the bar has it no more,
     /// and what it leaves behind is nothing.
-    fn there_and_back(look: Style, glass: Kind, position: Edge) -> Result<()> {
-        let mut trial = Trial::new(Settings { accent: lumbak_core::accent::Accent::parse("#A060F0"), corners: if look == Style::Base { 5 } else { 20 }, load_look: if look == Style::Base { lumbak_core::settings::ValueLook::Rings } else { Default::default() }, look, islands_glass: glass, position, ..Settings::default() }, &format!("{look:?}-{glass:?}-{position:?}"))?;
-        let own = trial.t.bar.shapes()[LOAD];
+    fn there_and_back(part: Part, look: Style, glass: Kind, position: Edge) -> Result<()> {
+        let mut trial = Trial::new(Settings { accent: lumbak_core::accent::Accent::parse("#A060F0"), corners: if look == Style::Base { 5 } else { 20 }, load_look: if look == Style::Base { lumbak_core::settings::ValueLook::Rings } else { Default::default() }, look, islands_glass: glass, position, clock_in_status: part == Part::Status && look == Style::Base, notifications: News::Clock, ..Settings::default() }, part, &format!("{part:?}-{look:?}-{glass:?}-{position:?}"))?;
+        let own = trial.t.bar.shapes()[part as usize];
         trial.film("bar", &[500])?;
         trial.take()?;
         let mut first = true;
@@ -582,7 +747,8 @@ mod tests {
             if !std::mem::take(&mut first) {
                 // (Pulled off the edge it is at.)
                 let tab = &trial.tabs[0];
-                let (from, part) = (tab.tab_at(), tab.tab().unwrap().part);
+                let from = tab.tab_at();
+                assert_eq!(tab.tab().unwrap().part, part);
                 let at = (from.x + from.w / 2.0, from.y + from.h / 2.0);
                 assert!(trial.t.bar.takes(&trial.t.painter, part, from, at)?);
                 trial.tabs[0].is_given()?;
@@ -611,9 +777,8 @@ mod tests {
             let at = trial.tabs[0].tab_at();
             let on = trial.tabs[0].screen.lay(at);
             assert_eq!(on.y + on.h, trial.tabs[0].screen.deep(), "{look:?} {edge:?}: it is against its edge");
-            assert!(trial.t.bar.is_off(LOAD) && on.w > 0.0);
-            trial.tabs[0].open(Some(Panel::Widget(Widget::Load)))?;
-            trial.tabs[0].busy(&trial.t.painter, &crate::load::Loads::made_up(|_| {}).history, &[])?;
+            assert!(trial.t.bar.is_off(part as usize) && on.w > 0.0);
+            trial.open()?;
             trial.film(&format!("open-{edge:?}"), &[60, 700])?;
             let on = trial.tabs[0].screen.lay(trial.tabs[0].tab_at());
             assert_eq!(on.y + on.h, trial.tabs[0].screen.deep(), "{look:?} {edge:?}: its panel too");
@@ -626,43 +791,70 @@ mod tests {
         }
         let tab = &trial.tabs[0];
         let from = tab.tab_at();
-        assert!(trial.t.bar.takes(&trial.t.painter, Part::Load, from, (from.x, from.y))?);
+        assert!(trial.t.bar.takes(&trial.t.painter, part, from, (from.x, from.y))?);
         trial.tabs[0].is_given()?;
         trial.haul((own.x + own.w / 2.0, own.y + own.h / 2.0))?;
         trial.film("back-in-hand", &[250])?;
         assert!(matches!(trial.t.bar.let_go()?, Some(Dropped::Part(..))));
         trial.settle()?;
         trial.film("back", &[700])?;
-        assert!(trial.tabs.is_empty() && trial.t.bar.chosen.hooks.is_empty() && !trial.t.bar.is_off(LOAD));
-        assert_eq!(trial.t.bar.shapes()[LOAD], own);
+        assert!(trial.tabs.is_empty() && trial.t.bar.chosen.hooks.is_empty() && !trial.t.bar.is_off(part as usize));
+        assert_eq!(trial.t.bar.shapes()[part as usize], own);
         Ok(())
     }
 
     #[test]
     fn a_widget_goes_from_edge_to_edge_and_back() -> Result<()> {
-        there_and_back(Style::Islands, Kind::Blur, Edge::Bottom)
+        there_and_back(Part::Load, Style::Islands, Kind::Blur, Edge::Bottom)
+    }
+
+    #[test]
+    fn so_does_the_main_pill() -> Result<()> {
+        there_and_back(Part::Pill, Style::Islands, Kind::Blur, Edge::Bottom)?;
+        there_and_back(Part::Pill, Style::Base, Kind::Blur, Edge::Left)
+    }
+
+    #[test]
+    fn so_does_the_tray_with_the_time_or_without() -> Result<()> {
+        there_and_back(Part::Status, Style::Islands, Kind::Blur, Edge::Bottom)?;
+        there_and_back(Part::Status, Style::Base, Kind::Blur, Edge::Bottom)
+    }
+
+    #[test]
+    fn and_the_clock() -> Result<()> {
+        there_and_back(Part::Clock, Style::Islands, Kind::Blur, Edge::Bottom)?;
+        there_and_back(Part::Clock, Style::Islands, Kind::Blur, Edge::Right)
+    }
+
+    /// Of a bar as Windows has it they leave it too, and are as round as that is.
+    #[test]
+    fn and_of_a_bar_as_windows_has_it() -> Result<()> {
+        there_and_back(Part::Load, Style::Windows10, Kind::Blur, Edge::Bottom)?;
+        there_and_back(Part::Load, Style::Windows7, Kind::Blur, Edge::Bottom)?;
+        there_and_back(Part::Clock, Style::Windows81, Kind::Blur, Edge::Top)?;
+        there_and_back(Part::Status, Style::Windows10, Kind::Blur, Edge::Bottom)
     }
 
     #[test]
     fn and_from_one_bar() -> Result<()> {
-        there_and_back(Style::Base, Kind::Blur, Edge::Bottom)
+        there_and_back(Part::Load, Style::Base, Kind::Blur, Edge::Bottom)
     }
 
     #[test]
     fn and_from_a_side() -> Result<()> {
-        there_and_back(Style::Islands, Kind::Liquid, Edge::Left)
+        there_and_back(Part::Load, Style::Islands, Kind::Liquid, Edge::Left)
     }
 
     /// Esc with it in the hand leaves everything as it was, and with the bar locked it can't be taken.
     #[test]
     fn it_goes_back_with_esc_and_stays_when_locked() -> Result<()> {
-        let mut trial = Trial::new(Settings::default(), "esc")?;
-        let own = trial.t.bar.shapes()[LOAD];
+        let mut trial = Trial::new(Settings::default(), Part::Load, "esc")?;
+        let own = trial.t.bar.shapes()[Part::Load as usize];
         trial.take()?;
         trial.haul(near(Edge::Right))?;
         assert!(trial.t.bar.is_gone(Part::Load));
         trial.t.bar.hand_back()?;
-        assert_eq!((trial.t.bar.shapes()[LOAD], trial.t.bar.chosen.hooks.len()), (own, 0));
+        assert_eq!((trial.t.bar.shapes()[Part::Load as usize], trial.t.bar.chosen.hooks.len()), (own, 0));
         trial.t.bar.let_go()?;
         let hook = Hook { part: Part::Load, edge: Edge::Right, place: 3000 };
         let locked = Settings { lock_bar: true, hooks: vec![hook], ..trial.t.bar.chosen.clone() };

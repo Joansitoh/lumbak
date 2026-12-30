@@ -89,7 +89,7 @@ fn status(phase: Phase) -> &'static str {
 impl Bar {
     /// The widget as `state` is; without it, off the bar.
     pub fn lumbi(&mut self, state: &Lumbi, painter: &Painter, enabled: bool) -> Result<()> {
-        if !enabled {
+        if !enabled || !self.holds_part(Part::Lumbi) {
             if let Some(face) = self.lumbi.take() {
                 leave(face.pin.visual())?;
                 self.bin(face);

@@ -82,6 +82,13 @@ impl Room<'_> {
             Some(Dropped::Hook(to)) => {
                 self.chosen.hook(to.part, Some(to));
                 self.save("the settings", |dir| self.chosen.save(dir));
+                // (The hint of where they can go isn't for whoever has done it.)
+                let learnt = crate::bar::HOOKS_LEARNT.get() + 1;
+                if learnt <= crate::bar::HOOKS_ENOUGH {
+                    crate::bar::HOOKS_LEARNT.set(learnt);
+                    self.pins.hooks_learnt = learnt;
+                    self.save_pins();
+                }
                 for bar in self.bars.iter_mut() {
                     bar.set(self.chosen)?;
                 }

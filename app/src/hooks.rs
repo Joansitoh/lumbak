@@ -2,10 +2,43 @@
 //! one of those. What there is to be is in the settings (`Settings::hooks`), and it is looked at at the end of each turn of the loop:
 //! so whoever changes them, takes one in the hand, or makes the bars again has nobody to tell. What one is, is `bar/hooked.rs`.
 use super::*;
+use lumbak_core::settings::Part;
 
 /// How many whole bars there are: the first of the list.
 pub fn whole(bars: &[Bar]) -> usize {
     bars.iter().position(Bar::is_tab).unwrap_or(bars.len())
+}
+
+/// The bar that has that part of the monitor bar `i` is on: what it is hooked on, or the whole bar. So what opens a panel that somebody asked
+/// for with a key, or from another panel, opens it where that part is.
+pub fn of(bars: &[Bar], i: usize, part: Part) -> usize {
+    let there = |bar: &Bar| bars.get(i).is_some_and(|one| one.beside_bar(bar));
+    let tab = bars.iter().position(|bar| there(bar) && bar.tab().is_some_and(|tab| tab.part == part));
+    tab.or_else(|| bars.iter().position(|bar| !bar.is_tab() && there(bar))).unwrap_or(i)
+}
+
+/// The same, of that panel.
+pub fn of_panel(bars: &[Bar], i: usize, panel: bar::Panel) -> usize {
+    let joined = bars.first().is_some_and(Bar::joined);
+    of(bars, i, match panel {
+        bar::Panel::Quick => Part::Status,
+        bar::Panel::Month if joined => Part::Status,
+        bar::Panel::Month => Part::Clock,
+        bar::Panel::Widget(widget) => widget.part(),
+        _ => Part::Pill,
+    })
+}
+
+/// The quick settings were asked for from bar `i`: the one that opens them, with whatever is out on any other away first.
+pub fn quick(bars: &mut [Bar], i: usize, opened: &mut Option<(HWND, HWND)>) -> Result<usize> {
+    let to = of(bars, i, Part::Status);
+    if to != i {
+        clear(bars, to, opened)?;
+        if !TRIAL.load(Relaxed) {
+            post(WM_KEYBOARD);
+        }
+    }
+    Ok(to)
 }
 
 /// Those there are are those there have to be. Whether any is new: it is to be told what it says, and then to [come](come).

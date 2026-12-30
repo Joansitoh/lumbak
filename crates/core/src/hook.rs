@@ -14,8 +14,8 @@ pub struct Hook {
 
 /// All of an edge.
 pub const WHOLE: u16 = 10_000;
-/// Those that can be taken off the bar.
-pub const PARTS: [Part; 1] = [Part::Load];
+/// Those that can be taken off the bar: all but the apps, which are what it is there for.
+pub const PARTS: [Part; 9] = [Part::Load, Part::Pill, Part::Status, Part::Clock, Part::Ai, Part::Devices, Part::Talk, Part::Notes, Part::Lumbi];
 /// How many sections an edge may have.
 pub const SECTIONS: [u8; 4] = [3, 5, 7, 9];
 
@@ -72,8 +72,8 @@ mod tests {
 
     #[test]
     fn it_is_read_as_it_was_written_and_nothing_else_is() {
-        for edge in Edge::ALL {
-            let hook = Hook { part: Part::Load, edge, place: 1234 };
+        for (edge, part) in Edge::ALL.into_iter().flat_map(|edge| PARTS.map(|part| (edge, part))) {
+            let hook = Hook { part, edge, place: 1234 };
             assert_eq!(hook.told().as_deref().and_then(Hook::read), Some(hook));
         }
         for line in ["", "load", "load:right", "load:right:10001", "load:right:-1", "load:right:1:2", "load:up:1", "apps:right:1", "nobody:right:1"] {

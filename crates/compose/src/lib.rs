@@ -57,7 +57,7 @@ pub use halo::Halo;
 pub use lit::Lit;
 pub use mini::Mini;
 pub use mote::{Berth, Mote};
-pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, ball, cover, dashed, fill, fill_but, leave, leave_in, logo, mark, marked, picture, shaded, stay, washed};
+pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, ball, cover, dashed, fill, fill_but, leave, leave_in, logo, mark, marked, picture, ring, shaded, stay, washed};
 pub use plate::Plate;
 pub use pointer::{Pointer, scale_at};
 pub use puppet::{Foothold, HEAD, Puppet};

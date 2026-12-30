@@ -61,9 +61,10 @@ fn tiles(state: &State, px: u32, flat: bool) -> Vec<tray::Item> {
 /// glyphs. It answers the icons in the order `Hit::Tray` counts them. One never seen is given its place.
 pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State) -> Result<Vec<Known>> {
     let mut known = Vec::new();
+    let flat = bars.first().is_some_and(Bar::flat);
     for bar in bars {
         // Each monitor asks for its own size. Those their program hides show nowhere, as in Windows.
-        let mut items: Vec<Option<tray::Item>> = items(bar.small()).into_iter().chain(tiles(state, bar.small(), bar.flat())).filter(|i| !i.hidden).map(Some).collect();
+        let mut items: Vec<Option<tray::Item>> = items(bar.small()).into_iter().chain(tiles(state, bar.small(), flat)).filter(|i| !i.hidden).map(Some).collect();
         let ids: Vec<String> = items.iter().flatten().map(|i| i.id.clone()).collect();
         // (Not written down yet: that is for when the user moves one. Until then the same rule says the same.)
         if ids.iter().any(|id| !drawer::knows(state, id)) {

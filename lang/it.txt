@@ -5194,8 +5194,8 @@ Riporta sulla barra delle applicazioni
 Places at the other edges
 Posti sugli altri bordi
 
-Drag the system widget off the bar to hook it to one.
-Trascina il widget di sistema fuori dalla barra per agganciarlo a uno.
+Drag a part of the bar off it to hook it to one.
+Trascina una parte fuori dalla barra per agganciarla a uno di essi.
 
 Pin to the tray
 Aggiungi all'area di notifica
@@ -5235,3 +5235,18 @@ Windows Hello non può più aprirla: il PIN o la chiave sono cambiati. Togli il 
 
 Windows Hello can't be used now. Check in Windows' settings that it is set up.
 Windows Hello non è utilizzabile ora. Controlla nelle impostazioni di Windows che sia configurato.
+
+Take it to any edge
+Portalo su qualsiasi bordo
+
+To the top or a side. It stays where you let go of it.
+In alto o di lato. Resta dove lo lasci.
+
+To the bottom or a side. It stays where you let go of it.
+In basso o di lato. Resta dove lo lasci.
+
+To the top, the bottom or the right. It stays where you let go of it.
+In alto, in basso o a destra. Resta dove lo lasci.
+
+To the top, the bottom or the left. It stays where you let go of it.
+In alto, in basso o a sinistra. Resta dove lo lasci.

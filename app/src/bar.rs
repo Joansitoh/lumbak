@@ -43,6 +43,7 @@ pub mod flat;
 pub mod flyout;
 mod folders;
 mod home;
+mod hint;
 mod hooked;
 pub mod joined;
 mod load;
@@ -90,6 +91,7 @@ pub use menu::{About, Act, Of};
 pub use notice::Notice;
 pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};
+pub use hint::{ENOUGH as HOOKS_ENOUGH, LEARNT as HOOKS_LEARNT};
 pub use quick::{Quick, SEEN as TILES_SEEN, told as tile_told, REACHES, keys, themes, beam as note_beam, mail as mail_view, vault as vault_view};
 pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::latest::{self, Latest};
@@ -716,23 +718,7 @@ impl Bar {
         }
         let (width, height) = (self.screen.long(), self.screen.deep());
         let (h, foot, gap) = (self.px(self.high()), height - self.px(self.lift) + self.sunk(), self.gap());
-        let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(self.last());
-        // (A tray icon and a glyph have some air of their own in their cells.)
-        let status_w = self.status_long();
-        // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`. On one bar it
-        // stays as it is, and so it does with the Start menu in the middle.)
-        let open = self.open.filter(|panel| !self.stands() && !self.own_glass(*panel));
-        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if self.unrowed() { (0.0, h) } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.pill_long(), h) };
-        let (status_w, status_h) = match open {
-            Some(Panel::Quick) => self.quick_size(),
-            Some(Panel::Month) if self.joined() => self.dates_size(),
-            _ => (status_w, h),
-        };
-        // (In the status pill it takes no place of its own: it is at the end of that one.)
-        let clock = if self.joined() { (0.0, h) } else if open == Some(Panel::Month) { self.dates_size() } else { (self.clock_long(), h) };
-        // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
-        let [load, ai, devices, talk, notes, lumbi] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
-        let sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices, talk, notes, lumbi];
+        let sizes = self.part_sizes();
         // (What a call's time takes, out of an end of its pill, moves only those on that side of it.)
         let (before, more) = self.time_out().unwrap_or((true, 0.0));
         let mut widths = sizes.map(|s| s.0);
@@ -761,6 +747,32 @@ impl Bar {
             row[Part::Clock as usize] = self.clock_in(row[Part::Status as usize], Shape { x: 0.0, y: foot - h, w: h, h, r: self.corner(h / 2.0) });
         }
         (row.map(|s| self.screen.turn(s)), most)
+    }
+
+    /// How big each part is, shut or open, along the bar and off its edge. (Of no width: it isn't in the row.)
+    fn part_sizes(&self) -> [(f32, f32); Part::ALL.len()] {
+        let h = self.px(self.high());
+        let apps_w = self.px(self.first()) + self.step() * self.shown.len() as f32 + self.px(self.last());
+        // (A tray icon and a glyph have some air of their own in their cells.)
+        let status_w = self.status_long();
+        // Open, the pill is its panel: the same glass, its foot where it was. (At a side it leaves its row: `beside_row`. On one bar it
+        // stays as it is, and so it does with the Start menu in the middle.)
+        let open = self.open.filter(|panel| !self.stands() && !self.own_glass(*panel));
+        let (pill_w, pill_h) = if open == Some(Panel::Home) { self.home_size() } else if self.unrowed() { (0.0, h) } else if let Some(card) = self.notice_size().filter(|_| !self.stands() && !self.apart()) { card } else { (self.pill_long(), h) };
+        let (status_w, status_h) = match open {
+            Some(Panel::Quick) => self.quick_size(),
+            Some(Panel::Month) if self.joined() => self.dates_size(),
+            _ => (status_w, h),
+        };
+        // (In the status pill it takes no place of its own: it is at the end of that one.)
+        let clock = if self.joined() { (0.0, h) } else if open == Some(Panel::Month) { self.dates_size() } else { (self.clock_long(), h) };
+        // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
+        let [load, ai, devices, talk, notes, lumbi] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
+        let mut sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices, talk, notes, lumbi];
+        for (part, _) in Part::ALL.into_iter().filter(|(part, _)| self.is_gone(*part)) {
+            sizes[part as usize] = (0.0, h);
+        }
+        sizes
     }
 
     /// From the ends of the screen to the first pill and the last.
@@ -806,6 +818,9 @@ impl Bar {
             start.look(&self.screen, look)?;
         }
         if let Some(tab) = self.tab() {
+            if tab.part == Part::Status {
+                self.tray.look(&self.screen, look)?;
+            }
             return self.glasses()[tab.part as usize].look(&self.screen, look);
         }
         self.tray.look(&self.screen, look)?;
@@ -1009,7 +1024,7 @@ impl Bar {
         }
         self.tray.follow(&self.status, self.before_tray() - self.status_long() / 2.0, self.signs_width(), self.system_width())?;
         self.part_line()?;
-        if !self.is_tab() {
+        if self.has_here(Part::Status) {
             crate::signs::placed(self.screen.input(), || self.tray_places());
         }
         Ok(())
@@ -1353,7 +1368,7 @@ impl Bar {
     /// painted in place; another comes in softly while the old one leaves quickly and the glass
     /// takes its size. `cover` is the picture of what is playing.
     pub fn say(&mut self, face: &Face, icons: &mut Icons, cover: Option<&Arc<Icon>>) -> Result<()> {
-        if self.flat() || self.is_tab() {
+        if self.flat() || !self.holds_part(Part::Pill) {
             return Ok(());
         }
         // (Of another accent, what is painted with it gives its place as another face would.)
@@ -1580,7 +1595,7 @@ impl Bar {
     /// An icon came: paint the tiles again, if any was without its own.
     pub fn refresh(&mut self, painter: &Painter, icons: &mut Icons, apps: &[Button], front: isize) -> Result<()> {
         if self.is_tab() {
-            return Ok(());
+            return self.start_picture(icons);
         }
         self.folder_icons(icons)?;
         self.start_picture(icons)?;
@@ -1593,7 +1608,7 @@ impl Bar {
 
     /// The clock says `text`.
     pub fn tell(&mut self, text: &str) -> Result<()> {
-        if self.is_tab() {
+        if !self.holds_part(Part::Clock) {
             return Ok(());
         }
         if self.flat() {

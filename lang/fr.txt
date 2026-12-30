@@ -5194,8 +5194,8 @@ Remettre dans la barre des tâches
 Places at the other edges
 Places sur les autres bords
 
-Drag the system widget off the bar to hook it to one.
-Faites glisser le widget système hors de la barre pour l’accrocher à l’un d’eux.
+Drag a part of the bar off it to hook it to one.
+Faites glisser une partie hors de la barre pour l'accrocher à l'un d'eux.
 
 Pin to the tray
 Épingler à la zone de notification
@@ -5235,3 +5235,18 @@ Windows Hello ne peut plus l'ouvrir : son code PIN ou sa clé a changé. Retirez
 
 Windows Hello can't be used now. Check in Windows' settings that it is set up.
 Windows Hello est indisponible pour l'instant. Vérifiez dans les paramètres de Windows qu'il est configuré.
+
+Take it to any edge
+Amenez-le sur n'importe quel bord
+
+To the top or a side. It stays where you let go of it.
+En haut ou sur un côté. Il reste là où vous le lâchez.
+
+To the bottom or a side. It stays where you let go of it.
+En bas ou sur un côté. Il reste là où vous le lâchez.
+
+To the top, the bottom or the right. It stays where you let go of it.
+En haut, en bas ou à droite. Il reste là où vous le lâchez.
+
+To the top, the bottom or the left. It stays where you let go of it.
+En haut, en bas ou à gauche. Il reste là où vous le lâchez.

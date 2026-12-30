@@ -5194,8 +5194,8 @@ Terug naar de taakbalk
 Places at the other edges
 Plaatsen aan de andere randen
 
-Drag the system widget off the bar to hook it to one.
-Sleep de systeemwidget van de balk om hem aan een rand vast te maken.
+Drag a part of the bar off it to hook it to one.
+Sleep een deel van de balk eraf om het aan een ervan vast te haken.
 
 Pin to the tray
 Vastmaken aan het systeemvak
@@ -5235,3 +5235,18 @@ Windows Hello kan hem niet meer openen: de pincode of sleutel is anders. Verwijd
 
 Windows Hello can't be used now. Check in Windows' settings that it is set up.
 Windows Hello kan nu niet worden gebruikt. Controleer in de instellingen van Windows of het is ingesteld.
+
+Take it to any edge
+Breng het naar een willekeurige rand
+
+To the top or a side. It stays where you let go of it.
+Naar boven of opzij. Het blijft waar je het loslaat.
+
+To the bottom or a side. It stays where you let go of it.
+Naar beneden of opzij. Het blijft waar je het loslaat.
+
+To the top, the bottom or the right. It stays where you let go of it.
+Naar boven, beneden of rechts. Het blijft waar je het loslaat.
+
+To the top, the bottom or the left. It stays where you let go of it.
+Naar boven, beneden of links. Het blijft waar je het loslaat.

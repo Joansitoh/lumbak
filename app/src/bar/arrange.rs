@@ -116,6 +116,7 @@ impl Bar {
 
     /// None of them is in the hand any more: the marks go.
     fn fasten(&mut self) -> Result<()> {
+        self.hint_ends()?;
         self.zones_away()?;
         if self.grips.is_empty() {
             return Ok(());
@@ -178,6 +179,11 @@ impl Bar {
     /// one of them, and would go along or be left behind. The parts of Windows' looks have one order.)
     pub fn movable(&self) -> bool {
         !self.chosen.lock_bar && !self.flat() && self.open.is_none() && self.menu.is_none() && !self.noticed()
+    }
+
+    /// That part can be taken: anywhere on the bar, or only off it if that is as Windows has it.
+    pub(super) fn can_take(&self, part: Part) -> bool {
+        self.movable() || self.flat() && self.can_leave(part) && !self.chosen.lock_bar && self.open.is_none() && self.menu.is_none() && !self.noticed()
     }
 
     /// The pills, in the order of [`Part`].
@@ -243,7 +249,7 @@ impl Bar {
     /// The button is down on a pill that can leave the bar, or on one that did: the pointer is ours all over the screen, for off the pills
     /// Windows gives it to whoever is under it.
     pub(super) fn gripped(&self) -> bool {
-        self.hand.as_ref().is_some_and(|hand| matches!(hand.held, Held::Part { part, .. } if lumbak_core::hook::PARTS.contains(&part))) && !self.flat()
+        self.hand.as_ref().is_some_and(|hand| matches!(hand.held, Held::Part { part, .. } if self.can_leave(part)))
     }
 
     /// Where on the screen the button went down on a pill that isn't dragged yet.
@@ -291,7 +297,7 @@ impl Bar {
     /// dragged if the pointer goes far enough with the button down. Until then nothing is seen of it: it may be a click.
     pub fn grasp(&mut self, x: f32, y: f32) {
         let (row, from) = (self.shapes(), self.along_at(x, y));
-        let part = self.part_at(x, y).filter(|_| self.movable());
+        let part = self.part_at(x, y).filter(|part| self.can_take(*part));
         // (An app is as wide as its light. Between two of them it is the pill that is taken.)
         let on_app = |n| part.is_none() || (from - self.middle(Hit::App(n))).abs() <= self.px(SLOT - 4.0) / 2.0;
         let (held, left) = match (self.hit(x, y), part) {
@@ -314,6 +320,17 @@ impl Bar {
         // (As if it had been pressed so far away that the next move takes it.)
         let reach = self.px(TRAVEL);
         self.hand = Some(Hand { held: Held::App(app), from: x - 2.0 * reach, off: self.px(if self.titled() { self.tile_wide() } else { self.slot() }) / 2.0 - reach, moves: false, x, onto: None, esc: None, press: (0.0, 0.0), free: None, up: 0.0 });
+    }
+
+    /// The pill under the button is in the hand from now on, if it can be.
+    pub(super) fn taken_off(&mut self) -> bool {
+        let part = match &self.hand { Some(Hand { held: Held::Part { part, .. }, .. }) => *part, _ => return false };
+        let can = self.can_take(part);
+        self.hand = self.hand.take().filter(|_| can).map(|hand| Hand { moves: true, ..hand });
+        if can {
+            self.pressed = None;
+        }
+        can
     }
 
     /// The pointer is there with the button down on a pill that can leave the row: it is taken by going off it too.

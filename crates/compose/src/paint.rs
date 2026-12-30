@@ -952,7 +952,7 @@ pub fn dashed(dc: &Context, at: Shape, tint: Color, thick: f32) -> Result<()> {
 }
 
 /// The outline of that box, `thick` px, all of it within the box.
-pub(crate) fn ring(dc: &Context, at: Shape, tint: Color, thick: f32) -> Result<()> {
+pub fn ring(dc: &Context, at: Shape, tint: Color, thick: f32) -> Result<()> {
     let half = thick / 2.0;
     let r = (at.r.min(at.w / 2.0).min(at.h / 2.0) - half).max(0.0);
     let rect = D2D_RECT_F { left: at.x + half, top: at.y + half, right: at.x + at.w - half, bottom: at.y + at.h - half };

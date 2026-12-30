@@ -115,9 +115,6 @@ impl Bar {
 
     /// These apps have sent one, the newest first (an app as many times as it has), and so many haven't been seen.
     pub fn heard(&mut self, painter: &Painter, icons: &mut Icons, from: &[&str], new: usize) -> Result<()> {
-        if self.is_tab() {
-            return Ok(());
-        }
         if self.flat() {
             return Ok(());
         }
@@ -127,6 +124,11 @@ impl Bar {
                 On::Own => self.news_in() == News::Own,
                 On::Clock => self.news_in() == News::Clock,
             };
+            let there = there && self.holds_part(match on {
+                On::Pill => Part::Pill,
+                On::Own => Part::Notes,
+                On::Clock => Part::Clock,
+            });
             if there && !from.is_empty() { self.pile(painter, icons, on, from, new > 0)? } else { self.unpile(on)? }
         }
         Ok(())

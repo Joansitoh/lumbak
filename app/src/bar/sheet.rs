@@ -1344,9 +1344,9 @@ impl Plan<'_> {
                     ),
                     (
                         say("Places at the other edges", "Sitios en los otros bordes"),
-                        say("Drag the system widget off the bar to hook it to one.", "Arrastra el widget de sistema fuera de la barra para engancharlo en uno."),
+                        say("Drag a part of the bar off it to hook it to one.", "Arrastra una parte fuera de la barra para engancharla en uno."),
                         Control::Words(&lumbak_core::hook::SECTIONS.map(|of| (["3", "5", "7", "9"][lumbak_core::hook::SECTIONS.iter().position(|n| *n == of).unwrap_or(0)], Some(with(&|s| s.hook_sections = of)), chosen.hook_sections == of))),
-                        ours,
+                        true,
                     ),
                     (
                         say("Order of the bar", "Orden de la barra"),

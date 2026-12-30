@@ -5194,8 +5194,8 @@ Torna a la barra de tasques
 Places at the other edges
 Llocs a les altres vores
 
-Drag the system widget off the bar to hook it to one.
-Arrossega el widget de sistema fora de la barra per enganxar-lo en un.
+Drag a part of the bar off it to hook it to one.
+Arrossega una part fora de la barra per enganxar-la en un.
 
 Pin to the tray
 Ancora a la safata
@@ -5235,3 +5235,18 @@ Windows Hello ja no el pot obrir: el PIN o la clau són uns altres. Treu el bloq
 
 Windows Hello can't be used now. Check in Windows' settings that it is set up.
 Windows Hello no es pot fer servir ara. Comprova a la configuració de Windows que està activat.
+
+Take it to any edge
+Porta'l a qualsevol vora
+
+To the top or a side. It stays where you let go of it.
+A dalt o als costats. Es queda on el deixis.
+
+To the bottom or a side. It stays where you let go of it.
+A baix o als costats. Es queda on el deixis.
+
+To the top, the bottom or the right. It stays where you let go of it.
+A dalt, a baix o a la dreta. Es queda on el deixis.
+
+To the top, the bottom or the left. It stays where you let go of it.
+A dalt, a baix o a l'esquerra. Es queda on el deixis.

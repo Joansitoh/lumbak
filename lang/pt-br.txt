@@ -5194,8 +5194,8 @@ Voltar para a barra de tarefas
 Places at the other edges
 Lugares nas outras bordas
 
-Drag the system widget off the bar to hook it to one.
-Arraste o widget do sistema para fora da barra para prendê-lo em um deles.
+Drag a part of the bar off it to hook it to one.
+Arraste uma parte para fora da barra para prendê-la em um deles.
 
 Pin to the tray
 Fixar na bandeja
@@ -5235,3 +5235,18 @@ O Windows Hello não consegue mais abrir: o PIN ou a chave mudou. Remova o bloqu
 
 Windows Hello can't be used now. Check in Windows' settings that it is set up.
 O Windows Hello não pode ser usado agora. Verifique nas configurações do Windows se ele está configurado.
+
+Take it to any edge
+Leve para qualquer borda
+
+To the top or a side. It stays where you let go of it.
+Para cima ou para os lados. Fica onde você soltar.
+
+To the bottom or a side. It stays where you let go of it.
+Para baixo ou para os lados. Fica onde você soltar.
+
+To the top, the bottom or the right. It stays where you let go of it.
+Para cima, para baixo ou para a direita. Fica onde você soltar.
+
+To the top, the bottom or the left. It stays where you let go of it.
+Para cima, para baixo ou para a esquerda. Fica onde você soltar.

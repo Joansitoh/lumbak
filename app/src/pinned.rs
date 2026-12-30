@@ -188,7 +188,7 @@ fn back(lands: bool, room: &mut Room) -> Result<()> {
 fn landed(room: &mut Room) -> Result<()> {
     let Some(mut free) = room.mind.pinned.bar.take() else { return Ok(()) };
     vault_view::pinned(false);
-    let i = below(room.bars, &free).unwrap_or(0);
+    let i = crate::hooks::of(room.bars, below(room.bars, &free).unwrap_or(0), lumbak_core::settings::Part::Status);
     let had = room.mind.pinned.before.take();
     clear(room.bars, i, room.opened)?;
     // (Whoever had the keyboard before the card, and not the card, which goes.)

@@ -129,6 +129,9 @@ impl Bar {
     /// How deep what stands over the apps has its foot, with the bar in its place (it may be out of the way: it comes back
     /// for that).
     pub(super) fn floor(&self) -> f32 {
+        if self.is_tab() {
+            return self.screen.deep() - self.px(self.high()) - self.above();
+        }
         self.screen.lay(self.shapes()[2]).y - self.sunk() - self.above()
     }
 
@@ -193,7 +196,8 @@ impl Bar {
 
     /// Where the main pill was in its row, while it is a panel out of it: a click there puts that away, as it brought it.
     pub(super) fn hole(&self) -> Option<Shape> {
-        let out = self.open == Some(Panel::Home) && self.panel_of_row().is_some_and(|(part, _)| part == Part::Pill);
+        // (What is hooked has its panel there.)
+        let out = !self.is_tab() && self.open == Some(Panel::Home) && self.panel_of_row().is_some_and(|(part, _)| part == Part::Pill);
         out.then(|| self.in_row()[Part::Pill as usize])
     }
 

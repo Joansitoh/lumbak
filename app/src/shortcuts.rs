@@ -172,7 +172,7 @@ impl Shortcuts {
                 let mut at = POINT::default();
                 unsafe { _ = GetCursorPos(&mut at) };
                 let on = |bar: &Bar| (bar.screen.rect.left..bar.screen.rect.right).contains(&at.x) && (bar.screen.rect.top..bar.screen.rect.bottom).contains(&at.y);
-                let i = bars.iter().position(on).unwrap_or(0);
+                let i = crate::hooks::of(bars, bars.iter().position(on).unwrap_or(0), lumbak_core::settings::Part::Status);
                 if bars[i].opened() == Some(Panel::Quick) {
                     bars[i].quick_view(tile);
                     tune(bars, painter, heard, tuned, *leaving)?;
