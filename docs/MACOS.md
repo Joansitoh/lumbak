@@ -3,7 +3,7 @@
 What `look = "macos"` (`lumbak_core::settings::Look::Macos`) is: the bar in two, as a Mac has it. At the bottom a **Dock** with
 the apps and Start, and at the top a **menu bar** with all the rest. The shapes and the places are those of today's macOS (27,
 "Golden Gate"; what 26, "Tahoe", had already is said so). The glass, the panels and what they hold are ours: it is not a flat look
-([`Look::flat`](ARCHITECTURE.md)), and nearly all the options of Islands and Base are read ([OPTIONS.md](OPTIONS.md)).
+([`Look::flat`](bar/LOOKS.md)), and nearly all the options of Islands and Base are read ([OPTIONS.md](OPTIONS.md)).
 
 Sizes are px at 100 %, which are a Mac's points. Where a number comes from:
 

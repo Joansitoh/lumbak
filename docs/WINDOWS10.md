@@ -22,7 +22,7 @@ code are left. The research notes that did survive say they found no source for 
 2. "Left to Windows" means the flyout of the Windows it runs on. On Windows 11 a click on the network or the clock
    opens *Windows 11's* panel. Whatever has to look like 10 there, we draw.
 3. The bar and what comes out of it are built (steps 1 to 7 of [the plan](#6-the-plan)) and the settings window offers the look. How:
-   [ARCHITECTURE.md](ARCHITECTURE.md), "Windows 10's look".
+   [bar/LOOKS.md](bar/LOOKS.md).
 
 ## 1. The bar
 
@@ -274,7 +274,7 @@ Which of today's settings count here (the others are asleep in the settings wind
 | Setting | Here |
 |---|---|
 | `hide_automatically`, `screens`, `alt_tab`, `start_with_windows`, `widgets`, `load_*` and `ai_*`, `clock_seconds`, `drag_previews`, `language` | as in any look |
-| `position` | top is Windows 10's too (K): the same bar with the line still at the buttons' foot (K), panels falling from it. In v2 too (`ARCHITECTURE.md`, "At the other edges"): in the volume flyout the outputs unfold under the slider. Left and right are too, below |
+| `position` | top is Windows 10's too (K): the same bar with the line still at the buttons' foot (K), panels falling from it. In v2 too ([bar/ROW.md](bar/ROW.md), "At the other edges"): in the volume flyout the outputs unfold under the slider. Left and right are too, below |
 | `app_names` | wide buttons: step 8 |
 | `islands_glass`, `corners`, `pill_*`, `quiet_banners`, `start_menu`, `window_marks`, `clock_date`, `order` | not read: the look decides |
 

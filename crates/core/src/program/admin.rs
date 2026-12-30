@@ -1,6 +1,6 @@
 //! What lumbak does about an administrator's windows, as far as it can be decided without Windows: what the bar may ask of its
 //! helper and how that is written, who may reach it, and where it is. `lumbak_platform::admin` does it; the whole of it, and what
-//! somebody hostile could get from it, is in `docs/ARCHITECTURE.md`.
+//! somebody hostile could get from it, is in `docs/ADMIN.md`.
 //!
 //! The helper runs with an administrator's rights, and any program of the user can write to it. So a request is a number and a
 //! window, 16 bytes and never a text: there is nothing in it to be misread, nor a way to say more.

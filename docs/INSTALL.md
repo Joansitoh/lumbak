@@ -69,7 +69,7 @@ emptied. An entry with something under it is not deleted.
 
 ## The helper by hand
 
-What it is: `ARCHITECTURE.md`, "Administrators' windows". Started for these, the program must have been given an administrator's rights, or it leaves with 2
+What it is: [ADMIN.md](ADMIN.md). Started for these, the program must have been given an administrator's rights, or it leaves with 2
 having done nothing:
 
 | Start | What it does |

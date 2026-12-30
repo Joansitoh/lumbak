@@ -34,7 +34,7 @@ them in folders, and in the bin and out of it. It is a client of its own, **not 
 | `app/src/bar/quick/subview/vault/order.rs` | What is done with a whole entry, or with a folder: a new one, a favourite, another folder, the bin and "Undo" |
 | `app/src/bar/quick/subview/vault/menu.rs` | The menu of an entry, and that of a line being written |
 | `app/src/bar/quick/subview/vault/wide.rs` | The page seen bigger: its columns, and what is in the first |
-| `app/src/trial/vault.rs` | `--fake-vault`: made-up managers. `fake_vault/changed.rs` is how they are once something is changed in them |
+| `app/src/trial/vault.rs` | `--fake-vault`: made-up managers. `trial/vault/changed.rs` is how they are once something is changed in them |
 | `crates/core/src/vault/door.rs` | All that is ever asked of a server, and what each answer means |
 | `crates/core/src/base/back.rs`, `crates/platform/src/net/back.rs` | What a browser brings back, and the port of this PC it comes to. The mailboxes' signing in has it too |
 | `crates/platform/src/net/vaults.rs` | It carries that, opens the company's page, and nothing else |
@@ -197,7 +197,7 @@ the page knows. Until something real takes that place it is `Nobody`: nothing is
 - *Seen bigger* it has two columns more, or one where the screen has no room for three: what can be looked at by itself (`find::shelves`, with how many each has), the list, and the page there is. The list and the page are laid by the same
   code as in the small view and as wide, each in a `Body` that goes from one place to another with what it has (`Desk::cols`, `lays`). It stays as high as it was and its arrow where it was, for the same
   press to make it small again. A shelf is known by a number that says nothing without this run's key, as an entry's; its name is painted from the vault, and all of it goes when the vault locks, for with none open there is only the small view.
-- *Kept on the screen* (`vault/loose.rs`, and `app/pinned.rs` for the loop's side): the pin beside the arrow takes them off their bar, to a card that is dragged and stays while one works. It is the same view: what it knows, the `Desk`, moves
+- *Kept on the screen* (`vault/loose.rs`, and `app/src/acts/pinned.rs` for the loop's side): the pin beside the arrow takes them off their bar, to a card that is dragged and stays while one works. It is the same view: what it knows, the `Desk`, moves
   from one bar to the other and is in only one of them, so nothing of it is left on the bar, and asked for again there it only shows where it is. All that keeps it safe goes with it. Its window is out of the captures from before
   it is seen until it has gone. It locks with the vaults, and then it stays and asks for the password there, as small as the panel that asks for it. **That it is there is no use of them**: only a press on something of it, a key or something typed puts the
   lock off, and neither the pointer over it, nor rolling or dragging it does. Esc goes back a page and then gives the keyboard back. What is remembered is a place on the screen
