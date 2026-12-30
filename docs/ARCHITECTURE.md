@@ -1644,7 +1644,7 @@ closed, nothing of it is in memory. The newest letters are what it goes for. It 
 settings, those with their conditions met on this PC. Everything is ranked by the same rules (`search::best`), and
 `search::blend` says what shows: the files after the apps and the settings, with room for three at least, and before them only when what is typed
 is in those by chance. What a build leaves behind and a shortcut to an app that already shows are left out (`core::files`). In
-the menu (`start_found.rs`) what was found keeps its place while the next answer comes, as far as it still is what is typed; the light stays on what the
+the menu (`start/found.rs`) what was found keeps its place while the next answer comes, as far as it still is what is typed; the light stays on what the
 user went to; and an Enter that has nothing yet waits. A file's path is written down nowhere, not even in `started.toml`.
 Control Panel's tasks that only a command line opens (some sixty) are not there: lumbak runs none.
 
@@ -1667,7 +1667,7 @@ line and what it brings: what stays slides to its place, what goes fades. The li
 (`compose::Roll` in a `View`) that the compositor rolls, and only what is near what shows is on it. The caret is a plate that
 the compositor blinks. Closed, there is no surface and no thread: the index stays, and the pins' icons.
 
-*Beside what is found, the one chosen* (`start_side.rs`) has its icon big, its name, what it is, the folder of a file, and what can be done with it as rows,
+*Beside what is found, the one chosen* (`start/side.rs`) has its icon big, its name, what it is, the folder of a file, and what can be done with it as rows,
 with the keys of the first two (Enter; Ctrl+Shift+Enter, told as Shift+Enter where there is less room: both work).
 - *One list.* Those are `offers::first`: the groups of the right click's menu (below), one after another, without what is asked for the least when not all
   fit. The words, the signs and the asking are that menu's too (`told`, `asks`); what only lumbak keeps, a pin, comes to the loop as `Ask::Keep`, and
@@ -1697,7 +1697,7 @@ offers is `lumbak_core::offers::groups`, pure and tested, in Windows' order:
 
 Files and folders, found or in their blocks, also have "Open with…" (those that are no program nor shortcut), "Copy" (the file itself, as Explorer
 does), "Copy as path" and "Properties": the shell's own verbs, given the item and not a command line. Copying leaves the Start menu as it is; the others
-close it. Their path goes through the loop marked as one (`start_item::FILE`), so that nothing says it.
+close it. Their path goes through the loop marked as one (`item::FILE`), so that nothing says it.
 
 One of the most used has "Don't show in this list" too (`unlisted` in `started.toml`; it is found as before). "If the shell says so" is
 `System.AppUserModel.RunFlags`, read with the apps: on this PC it agreed with what Windows' own menu offers in all 156. Open, run, the
@@ -1769,7 +1769,7 @@ click on the clock open the pill's panel with the day as ever (`Bar::plain`). Wh
   (`lumbak_core::todo`, in `todo.toml`; the box is the one that answers a notification, asked for with an id of its own, `TODO`), and the small rings
   (`start_rings.rs`) of the memory, the disk and the peripherals' batteries: a `Level` each, so a new number paints two words and moves a ring.
   The ground of what is playing has the light of its cover, as the panel's card, and goes from one source to another as that does.
-- *Folders and Recent files* (`start_near.rs`, `platform::recent`) are lists of the menu's own. A worker reads them each time a menu with them
+- *Folders and Recent files* (`start/grid/near.rs`, `platform::recent`) are lists of the menu's own. A worker reads them each time a menu with them
   opens; what was read before shows until then, and only what is other is painted. A server is never asked: of a file there only its path is known, and every
   file's icon is its kind's (`*.docx`). Their names are never written nor said, and a trial has made-up ones.
 - *Every move is the compositor's*: a block is a holder that slides, its ground a `Plate` that grows on springs, and what it says fades from one size to the other.
@@ -1900,13 +1900,13 @@ are (`flyout/actions.rs`) and the six tiles too (`flyout/charm.rs`; which they a
 paints nothing. The white box over a tile is made when it is asked for (`Spot::Over`) and dropped when it has gone; while it is
 there the list answers nothing, and a click on it only puts the box away. The flag and the signs that aren't the sound's open the pane.
 
-Its Start (`start81.rs`, `Bar::eight`, in the place `Bar::ten` has for Windows 10's) is all of the screen but the bar: a `Rise`, and on it a
+Its Start (`start/eight.rs`, `Bar::eight`, in the place `Bar::ten` has for Windows 10's) is all of the screen but the bar: a `Rise`, and on it a
 strip of two pages, the tiles and the apps, each a `Strip` that rolls sideways, and the search's pane on a strip of its own. What
-there is, what is found, the icons, the right click and running as administrator are `start.rs`'s and `start_item.rs`'s. A tile is a plate in its
+there is, what is found, the icons, the right click and running as administrator are `start.rs`'s and `start/item.rs`'s. A tile is a plate in its
 icon's colour (`tint::of_icon`, a quarter darker), a coat for the light over it, its name and its icon, each painted once. Only what shows
 or is within two screens of it is there (`eight_supply`), and the apps' page is painted the first time somebody goes to it; the
 wheel, the arrows and the turn of a page only move strips. The user's picture is read once a time it opens, off the loop, by what Windows 7's
-Start has for it (`start7::read_face`). Of the previews and the menus it has only paint: a card's plate, its red cross and how high an item is (`marks81.rs`).
+Start has for it (`start::read_face`). Of the previews and the menus it has only paint: a card's plate, its red cross and how high an item is (`marks81.rs`).
 
 **Windows 7's look** (`look = "windows7"`, with the measures of [WINDOWS7.md](WINDOWS7.md)).
 What only 7 has is in `app/src/bar/looks/aero.rs`: the orb, the frame of an app in its five states, the light under
@@ -1924,8 +1924,8 @@ one list of `flyout/notes.rs`, which each of the three looks has on a `Page` of 
 it and under it, by the trait `Below`. That panel is as high as what it holds, while it is open too: every part of a coated `Rise` is tied to
 its numbers, so `Rise::tall` animates one of them, and what is at its foot (`Rise::stick`) goes along.
 
-Its Start (`start7.rs`, `Bar::seven`) is a coated `Rise` in the corner. It is a module of `start10.rs`, whose columns that roll it uses
-(`Pane`, `supply`); what is found, the keys' rules, the icons, the right click and running as administrator are `start.rs`'s and `start_item.rs`'s.
+Its Start (`start/seven.rs`, `Bar::seven`) is a coated `Rise` in the corner. It is beside `start/ten.rs`, and both use the columns that roll
+of `start/pane.rs` (`Pane`, `supply`); what is found, the keys' rules, the icons, the right click and running as administrator are `start.rs`'s and `start/item.rs`'s.
 It has three such columns, one of which shows: the pins and the most used, all the programs, and what is found. Something typed widens
 the four plates of the white pane on the compositor's springs, and the links, the picture and "All Programs" fade; nothing of them is painted again.
 The user's picture is read off the loop each time it opens (`programs::face`: the file Windows keeps for the account), and kept, so that
@@ -1945,7 +1945,7 @@ The Dock's magnification is `compose::Swell`: expressions over one property set,
 expression so that the two can't differ. A move of the pointer sets a number and paints nothing.
 
 **Windows Vista's look** (`look = "windowsvista"`, with the measures of [VISTA.md](VISTA.md)).
-It is Windows 7's with other numbers and coats: `Skin::VISTA`, `start7::VISTA` (a `Cut`), `calendar::VISTA`, `VISTA_FRAMES` (`Bar::glazed`); a bar's height is its
+It is Windows 7's with other numbers and coats: `Skin::VISTA`, `seven::VISTA` (a `Cut`), `calendar::VISTA`, `VISTA_FRAMES` (`Bar::glazed`); a bar's height is its
 skin's (`Measures::high`), no longer always 40. What only it has is a button with a title for each window (`Measures::titles`, `Bar::titled`).
 `crates/core/src/apps/titles.rs` decides: how wide the buttons are for the room there is (`Lane`), and which apps have all their windows in one
 when they don't fit (`together`). `app/src/bar/looks/titles.rs` has the rest. Each such bar says how much room it has (`titles::room`), and the loop's

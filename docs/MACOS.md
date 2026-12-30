@@ -73,7 +73,7 @@ settings, sleep, restart (which is asked first). The name's is of the app: hide 
 for its own menus, so the rest have what nearly all programs share, and an item types its shortcut in the window that was in front (P). It says which one
 it is. An app that has no such shortcut does nothing with it.
 
-**The magnifier**, before the control centre's sign, opens a search alone (`start_pad.rs`): a capsule of 640 × 58 a fifth down the screen, and
+**The magnifier**, before the control centre's sign, opens a search alone (`start/pad.rs`): a capsule of 640 × 58 a fifth down the screen, and
 under what is typed a row of 44 for each thing found, eight in sight (G). It finds what Start does.
 
 **The main pill** has a place there while it has something to say (a song, a timer, a question): the first of those at the right. With
