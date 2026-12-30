@@ -244,6 +244,7 @@ impl Bar {
         }
         match spot {
             Spot::Tile(Tile::Mail) => return Some(say("Mail", "Correo")),
+            Spot::Clear if self.is_menu() => return None, // (there it is a word)
             Spot::Clear => return Some(say("Clear all", "Borrar todas")),
             Spot::Settings => return Some(say("Notification settings", "Ajustes de notificaciones")),
             _ => {}

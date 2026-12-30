@@ -171,6 +171,15 @@ pub fn dress(spot: Spot, part: f32, chosen: &mut Settings, bars: &mut [Bar], she
     kept(chosen, bars, sheet, painter, keep)
 }
 
+/// That card of the notification center comes, or goes.
+pub fn card(card: lumbak_core::mac::Card, chosen: &mut Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter, keep: Option<&Path>) -> Result<()> {
+    match chosen.center_cards.iter().position(|one| *one == card) {
+        Some(n) => _ = chosen.center_cards.remove(n),
+        None => chosen.center_cards.push(card),
+    }
+    kept(chosen, bars, sheet, painter, keep)
+}
+
 fn kept(chosen: &Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter, keep: Option<&Path>) -> Result<()> {
     if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
         eprintln!("lumbak: the settings weren't saved: {e}");

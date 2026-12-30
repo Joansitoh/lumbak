@@ -42,7 +42,7 @@ pub fn dress(chosen: &Settings, strip: Strip) -> Settings {
         },
         Strip::Menu => {
             let order = in_menu(&chosen.order);
-            Settings { look: Look::Base, position: Edge::Top, order, order_cuts: Some(cuts(&order)), overflow: Overflow::Compress, start_menu: StartMenu::Tile, notifications: if chosen.notifications == News::Pill { News::Clock } else { chosen.notifications }, calendar_on_clock: true, ..own }
+            Settings { look: Look::Base, position: Edge::Top, order, order_cuts: Some(cuts(&order)), overflow: Overflow::Compress, start_menu: StartMenu::Tile, notifications: News::Clock, calendar_on_clock: true, ..own }
         }
     }
 }
@@ -80,6 +80,21 @@ pub fn keyed(chosen: &Settings) -> Cow<'_, Settings> {
         own = Settings { alt_tab: AltTab::Pictures, alt_tab_keys: false, alt_tab_docked: false, alt_tab_behind: AltTabBehind::Nothing, ..own };
     }
     Cow::Owned(own)
+}
+
+/// What the notification center has under the notifications.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Card {
+    /// The day, and what there is on it.
+    Day,
+    Timer,
+    Month,
+    Todo,
+}
+
+impl Card {
+    /// All of them, by the names they have in the settings.
+    pub const ALL: [(Card, &'static str); 4] = [(Card::Day, "day"), (Card::Timer, "timer"), (Card::Month, "month"), (Card::Todo, "todo")];
 }
 
 /// The options of each bar there is to be on a monitor, whatever the look.

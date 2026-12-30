@@ -7,7 +7,7 @@ use crate::edge::Edge;
 use crate::files::Search;
 use crate::hook::{self, Hook};
 use crate::icon_look::{IconLook, Rgb, Tint};
-use crate::mac::{self, Strip};
+use crate::mac::{self, Card, Strip};
 use crate::mail::Mailbox;
 use crate::tint::Dye;
 use crate::order::Cuts;
@@ -507,6 +507,8 @@ pub struct Settings {
     pub quick_black: u8,
     pub quick_wide: Vec<Tile>,
     pub quick_small: Vec<Tile>,
+    /// In the macOS look, what the notification center has under the notifications.
+    pub center_cards: Vec<Card>,
     /// The keys the user has given to some of those tiles (`crate::shortcut`).
     pub quick_keys: Vec<(Tile, Shortcut)>,
     /// What the load's pill tells, in this order (none: as with its widget off), and how. A click on
@@ -680,6 +682,7 @@ impl Default for Settings {
             quick_sections: Section::ALL.map(|(section, _)| section).to_vec(),
             quick_wide: Tile::WIDE.to_vec(),
             quick_small: Tile::FIRST.to_vec(),
+            center_cards: Card::ALL.map(|card| card.0).to_vec(),
             quick_keys: Vec::new(),
             load_values: vec![Load::Cpu, Load::Ram],
             load_panel: Vec::new(),
@@ -1033,6 +1036,7 @@ impl Settings {
             quick_keys: owned(t.list("quick_keys").map(shortcut::read).unwrap_or_default(), &quick_wide, &quick_small),
             quick_wide,
             quick_small,
+            center_cards: t.list("center_cards").map_or(d.center_cards, |names| known(names, &Card::ALL)),
             load_values: t.list("load_values").map_or(d.load_values, |list| known(list, &Load::ALL)),
             load_panel: t.list("load_panel").map_or(d.load_panel, |list| known(list, &Load::ALL)),
             load_look: ValueLook::read(t.text("load_look")),
@@ -1224,6 +1228,7 @@ impl Settings {
             ("quick_sections", names(&self.quick_sections, &Section::ALL)),
             ("quick_wide", names(&self.quick_wide, &Tile::ALL)),
             ("quick_small", names(&self.quick_small, &Tile::ALL)),
+            ("center_cards", names(&self.center_cards, &Card::ALL)),
             ("quick_keys", Value::List(shortcut::lines(&self.quick_keys))),
             ("load_values", names(&self.load_values, &Load::ALL)),
             ("load_panel", names(&self.load_panel, &Load::ALL)),
@@ -1513,6 +1518,7 @@ mod tests {
             quick_sections: vec![Section::Small, Section::Wide],
             quick_wide: vec![Tile::Sound, Tile::Night],
             quick_small: vec![Tile::Settings, Tile::Network, Tile::Saver],
+            center_cards: vec![Card::Todo, Card::Day],
             quick_keys: vec![(Tile::Night, Shortcut { held: shortcut::CTRL | shortcut::ALT, key: 0x4D }), (Tile::Saver, Shortcut { held: 0, key: 0x78 })],
             load_values: vec![Load::Up, Load::Vram, Load::Disk, Load::Cpu, Load::Down, Load::Gpu],
             load_panel: vec![Load::Disk, Load::Gpu],

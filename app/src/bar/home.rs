@@ -76,7 +76,7 @@ const NEWS: f32 = 34.0;
 /// and how far along them.
 const HEADS: f32 = 58.0;
 const TINT: (u8, f32) = (78, 0.72);
-const PART: f32 = 32.0;
+pub(super) const PART: f32 = 32.0;
 pub(super) const WORDS: f32 = 64.0;
 /// On its card: its app's icon, and from the edge to it; the room at its right, of when it came and of its two keys; how round it is;
 /// from its words to its parts; and the most lines its text takes.
@@ -96,7 +96,7 @@ pub(super) const RAISED: Color = Color { A: 17, ..WHITE };
 /// panel of their own, stacks of them).
 // ponytail: the rest wait until one of these goes, as in the main pill's; a list that rolls, if anybody keeps so many.
 const BOTH: f32 = 250.0;
-const MANY: usize = 10;
+pub(super) const MANY: usize = 10;
 /// The box to write something to do in is asked for as a notification's is, by this id, which none of Windows' has.
 pub const TODO: u32 = u32::MAX;
 /// A thing to do: how high it is. A timer with its ring: the least there is room in for it, and the most it is across; its line.
@@ -303,6 +303,9 @@ pub enum Spot {
     Outputs,
     /// Windows' own settings for the notifications.
     Manage,
+    /// Of the notification center of macOS: which of its cards there are is chosen, or that is done; and in that, one comes or goes.
+    Cards,
+    Card(lumbak_core::mac::Card),
     /// By the id of its newest notification, an app: all of its show, or a few; and all of them away.
     Group(u32),
     Forget(u32),
@@ -434,6 +437,12 @@ pub(super) enum Key {
     Cross,
     /// What copies the code that one brings; and the same once it is copied.
     Copy(u32, bool),
+    /// In the notification center of macOS (`center.rs`): the glass under a card, by the notification's id or a number of its own; what is on
+    /// a card that is only there; and, while they are chosen, what is over each and the word at the foot.
+    Pane(u32),
+    Of(lumbak_core::mac::Card),
+    Veil(lumbak_core::mac::Card, bool),
+    Choose(bool),
 }
 
 pub(super) type Spots = Vec<(Shape, Spot)>;
@@ -459,6 +468,7 @@ pub(super) struct Part {
     /// On a notification's card: when it came, in words; and once all of it has been asked for, what shows more or less of it.
     when: Option<(String, Surface)>,
     pub whole: Option<Whole>,
+    pub pane: Option<super::center::Pane>,
     pub new: bool,
     pub way: Way,
 }
@@ -554,7 +564,7 @@ impl Told<'_> {
     fn shows(&mut self, on: Option<&Piece>, key: Key, (x, y): (f32, f32), (w, h): (f32, f32), says: String, draw: &mut dyn FnMut(&Context, &mut Spots) -> Result<()>) -> Result<()> {
         let mut part = match self.old.iter().position(|p| p.key == key) {
             Some(i) => Part { x, y, new: false, way: Way::Own, ..self.old.swap_remove(i) },
-            None => Part { key, says: String::new(), piece: on.map_or_else(|| self.stand.piece(w as u32, h as u32), |on| self.stand.within(on, w as u32, h as u32))?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, when: None, whole: None, new: true, way: Way::Own },
+            None => Part { key, says: String::new(), piece: on.map_or_else(|| self.stand.piece(w as u32, h as u32), |on| self.stand.within(on, w as u32, h as u32))?, x, y, spots: Vec::new(), answer: None, along: None, loud: None, ring: None, when: None, whole: None, pane: None, new: true, way: Way::Own },
         };
         if part.new || part.says != says {
             part.spots.clear();
@@ -573,7 +583,7 @@ pub(super) fn spots_of(parts: &[Part]) -> Spots {
 }
 
 /// Those of the last time; `opening`, without the cards that were unfolded: they begin again as the rest.
-fn kept(mut old: Vec<Part>, opening: bool) -> Vec<Part> {
+pub(super) fn kept(mut old: Vec<Part>, opening: bool) -> Vec<Part> {
     old.retain(|p| !opening || p.whole.is_none());
     old
 }
@@ -630,9 +640,13 @@ fn come(parts: &[Part], old: &[Part], high: f32, (swing, after, way): (Swing, f3
         if let (true, Way::From(up)) = (p.new, p.way) {
             p.piece.put(p.x, up)?;
             p.piece.go(p.x, high - p.y, swing)?;
-            p.piece.surface.enter(0.0, 0.0)?;
+            p.pane.as_ref().map_or_else(|| p.piece.surface.enter(0.0, 0.0), |pane| pane.glass.appear())?;
         } else if p.new {
             p.piece.put(p.x, high - p.y)?;
+            if let Some(pane) = &p.pane {
+                pane.glass.appear()?;
+                continue;
+            }
             match p.key {
                 _ if matches!(p.way, Way::Faced) => {}
                 Key::Tools(_) => {} // (unseen until the pointer is on its card)
@@ -671,6 +685,9 @@ pub(super) fn goes(p: &Part, card: bool, stays: bool, way: f32, px: impl Fn(f32)
 }
 
 fn go(p: &Part, card: bool, stays: bool, way: f32, up: f32) -> Result<()> {
+    if let Some(pane) = &p.pane {
+        return pane.glass.fade(0.0);
+    }
     if let Way::Back(ms) = p.way {
         return lumbak_compose::leave_in(p.piece.surface.visual(), ms);
     }
@@ -783,6 +800,11 @@ impl Bar {
         (self.px(WIDE), self.px(EDGE))
     }
 
+    /// How round the card of a notification is.
+    pub(super) fn card_round(&self) -> f32 {
+        self.px(if self.is_menu() { super::center::ROUND } else { ROUND }) * self.soft()
+    }
+
     /// How big the clock's panel is.
     pub(super) fn dates_size(&self) -> (f32, f32) {
         self.dates.size
@@ -880,6 +902,9 @@ impl Bar {
         if !matches!(panel, Panel::Month | Panel::Widget(Widget::Notes)) {
             return Ok(());
         }
+        if self.centered(panel) {
+            return self.center(painter, home, icons);
+        }
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let (edge, air, wide) = (px(EDGE), px(EDGE - 6.0), px(WIDE));
@@ -937,8 +962,14 @@ impl Bar {
             self.folding_month(home, (edge, y, inner), px(WEEK), if tops { home.month } else { home.date }, &mut told)?;
             y += line;
         }
-        let high = y + air;
-        let Told { mut old, mut parts, .. } = told;
+        let Told { old, parts, .. } = told;
+        self.aside_is(painter, (panel, home), (old, parts), (piles, grown), (wide, y + air))
+    }
+
+    /// Such a panel is those parts now, where it was the `old` ones, and of that size; its stacks had `grown` so much.
+    pub(super) fn aside_is(&mut self, painter: &Painter, (panel, home): (Panel, &Home), (mut old, mut parts): (Vec<Part>, Vec<Part>), (piles, grown): (Vec<super::stacks::Pile>, (f32, bool)), (wide, high): (f32, f32)) -> Result<()> {
+        let (scale, opening) = (self.screen.scale, self.open != Some(panel));
+        let px = move |v: f32| (v * scale).round();
         self.boxes(painter, home, &mut parts, opening)?;
 
         let spots = spots_of(&parts);
@@ -946,11 +977,12 @@ impl Bar {
         let moved = grown != pieces.grown;
         let was = std::mem::replace(&mut pieces.size, (wide, high)).1;
         self.spots = spots;
-        if !dates {
+        if panel != Panel::Month {
             self.widgets[Widget::Notes as usize].size = (wide, high);
         }
         if opening {
             // Nobody sees it: everything is in its place, and what is gone is dropped.
+            self.panes(&parts, None)?;
             let spots = std::mem::take(&mut self.spots);
             let pieces = self.aside_of(panel);
             pieces.relight(&parts, &spots, Swing::alone())?;
@@ -972,6 +1004,7 @@ impl Bar {
         };
         let (swing, way) = (swing, super::joined::turns(&old, &parts, home.shown, px(40.0)));
         self.slides(&piles, &mut parts, &mut old, high, swing)?;
+        self.panes(&parts, Some(swing))?;
         let after = self.edgeward(if high > was { px(10.0) } else { -px(10.0) });
         let spots = std::mem::take(&mut self.spots);
         let pieces = self.aside_of(panel);
@@ -980,13 +1013,14 @@ impl Bar {
         self.spots = spots;
         comes(&parts, &old, high, (swing, after, way), px)?;
         self.unfolds(&parts, &old, false)?;
+        let writes = parts.iter().any(|p| p.key == Key::Write);
         let pieces = self.aside_of(panel);
         (pieces.parts, pieces.piles) = (parts, piles);
         for p in old {
             goes(&p, false, false, way, px)?;
             self.bin(p);
         }
-        self.keep_draft(painter, |id| home.notes.iter().any(|n| n.0 == id))
+        self.keep_draft(painter, |id| id == TODO && writes || home.notes.iter().any(|n| n.0 == id))
     }
 
     /// That there are none, on a card as one of them would have; and whether they are `quiet`, where nothing over it says so.
@@ -1227,7 +1261,7 @@ impl Bar {
         let (all, both) = (if deep || card.block { laid.high } else { low }, deep && laid.said > line);
         let parts = reply::parts(id, extra, (x, laid.parts), room, &rows, &plain)?;
         let icon = icons.get(app, px(FACE) as u32);
-        let round = px(ROUND) * soft;
+        let round = self.card_round();
         told.show(key, (0.0, y), (wide, all), format!("{name}\n{text}\n{all} {deep} {both}\n{}\n{}", icon.is_some(), reply::says(extra)), &mut |dc, _| {
             let row = Shape { x: edge, y: 0.0, w: inner, h: all, r: if deep { 0.0 } else { round } };
             fill(dc, row, RAISED)?;
@@ -1343,7 +1377,7 @@ impl Bar {
 
     /// A timer with room for its ring: what is left of it is how full that is, with the time and what starts or stops it inside; and beside
     /// it, if there is room, two more to start, or what it is.
-    fn dial(&self, painter: &Painter, home: &Home, (wide, room): (f32, f32), told: &mut Told) -> Result<()> {
+    pub(super) fn dial(&self, painter: &Painter, home: &Home, (wide, room): (f32, f32), told: &mut Told) -> Result<()> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let soft = self.soft();
@@ -1431,7 +1465,7 @@ impl Bar {
     }
 
     /// The box to write what there is to do in, and under it all there is; how high they are.
-    fn todo(&self, home: &Home, wide: f32, told: &mut Told) -> Result<f32> {
+    pub(super) fn todo(&self, home: &Home, wide: f32, told: &mut Told) -> Result<f32> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let (round, high) = (if self.flat() { 0.0 } else { px(PART / 2.0) }, px(PART));

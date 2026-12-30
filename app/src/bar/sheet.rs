@@ -1552,8 +1552,8 @@ impl Plan<'_> {
                     ));
                 }
                 let end = self.rows(x, y, inner, &rows)?;
-                // (A menu bar has no pill for them.)
-                let at = if mac && chosen.notifications == settings::News::Pill { settings::News::Clock } else { chosen.notifications };
+                // (A menu bar has them with the clock, and nowhere else.)
+                let at = chosen.notifications;
                 let end = self.rows(x, end + self.px(14.0), inner, &[
                     (
                         say("Where they are", "Dónde están"),
@@ -1562,8 +1562,8 @@ impl Plan<'_> {
                             (say("Main pill", "Píldora principal"), settings::News::Pill),
                             (say("On their own", "Aparte"), settings::News::Own),
                             (say("With the clock", "Con el reloj"), settings::News::Clock),
-                        ][usize::from(mac)..].iter().map(|&(name, to)| (name, Some(with(&|s| s.notifications = to)), at == to)).collect::<Vec<_>>()),
-                        ours,
+                        ].iter().map(|&(name, to)| (name, Some(with(&|s| s.notifications = to)), at == to)).collect::<Vec<_>>()),
+                        ours && !mac,
                     ),
                 ])?;
                 // (With one bar there is nothing to choose.)

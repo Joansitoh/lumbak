@@ -4879,6 +4879,8 @@ fn run() -> Result<()> {
                                             post(WM_NOTES);
                                         });
                                     }
+                                    Spot::Cards => bars[i].choose_cards(),
+                                    Spot::Card(card) => quick::card(card, &mut chosen, &mut bars, sheet.as_mut(), &painter, keep)?,
                                     Spot::Earlier | Spot::Later => mind.turn_month(spot),
                                     Spot::Today => mind.month = None,
                                     _ => {} // (the quick settings' own)

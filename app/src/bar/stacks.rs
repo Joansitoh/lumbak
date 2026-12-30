@@ -23,6 +23,7 @@ use windows::Win32::UI::WindowsAndMessaging::KillTimer;
 const STEP: f32 = 5.0;
 const IN: f32 = 10.0;
 const FAINT: [u8; 2] = [24, 15];
+const LOOSE: [u8; 2] = [44, 26];
 /// How many are seen behind, and the room of their edges.
 const BEHIND: usize = 2;
 const EDGES: f32 = 10.0;
@@ -190,7 +191,7 @@ impl Bar {
     pub(super) fn give_room(&mut self, panel: Panel, home: &Home, piles: &mut [Pile], size: (f32, f32), gap: f32) -> Result<f32> {
         let (up, room) = self.growth(panel, size);
         let (opening, answered) = (self.open != Some(panel), self.answering_to().filter(|id| home.notes.iter().any(|n| n.0 == *id)));
-        let (note, inner) = (self.px(home::NOTE), size.0 - 2.0 * self.px(home::EDGE));
+        let (note, inner) = (self.px(home::NOTE), size.0 - if self.centered(panel) { 0.0 } else { 2.0 * self.px(home::EDGE) });
         let pieces = self.pieces_mut(panel);
         if opening {
             (pieces.full, pieces.slack, pieces.rested, pieces.wait, pieces.asked) = (None, 0.0, None, None, None);
@@ -271,8 +272,12 @@ impl Bar {
         let up = pieces.grown.1;
         // (What is kept free for a card not to go from under the pointer, at the end of them that is still.)
         y += if up { 0.0 } else { pieces.slack };
+        let loose = self.centered(panel);
+        let under = |id: u32, y: f32, h: f32, told: &mut Told| if loose { self.backed(painter, id, Shape { x: edge, y, w: inner, h, r: self.card_round() }, told) } else { Ok(()) };
         for pile in piles {
             if pile.off {
+                // (By nobody's id: one at a time can be undone.)
+                under(0, y, self.px(home::NOTE), told)?;
                 self.off_card(pile, icons, (edge, y, inner), told)?;
                 y += self.px(home::NOTE) + gap;
                 continue;
@@ -283,6 +288,7 @@ impl Bar {
                 let cross = if pile.folded() { Spot::Forget(id) } else { Spot::Dismiss(id) };
                 let keyed = many && n == pile.keyed(up);
                 let card = home::Card { cross, open: pieces.full == Some(id) || pieces.stay.contains(&id), up, near: pieces.near == Some(id), block: false, keyed };
+                under(id, y, if card.open { self.whole_high(note, inner)? } else { self.px(home::NOTE) }, told)?;
                 let high = self.note(painter, note, card, icons, (edge, y, inner), told)?;
                 if keyed {
                     // (On the part of its card that is still as that opens.)
@@ -305,11 +311,13 @@ impl Bar {
     /// Under a card: the edges of those behind it.
     fn behind(&self, pile: &Pile, (edge, y, inner): (f32, f32, f32), told: &mut Told) -> Result<()> {
         let (px, seen) = (|v: f32| self.px(v), (pile.ids.len() - 1).min(BEHIND));
+        // (With no panel under them, as much as the glass of the cards.)
+        let faint = if self.is_menu() { LOOSE } else { FAINT };
         told.show(Key::Behind(pile.who.clone()), (edge, y), (inner, px(EDGES)), seen.to_string(), &mut |dc, _| {
             // (Only what sticks out: the cards let through what is behind.)
             (0..seen).try_for_each(|n| {
                 let (aside, foot, high) = (px(IN) * (n + 1) as f32, px(STEP) * (n + 1) as f32, px(32.0));
-                fill(dc, Shape { x: aside, y: foot - high, w: inner - 2.0 * aside, h: high, r: self.round(home::ROUND) }, Color { A: FAINT[n], ..WHITE })
+                fill(dc, Shape { x: aside, y: foot - high, w: inner - 2.0 * aside, h: high, r: self.card_round() }, Color { A: faint[n], ..WHITE })
             })
         })
     }
@@ -356,7 +364,7 @@ impl Bar {
         let high = px(home::NOTE);
         let icon = icons.get(&pile.app, px(home::FACE) as u32);
         told.show(Key::Off(pile.who.clone()), (0.0, y), (edge + inner, high), icon.is_some().to_string(), &mut |dc, spots| {
-            fill(dc, Shape { x: edge, y: 0.0, w: inner, h: high, r: px(home::ROUND) * soft }, RAISED)?;
+            fill(dc, Shape { x: edge, y: 0.0, w: inner, h: high, r: self.card_round() }, RAISED)?;
             match icon {
                 Some(icon) => home::image(dc, icon, edge + px(home::INSET), px(home::INSET), px(home::FACE))?,
                 None => _ = home::sign(dc, &self.glyph, scale, edge + px(home::INSET + 3.0), px(home::INSET + 4.0), "\u{EA8F}")?,
@@ -375,15 +383,15 @@ impl Bar {
     /// one was, or back there; and one that comes for a stack that is there takes its place at once.
     pub(super) fn slides(&self, piles: &[Pile], parts: &mut [Part], old: &mut [Part], high: f32, swing: Swing) -> Result<()> {
         parts.iter().filter_map(|p| p.whole.as_ref()).try_for_each(|whole| whole.sash.go(whole.high, swing))?;
-        let of = |part: &Part, ids: &[u32]| matches!(part.key, Key::Note(id, _) if ids.contains(&id));
+        let of = |part: &Part, ids: &[u32]| matches!(part.key, Key::Note(id, _) | Key::Pane(id) if ids.contains(&id));
         for pile in piles.iter().filter(|p| !p.off) {
             let Some(at) = parts.iter().position(|p| of(p, &pile.ids[..1])) else { continue };
             let (up, new) = (high - parts[at].y, parts[at].new);
             let was = if new { up } else { parts[at].piece.goes_up() };
             let own = |part: &Part| of(part, &pile.ids) || matches!(&part.key, Key::Behind(who) | Key::More(who, ..) if *who == pile.who);
             let there = old.iter().chain(parts.iter().filter(|p| !p.new)).any(own);
-            if new && there {
-                parts[at].way = Way::Over;
+            for part in parts.iter_mut().filter(|p| p.new && there && of(p, &pile.ids[..1])) {
+                part.way = Way::Over;
             }
             for part in parts.iter_mut().filter(|p| p.new && of(p, &pile.ids[1..])) {
                 part.way = Way::From(was);

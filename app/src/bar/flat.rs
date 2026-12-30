@@ -568,6 +568,8 @@ impl Bar {
                     glass.look(&self.screen, self.look)?;
                     if panel == Panel::Quick {
                         self.unpanel(true)?;
+                    } else if self.centered(panel) {
+                        glass.shed(true, true)?;
                     }
                 }
                 Some(glass) => {
@@ -589,6 +591,9 @@ impl Bar {
                         Panel::Month => self.dates.stand.on(&glass)?,
                         Panel::Widget(widget) => self.stand_of(widget).on(&glass)?,
                         _ => {}
+                    }
+                    if self.centered(panel) {
+                        glass.shed(true, true)?;
                     }
                     self.boards[n] = Some(glass);
                     if panel == Panel::Quick {
