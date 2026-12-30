@@ -63,6 +63,8 @@ pub struct Pane {
     pub gone: Option<Instant>,
     /// The edge it is [hooked](crate::Glass::hook) to: it goes on past that by as much as it is round.
     pub hooked: Option<Edge>,
+    /// How much further along its row it may go, at each end, by what grows in it ([`crate::Swell`]).
+    pub more: f32,
 }
 
 impl Pane {
@@ -75,7 +77,8 @@ impl Pane {
     fn part(&self, monitor: &RECT, edge: Edge, near: f32) -> RECT {
         let (back, up) = edge.pair((self.slid.map_or(0.0, |(_, end)| end), 0.0));
         let (x, y) = (monitor.left as f32 + self.to.x - back, monitor.top as f32 + self.to.y - up);
-        RECT { left: (x - near) as i32, top: (y - near) as i32, right: (x + self.to.w + near).ceil() as i32, bottom: (y + self.to.h + near).ceil() as i32 }
+        let (dx, dy) = edge.pair((near + self.more, near));
+        RECT { left: (x - dx) as i32, top: (y - dy) as i32, right: (x + self.to.w + dx).ceil() as i32, bottom: (y + self.to.h + dy).ceil() as i32 }
     }
 
     /// What is behind, from where it is now to where it will stop, and what a spring may go past that.
@@ -91,7 +94,8 @@ impl Pane {
                 Some(Edge::Right) => [0.0, 0.0, r, 0.0],
                 None => [0.0; 4],
             };
-            [x - left, y - top, x + of(2) + right, y + of(3) + foot]
+            let (dx, dy) = if stands { (0.0, self.more) } else { (self.more, 0.0) };
+            [x - left - dx, y - top - dy, x + of(2) + right + dx, y + of(3) + foot + dy]
         };
         let (to, slid) = (self.to.numbers(), self.slid.map_or(0.0, |(_, end)| end));
         let to = ends(&|i| to[i].1, slid);

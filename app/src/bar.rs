@@ -86,7 +86,7 @@ pub use arrange::Dropped;
 pub use dock::{COMES, GOES};
 pub use drawer::{Moved, Sign, Stowed};
 pub use folders::Pulled;
-pub use mac::with_apps;
+pub use mac::{pinned, with_apps};
 pub use home::{Home, Noted, Off, Spot, TODO, player};
 pub use sources::{Among, Song};
 pub use menu::{About, Act, Of};
@@ -572,7 +572,7 @@ impl Bar {
         let loud = loud::Loud::new(painter, &face, scale, px(high), edge, accent::LIVE)?;
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
-        let mac = chosen.strip.map(|strip| mac::Mac::new(painter, strip, scale)).transpose()?;
+        let mac = chosen.strip.map(|strip| mac::Mac::new(painter, strip, scale, edge)).transpose()?;
         let mut bar = Bar { mac, chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, seat: px(PAD), signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, kept: false, steps: Vec::new(), talk: Default::default(), lumbi: None, news, joint: joined::Joint::new(painter)?, hooks: Default::default(), gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
@@ -620,6 +620,7 @@ impl Bar {
                 bar.apps.hold(flag.visual())?;
             }
             // (As the options the bar has until it is told the user's: `set` goes from there.)
+            bar.swells()?;
             bar.paint_flag()?;
             bar.mark_menu()?;
             bar.flags[0].visual().SetOpacity(if bar.start_in_pill() { 0.0 } else { 1.0 })?;
@@ -977,7 +978,7 @@ impl Bar {
         let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
         let line = if self.lent || self.gripped() { reach(whole) } else { line };
         let flat = if self.apart() { self.flat_reach() } else { [pill; 3] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(apps), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(if self.is_dock() { self.dock_box(self.above()) } else { apps }), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), line, ground]);
     }
 
     /// Send the pills where they belong, and take the pointer there.
@@ -999,7 +1000,7 @@ impl Bar {
         // Pressed, a pill (not a panel) gives a little around its middle, and swings back when let
         // go. What takes the pointer stays where it was. (On one bar it is the light under it that tells.)
         let risen = |i: usize, s: Shape| {
-            if self.pair((s.w, s.h)).1 > self.px(self.high()) || self.pressed != Some(i) || self.apart() {
+            if self.pair((s.w, s.h)).1 > self.px(self.high()) || self.pressed != Some(i) || self.apart() || self.is_dock() {
                 return s;
             }
             let give = ((s.w * 0.0225).round(), (s.h * 0.0225).round());
@@ -1257,6 +1258,7 @@ impl Bar {
             Hit::Home(spot) => self.block_spot(spot).or_else(|| self.home_spot(spot)).unwrap_or(apps),
             Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => self.sign_at(on).unwrap_or(apps),
             Hit::Lumbi(key) => self.lumbi_key(key).unwrap_or(apps),
+            _ if self.is_dock() => self.dock_box(0.0),
             _ => apps,
         }
     }
@@ -1514,6 +1516,7 @@ impl Bar {
         self.reseat(&now)?;
         let (wide, h, icon) = (self.px(self.tile_wide()), self.px(self.high()), self.px(self.icon()));
         self.mark(painter, &now)?;
+        self.line_dock(&now)?;
         // The same apps: only their marks changed, and those are not painted.
         if now.len() == self.shown.len() && now.iter().zip(&self.shown).all(|(a, b)| arrange::same(a, b)) {
             self.shown = now;
@@ -1552,6 +1555,7 @@ impl Bar {
             let at = self.icon_at(app);
             tile.paint(|dc| if app == COMING { Ok(()) } else { self.app_icon(dc, icons.dressed(app, icon as u32), app, at, icon) })?;
             self.hold_tile(tile.visual())?;
+            self.grow_tile(painter, icons, &tile, app)?;
             let (x, y) = self.tile_to(i);
             match before.iter().find(|b| folding::is(&b.1.0) && folding::kin(&b.1.0, app)) {
                 // Out of a folder that was there: from its place. Or it is that one, with other apps in it.
@@ -1656,6 +1660,7 @@ impl Bar {
         if self.carrying() {
             return None;
         }
+        let (x, y) = self.in_dock((x, y));
         let row @ [_, pill, apps, status, clock, ..] = self.shapes();
         let within = |s: Shape| x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
         // (With a folder of the Start menu open, all of the menu is its card's.)
@@ -1786,6 +1791,7 @@ impl Bar {
         }
         self.point_start(at)?;
         self.point_base(at)?;
+        self.point_dock(at)?;
         let pill = self.shapes()[1];
         self.over(self.held_part().is_none() && at.is_some_and(|(x, y)| x >= pill.x && x < pill.x + pill.w && y >= pill.y && y < pill.y + pill.h))?;
         let hit = at.and_then(|(x, y)| self.hit(x, y));
@@ -1872,7 +1878,8 @@ impl Bar {
             return self.glow(hot.map(|i| if i == 0 { Hit::Start } else { Hit::App(i - 1) }), false);
         }
         let hot = self.besides(hot);
-        if hot == self.hot {
+        // (On the Dock it is the icon that tells, which grows.)
+        if hot == self.hot || self.is_dock() {
             return Ok(());
         }
         if let Some(i) = hot {

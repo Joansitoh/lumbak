@@ -5250,3 +5250,15 @@ Nach oben, unten oder rechts. Es bleibt, wo du es loslässt.
 
 To the top, the bottom or the left. It stays where you let go of it.
 Nach oben, unten oder links. Es bleibt, wo du es loslässt.
+
+Magnify the icons
+Symbole vergrößern
+
+They grow as the mouse passes over them.
+Sie wachsen, wenn die Maus darüberfährt.
+
+How much
+Wie stark
+
+At 100 %, twice as big.
+Bei 100 % doppelt so groß.

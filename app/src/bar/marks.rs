@@ -52,6 +52,7 @@ impl Bar {
                     let mark = Plate::new(painter, self.shut(at), colour(marks.asks))?;
                     mark.visual().SetOpacity(0.0)?;
                     self.apps.hold(mark.visual())?;
+                    self.grow_dot(&mark)?;
                     self.marks[i].push(mark);
                 }
                 let mark = &self.marks[i][n];

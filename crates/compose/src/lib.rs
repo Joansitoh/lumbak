@@ -31,6 +31,7 @@ mod sash;
 mod screen;
 mod shot;
 mod slide;
+mod swell;
 mod stand;
 mod thumbs;
 mod tint;
@@ -69,6 +70,7 @@ pub use screen::Screen;
 #[doc(hidden)]
 pub use shot::{Shot, shot, shot_of, shots};
 pub use slide::Slide;
+pub use swell::{BIG, HOP, Swell};
 pub use stand::{Piece, Pin, Stand};
 pub use thumbs::Thumb;
 pub use tint::{Accent, Tint};

@@ -977,7 +977,7 @@ impl Bar {
             return flag.paint(|dc| picture(dc, &bgra, (own.w, own.h), at, size));
         }
         if self.is_dock() {
-            return flag.paint(|dc| self.dock_flag(dc, (w, h), self.chosen.start_icon, ink));
+            return self.dock_flag(flag, self.chosen.start_icon, ink);
         }
         let (x, y) = (((w - side) / 2.0).round(), ((h - side) / 2.0).round());
         flag.paint(|dc| mark(self.chosen.start_icon, x, y, side, self.screen.scale).into_iter().try_for_each(|(at, tint)| fill(dc, at, if tint == WHITE { ink } else { tint })))
@@ -1011,6 +1011,9 @@ impl Bar {
             return self.paint_flag();
         }
         self.flags.swap(0, 1);
+        if let Some(mac) = &mut self.mac {
+            mac.flags.swap(0, 1);
+        }
         self.paint_flag()?;
         self.flags[0].cross(&self.flags[1], 220)
     }

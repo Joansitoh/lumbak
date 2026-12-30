@@ -210,6 +210,8 @@ enum Dial {
     Ground,
     /// How blurred what is behind is.
     Blur,
+    /// How much the Dock's icons grow under the pointer.
+    Grow,
     /// How many columns the Start menu of blocks has.
     Wide,
     /// Of the icons' look, or of the one an app has of its own.
@@ -222,6 +224,7 @@ impl Dial {
         match self {
             Dial::Corners => (0, 20, 1),
             Dial::Ground | Dial::Blur => (0, 100, 5),
+            Dial::Grow => (lumbak_core::mac::LEAST, 100, 5),
             Dial::Wide => (lumbak_core::blocks::LEAST as u8, super::start::WIDEST.load(Relaxed), 1),
             Dial::Icons(_, part) => part.range(),
         }
@@ -238,6 +241,7 @@ impl Dial {
             Dial::Corners => chosen.corners,
             Dial::Ground => chosen.bar_tint_strength,
             Dial::Blur => chosen.bar_blur,
+            Dial::Grow => chosen.dock_growth,
             // (It may have been made on a wider monitor.)
             Dial::Wide => (chosen.start_blocks.columns as u8).min(self.range().1),
             Dial::Icons(_, part) => part.of(chosen.icon_look),
@@ -254,6 +258,7 @@ impl Dial {
             Dial::Corners => to.corners = value,
             Dial::Ground => to.bar_tint_strength = value,
             Dial::Blur => to.bar_blur = value,
+            Dial::Grow => to.dock_growth = value,
             Dial::Wide => to.start_blocks.columns = value.into(),
             Dial::Icons(_, part) => *part.at(&mut to.icon_look) = value,
         }
@@ -1343,6 +1348,23 @@ impl Plan<'_> {
                     for (sign, name, rows) in parts {
                         let top = self.part(sign, name, x, end + between, inner, false)?;
                         end = self.rows(x, top, inner, rows)?;
+                    }
+                    if mac {
+                        let top = self.part("\u{E8A3}", "Dock", x, end + between, inner, false)?;
+                        end = self.rows(x, top, inner, &[
+                            (
+                                say("Magnify the icons", "Ampliar los iconos"),
+                                say("They grow as the mouse passes over them.", "Crecen al pasar el ratón por encima."),
+                                Control::Switch(chosen.dock_grows, Some(with(&|s| s.dock_grows ^= true))),
+                                true,
+                            ),
+                            (
+                                say("How much", "Cuánto"),
+                                say("At 100 %, twice as big.", "Al 100 %, el doble de grandes."),
+                                Control::Slider(Dial::Grow, chosen.dock_growth),
+                                chosen.dock_grows,
+                            ),
+                        ])?;
                     }
                     end
                 } else {

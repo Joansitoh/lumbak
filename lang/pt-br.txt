@@ -5250,3 +5250,15 @@ Para cima, para baixo ou para a direita. Fica onde você soltar.
 
 To the top, the bottom or the left. It stays where you let go of it.
 Para cima, para baixo ou para a esquerda. Fica onde você soltar.
+
+Magnify the icons
+Ampliar os ícones
+
+They grow as the mouse passes over them.
+Eles crescem quando o mouse passa por cima.
+
+How much
+Quanto
+
+At 100 %, twice as big.
+Em 100 %, o dobro do tamanho.

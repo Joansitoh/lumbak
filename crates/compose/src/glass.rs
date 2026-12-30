@@ -5,7 +5,7 @@ use crate::cloth::Cloth;
 use crate::coat::{Coat, Shade, Sheet, pour};
 use crate::bend::{Bend, Of};
 use crate::lens::{Lens, Pane, REACH};
-use crate::{Engine, Painter, Screen, Slide, effect};
+use crate::{Engine, Painter, Screen, Slide, Swell, effect};
 use lumbak_core::edge::Edge;
 use lumbak_core::spring::Motion;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -85,6 +85,8 @@ pub struct Glass {
     pub(crate) water: OnceCell<(Option<CompositionPropertySet>, CompositionPathGeometry)>,
     /// What it looks as, if it is [hooked](Glass::hook): the same numbers, of a box that goes on past the edge.
     hooked: OnceCell<CompositionPropertySet>,
+    /// What it is made of is in here and not in its body, with its line, if things grow in it ([`Glass::swell`]); and how much longer that makes it, at each end.
+    pane: OnceCell<(ContainerVisual, ShapeVisual, f32)>,
     /// The edge its [screen](Screen::edge) has it at: what it holds counts from its foot, or from its top in one that
     /// [hangs](Screen::hangs).
     pub edge: Edge,
@@ -379,6 +381,57 @@ impl Glass {
         Ok(())
     }
 
+    /// What it holds grows under the pointer, from now on, and stands out of it: it is as long as that makes its row, and cuts nothing but itself.
+    /// (What it holds still goes by its own box.) Said before its [`look`](Self::look).
+    pub fn swell(&self, swell: &Swell) -> Result<()> {
+        let (all, stands) = (self.comp.CreatePropertySet()?, self.edge.stands());
+        let tie = |what: &CompositionObject, property: &str, to: &str| -> Result<()> {
+            let e = self.comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
+            e.SetReferenceParameter(h!("p"), &self.props)?;
+            e.SetReferenceParameter(h!("a"), &all)?;
+            e.SetReferenceParameter(h!("g"), &swell.props)?;
+            what.StartAnimation(&HSTRING::from(property), &e)
+        };
+        let (from, long) = if stands { ("y", "h") } else { ("x", "w") };
+        let first = swell.growth.push_said("(-g.at)", "g.much");
+        let last = swell.growth.push_said(&format!("(p.{long} - g.at)"), "g.much");
+        for name in ["x", "y", "w", "h", "r", "shade", "own"] {
+            all.InsertScalar(&HSTRING::from(name), 0.0)?;
+            let more = if name == from { format!(" + {first}") } else if name == long { format!(" + {last} - {first}") } else { String::new() };
+            tie(&all.cast()?, name, &format!("p.{name}{more}"))?;
+        }
+        let box_of = |in_by: f32| -> Result<_> {
+            let outline = self.comp.CreateRoundedRectangleGeometry()?;
+            outline.SetOffset(Vector2 { X: in_by, Y: in_by })?;
+            tie(&outline.cast()?, "Size", &format!("Vector2(a.w - {0}, a.h - {0})", 2.0 * in_by))?;
+            tie(&outline.cast()?, "CornerRadius", &format!("Vector2(Max(a.r - {in_by}, 0), Max(a.r - {in_by}, 0))"))?;
+            Ok(outline)
+        };
+        let (pane, line) = (self.comp.CreateContainerVisual()?, self.comp.CreateShapeVisual()?);
+        tie(&pane.cast()?, "Offset", "Vector3(a.x - p.x, a.y - p.y, 0)")?;
+        tie(&pane.cast()?, "Size", "Vector2(a.w, a.h)")?;
+        pane.SetClip(&self.comp.CreateGeometricClipWithGeometry(&box_of(0.0)?)?)?;
+        let own = self.body.Children()?;
+        for part in [&self.behind, &self.colour] {
+            own.Remove(part)?;
+            pane.Children()?.InsertAtTop(part)?;
+        }
+        let lines = self.rim.Shapes()?;
+        if lines.Size()? > 0 {
+            let stroke = lines.GetAt(0)?.cast::<CompositionSpriteShape>()?;
+            lines.Clear()?;
+            stroke.SetGeometry(&box_of(0.5)?)?;
+            line.Shapes()?.Append(&stroke)?;
+        }
+        line.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
+        pane.Children()?.InsertAtTop(&line)?;
+        own.InsertAtBottom(&pane)?;
+        self.body.SetClip(None)?;
+        _ = self.hooked.set(all);
+        _ = self.pane.set((pane, line, swell.growth.push(f32::MAX, crate::BIG - 1.0)));
+        Ok(())
+    }
+
     /// A plain sheet: what is behind blurred and no more vivid than it is, with `rim` as its line or none. It
     /// never goes past its place and back.
     pub fn flat(engine: &Engine, screen: &Screen, at: Shape, tint: Color, rim: Option<Color>) -> Result<Self> {
@@ -508,7 +561,7 @@ impl Glass {
         }
         root.Children()?.InsertAtTop(&body)?;
         let moves = RefCell::new(at.numbers().map(|(_, v)| Motion::rest(v)));
-        Ok(Glass { comp, cloth: make.cloth.cloned(), props, body, behind, colour, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), lent: Cell::new(false), water: OnceCell::new(), hooked: OnceCell::new(), edge, row: edge.pair((at.w, at.h)).1, scale })
+        Ok(Glass { comp, cloth: make.cloth.cloned(), props, body, behind, colour, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), lent: Cell::new(false), water: OnceCell::new(), hooked: OnceCell::new(), pane: OnceCell::new(), edge, row: edge.pair((at.w, at.h)).1, scale })
     }
 
     /// Be one of a row that slides: from now on it moves with it, and is over what else is in it. Said before anything
@@ -543,7 +596,8 @@ impl Glass {
     /// Fade, or not, near the edges of the screen past which there is more of its row (slide.rs). Only while there is:
     /// it takes two more pictures of the glass at every frame that is drawn.
     pub fn veil(&self, on: bool) -> Result<()> {
-        let Some(slide) = self.slide.get().filter(|_| on != self.veil.borrow().is_some()) else { return Ok(()) };
+        // (What things grow in would have to be cut for that.)
+        let Some(slide) = self.slide.get().filter(|_| on != self.veil.borrow().is_some() && self.pane.get().is_none()) else { return Ok(()) };
         let all = self.body.Children()?;
         if !on {
             let Some(layer) = self.veil.take() else { return Ok(()) };
@@ -915,7 +969,7 @@ impl Glass {
         }
         if let Some((lens, bend)) = &*self.liquid.borrow() {
             let gone = self.out.get().then(|| Instant::now() + GONE);
-            lens.lay(Pane { bend: bend.clone(), moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()), gone, hooked: self.hooked.get().map(|_| self.edge) });
+            lens.lay(Pane { bend: bend.clone(), moves: *self.moves.borrow(), to: self.to.get(), slid: self.slide.get().map(|s| s.moving()), gone, hooked: self.hooked.get().filter(|_| self.pane.get().is_none()).map(|_| self.edge), more: self.pane.get().map_or(0.0, |pane| pane.2) });
         }
     }
 
@@ -936,7 +990,7 @@ impl Glass {
             Ok((Bend::new(&self.comp, &lens.tools, &lens.source.cast()?, &of)?, lens))
         });
         let Ok((bend, lens)) = bent else { return Ok(()) }; // (Windows won't: it is the blur)
-        if let Some(all) = self.hooked.get() {
+        if let Some(all) = self.hooked.get().filter(|_| self.pane.get().is_none()) {
             for part in [&bend.glass, &bend.light] {
                 let e = self.comp.CreateExpressionAnimationWithExpression(h!("Vector3(a.x - p.x, a.y - p.y, 0)"))?;
                 e.SetReferenceParameter(h!("p"), &self.props)?;
@@ -976,7 +1030,9 @@ impl Glass {
             what.StartAnimation(h!("Opacity"), &e)
         };
         tie(&self.behind.cast()?, &format!("{own} * ({blur})"))?;
-        tie(&self.rim.cast()?, &format!("{own} * ({line})"))?;
+        for rim in [Some(&self.rim), self.pane.get().map(|pane| &pane.1)].into_iter().flatten() {
+            tie(&rim.cast()?, &format!("{own} * ({line})"))?;
+        }
         tie(&self.colour.cast()?, own)?;
         liquid.as_ref().map_or(Ok(()), |(_, bend)| tie(&bend.shade.cast()?, &format!("p.own * p.shade * l.on * b.Opacity * Min(Min(p.w, p.h) / {}, 1)", REACH * self.scale)))
     }

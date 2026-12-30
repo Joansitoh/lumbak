@@ -5250,3 +5250,15 @@ A dalt, a baix o a la dreta. Es queda on el deixis.
 
 To the top, the bottom or the left. It stays where you let go of it.
 A dalt, a baix o a l'esquerra. Es queda on el deixis.
+
+Magnify the icons
+Amplia les icones
+
+They grow as the mouse passes over them.
+Creixen quan hi passes el ratolí per sobre.
+
+How much
+Quant
+
+At 100 %, twice as big.
+Al 100 %, el doble de grans.

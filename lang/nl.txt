@@ -5250,3 +5250,15 @@ Naar boven, beneden of rechts. Het blijft waar je het loslaat.
 
 To the top, the bottom or the left. It stays where you let go of it.
 Naar boven, beneden of links. Het blijft waar je het loslaat.
+
+Magnify the icons
+Pictogrammen vergroten
+
+They grow as the mouse passes over them.
+Ze groeien als de muis eroverheen gaat.
+
+How much
+Hoeveel
+
+At 100 %, twice as big.
+Bij 100 % twee keer zo groot.

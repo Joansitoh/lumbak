@@ -5250,3 +5250,15 @@ En haut, en bas ou à droite. Il reste là où vous le lâchez.
 
 To the top, the bottom or the left. It stays where you let go of it.
 En haut, en bas ou à gauche. Il reste là où vous le lâchez.
+
+Magnify the icons
+Agrandir les icônes
+
+They grow as the mouse passes over them.
+Elles grandissent au passage de la souris.
+
+How much
+De combien
+
+At 100 %, twice as big.
+À 100 %, deux fois plus grandes.

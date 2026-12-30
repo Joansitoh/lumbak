@@ -5250,3 +5250,15 @@ In alto, in basso o a destra. Resta dove lo lasci.
 
 To the top, the bottom or the left. It stays where you let go of it.
 In alto, in basso o a sinistra. Resta dove lo lasci.
+
+Magnify the icons
+Ingrandisci le icone
+
+They grow as the mouse passes over them.
+Crescono al passaggio del mouse.
+
+How much
+Quanto
+
+At 100 %, twice as big.
+Al 100 %, grandi il doppio.

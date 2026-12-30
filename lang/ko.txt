@@ -5250,3 +5250,15 @@ To the top, the bottom or the right. It stays where you let go of it.
 
 To the top, the bottom or the left. It stays where you let go of it.
 위, 아래 또는 왼쪽으로. 놓은 곳에 그대로 있어요.
+
+Magnify the icons
+아이콘 확대
+
+They grow as the mouse passes over them.
+마우스가 지나가면 커집니다.
+
+How much
+확대 정도
+
+At 100 %, twice as big.
+100 %이면 두 배로 커집니다.

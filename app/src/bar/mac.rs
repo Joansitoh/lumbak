@@ -3,8 +3,10 @@
 //! Base at the top, thinner, with all the rest and, at its left, our mark and the name of the app in front. Here is what the rest of the
 //! bar asks for that to be so. (That Windows has no menus of the programs to put there is why there are none.)
 use super::*;
-use lumbak_core::mac::{self as core, Strip};
+use lumbak_compose::{BIG, Swell};
+use lumbak_core::mac::{self as core, Growth, Strip};
 use lumbak_core::settings::{Look, Settings, StartIcon};
+use std::cell::RefCell;
 
 /// The Dock: from one icon to the next, an icon, from the Dock's end to the first one's place, how high it is, and its corner, which goes
 /// around that of an icon.
@@ -16,6 +18,11 @@ const ROUND: f32 = 24.0;
 /// An open app's dot, and its middle from the Dock's foot.
 const DOT: f32 = 4.0;
 const FOOT: f32 = 5.5;
+/// The line in the Dock.
+const RULE: Color = Color { A: 70, ..WHITE };
+const LINE: f32 = 44.0;
+/// How high the icon of an app that starts, or calls, hops.
+const HOP: f32 = 30.0;
 /// The menu bar: how high it is; what a sign or an icon of the tray takes; and from the end of a part to what it says, and from the side of
 /// the screen to the first part.
 const MENU: f32 = 30.0;
@@ -49,6 +56,28 @@ pub(super) struct Mac {
     mark: Surface,
     names: [Surface; 2],
     name: String,
+    /// What the Dock's icons grow by, and Start's two pictures at the size they grow to: `Bar::flags`, in that order.
+    swell: Option<Swell>,
+    pub(super) flags: [Surface; 2],
+    /// The line between the pinned apps and those that are there because they are open.
+    rule: Plate,
+}
+
+thread_local! {
+    /// The apps that are pinned, which the bars aren't told of any other way.
+    static PINNED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// These are the pinned apps from now on, for the next time the apps are shown.
+pub fn pinned(apps: &[String]) {
+    PINNED.with_borrow_mut(|pins| if pins != apps { apps.clone_into(pins) });
+}
+
+/// After how many of those apps the line goes: with only pinned ones, or none, there is no line.
+fn ruled<'a>(apps: impl DoubleEndedIterator<Item = &'a str> + ExactSizeIterator) -> Option<usize> {
+    let all = apps.len();
+    let last = PINNED.with_borrow(|pins| apps.rev().position(|app| app == COMING || folding::inside(app).any(|app| pins.iter().any(|pin| wins::same_key(pin, app)))));
+    last.map(|n| all - n).filter(|n| *n < all)
 }
 
 /// Our mark as a menu bar has one, of one colour: the bar with two eyes, and the line under where it looks.
@@ -60,8 +89,12 @@ fn face(side: f32, high: f32) -> [(Shape, Color); 4] {
 }
 
 impl Mac {
-    pub fn new(painter: &Painter, strip: Strip, _scale: f32) -> Result<Mac> {
-        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: [Surface::new(painter, 1, 1)?, Surface::new(painter, 1, 1)?], name: String::new() })
+    pub fn new(painter: &Painter, strip: Strip, scale: f32, edge: Edge) -> Result<Mac> {
+        let two = |(w, h): (f32, f32)| -> Result<_> { Ok([Surface::new(painter, w as u32, h as u32)?, Surface::new(painter, w as u32, h as u32)?]) };
+        let px = |v: f32| (v * scale).round();
+        let swell = if strip == Strip::Dock { Some(Swell::new(painter, edge, Growth::new(px(SLOT)))?) } else { None };
+        let big = if swell.is_some() { edge.pair((BIG * px(SLOT), BIG * px(DOCK))) } else { (1.0, 1.0) };
+        Ok(Mac { strip, mark: Surface::new(painter, 1, 1)?, names: two((1.0, 1.0))?, name: String::new(), swell, flags: two(big)?, rule: Plate::new(painter, Shape::default(), RULE)?.hidden()? })
     }
 }
 
@@ -157,14 +190,119 @@ impl Bar {
         self.is_dock().then(|| (0..marks.count.min(1)).map(|_| self.stood(at)).collect())
     }
 
-    /// Start, as an icon among the others: a light plate with its mark on it.
-    pub(super) fn dock_flag(&self, dc: &Context, (w, h): (f32, f32), of: StartIcon, ink: Color) -> Result<()> {
-        let (side, sign) = (self.px(ICON), self.px(TILES));
+    /// Things grow in the Dock's glass, and Start's icon is one of them. Said once, before the glass has its look.
+    pub(super) fn swells(&self) -> Result<()> {
+        let Some((mac, swell)) = self.mac.as_ref().and_then(|mac| Some((mac, mac.swell.as_ref()?))) else { return Ok(()) };
+        self.apps.swell(swell)?;
+        self.apps.hold(mac.rule.visual())?;
+        swell.carry(mac.rule.visual(), 0.5)?;
+        self.flags.iter().zip(&mac.flags).try_for_each(|(flag, big)| {
+            swell.grow(flag, self.px(SLOT), self.stand())?;
+            swell.sharpen(flag, big)
+        })
+    }
+
+    /// From the top of a tile to the foot of its icon (from its left, at a side), which stays where it is as that grows: the side by the edge.
+    fn stand(&self) -> f32 {
+        let (high, icon) = (self.px(DOCK), self.px(ICON));
+        (if matches!(self.screen.edge, Edge::Bottom | Edge::Right) { high + icon } else { high - icon }) / 2.0
+    }
+
+    /// That app's new tile grows as the others do; and its icon is painted as big as that gets too.
+    pub(super) fn grow_tile(&mut self, painter: &Painter, icons: &mut Icons, tile: &Surface, app: &str) -> Result<()> {
+        let Some(swell) = self.mac.as_ref().and_then(|mac| mac.swell.as_ref()) else { return Ok(()) };
+        swell.grow(tile, self.px(SLOT), self.stand())?;
+        let (side, at) = (BIG * self.px(ICON), self.icon_at(app));
+        // (With no picture of its own it has its initial, which is as it is; and there is another tile once it has one.)
+        let Some(icon) = icons.dressed(app, side as u32) else { return Ok(()) };
+        let (w, h) = tile.size();
+        let big = Surface::new(painter, BIG as u32 * w, BIG as u32 * h)?;
+        big.paint(|dc| self.app_icon(dc, Some(icon), app, (BIG * at.0, BIG * at.1), side))?;
+        swell.sharpen(tile, &big)
+    }
+
+    /// That icon hops from its place so many times, or, with none, goes back to it; if this is a Dock and there is motion for that.
+    pub(super) fn hops(&self, tile: &Surface, times: u32) -> Result<bool> {
+        let Some(swell) = self.mac.as_ref().and_then(|mac| mac.swell.as_ref()).filter(|_| times == 0 || !lumbak_compose::light()) else { return Ok(false) };
+        swell.hop(tile, self.px(HOP), times)?;
+        Ok(true)
+    }
+
+    /// The line goes where those apps want it, or away.
+    pub(super) fn line_dock(&self, apps: &[(String, Marks)]) -> Result<()> {
+        let Some(mac) = self.mac.as_ref().filter(|mac| mac.swell.is_some()) else { return Ok(()) };
+        let Some(n) = ruled(apps.iter().map(|app| app.0.as_str())) else { return mac.rule.fade(0.0) };
+        let high = self.px(LINE);
+        let at = self.stood(Shape { x: self.tile_at(n), y: ((self.px(DOCK) - high) / 2.0).round(), w: 1.0, h: high, r: 0.0 });
+        // (Out of sight, it appears there.)
+        if mac.rule.to().h == 0.0 { mac.rule.put(at)? } else { mac.rule.go(at)? }
+        mac.rule.fade(1.0)
+    }
+
+    /// The dot goes with the icon over it.
+    pub(super) fn grow_dot(&self, dot: &Plate) -> Result<()> {
+        let Some(swell) = self.mac.as_ref().and_then(|mac| mac.swell.as_ref()) else { return Ok(()) };
+        swell.carry(dot.visual(), self.px(DOT) / 2.0)
+    }
+
+    /// How far out of the Dock what is under the pointer stands now, with the air there is between it and what is over it.
+    fn stands_out(&self) -> f32 {
+        let much = self.mac.as_ref().and_then(|mac| mac.swell.as_ref()).map_or(0.0, Swell::much);
+        if much == 0.0 { 0.0 } else { (self.px(ICON) * (1.0 + much) - (self.px(DOCK) + self.px(ICON)) / 2.0).max(0.0).ceil() }
+    }
+
+    /// The Dock with what stands out of it, up to `more` px over that.
+    pub(super) fn dock_box(&self, more: f32) -> Shape {
+        let (dock, out) = (self.screen.lay(self.shapes()[2]), self.stands_out());
+        let out = if out == 0.0 { 0.0 } else { out + more };
+        self.screen.turn(Shape { y: dock.y - out, h: dock.h + out, ..dock })
+    }
+
+    /// That point, or the one in the Dock under it if it is on an icon that stands out of it.
+    pub(super) fn in_dock(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        let (all, dock) = (self.dock_box(self.above()), self.shapes()[2]);
+        if !self.is_dock() || !(x >= all.x && x < all.x + all.w && y >= all.y && y < all.y + all.h) {
+            return (x, y);
+        }
+        (x.clamp(dock.x, dock.x + dock.w - 1.0), y.clamp(dock.y, dock.y + dock.h - 1.0))
+    }
+
+    /// The pointer is there, or gone: what is under it grows, unless something is in the hand or a panel is open.
+    pub(super) fn point_dock(&mut self, at: Option<(f32, f32)>) -> Result<()> {
+        if self.mac.as_ref().is_none_or(|mac| mac.swell.is_none()) {
+            return Ok(());
+        }
+        let grows = self.chosen.dock_grows && self.open.is_none() && !self.carrying() && !lumbak_compose::light();
+        let (dock, before) = (self.shapes()[2], self.stands_out());
+        let on = at.map(|at| self.in_dock(at)).filter(|(x, y)| grows && *x >= dock.x && *x < dock.x + dock.w && *y >= dock.y && *y < dock.y + dock.h);
+        // (On what came out of an icon that is that way since: it stays, or that would be over nothing.)
+        if on.is_none() && grows && at.is_some() && self.peek.is_some() {
+            return Ok(());
+        }
+        let along = on.map(|(x, y)| self.along_at(x, y) - self.run(dock).0);
+        if let Some(swell) = self.mac.as_ref().and_then(|mac| mac.swell.as_ref()) {
+            swell.point(along, core::much(self.chosen.dock_growth))?;
+        }
+        if self.stands_out() != before {
+            self.take_pointer(&self.shapes());
+        }
+        Ok(())
+    }
+
+    /// Start, as an icon among the others: a light plate with its mark on it. Painted at the size it grows to too.
+    pub(super) fn dock_flag(&self, flag: &Surface, of: StartIcon, ink: Color) -> Result<()> {
+        flag.paint(|dc| self.flag_at(dc, 1.0, of, ink))?;
+        self.mac.as_ref().map_or(Ok(()), |mac| mac.flags[0].paint(|dc| self.flag_at(dc, BIG, of, ink)))
+    }
+
+    fn flag_at(&self, dc: &Context, times: f32, of: StartIcon, ink: Color) -> Result<()> {
+        let (w, h) = self.pair((times * self.px(SLOT), times * self.px(DOCK)));
+        let (side, sign) = (times * self.px(ICON), times * self.px(TILES));
         let (x, y) = (((w - side) / 2.0).round(), ((h - side) / 2.0).round());
-        fill(dc, Shape { x, y, w: side, h: side, r: self.px(TILE) }, PLATE)?;
+        fill(dc, Shape { x, y, w: side, h: side, r: times * self.px(TILE) }, PLATE)?;
         let ink = if ink == WHITE { SIGN } else { ink };
         let (x, y) = (((w - sign) / 2.0).round(), ((h - sign) / 2.0).round());
-        start::mark(of, x, y, sign, self.screen.scale).into_iter().try_for_each(|(at, tint)| fill(dc, at, if tint == WHITE { ink } else { tint }))
+        start::mark(of, x, y, sign, times * self.screen.scale).into_iter().try_for_each(|(at, tint)| fill(dc, at, if tint == WHITE { ink } else { tint }))
     }
 
     // ---- The menu bar
@@ -275,6 +413,7 @@ mod tests {
         }
         let windows: [&[isize]; 9] = [&[1], &[], &[2, 3], &[4], &[], &[5], &[], &[6], &[]];
         let apps: Vec<Button> = windows.iter().enumerate().map(|(n, all)| Button { app: Seen::app(n + 10), windows: all.iter().map(|hwnd| Win { hwnd: *hwnd, title: NAMES[n].into(), app: Seen::app(n + 10), minimized: false }).collect(), recent: 0 }).collect();
+        pinned(&(10..17).map(Seen::app).collect::<Vec<_>>());
         t.bar.show(&t.painter, &mut t.icons, &apps, 2)?;
         Ok(t)
     }
@@ -290,6 +429,38 @@ mod tests {
         t.bar.quick(&t.painter, &Quick { sound: Some(('\u{E767}', 60)), outputs: &[("a", "Speakers", true)], apps: None, screens: &[("0", "Screen", 70)], state, network: &network, devices: &[], battery: None, known: true, leaving: false })
     }
 
+    #[test]
+    fn the_line_is_after_the_last_pinned_app_if_there_is_another() {
+        pinned(&["a".into(), "b".into()]);
+        let all = |apps: &[&str]| ruled(apps.iter().copied());
+        assert_eq!((all(&["a", "B", "c"]), all(&["b", "c", "a", "d"]), all(&["a", "b"]), all(&["c"]), all(&[])), (Some(2), Some(3), None, None, None));
+    }
+
+    /// What stands out of the Dock takes the pointer as what is in it does, only while it is out; and the pointer is over the same as at rest.
+    #[test]
+    fn an_icon_that_has_grown_is_there_for_the_pointer() -> Result<()> {
+        for edge in [Edge::Bottom, Edge::Left, Edge::Right] {
+            let mut t = made(&Settings { position: edge, ..Settings::default() }, Strip::Dock, 1.0, false)?;
+            let dock = t.bar.screen.lay(t.bar.shapes()[2]);
+            let along = t.bar.middle(Hit::App(3));
+            let at = |up: f32| { let at = t.bar.screen.turn(Shape { x: along, y: dock.y - up, w: 1.0, h: 1.0, r: 0.0 }); (at.x, at.y) };
+            let (on, over, far) = (at(-20.0), at(8.0), at(40.0));
+            assert!(t.bar.hit(on.0, on.1) == Some(Hit::App(3)) && t.bar.hit(over.0, over.1).is_none(), "{edge:?}");
+            t.bar.point(Some(on))?;
+            assert!([on, over].iter().all(|at| t.bar.hit(at.0, at.1) == Some(Hit::App(3))) && t.bar.hit(far.0, far.1).is_none(), "{edge:?}");
+            t.bar.point(Some(over))?;
+            assert!(t.bar.stands_out() > 0.0);
+            t.bar.point(None)?;
+            assert!(t.bar.hit(over.0, over.1).is_none(), "{edge:?}");
+            // Nor does it grow if the user doesn't want it to.
+            let chosen = Settings { dock_grows: false, ..t.bar.chosen().clone() };
+            t.bar.set(&chosen)?;
+            t.bar.point(Some(on))?;
+            assert_eq!(t.bar.stands_out(), 0.0);
+        }
+        Ok(())
+    }
+
     /// For somebody to look at.
     #[test]
     fn how_it_looks() -> Result<()> {
@@ -301,6 +472,12 @@ mod tests {
             let name = |what: &str| format!("mac-{what}-{}{}", (scale * 100.0) as u32, if light { "-light" } else { "" });
             let mut t = made(&all, Strip::Dock, scale, light)?;
             looked_at(&t, &name("dock"))?;
+            let dock = t.bar.shapes()[2];
+            t.bar.point(Some((dock.x + dock.w * 0.47, dock.y + dock.h / 2.0)))?;
+            looked_at(&t, &name("dock-grown"))?;
+            t.bar.point(None)?;
+            t.bar.begin(&t.painter, &Seen::app(11))?;
+            looked_at(&t, &name("dock-hop"))?;
             t.bar.look(lumbak_compose::Look::Liquid)?;
             looked_at(&t, &name("dock-liquid"))?;
             drop(t); // (one engine at a time in a thread)

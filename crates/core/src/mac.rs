@@ -84,24 +84,27 @@ pub fn dropped(chosen: &Settings, order: Order, cuts: Cuts) -> (Order, Cuts) {
 pub struct Growth {
     /// How far from the pointer they grow, px.
     pub reach: f32,
-    /// How many times as big as they are is the one under it.
-    pub most: f32,
 }
 
 /// So many apps to each side of the pointer grow.
 const REACH: f32 = 2.6;
 
+/// How much bigger what is under the pointer gets, by the option: a part of its size.
+pub fn much(growth: u8) -> f32 {
+    f32::from(growth.clamp(LEAST, 100)) / 100.0
+}
+
 impl Growth {
-    /// Of a Dock with an app every `step` px, by the option.
-    pub fn new(step: f32, growth: u8) -> Growth {
-        Growth { reach: step * REACH, most: 1.0 + f32::from(growth.clamp(LEAST, 100)) / 100.0 }
+    /// Of a Dock with an app every `step` px.
+    pub fn new(step: f32) -> Growth {
+        Growth { reach: step * REACH }
     }
 
-    /// How far what is `d` px after the pointer goes from its place, grown `much` (0 to 1).
+    /// How far what is `d` px after the pointer goes from its place, when what is under it is bigger by that part of its size.
     pub fn push(&self, d: f32, much: f32) -> f32 {
         use std::f32::consts::PI;
         let near = d.clamp(-self.reach, self.reach);
-        much * (self.most - 1.0) / 2.0 * (near + self.reach / PI * (PI * near / self.reach).sin())
+        much / 2.0 * (near + self.reach / PI * (PI * near / self.reach).sin())
     }
 
     /// How many times as big what takes from `d - half` to `d + half` is.
@@ -112,9 +115,9 @@ impl Growth {
     /// The same two for the compositor: the first with what `d` and `much` are called there.
     pub fn push_said(&self, d: &str, much: &str) -> String {
         use std::f32::consts::PI;
-        let (reach, by) = (self.reach, (self.most - 1.0) / 2.0);
+        let reach = self.reach;
         let near = format!("Clamp({d}, -{reach}, {reach})");
-        format!("({much} * {by} * ({near} + {} * Sin({} * {near})))", reach / PI, PI / reach)
+        format!("({much} / 2 * ({near} + {} * Sin({} * {near})))", reach / PI, PI / reach)
     }
 
     pub fn size_said(&self, d: &str, half: f32, much: &str) -> String {
@@ -152,13 +155,13 @@ mod tests {
     #[test]
     fn what_is_under_the_pointer_stays_there_and_nothing_passes_over_another() {
         for most in [LEAST, 50, 100] {
-            let (grows, step) = (Growth::new(62.0, most), 62.0);
-            assert_eq!(grows.push(0.0, 1.0), 0.0);
-            let at: Vec<f32> = (-400..=400).map(|d| d as f32 + grows.push(d as f32, 1.0)).collect();
+            let (grows, step, much) = (Growth::new(62.0), 62.0, much(most));
+            assert_eq!(grows.push(0.0, much), 0.0);
+            let at: Vec<f32> = (-400..=400).map(|d| d as f32 + grows.push(d as f32, much)).collect();
             assert!(at.windows(2).all(|two| two[0] < two[1]), "{most}");
             // The one under it is nearly as big as it can be, the next less, and those far as they were.
-            let sizes: Vec<f32> = (0..5).map(|n| grows.size(step * n as f32, step / 2.0, 1.0)).collect();
-            assert!(sizes[0] > 1.0 + (grows.most - 1.0) * 0.9 && sizes[0] <= grows.most, "{most} {sizes:?}");
+            let sizes: Vec<f32> = (0..5).map(|n| grows.size(step * n as f32, step / 2.0, much)).collect();
+            assert!(sizes[0] > 1.0 + much * 0.9 && sizes[0] <= 1.0 + much, "{most} {sizes:?}");
             assert!(sizes.windows(2).all(|two| two[0] >= two[1]) && sizes[4] == 1.0, "{most} {sizes:?}");
             assert_eq!(grows.size(0.0, step / 2.0, 0.0), 1.0);
         }

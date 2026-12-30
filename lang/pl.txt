@@ -5250,3 +5250,15 @@ Na górę, na dół lub w prawo. Zostanie tam, gdzie je upuścisz.
 
 To the top, the bottom or the left. It stays where you let go of it.
 Na górę, na dół lub w lewo. Zostanie tam, gdzie je upuścisz.
+
+Magnify the icons
+Powiększaj ikony
+
+They grow as the mouse passes over them.
+Rosną, gdy przesuwasz nad nimi mysz.
+
+How much
+Jak bardzo
+
+At 100 %, twice as big.
+Przy 100 % są dwa razy większe.

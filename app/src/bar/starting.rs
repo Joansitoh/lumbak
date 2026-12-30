@@ -14,7 +14,8 @@ pub(super) struct Begun {
     app: String,
     /// The windows its tile had: more than that and it is open. (A folder has those of its other apps.)
     had: usize,
-    ring: Ring,
+    /// None on macOS' Dock, where its icon hops.
+    ring: Option<Ring>,
 }
 
 impl Bar {
@@ -25,10 +26,15 @@ impl Bar {
         }
         let Some(n) = self.shown.iter().position(|s| folding::inside(&s.0).any(|inside| inside.eq_ignore_ascii_case(app))) else { return Ok(()) };
         let (tile, side) = (&self.tiles[n], self.px(self.icon() + OVER));
-        let ring = Ring::turning(painter, side, self.px(2.0), WHITE.into(), DIM, WAITS)?;
-        let (w, h) = tile.size();
-        ring.place((w as f32 - side) / 2.0, (h as f32 - side) / 2.0)?;
-        tile.visual().Children()?.InsertAtTop(ring.visual())?;
+        let ring = if self.hops(tile, WAITS / lumbak_compose::HOP)? {
+            None
+        } else {
+            let ring = Ring::turning(painter, side, self.px(2.0), WHITE.into(), DIM, WAITS)?;
+            let (w, h) = tile.size();
+            ring.place((w as f32 - side) / 2.0, (h as f32 - side) / 2.0)?;
+            tile.visual().Children()?.InsertAtTop(ring.visual())?;
+            Some(ring)
+        };
         let key = self.shown[n].0.clone();
         // (Clicked again, it starts again.)
         self.begun.retain(|b| b.app != key);
@@ -44,7 +50,12 @@ impl Bar {
         let waits = |b: &Begun| self.shown.iter().any(|s| s.0 == b.app && s.1.count <= b.had);
         let (stay, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.begun).into_iter().partition(waits);
         self.begun = stay;
-        gone.iter().try_for_each(|b| b.ring.leave())?;
+        for b in &gone {
+            match &b.ring {
+                Some(ring) => ring.leave()?,
+                None => self.shown.iter().zip(&self.tiles).filter(|(shown, _)| shown.0 == b.app).try_for_each(|(_, tile)| self.hops(tile, 0).map(|_| ()))?,
+            }
+        }
         if !gone.is_empty() {
             self.bin(gone);
         }

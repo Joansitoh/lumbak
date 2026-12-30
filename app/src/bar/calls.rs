@@ -36,6 +36,8 @@ const FAILED: Color = Color { A: 255, R: 240, G: 72, B: 72 };
 const ASKS: Color = Color { A: 220, R: 255, G: 136, B: 32 };
 const STAYS: f32 = 0.55;
 const TIMES: u32 = 3;
+/// And how many times its icon hops, on macOS' Dock.
+const HOPS: u32 = 5;
 const QUICK: i64 = 160;
 
 /// On a flat bar: how far it is, over the button from its left (going on, paused, failed; Windows 7's are of glass, `aero.rs`), and the button
@@ -374,6 +376,10 @@ impl Bar {
             }
             worn.asks = false;
             return Ok(());
+        }
+        // (On macOS' Dock its icon hops, and its dot says it from then on.)
+        if self.is_dock() {
+            return if std::mem::replace(&mut worn.asks, true) { Ok(()) } else { self.hops(&self.tiles[n], HOPS).map(|_| ()) };
         }
         let (at, stays) = if self.flat() {
             (self.line_at(n), STAYS_FLAT[self.skin().map_or(0, |s| s.under as usize)])

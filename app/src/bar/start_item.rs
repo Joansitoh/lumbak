@@ -265,7 +265,7 @@ impl Bar {
     /// is the light that was there: under the pointer from then on there is another like it. (On a flat bar what a panel
     /// came out of is lit already: `turn_boards`.)
     pub(in crate::bar) fn hold_start(&mut self, on: bool) -> Result<()> {
-        if self.flat() || on == self.holds.is_some() {
+        if self.flat() || self.is_dock() || on == self.holds.is_some() {
             return Ok(());
         }
         let over = self.holds.unwrap_or(self.hot == Some(0));

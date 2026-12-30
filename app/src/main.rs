@@ -1702,6 +1702,7 @@ impl Apps {
 
     fn place(&mut self, mut open: Vec<wins::Button>, order: &[String], pins: &State) {
         folders::lend(&mut open);
+        bar::pinned(&pins.pins);
         if self.coming {
             open.push(wins::Button { app: state::COMING.into(), windows: Vec::new(), recent: 0 });
         }

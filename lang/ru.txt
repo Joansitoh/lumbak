@@ -5250,3 +5250,15 @@ To the top, the bottom or the right. It stays where you let go of it.
 
 To the top, the bottom or the left. It stays where you let go of it.
 Наверх, вниз или влево. Останется там, где отпустите.
+
+Magnify the icons
+Увеличивать значки
+
+They grow as the mouse passes over them.
+Они растут, когда над ними проходит мышь.
+
+How much
+Насколько
+
+At 100 %, twice as big.
+При 100 % — вдвое больше.

@@ -5250,3 +5250,15 @@ To the top, the bottom or the right. It stays where you let go of it.
 
 To the top, the bottom or the left. It stays where you let go of it.
 可以放到顶部、底部或左侧，松手处即为它的位置。
+
+Magnify the icons
+放大图标
+
+They grow as the mouse passes over them.
+鼠标经过时图标会变大。
+
+How much
+放大多少
+
+At 100 %, twice as big.
+100 % 时为两倍大。

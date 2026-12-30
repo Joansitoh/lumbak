@@ -5250,3 +5250,15 @@ Nahoru, dolů nebo doprava. Zůstane tam, kde to pustíte.
 
 To the top, the bottom or the left. It stays where you let go of it.
 Nahoru, dolů nebo doleva. Zůstane tam, kde to pustíte.
+
+Magnify the icons
+Zvětšovat ikony
+
+They grow as the mouse passes over them.
+Zvětší se, když přes ně přejedete myší.
+
+How much
+O kolik
+
+At 100 %, twice as big.
+Při 100 % jsou dvakrát větší.
