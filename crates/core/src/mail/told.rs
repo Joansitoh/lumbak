@@ -32,9 +32,30 @@ pub fn day(at: Date, today: Date) -> Day {
     }
 }
 
+/// What each mailbox is called where there is little room: its domain, by its first word; those that share it by what is before
+/// the at sign; and if that isn't enough either, whole.
+pub fn short(addresses: &[&str]) -> Vec<String> {
+    let of = |address: &str, domain: bool| {
+        let (user, at) = address.split_once('@').unwrap_or((address, ""));
+        if domain { at.split('.').next().unwrap_or(at) } else { user }.to_lowercase()
+    };
+    let alone = |n: usize, domain: bool| {
+        let mine = of(addresses[n], domain);
+        (!mine.is_empty() && addresses.iter().filter(|other| of(other, domain) == mine).count() == 1).then_some(mine)
+    };
+    (0..addresses.len()).map(|n| alone(n, true).or_else(|| alone(n, false)).unwrap_or_else(|| addresses[n].into())).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mailbox_is_called_by_what_tells_it_from_the_others() {
+        assert_eq!(short(&["ana@gmail.com", "a.ruiz@Example.org"]), ["gmail", "example"]);
+        assert_eq!(short(&["ana@gmail.com", "other@gmail.com", "ana@example.org"]), ["ana@gmail.com", "other", "example"]);
+        assert_eq!(short(&["ana@gmail.com"]), ["gmail"]);
+    }
 
     #[test]
     fn the_letter_is_the_first_there_is() {

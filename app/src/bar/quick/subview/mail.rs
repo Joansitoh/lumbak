@@ -15,7 +15,7 @@ use crate::bar::menu::{self, About, Of, Offer};
 use lumbak_core::field::{Field, Way};
 use lumbak_core::mail::body::Body as Says;
 use lumbak_core::mail::marks;
-use lumbak_core::mail::told::{Day, day, hue, letter};
+use lumbak_core::mail::told::{Day, day, hue, letter, short};
 use lumbak_core::mail::{Change, Fail, Mailbox, Provider, Secret, Which, oauth};
 use lumbak_core::month::Date;
 use std::sync::{Mutex, PoisonError};
@@ -32,6 +32,9 @@ pub(super) const HIGH: f32 = 560.0;
 /// The lists, or what there is to do with a message, and what they and the air under them take from what rolls.
 const CHIP: f32 = 28.0;
 const LISTS: f32 = CHIP + 8.0;
+/// A mailbox's mark in its list's chip, and at the corner of the circle of a message that came to it.
+const OWNER: f32 = 16.0;
+const BESIDE: f32 = 15.0;
 const DAY: f32 = 32.0;
 /// A message, and the least of a mailbox; the circle of who it is from, and where its words start.
 const MESSAGE: f32 = 52.0;
@@ -82,6 +85,8 @@ pub enum Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     Which(Which),
+    /// Only what came to that mailbox, or to any of them again.
+    Only(usize),
     /// That message, in the order shown; the one after the open one, or before it; and that one asked for again.
     Message(usize),
     Step(bool),
@@ -135,6 +140,8 @@ pub enum Bit {
     /// Behind the list that shows; and each list, by its name.
     Chosen,
     List(Which, String),
+    /// A mailbox among the lists: its address, whether only its messages show, and whether its name is there.
+    Only(String, bool, bool),
     /// What is behind some of them; and the name of a day.
     Card(String),
     Day(String),
@@ -166,7 +173,8 @@ pub enum Bit {
 struct Told {
     boxes: Vec<Shown>,
     messages: Vec<Message>,
-    /// How many more are unread than there is room to show.
+    /// How many are unread of the mailboxes that show; and how many more of them than there is room to show.
+    unread: u32,
     more: usize,
     busy: bool,
     /// What was last done to a message couldn't be.
@@ -175,6 +183,8 @@ struct Told {
 
 struct Shown {
     address: String,
+    /// What it is called where there is little room.
+    short: String,
     /// Its provider's mark, by its key.
     mark: &'static str,
     says: String,
@@ -192,8 +202,9 @@ struct Message {
     /// All that is painted, and whose it is; that begins with which one it is.
     key: String,
     which: String,
-    /// The mailbox it came to, and its number there.
+    /// The mailbox it came to, its mark and what it is called in a few letters, if there are others in the list; and its number there.
     to: String,
+    owner: Option<(&'static str, String)>,
     id: u32,
     web: Option<&'static Provider>,
     /// The address it is from, and its whole date.
@@ -209,13 +220,13 @@ struct Message {
 }
 
 impl Message {
-    fn of(of: &Mailbox, m: &lumbak_core::mail::Message, today: Date) -> Message {
+    fn of(of: &Mailbox, m: &lumbak_core::mail::Message, today: Date, short: Option<&str>) -> Message {
         let at = m.at.map(crate::lang::local);
         let (day, time) = at.map_or_else(|| (crate::say("No date", "Sin fecha").into(), String::new()), |at| (called(&at, today), crate::lang::time(Some(&at), false)));
         let subject = crate::mail::subject_of(m);
         let (which, when) = (format!("{}\n{}\n", of.address(), m.id), at.as_ref().map_or_else(String::new, whole));
-        let key = [&*which, &m.from, &subject, &time, if m.unread { "1" } else { "" }].join("\n");
-        Message { key, which, to: of.address().into(), id: m.id, web: of.provider(), address: m.address.clone(), when, letter: letter(&m.from), hue: hue(&m.address, &m.from, HUES.len()), from: m.from.clone(), subject, day, time, unread: m.unread }
+        let key = [&*which, &m.from, &subject, &time, if m.unread { "1" } else { "" }, short.unwrap_or_default()].join("\n");
+        Message { key, which, to: of.address().into(), owner: short.map(|short| (marks::key(of.provider()), short.into())), id: m.id, web: of.provider(), address: m.address.clone(), when, letter: letter(&m.from), hue: hue(&m.address, &m.from, HUES.len()), from: m.from.clone(), subject, day, time, unread: m.unread }
     }
 }
 
@@ -233,6 +244,7 @@ struct Open {
 struct Laid {
     page: Page,
     which: Which,
+    only: Option<String>,
     /// The message that was open.
     open: String,
 }
@@ -379,6 +391,8 @@ impl Form {
 pub(in crate::bar) struct Desk {
     page: Page,
     which: Option<Which>,
+    /// Only what came to that mailbox shows.
+    only: Option<String>,
     /// None: nobody has told yet.
     told: Option<Told>,
     unread: u32,
@@ -400,7 +414,7 @@ pub(in crate::bar) struct Desk {
 impl Desk {
     /// The subview opens: at the list, or where a mailbox was being added.
     pub fn opens(&mut self) {
-        (self.page, self.which) = (if self.form.is_some() { Page::Add } else { Page::List }, None);
+        (self.page, self.which, self.only) = (if self.form.is_some() { Page::Add } else { Page::List }, None, None);
     }
 
     /// It is gone. What was being added stays only if the user went for its password or its server is still thinking; and never the password.
@@ -495,6 +509,8 @@ impl Desk {
         if !viewed {
             return;
         }
+        // (Of one that was taken away, all of them.)
+        self.only.take_if(|only| mails.boxes().len() < 2 || !mails.boxes().iter().any(|kept| kept.of.is(only)));
         let had = self.told.replace(self.tell(mails));
         // (Read, the open one stays in the list of those that aren't, for its neighbours to be a click away.)
         if let (Some(open), Some(told)) = (&mut self.open, &mut self.told) {
@@ -523,12 +539,18 @@ impl Desk {
     }
 
     fn tell(&self, mails: &Mail) -> Told {
-        let (list, now) = (mails.list(self.which()), lumbak_platform::ai::now());
+        let (mut list, now) = (mails.list(self.which()), lumbak_platform::ai::now());
+        let shows = |of: &Mailbox| self.only.as_ref().is_none_or(|only| of.is(only));
+        list.retain(|(of, _)| shows(of));
+        let shorts = short(&mails.boxes().iter().map(|kept| kept.of.address()).collect::<Vec<_>>());
+        let short = |of: &Mailbox| mails.boxes().iter().position(|kept| kept.of.is(of.address())).map(|n| &*shorts[n]);
+        let several = mails.boxes().len() > 1 && self.only.is_none();
         let today = date(&crate::lang::local(now));
-        let shown = |kept: &Kept| Shown { address: kept.of.address().into(), mark: marks::key(kept.of.provider()), says: state(kept, now), fails: kept.fail.is_some(), refused: kept.fail.is_some_and(Fail::is_theirs), microsoft: kept.of.is_microsoft(), read: kept.inbox.is_some() };
-        let more = if self.which() == Which::Unread { (mails.unread() as usize).saturating_sub(list.len().min(MOST)) } else { 0 };
-        let messages = list.into_iter().take(MOST).map(|(of, m)| Message::of(of, m, today));
-        Told { messages: messages.collect(), more, refused: mails.refused(), busy: mails.boxes().iter().any(|kept| kept.busy), boxes: mails.boxes().iter().map(shown).collect() }
+        let shown = |kept: &Kept| Shown { address: kept.of.address().into(), short: short(&kept.of).unwrap_or_default().into(), mark: marks::key(kept.of.provider()), says: state(kept, now), fails: kept.fail.is_some(), refused: kept.fail.is_some_and(Fail::is_theirs), microsoft: kept.of.is_microsoft(), read: kept.inbox.is_some() };
+        let unread = mails.boxes().iter().filter(|kept| shows(&kept.of)).filter_map(|kept| kept.inbox.as_ref()).fold(0u32, |all, inbox| all.saturating_add(inbox.unread));
+        let more = if self.which() == Which::Unread { (unread as usize).saturating_sub(list.len().min(MOST)) } else { 0 };
+        let messages = list.into_iter().take(MOST).map(|(of, m)| Message::of(of, m, today, short(of).filter(|_| several)));
+        Told { messages: messages.collect(), unread, more, refused: mails.refused(), busy: mails.boxes().iter().any(|kept| kept.busy), boxes: mails.boxes().iter().map(shown).collect() }
     }
 
     /// The address of that mailbox, of those shown.
@@ -718,7 +740,7 @@ impl Bar {
     pub fn mail_reads(&mut self, of: &Mailbox, m: &lumbak_core::mail::Message) {
         let today = date(&crate::lang::local(lumbak_platform::ai::now()));
         let desk = &mut self.quick.mail;
-        (desk.form, desk.open, desk.page) = (None, Some(Open { m: Message::of(of, m, today), came: None, from: 0.0 }), Page::Message);
+        (desk.form, desk.open, desk.page) = (None, Some(Open { m: Message::of(of, m, today, None), came: None, from: 0.0 }), Page::Message);
     }
 
     /// The mail's subview is open.
@@ -827,6 +849,7 @@ impl Bar {
         desk.left = false;
         match act {
             Act::Which(which) => desk.which = Some(which),
+            Act::Only(n) => desk.only = desk.address(n).filter(|one| desk.only.as_ref() != Some(one)),
             Act::Message(n) => desk.opened(n, 0.0),
             Act::Step(next) => {
                 if let Some(n) = desk.beside(next) {
@@ -948,7 +971,7 @@ impl Bar {
         let (px, soft) = (|v: f32| self.px(v), self.soft());
         let (left, y, high) = (px(EDGE), px(EDGE) + px(HEAD) + px(AIR), px(CHIP));
         let unread = crate::say("Unread", "Sin leer");
-        let lists = [(Which::All, crate::say("All", "Todos").to_string()), (Which::Unread, desk.count().map_or_else(|| unread.into(), |many| format!("{unread}  {many}")))];
+        let lists = [(Which::All, crate::say("All", "Todos").to_string()), (Which::Unread, if told.unread > 0 { format!("{unread}  {}", many(told.unread)) } else { unread.into() })];
         let mut x = 0.0;
         let mut places = [Shape { x: 0.0, y: 0.0, w: 0.0, h: high, r: high / 2.0 * soft }; 2];
         for (place, (_, name)) in places.iter_mut().zip(&lists) {
@@ -964,6 +987,7 @@ impl Bar {
             part.piece.surface.visual().Children()?.InsertAtTop(plate.visual())?;
             part.inside = Inside::Dots(plate);
         }
+        self.mail_owners(laying, left + x, told)?;
         for (place, (which, name)) in places.into_iter().zip(lists) {
             let at = Shape { x: left + place.x, y, ..place };
             laying.spots.push((at, Spot::Mail(Act::Which(which))));
@@ -975,12 +999,66 @@ impl Bar {
         Ok(())
     }
 
+    /// Beside the lists, from `x`: each mailbox, by its mark and its name while there is room for them, to see only what came to it.
+    // ponytail: some seven fit by their marks alone. A page of them if anyone has more.
+    fn mail_owners(&self, laying: &mut Laying, x: f32, told: &Told) -> Result<()> {
+        if told.boxes.len() < 2 {
+            return Ok(());
+        }
+        let (px, high, soft) = (|v: f32| self.px(v), self.px(CHIP), self.soft());
+        let (y, side, end) = (px(EDGE) + px(HEAD) + px(AIR), px(OWNER), px(WIDE) - px(EDGE));
+        let mut wide = Vec::new();
+        for one in &told.boxes {
+            wide.push(px(7.0) + side + px(5.0) + self.dim.measure(&one.short)?.0.ceil() + px(10.0));
+        }
+        let from = x + px(6.0);
+        let named = from + wide.iter().sum::<f32>() + px(5.0) * (wide.len() - 1) as f32 <= end;
+        // (Against the end: they are another kind of choice than the two before them.)
+        let step = |w: f32| w + px(5.0);
+        let all = wide.iter().map(|w| step(if named { *w } else { high })).sum::<f32>() - px(5.0);
+        let mut x = (end - all).max(from);
+        for (n, one) in told.boxes.iter().enumerate() {
+            let at = Shape { x, y, w: if named { wide[n] } else { high }, h: high, r: high / 2.0 * soft };
+            if at.x + at.w > end {
+                break;
+            }
+            let on = self.quick.mail.only.as_ref() == Some(&one.address);
+            laying.spots.push((at, Spot::Mail(Act::Only(n))));
+            laying.piece(Key::Mail(Bit::Only(one.address.clone(), on, named)), at, |dc| {
+                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, if on { self.accent(false) } else { RAISED })?;
+                let left = if named { px(7.0) } else { ((high - side) / 2.0).round() };
+                self.mail_mark(dc, (one.mark, &one.address), Shape { x: left, y: ((high - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, on)?;
+                if named {
+                    let pen = self.dim.tinted(if on { accent::ink(self.accent(false), accent::WORDS) } else { WHITE });
+                    pen.draw(dc, &one.short, left + side + px(5.0), ((high - pen.measure(&one.short)?.1) / 2.0).round(), f32::MAX)?;
+                }
+                Ok(())
+            })?;
+            x += step(at.w);
+        }
+        Ok(())
+    }
+
+    /// A mailbox's mark: its provider's, or its letter if nobody knows it. `on`: over the accent, which may be of its colours.
+    fn mail_mark(&self, dc: &Context, (mark, address): (&str, &str), at: Shape, on: bool) -> Result<()> {
+        match marks::of(mark).filter(|_| mark != marks::ANY) {
+            Some(of) => {
+                if on {
+                    let out = self.px(2.0);
+                    fill(dc, Shape { x: at.x - out, y: at.y - out, w: at.w + 2.0 * out, h: at.h + 2.0 * out, r: at.r + out }, WHITE)?;
+                }
+                lumbak_compose::mark(dc, of, (at.x, at.y), at.w)
+            }
+            None => self.form_circle(dc, at, (&letter(address), hue(address, "", HUES.len())), &self.quick.style.little),
+        }
+    }
+
     /// The page it is at. `shows`: it was there already, so what is new comes in.
     pub(super) fn tell_mail(&mut self, painter: &Painter, body: &mut Body, shows: bool) -> Result<()> {
         let Content::Rows(stand, parts) = &mut body.content else { return Ok(()) };
         let mut laying = Laying { stand, old: std::mem::take(parts), parts: Vec::new(), signs: Vec::new(), spots: Vec::new() };
         let desk = &self.quick.mail;
-        let now = Laid { page: desk.page, which: desk.which(), open: desk.open.as_ref().map(|open| open.m.which.clone()).unwrap_or_default() };
+        let now = Laid { page: desk.page, which: desk.which(), only: desk.only.clone(), open: desk.open.as_ref().map(|open| open.m.which.clone()).unwrap_or_default() };
         let was = desk.laid.clone();
         let long = match (&desk.told, desk.page) {
             (Some(told), Page::List) => self.mail_list(painter, &mut laying, told)?,
@@ -1020,7 +1098,7 @@ impl Bar {
             }
             body.roll.put(to)?;
             self.quick.point(None)?;
-        } else if was.as_ref().is_some_and(|was| was.which != now.which) {
+        } else if was.as_ref().is_some_and(|was| (was.which, &was.only) != (now.which, &now.only)) {
             body.roll.go(0.0)?;
         }
         // A page comes from the side it is at, as the subview did.
@@ -1175,7 +1253,20 @@ impl Bar {
                         let (name, subject) = if m.unread { (self.face.clone(), self.dim.tinted(Color { A: 225, ..WHITE })) } else { (self.face.tinted(Color { A: 190, ..WHITE }), self.dim.clone()) };
                         self.form_circle(dc, circle, (&m.letter, m.hue), &self.face)?;
                         name.draw(dc, &m.from, from.x, from.y, from.w - time.0 - px(10.0))?;
-                        subject.draw(dc, &m.subject, about.x, about.y, about.w)
+                        // (Whose it is, at the corner of who it is from and by its name under the time.)
+                        let mut room = about.w;
+                        if let Some((mark, short)) = &m.owner {
+                            let side = px(BESIDE);
+                            let corner = Shape { x: circle.x + circle.w - side + px(4.0), y: circle.y + circle.h - side + px(3.0), w: side, h: side, r: side / 2.0 };
+                            let round = px(1.5);
+                            fill(dc, Shape { x: corner.x - round, y: corner.y - round, w: side + 2.0 * round, h: side + 2.0 * round, r: side / 2.0 + round }, WHITE)?;
+                            self.mail_mark(dc, (mark, &m.to), corner, false)?;
+                            let pen = self.dim.tinted(Color { A: 130, ..WHITE });
+                            let w = pen.measure(short)?.0.min(about.w * 0.4);
+                            pen.draw(dc, short, about.x + about.w - w, about.y, w)?;
+                            room -= w + px(10.0);
+                        }
+                        subject.draw(dc, &m.subject, about.x, about.y, room)
                     })?;
                     part.piece.surface.visual().Children()?.InsertAtTop(words.visual())?;
                     part.inside = Inside::Row(words, true);
@@ -1726,6 +1817,30 @@ mod tests {
     }
 
     /// A message opens inside; its key opens its mailbox's page, and one of no known one has none.
+    /// With several mailboxes each message says whose it is; one of them can be seen alone, and pressed again all are back.
+    #[test]
+    fn only_one_mailbox_is_seen_if_it_is_wanted() -> Result<()> {
+        let mut desk = islands(&["vera@gmail.com", "vera@example.org"])?;
+        desk.wait()?;
+        let seen = |desk: &Desk| desk.t.bar.quick.mail.told.as_ref().unwrap().messages.iter().map(|m| (m.to.clone(), m.owner.is_some())).collect::<std::collections::BTreeSet<_>>();
+        let both = seen(&desk);
+        assert_eq!(both, [("vera@example.org".into(), true), ("vera@gmail.com".into(), true)].into());
+        desk.does(Act::Only(1))?;
+        assert_eq!(seen(&desk), [("vera@example.org".into(), false)].into(), "alone, there is no need to say whose they are");
+        desk.does(Act::Which(Which::Unread))?;
+        assert_eq!(seen(&desk).len(), 1);
+        desk.t.bar.quick_is_sound("one mailbox");
+        desk.keep("only")?;
+        desk.does(Act::Which(Which::All))?;
+        desk.does(Act::Only(1))?;
+        assert_eq!(seen(&desk), both);
+        drop(desk);
+        let mut desk = islands(&["vera@gmail.com"])?;
+        desk.wait()?;
+        assert!(!desk.has(Act::Only(0)) && seen(&desk) == [("vera@gmail.com".into(), false)].into());
+        Ok(())
+    }
+
     #[test]
     fn a_message_opens_in_the_subview_and_its_mailbox_by_its_key() -> Result<()> {
         {
