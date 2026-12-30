@@ -17,12 +17,19 @@ pub const FILE: &str = "resume.toml";
 const LONGEST: u64 = 64 * 1024;
 const MOST: usize = 30;
 const ID: usize = 400;
+/// And windows of one of them.
+const WINDOWS: usize = 10;
 /// Windows' own coordinates end sooner than this.
 const FAR: i32 = 1 << 16;
 /// The question goes by itself after this.
 pub const ASKED: Duration = Duration::from_secs(120);
-/// How long an app has to bring its window before the next one's turn.
-pub const WAIT: Duration = Duration::from_secs(15);
+/// So many open at a time, and how long each has to bring its window before another's turn.
+const AT_ONCE: usize = 4;
+pub const WAIT: Duration = Duration::from_secs(4);
+/// How long the windows of one are waited for since it was opened, to go to their places: the first may only say that it is loading.
+const WATCHED: Duration = Duration::from_secs(45);
+/// A window is put in its place again after this: many go to one of their own once they are seen.
+const AGAIN: Duration = Duration::from_millis(1200);
 /// An app that closed this soon before the session began to end is taken to have closed because of it: Windows tells the
 /// programs one by one, in no order we know.
 const JUST: Duration = Duration::from_secs(5);
@@ -43,7 +50,8 @@ pub struct Place {
 pub struct App {
     /// As the taskbar knows it: `shell:AppsFolder\…`, or its program's path.
     pub id: String,
-    pub place: Place,
+    /// One for each of its windows, as they were opened; there is one at least.
+    pub places: Vec<Place>,
 }
 
 // ---- What is remembered
@@ -54,7 +62,13 @@ pub struct Memory(Vec<(App, Option<Instant>)>);
 
 impl Memory {
     /// These are open now. With the session `ending`, those no longer there were closed by that.
-    pub fn saw(&mut self, open: Vec<App>, ending: bool, now: Instant) {
+    pub fn saw(&mut self, mut open: Vec<App>, ending: bool, now: Instant) {
+        // (And so were the windows that an app has no more.)
+        for app in open.iter_mut().filter(|_| ending) {
+            if let Some((was, _)) = self.0.iter_mut().find(|(was, _)| was.id == app.id && was.places.len() > app.places.len()) {
+                std::mem::swap(&mut was.places, &mut app.places);
+            }
+        }
         self.0.retain(|(app, gone)| gone.is_none_or(|at| now.duration_since(at) < JUST) && open.iter().all(|a| a.id != app.id));
         for (_, gone) in &mut self.0 {
             *gone = if ending { None } else { gone.or(Some(now)) };
@@ -82,12 +96,13 @@ pub fn save(dir: &Path, session: i64, apps: &[App]) -> io::Result<()> {
     if apps.is_empty() {
         return forget(dir);
     }
-    let line = |app: &App| {
-        let Place { area: a, monitor: m, dpi, .. } = app.place;
-        let how = app.place.maximised as u8 | (app.place.minimised as u8) << 1;
-        format!("{how}|{}|{}|{}|{}|{}|{}|{}|{}|{dpi}|{}", a.left, a.top, a.right, a.bottom, m.left, m.top, m.right, m.bottom, app.id)
+    // (A line for each window.)
+    let line = |(id, place): (&str, &Place)| {
+        let Place { area: a, monitor: m, dpi, .. } = place;
+        let how = place.maximised as u8 | (place.minimised as u8) << 1;
+        format!("{how}|{}|{}|{}|{}|{}|{}|{}|{}|{dpi}|{id}", a.left, a.top, a.right, a.bottom, m.left, m.top, m.right, m.bottom)
     };
-    let apps = apps.iter().filter(|a| starts(&a.id)).take(MOST).map(line).collect();
+    let apps = apps.iter().filter(|a| starts(&a.id)).take(MOST).flat_map(|a| a.places.iter().take(WINDOWS).map(|place| line((&a.id, place)))).collect();
     store::save(dir, FILE, &[("session", Value::Int(session)), ("apps", Value::List(apps))])
 }
 
@@ -112,15 +127,18 @@ fn parse(text: &str, session: i64) -> Option<Vec<App>> {
         return None;
     }
     let mut apps: Vec<App> = Vec::new();
-    for app in table.list("apps")?.iter().filter_map(|line| app(line)) {
-        if apps.len() < MOST && !apps.iter().any(|a| a.id.eq_ignore_ascii_case(&app.id)) {
-            apps.push(app);
+    for (id, place) in table.list("apps")?.iter().filter_map(|line| window(line)) {
+        if let Some(app) = apps.iter_mut().find(|a| a.id.eq_ignore_ascii_case(&id)) {
+            app.places.extend((app.places.len() < WINDOWS).then_some(place));
+        } else if apps.len() < MOST {
+            apps.push(App { id, places: vec![place] });
         }
     }
     Some(apps)
 }
 
-fn app(line: &str) -> Option<App> {
+/// Whose it is, and where it was.
+fn window(line: &str) -> Option<(String, Place)> {
     let mut parts = line.splitn(11, '|');
     let mut number = || parts.next()?.parse::<i32>().ok().filter(|n| (-FAR..=FAR).contains(n));
     let how = number()?;
@@ -131,7 +149,7 @@ fn app(line: &str) -> Option<App> {
     let (area, monitor) = (area()?, area()?);
     let dpi = number().filter(|dpi| (48..=960).contains(dpi))? as u32;
     let id = parts.next().filter(|id| starts(id))?;
-    Some(App { id: id.into(), place: Place { area, maximised: how & 1 != 0, minimised: how & 2 != 0, monitor, dpi } })
+    Some((id.into(), Place { area, maximised: how & 1 != 0, minimised: how & 2 != 0, monitor, dpi }))
 }
 
 // ---- Where a window goes
@@ -171,12 +189,23 @@ pub enum Do {
     Put(isize, Place),
 }
 
-/// The question, and once it is answered the apps opening one by one.
+/// An app whose windows go to their places as they come.
+struct Seated {
+    app: App,
+    until: Instant,
+    /// Each window that has one of its places, which, and when it is put there once more.
+    given: Vec<(isize, usize, Option<Instant>)>,
+}
+
+/// The question, and once it is answered the apps opening, a few at a time, and their windows going where they were.
 pub struct Back {
+    /// Those to be opened still, and since when those that are opening are waited for.
     left: VecDeque<App>,
-    /// The one that is opening, and which it is of how many.
-    now: Option<(App, usize, usize)>,
-    /// Until when it is asked, or the one that opens is waited for.
+    opening: Vec<(App, Instant)>,
+    seated: Vec<Seated>,
+    /// It was answered: how many there were to open, and how many have.
+    begun: Option<(usize, usize)>,
+    /// Until when it is asked.
     until: Instant,
     wait: Duration,
 }
@@ -184,67 +213,108 @@ pub struct Back {
 impl Back {
     /// An app that opens is waited for so long.
     pub fn new(apps: Vec<App>, wait: Duration, now: Instant) -> Self {
-        Back { left: apps.into(), now: None, until: now + ASKED, wait }
+        Back { left: apps.into(), opening: Vec::new(), seated: Vec::new(), begun: None, until: now + ASKED, wait }
     }
 
-    /// Those it asks for.
-    pub fn left(&self) -> impl Iterator<Item = &str> {
-        self.left.iter().map(|a| &*a.id)
+    /// Those it asks for: what is open by itself has nothing to be asked. None once it is answered.
+    pub fn asks(&self, windows: impl Fn(&str) -> Vec<isize>) -> Vec<&str> {
+        self.left.iter().filter(|a| self.begun.is_none() && windows(&a.id).is_empty()).map(|a| &*a.id).collect()
     }
 
-    /// The one that is opening, and which it is of how many.
+    /// One that is opening, and which it is of how many.
     pub fn opening(&self) -> Option<(&str, usize, usize)> {
-        self.now.as_ref().map(|(app, n, of)| (&*app.id, *n, *of))
+        let ((app, _), (of, done)) = (self.opening.first()?, self.begun?);
+        Some((&*app.id, done + 1, of))
     }
 
+    /// Until when there is that to say: the question, or that they are opening.
+    pub fn says_until(&self) -> Instant {
+        self.opening.iter().map(|(_, since)| *since + self.wait).max().unwrap_or(self.until)
+    }
+
+    /// When it has to look again by itself, whatever windows come.
     pub fn until(&self) -> Instant {
-        self.until
+        let waits = self.opening.iter().map(|(_, since)| *since + self.wait);
+        let again = self.seated.iter().flat_map(|s| s.given.iter().filter_map(|g| g.2).chain([s.until]));
+        if self.begun.is_some() { waits.chain(again).min().unwrap_or(self.until) } else { self.until }
     }
 
-    /// Yes. `window` says which one an app has now, if it is open.
-    pub fn yes(&mut self, window: impl Fn(&str) -> Option<isize>, now: Instant) -> Vec<Do> {
-        if self.now.is_some() {
+    /// Yes. `windows` says which an app has now, as they were opened.
+    pub fn yes(&mut self, windows: impl Fn(&str) -> Vec<isize>, now: Instant) -> Vec<Do> {
+        if self.begun.is_some() {
             return Vec::new();
         }
-        self.left.retain(|a| window(&a.id).is_none());
-        let of = self.left.len();
-        self.next(0, of, &window, now).into_iter().collect()
+        // (What is open by itself only goes to its place.)
+        let (open, left) = std::mem::take(&mut self.left).into_iter().partition::<VecDeque<_>, _>(|a| !windows(&a.id).is_empty());
+        self.begun = Some((left.len(), 0));
+        self.left = left;
+        open.into_iter().for_each(|app| self.seat(app, now));
+        self.step(windows, now)
     }
 
-    /// To be told whenever windows come and go, and when its time is over. Whatever is open by itself is neither opened nor
-    /// moved.
-    pub fn look(&mut self, window: impl Fn(&str) -> Option<isize>, now: Instant) -> Vec<Do> {
-        let Some((app, n, of)) = &self.now else {
-            self.left.retain(|a| window(&a.id).is_none());
-            if now >= self.until {
-                self.left.clear();
+    /// To be told whenever windows come and go, and when its time is over.
+    pub fn look(&mut self, windows: impl Fn(&str) -> Vec<isize>, now: Instant) -> Vec<Do> {
+        if self.begun.is_some() {
+            return self.step(windows, now);
+        }
+        if now >= self.until {
+            self.left.clear();
+        } else if self.left.iter().all(|a| !windows(&a.id).is_empty()) {
+            // Nothing to ask: they all came by themselves.
+            return self.yes(windows, now);
+        }
+        Vec::new()
+    }
+
+    fn seat(&mut self, app: App, now: Instant) {
+        self.seated.push(Seated { app, until: now + WATCHED, given: Vec::new() });
+    }
+
+    fn step(&mut self, windows: impl Fn(&str) -> Vec<isize>, now: Instant) -> Vec<Do> {
+        let mut does = Vec::new();
+        let (come, opening) = std::mem::take(&mut self.opening).into_iter().partition::<Vec<_>, _>(|(app, since)| now >= *since + self.wait || !windows(&app.id).is_empty());
+        self.opening = opening;
+        let mut done = come.len();
+        come.into_iter().for_each(|(app, _)| self.seat(app, now));
+        while self.opening.len() < AT_ONCE
+            && let Some(app) = self.left.pop_front()
+        {
+            if windows(&app.id).is_empty() {
+                does.push(Do::Open(app.id.clone()));
+                self.opening.push((app, now));
+            } else {
+                done += 1;
+                self.seat(app, now);
             }
-            return Vec::new();
-        };
-        let (n, of) = (*n, *of);
-        let put = window(&app.id).map(|w| Do::Put(w, app.place));
-        if put.is_none() && now < self.until {
-            return Vec::new();
         }
-        put.into_iter().chain(self.next(n, of, &window, now)).collect()
-    }
-
-    fn next(&mut self, mut n: usize, of: usize, window: &impl Fn(&str) -> Option<isize>, now: Instant) -> Option<Do> {
-        self.now = None;
-        while let Some(app) = self.left.pop_front() {
-            n += 1;
-            if window(&app.id).is_none() {
-                let open = Do::Open(app.id.clone());
-                (self.now, self.until) = (Some((app, n, of)), now + self.wait);
-                return Some(open);
+        if let Some(begun) = &mut self.begun {
+            begun.1 += done;
+        }
+        for Seated { app, given, .. } in &mut self.seated {
+            let there = windows(&app.id);
+            // (One that said it was loading leaves its place to the next.)
+            given.retain(|g| there.contains(&g.0));
+            for window in there {
+                if given.iter().all(|g| g.0 != window)
+                    && let Some(n) = (0..app.places.len()).find(|n| given.iter().all(|g| g.1 != *n))
+                {
+                    given.push((window, n, Some(now + AGAIN)));
+                    does.push(Do::Put(window, app.places[n]));
+                }
+            }
+            for (window, n, again) in given {
+                if again.take_if(|at| now >= *at).is_some() {
+                    does.push(Do::Put(*window, app.places[*n]));
+                }
             }
         }
-        None
+        self.seated.retain(|s| now < s.until);
+        does
     }
 
-    /// Nothing left to ask or to open.
+    /// Nothing left to ask, to open nor to put anywhere.
     pub fn over(&self) -> bool {
-        self.now.is_none() && self.left.is_empty()
+        self.left.is_empty() && self.opening.is_empty() && self.seated.is_empty()
     }
 }
 
@@ -264,7 +334,7 @@ mod tests {
     }
 
     fn some(n: usize) -> App {
-        App { id: format!("C:\\Apps\\app {n}.exe"), place: PLACE }
+        App { id: format!("C:\\Apps\\app {n}.exe"), places: vec![PLACE] }
     }
 
     fn folder(name: &str) -> std::path::PathBuf {
@@ -281,7 +351,7 @@ mod tests {
     #[test]
     fn what_was_kept_is_read_once_and_only_in_another_session() {
         let dir = folder("resume");
-        let apps = [some(1), App { id: "shell:AppsFolder\\Some.App_x!Main | é".into(), place: Place { maximised: true, minimised: true, dpi: 144, ..at(-1920, -7, -20, 900) } }];
+        let apps = [some(1), App { id: "shell:AppsFolder\\Some.App_x!Main | é".into(), places: vec![Place { maximised: true, minimised: true, dpi: 144, ..at(-1920, -7, -20, 900) }, PLACE] }];
         save(&dir, 10, &apps).unwrap();
         assert_eq!(take(&dir, Some(11)), apps);
         assert_eq!(take(&dir, Some(11)), [], "once");
@@ -311,7 +381,7 @@ mod tests {
     #[test]
     fn only_the_lines_that_hold_are_believed() {
         let good = "0|0|0|9|9|0|0|1920|1080|96|C:\\a.exe";
-        assert!(app(good).is_some());
+        assert!(window(good).is_some());
         let max = i32::MAX;
         for bad in [
             "", "|", "0|0|0|9|9", "x|0|0|9|9|0|0|9|9|96|C:\\a.exe",
@@ -321,7 +391,7 @@ mod tests {
             "0|0|0|9|9|0|0|9|9|0|C:\\a.exe",
             "0|0|0|9|9|0|0|9|9|96|",
         ] {
-            assert_eq!(app(bad), None, "{bad}");
+            assert_eq!(window(bad), None, "{bad}");
         }
     }
 
@@ -410,33 +480,67 @@ mod tests {
     fn the_last_place_of_a_window_is_the_one_kept() {
         let (now, mut m) = (Instant::now(), Memory::default());
         m.saw(vec![some(1)], false, now);
-        let moved = App { place: at(0, 0, 10, 10), ..some(1) };
+        let moved = App { places: vec![at(0, 0, 10, 10)], ..some(1) };
         m.saw(vec![moved.clone()], true, now);
         assert_eq!(m.last(now), [moved]);
     }
 
-    /// The apps that are open, by the number in their name, each with a window of that number.
-    fn open(those: &[usize]) -> impl Fn(&str) -> Option<isize> {
+    #[test]
+    fn a_window_that_closed_as_the_session_ended_keeps_its_place() {
+        let (now, mut m) = (Instant::now(), Memory::default());
+        let two = App { places: vec![PLACE, at(0, 0, 10, 10)], ..some(1) };
+        m.saw(vec![two.clone()], false, now);
+        m.saw(vec![some(1)], true, now);
+        assert_eq!(m.last(now), [two.clone()]);
+        // Before that, it was the user.
+        let mut m = Memory::default();
+        m.saw(vec![two], false, now);
+        m.saw(vec![some(1)], false, now);
+        assert_eq!(m.last(now), [some(1)]);
+    }
+
+    /// The windows that are open, each of the app with the number of its tens.
+    fn open(those: &[isize]) -> impl Fn(&str) -> Vec<isize> {
         let those = those.to_vec();
-        move |id| those.iter().find(|n| some(**n).id == id).map(|n| *n as isize)
+        move |id| those.iter().copied().filter(|n| some(*n as usize / 10).id == id).collect()
     }
 
     #[test]
-    fn one_after_another_each_window_to_its_place() {
+    fn a_few_at_a_time_and_each_window_to_its_place() {
         let now = Instant::now();
-        let mut b = Back::new((1..=4).map(some).collect(), WAIT, now);
-        // One opened by itself: it isn't asked for, nor moved.
-        assert_eq!(b.look(open(&[2]), now), []);
-        assert_eq!(b.left().count(), 3);
-        assert_eq!(b.yes(open(&[2]), now), [Do::Open(some(1).id)]);
-        assert_eq!(b.yes(open(&[2]), now), [], "a second click is nothing");
-        assert_eq!(b.opening(), Some((&*some(1).id, 1, 3)));
-        assert_eq!(b.look(open(&[2]), now), []);
-        assert_eq!(b.look(open(&[1, 2]), now), [Do::Put(1, PLACE), Do::Open(some(3).id)]);
-        // The third brings nothing, and meanwhile the fourth came by itself.
-        assert_eq!(b.look(open(&[1, 2, 4]), now + WAIT - Duration::from_millis(1)), []);
-        assert_eq!(b.look(open(&[1, 2, 4]), now + WAIT), []);
+        let opens = |n: usize| Do::Open(some(n).id);
+        let mut b = Back::new((1..=7).map(some).collect(), WAIT, now);
+        // One opened by itself: it isn't asked for, and with a Yes it goes to its place.
+        assert_eq!(b.look(open(&[20]), now), []);
+        assert_eq!(b.asks(open(&[20])).len(), 6);
+        assert_eq!(b.yes(open(&[20]), now), [opens(1), opens(3), opens(4), opens(5), Do::Put(20, PLACE)]);
+        assert_eq!(b.yes(open(&[20]), now), [], "a second click is nothing");
+        assert_eq!(b.opening(), Some((&*some(1).id, 1, 6)));
+        assert_eq!(b.look(open(&[20]), now), []);
+        assert_eq!(b.look(open(&[20, 30]), now), [opens(6), Do::Put(30, PLACE)]);
+        assert_eq!(b.opening(), Some((&*some(1).id, 2, 6)));
+        // Those that bring nothing leave their turn to the rest, and have their place if they come later.
+        let late = now + WAIT;
+        assert_eq!(b.look(open(&[20, 30]), late), [opens(7), Do::Put(20, PLACE), Do::Put(30, PLACE)]);
+        assert_eq!(b.look(open(&[20, 30, 10, 70]), late), [Do::Put(10, PLACE), Do::Put(70, PLACE)]);
+        assert!(b.opening().is_none() && !b.over());
+        b.look(open(&[]), late + WATCHED);
         assert!(b.over());
+    }
+
+    #[test]
+    fn each_window_has_a_place_and_the_one_that_only_loads_leaves_it() {
+        let now = Instant::now();
+        let other = at(0, 0, 10, 10);
+        let mut b = Back::new(vec![App { places: vec![PLACE, other], ..some(1) }], WAIT, now);
+        assert_eq!(b.yes(open(&[]), now), [Do::Open(some(1).id)]);
+        assert_eq!(b.look(open(&[11]), now), [Do::Put(11, PLACE)]);
+        assert_eq!(b.look(open(&[12]), now), [Do::Put(12, PLACE)]);
+        assert_eq!(b.look(open(&[12, 13, 14]), now), [Do::Put(13, other)]);
+        // Once more each, and then they are the user's.
+        assert_eq!(b.until(), now + AGAIN);
+        assert_eq!(b.look(open(&[12, 13, 14]), now + AGAIN), [Do::Put(12, PLACE), Do::Put(13, other)]);
+        assert_eq!(b.look(open(&[12, 13, 14]), now + 2 * AGAIN), []);
     }
 
     #[test]
@@ -447,8 +551,9 @@ mod tests {
         assert!(!b.over());
         b.look(open(&[]), now + ASKED);
         assert!(b.over());
+        // With nothing left to open there is no question: it goes to its place.
         let mut b = Back::new(vec![some(1)], WAIT, now);
-        b.look(open(&[1]), now);
-        assert!(b.over(), "nothing left to open");
+        assert_eq!(b.look(open(&[10]), now), [Do::Put(10, PLACE)]);
+        assert!(b.asks(open(&[10])).is_empty() && b.opening().is_none());
     }
 }

@@ -21,6 +21,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- Going on where you left off after a restart is quicker and puts everything back: your apps open several at a time, each window of an app goes to its place, not only one, and so do those of the apps that Windows opened by itself.
 - Alt+Tab, Win+Tab, the Start menu and every panel open and move quicker, and their corners are as round as you chose. Alt+Tab comes in nearly at its full size, and Win+Tab loses fewer frames as the windows fly to their places.
 - On a laptop whose screen changes its refresh rate by itself, lumbak's animations ask Windows for the full rate while they last.
 - The Start menu opens sooner, most of all the first time, and has the keyboard from the first moment.

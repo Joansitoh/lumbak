@@ -379,6 +379,12 @@ impl Bar {
             let key = if start.knows() { Key::Nothing } else { Key::Reading };
             pad.places = vec![Place { key, at: Shape { x: 0.0, y: self.px(8.0), w: pad.at.w, h: pad.cut.cell.1, r: 0.0 } }];
         }
+        // (The first name has no line over it, and another may be the first now.)
+        let other = |t: &Thing| matches!(t.key, Key::Shelf(..)) && pad.places.iter().any(|p| p.key == t.key && (p.at.y > 0.0) != (t.at.y > 0.0));
+        for old in pad.things.extract_if(.., |t| other(t)) {
+            old.face.leave()?;
+            self.bin(old);
+        }
         self.start_settle(&pad.places, &mut pad.things)?.into_iter().for_each(|thing| self.bin(thing));
         pad.view.fades(&pad.roll, pad.long, pad.shown, self.px(SOFT))?;
         self.pad_roll(painter, start, pad, pad.roll.to(), seen)
@@ -621,7 +627,7 @@ mod tests {
         let mut t = made(&Settings::default(), Strip::Dock, 1.0, false)?;
         let mut icons = Icons::new();
         for (n, side) in (0..ALL).flat_map(|n| (16..64).map(move |side| (n, side))) {
-            [true, false].map(|worn| icons.have.insert((Seen::app(n + 10), side, worn), Some(icon(side, n))));
+            icons.have.extend([true, false].map(|worn| ((Seen::app(n + 10), side, worn), Some(icon(side, n)))));
         }
         let mut start = Start::of_these((0..ALL).map(|n| (Seen::app(n + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })), icons);
         let folder = folders::Folder { id: 7, name: "Made up".into(), sign: None, apps: vec![Seen::app(12), Seen::app(13)] };

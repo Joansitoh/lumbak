@@ -12,8 +12,8 @@ struct Kept {
     dir: PathBuf,
     session: i64,
     memory: Memory,
-    /// The apps that can be opened again, each with its last used window.
-    open: Vec<(String, isize)>,
+    /// The apps that can be opened again, each with its windows.
+    open: Vec<(String, Vec<isize>)>,
     /// Of each window, whether its program runs as administrator: it is asked once.
     raised: HashMap<isize, bool>,
 }
@@ -29,7 +29,11 @@ static FOUND: Mutex<Vec<App>> = Mutex::new(Vec::new());
 impl Kept {
     fn renew(&mut self, ending: bool) {
         // (Only its places are read each time: a window that moves tells nobody here.)
-        let open = self.open.iter().filter_map(|(id, window)| Some(App { id: id.clone(), place: pc::place(*window)? })).collect();
+        let app = |(id, windows): &(String, Vec<isize>)| {
+            let places: Vec<Place> = windows.iter().filter_map(|window| pc::place(*window)).collect();
+            (!places.is_empty()).then(|| App { id: id.clone(), places })
+        };
+        let open = self.open.iter().filter_map(app).collect();
         self.memory.saw(open, ending || pc::ending(), Instant::now());
     }
 }
@@ -42,7 +46,7 @@ pub fn saw(all: &[wins::Button]) {
         kept.open.clear();
         for b in all.iter().filter(|b| !b.windows.is_empty() && rules::starts(&b.app) && !wins::ours(b.recent)) {
             if !*kept.raised.entry(b.recent).or_insert_with(|| pc::raised(b.recent)) {
-                kept.open.push((b.app.clone(), b.recent));
+                kept.open.push((b.app.clone(), b.windows.iter().map(|w| w.hwnd).collect()));
             }
         }
         kept.renew(false);
@@ -73,12 +77,14 @@ pub struct Again {
     /// Where it is kept. None: a trial, with no folder of its own.
     dir: Option<PathBuf>,
     back: Option<Back>,
+    /// When it is to look again by itself.
+    wakes: Option<Instant>,
     fake: bool,
 }
 
 impl Again {
     pub fn new(dir: Option<&std::path::Path>, fake: bool) -> Self {
-        Again { dir: dir.map(Into::into), back: None, fake }
+        Again { dir: dir.map(Into::into), back: None, wakes: None, fake }
     }
 
     /// The option is that now. Off, what is kept goes. (And so in a flat look, which has no pill to ask on.)
@@ -103,34 +109,41 @@ impl Again {
         let Some(dir) = self.dir.clone().filter(|dir| KEPT.with_borrow(Option::is_some) && dir.join(rules::FILE).exists()) else { return };
         std::thread::spawn(move || {
             let mut found = rules::take(&dir, pc::session());
-            found.retain(|app| pc::exists(&app.id));
+            // (All at once: the shell takes its time for each as Windows has just started. And their names are known by the time they are said.)
+            let there: Vec<bool> = std::thread::scope(|all| {
+                let asked: Vec<_> = found.iter().map(|app| all.spawn(|| pc::exists(&app.id) && !wins::name(&app.id, None).is_empty())).collect();
+                asked.into_iter().map(|one| one.join().unwrap_or(false)).collect()
+            });
+            let mut there = there.into_iter();
+            found.retain(|_| there.next() == Some(true));
             if !found.is_empty() {
-                found.iter().for_each(|app| _ = wins::name(&app.id, None)); // (known by the time it is said)
                 *FOUND.lock().unwrap_or_else(PoisonError::into_inner) = found;
                 post(WM_RESUME);
             }
         });
     }
 
-    /// It has been read: the pill asks, if there is still something to open.
+    /// It has been read: the pill asks, if there is still something to open. Or it is time to look again.
     pub fn came(&mut self, state: &mut pill::State, apps: &mut Apps) {
         let found = std::mem::take(&mut *FOUND.lock().unwrap_or_else(PoisonError::into_inner));
-        // (In a trial nothing opens, so nothing is waited for.)
-        let wait = if only_said() { Duration::from_millis(1300) } else { rules::WAIT };
-        self.back = Some(Back::new(found, wait, Instant::now()));
+        if !found.is_empty() {
+            // (In a trial nothing opens, so nothing is waited for.)
+            let wait = if only_said() { Duration::from_millis(1300) } else { rules::WAIT };
+            self.back = Some(Back::new(found, wait, Instant::now()));
+        }
         self.look(state, apps);
     }
 
     /// The windows are others, or the time is over. True: the pill has something else to say.
     pub fn look(&mut self, state: &mut pill::State, apps: &mut Apps) -> bool {
         let Some(back) = &mut self.back else { return false };
-        let does = back.look(window_of(apps, self.fake), Instant::now());
+        let does = back.look(windows_of(apps, self.fake), Instant::now());
         self.go(does, state, apps)
     }
 
     pub fn answer(&mut self, yes: bool, state: &mut pill::State, apps: &mut Apps) {
         let Some(back) = &mut self.back else { return };
-        let does = if yes { back.yes(window_of(apps, self.fake), Instant::now()) } else { Vec::new() };
+        let does = if yes { back.yes(windows_of(apps, self.fake), Instant::now()) } else { Vec::new() };
         if !yes {
             self.back = None;
         }
@@ -147,12 +160,22 @@ impl Again {
             }
         }
         self.back.take_if(|back| back.over());
-        let says = self.back.as_ref().map(|back| {
+        let says = self.back.as_ref().and_then(|back| {
+            let (asks, until) = (back.asks(windows_of(apps, self.fake)), back.until());
+            // (With nothing more to say there are still windows to put in their places.)
+            if self.wakes != Some(until) {
+                self.wakes = Some(until);
+                std::thread::spawn(move || {
+                    std::thread::sleep(until.saturating_duration_since(Instant::now()));
+                    post(WM_RESUME);
+                });
+            }
             let says = match back.opening() {
                 Some((id, n, of)) => pill::Resume::Opening(wins::name(id, None), n, of),
-                None => pill::Resume::Offer(back.left().take(3).map(Into::into).collect()),
+                None if !asks.is_empty() => pill::Resume::Offer(asks.into_iter().take(3).map(Into::into).collect()),
+                None => return None,
             };
-            (says, back.until())
+            Some((says, back.says_until()))
         });
         let other = says != state.resume;
         state.resume = says;
@@ -170,9 +193,9 @@ impl Again {
     }
 }
 
-/// The window an app has now, if it is open. (Of a trial's made-up ones, none is.)
-fn window_of(apps: &Apps, fake: bool) -> impl Fn(&str) -> Option<isize> {
-    move |id| apps.all.iter().find(|b| !fake && !b.windows.is_empty() && wins::same_key(&b.app, id)).map(|b| b.recent)
+/// The windows an app has now. (Of a trial's made-up ones, none is open.)
+fn windows_of(apps: &Apps, fake: bool) -> impl Fn(&str) -> Vec<isize> {
+    move |id| apps.all.iter().find(|b| !fake && wins::same_key(&b.app, id)).map_or_else(Vec::new, |b| b.windows.iter().map(|w| w.hwnd).collect())
 }
 
 // ---- `--fake-resume`
@@ -192,7 +215,7 @@ pub fn pretend() {
     };
     let ask = || {
         let apps = [r"explorer.exe", r"System32\notepad.exe", r"System32\charmap.exe"];
-        *FOUND.lock().unwrap_or_else(PoisonError::into_inner) = apps.iter().map(|app| App { id: format!(r"C:\Windows\{app}"), place: Place::default() }).collect();
+        *FOUND.lock().unwrap_or_else(PoisonError::into_inner) = apps.iter().map(|app| App { id: format!(r"C:\Windows\{app}"), places: vec![Place::default()] }).collect();
         post(WM_RESUME);
     };
     let does = |step: usize| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_RESUME, WPARAM(step), LPARAM(0)) };
@@ -229,7 +252,7 @@ mod tests {
 
     fn app(id: &str) -> App {
         let full = Area { left: 0, top: 0, right: 1920, bottom: 1080 };
-        App { id: id.into(), place: Place { area: full, monitor: full, dpi: 96, ..Place::default() } }
+        App { id: id.into(), places: vec![Place { area: full, monitor: full, dpi: 96, ..Place::default() }] }
     }
 
     /// Only the end of the session writes, once: not lumbak closing, nor an installer that has it closed, nor an end called off.
@@ -267,11 +290,10 @@ mod tests {
         assert!(again.look(&mut state, &mut apps) && !again.look(&mut state, &mut apps));
         assert!(matches!(&state.resume, Some((pill::Resume::Offer(first), _)) if first[..] == ids[..3]));
         again.answer(true, &mut state, &mut apps);
-        for n in 1..=4 {
-            assert!(matches!(&state.resume, Some((pill::Resume::Opening(name, at, 4), _)) if *at == n && !name.contains(r"C:\")), "{:?}", state.resume);
-            again.look(&mut state, &mut apps);
-        }
-        assert!(state.resume.is_none() && again.back.is_none());
+        assert!(matches!(&state.resume, Some((pill::Resume::Opening(name, 1, 4), _)) if !name.contains(r"C:\")), "{:?}", state.resume);
+        // (None brings a window: it has nothing more to say, and waits a while for them.)
+        again.look(&mut state, &mut apps);
+        assert!(state.resume.is_none() && again.back.is_some());
         again.back = asked();
         again.look(&mut state, &mut apps);
         again.answer(false, &mut state, &mut apps);

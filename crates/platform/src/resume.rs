@@ -73,6 +73,10 @@ pub fn exists(id: &str) -> bool {
 pub fn put_back(hwnd: isize, at: &Place) {
     let h = HWND(hwnd as _);
     let Some(to) = put(at, &monitors()) else { return };
+    // (There already, it isn't touched: to be maximised again would bring it forward.)
+    if place(hwnd).is_some_and(|is| (is.maximised, is.minimised, is.area) == (at.maximised, at.minimised, to)) {
+        return;
+    }
     unsafe {
         let show = match at {
             Place { minimised: true, .. } => SW_SHOWMINNOACTIVE,
