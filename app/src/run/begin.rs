@@ -18,12 +18,12 @@ fn begin_mind(args: &Args, pins: &State, keep: Option<PathBuf>) -> Mind {
     let mut mind = Mind::new();
     mind.float = float::Float::new(pins.float.clone());
     mind.pinned = pinned::Pinned::new(pins.vault.clone());
-    mind.todo_in = keep.clone();
+    mind.todo_in = keep;
     mind.todo = mind.todo_in.as_deref().map(Todo::load).unwrap_or_default();
     desk::begin(mind.todo_in.clone());
     plan::begin(mind.todo_in.clone());
     plan::with(|plan| plan.todo = mind.todo.things.clone());
-    trial::plays::to_do(&args, &mut mind);
+    trial::plays::to_do(args, &mut mind);
     mind.state.hour = unsafe { GetLocalTime() }.wHour as u8;
     mind
 }

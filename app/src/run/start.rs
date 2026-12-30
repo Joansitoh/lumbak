@@ -34,7 +34,6 @@ pub fn home(bar: &mut Bar, engine: &Engine, painter: &Painter, start: &mut Start
     if bar.start_in_pill() { bar.start(engine, painter, start, &pins.start_buttons()) } else { Ok(()) }
 }
 
-
 /// The Start menu opens on that bar, of the kind the user chose, once `start_asked` says so.
 pub fn start_menu(bar: &mut Bar, engine: &Engine, painter: &Painter, start: &mut Start, pins: &State, mind: &mut Mind, icons: &mut Icons) -> Result<()> {
     start.on_bar(pins);
