@@ -279,7 +279,7 @@ impl Bar {
         if self.mac.as_ref().is_none_or(|mac| mac.swell.is_none()) {
             return Ok(());
         }
-        let grows = self.chosen.dock_grows && self.open.is_none() && !self.carrying() && !lumbak_compose::light();
+        let grows = self.chosen.dock_grows && (self.open.is_none() || self.pad.is_some()) && !self.carrying() && !lumbak_compose::light();
         let (dock, before) = (self.shapes()[2], self.stands_out());
         let on = at.map(|at| self.in_dock(at)).filter(|(x, y)| grows && *x >= dock.x && *x < dock.x + dock.w && *y >= dock.y && *y < dock.y + dock.h);
         // (On what came out of an icon that is that way since: it stays, or that would be over nothing.)
@@ -404,7 +404,7 @@ pub fn pretend(dock: &Bar) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::seen::{Seen, looked_at};
     use super::*;
     use lumbak_compose::shaded;
@@ -413,10 +413,10 @@ mod tests {
     use lumbak_platform::wins::Win;
 
     const SIZE: (i32, i32) = (1440, 900);
-    const NAMES: [&str; 9] = ["Browser", "Letters", "Notes", "Music", "Photos", "Terminal", "Drawing", "Maps", "Paper"];
+    pub(in crate::bar) const NAMES: [&str; 9] = ["Browser", "Letters", "Notes", "Music", "Photos", "Terminal", "Drawing", "Maps", "Paper"];
 
     /// A made-up app's icon: a round plate from one colour to another, with something light on it.
-    fn icon(side: u32, n: usize) -> Icon {
+    pub(in crate::bar) fn icon(side: u32, n: usize) -> Icon {
         const HUES: [[u32; 2]; 9] = [[0x3BA9FF, 0x0B62E8], [0x5AD1FF, 0x1784F5], [0xFFE27A, 0xF5B81C], [0xFF6A88, 0xF02040], [0xFDFDFD, 0xDCE1EA], [0x3A3D46, 0x15171C], [0xC58BFF, 0x6C35D8], [0x7BE495, 0x1FA95A], [0xFFB067, 0xF0681E]];
         let (all, r) = (side as f32, side as f32 * 0.23);
         let px = |i: u32| {
@@ -441,7 +441,7 @@ mod tests {
     }
 
     /// One of the two over a desktop, with nine apps: five of them open, and the third in front.
-    fn made(chosen: &Settings, strip: Strip, scale: f32, light: bool) -> Result<Seen> {
+    pub(in crate::bar) fn made(chosen: &Settings, strip: Strip, scale: f32, light: bool) -> Result<Seen> {
         let size = ((SIZE.0 as f32 * scale) as i32, (SIZE.1 as f32 * scale) as i32);
         let mut t = Seen::on(core::dress(&Settings { look: Look::Macos, ..chosen.clone() }, strip), scale, size)?;
         t.painter.recolour(accent::follow(lumbak_core::accent::Accent::Own, true))?;
@@ -459,7 +459,7 @@ mod tests {
         Ok(t)
     }
 
-    fn iconed(icons: &mut Icons, scale: f32) {
+    pub(in crate::bar) fn iconed(icons: &mut Icons, scale: f32) {
         for n in 0..NAMES.len() {
             for side in [ICON, BIG * ICON, 64.0, 72.0, 44.0, 32.0, 24.0, 22.0, 16.0] {
                 let side = (side * scale).round() as u32;
@@ -571,7 +571,7 @@ mod tests {
             t.bar.point(Some((dock.x + dock.w * 0.47, dock.y + dock.h / 2.0)))?;
             looked_at(&t, &name("dock-grown"))?;
             t.bar.point(None)?;
-            // What is over it: a name, some windows, a menu, a folder and Start.
+            // What is over it: a name, some windows, a menu, and a folder.
             t.bar.point(Some((t.bar.middle(Hit::App(3)), dock.y + dock.h / 2.0)))?;
             t.bar.peek(&t.engine, &t.painter, Some((Hit::App(3), "Music")), &[])?;
             looked_at(&t, &name("dock-name"))?;
@@ -585,13 +585,6 @@ mod tests {
             looked_at(&t, &name("dock-menu"))?;
             t.bar.menu_away()?;
             t.bar.point(None)?;
-            let mut icons = Icons::new();
-            iconed(&mut icons, scale);
-            let mut known = start::Start::of_these((0..24).map(|n| (Seen::app(n % 9 + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })), icons);
-            let pins: Vec<String> = (0..9).map(|n| Seen::app(n + 10)).collect();
-            t.bar.start(&t.engine, &t.painter, &mut known, &pins)?;
-            looked_at(&t, &name("start"))?;
-            t.bar.open(None)?;
             t.bar.begin(&t.painter, &Seen::app(11))?;
             looked_at(&t, &name("dock-hop"))?;
             t.bar.look(lumbak_compose::Look::Liquid)?;

@@ -174,6 +174,13 @@ impl Bar {
                 None => self.eight_place(None),
             };
         }
+        if self.pad.is_some() {
+            return match pick {
+                Some(Pick::Pad(spot)) => self.pad_place(Some(spot)),
+                Some(_) => None,
+                None => self.pad_place(None),
+            };
+        }
         if self.seven.is_some() {
             return match pick {
                 Some(Pick::Seven(spot)) => self.seven_place(Some(spot)),
@@ -242,6 +249,7 @@ impl Bar {
         }
         self.ten_calm();
         self.eight_calm();
+        self.pad_calm();
         self.seven_calm();
         Ok(ask.map(|ask| start.raised(ask)))
     }
@@ -253,6 +261,8 @@ impl Bar {
             self.ten_pinned(painter, start, pins)?;
         } else if self.eight.is_some() {
             self.eight_pinned(painter, start, pins)?;
+        } else if self.pad.is_some() {
+            self.pad_pinned(painter, start, pins)?;
         } else if self.seven.is_some() {
             self.seven_pinned(painter, start, pins)?;
         } else {

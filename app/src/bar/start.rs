@@ -46,6 +46,9 @@ pub(super) use start10::{Light, Ten, start7::Seven};
 #[path = "start81.rs"]
 mod start81;
 pub(super) use start81::Eight;
+#[path = "start_pad.rs"]
+mod pad;
+pub(super) use pad::Pad;
 /// What a right click on a thing of it does.
 #[path = "start_item.rs"]
 mod item;
@@ -77,8 +80,6 @@ const CELL: (f32, f32) = (96.0, 88.0);
 /// How many go in a line of the pill's panel, which is narrower. Its row of pins is one line.
 const FEW: usize = 5;
 const TILE: f32 = 32.0;
-/// In macOS' look the menu is its view of the apps: how many across, their cell, their icon, and how many rows high.
-const APPS: (usize, (f32, f32), f32, f32) = (5, (122.0, 116.0), 64.0, 10.0);
 const ROW: f32 = 44.0;
 /// How many rows show, where there is room for them. As many results are looked for.
 const ROWS: f32 = 8.0;
@@ -131,6 +132,8 @@ pub enum Pick {
     Eight(start81::Spot),
     /// Of Windows 7's.
     Seven(start10::start7::Spot),
+    /// Of macOS'.
+    Pad(pad::Spot),
     /// Of the open folder's card: an app, by its place; its name; and anywhere out of it.
     In(usize),
     Name,
@@ -479,11 +482,6 @@ impl Room {
         self.columns.div_ceil(ABREAST)
     }
 
-    /// Whether all the apps are in lines as the pins are, big, and not in rows: with cells as high as macOS' are.
-    fn apps(&self) -> bool {
-        self.cell.1 > 2.0 * self.row
-    }
-
     /// The row at that column and line of them, from `y` down.
     fn cell_of(&self, key: Key, (column, line): (usize, usize), y: f32) -> Place {
         let all = self.abreast() as f32;
@@ -536,7 +534,7 @@ impl Room {
         if apps > 0 {
             places.push(self.line(Key::All, y, self.label));
             y += self.label;
-            y = if self.apps() { self.cells(&mut places, 0..apps, Key::Thing, y) } else { self.rows(&mut places, (0..apps).map(Key::Thing), y) };
+            y = self.rows(&mut places, (0..apps).map(Key::Thing), y);
         }
         (places, y)
     }
@@ -894,12 +892,12 @@ impl Bar {
 
     /// Whether the Start menu shows, on a glass of its own or on the pill's.
     pub fn starting(&self) -> bool {
-        self.start.is_some() || self.ten.is_some() || self.eight.is_some() || self.seven.is_some()
+        self.start.is_some() || self.ten.is_some() || self.eight.is_some() || self.seven.is_some() || self.pad.is_some()
     }
 
     /// Where the menu is, while it shows.
     pub(super) fn start_at(&self) -> Option<Shape> {
-        self.start.as_ref().map(|open| if open.glass.is_some() { open.at } else { self.panel_at(Panel::Home) }).or_else(|| self.ten_at()).or_else(|| self.eight_at()).or_else(|| self.seven_at())
+        self.start.as_ref().map(|open| if open.glass.is_some() { open.at } else { self.panel_at(Panel::Home) }).or_else(|| self.ten_at()).or_else(|| self.eight_at()).or_else(|| self.seven_at()).or_else(|| self.pad_at())
     }
 
     /// The end of the apps the tile is at: as chosen, or as it would be let go now. (Windows' looks have it where that Windows had it.)
@@ -1072,16 +1070,15 @@ impl Bar {
         // The bar may be out of the way: it comes back at once, so the menu goes by where it will be.
         let (tile, pill) = (self.run(self.start_tile()), self.screen.lay(self.panel_at(Panel::Home)));
         let foot = if own || self.centred() { self.floor() } else { pill.y + pill.h - self.sunk() };
-        let (columns, cell, _, rows) = if self.is_dock() { APPS } else { (COLUMNS, CELL, TILE, ROWS) };
         let (edge, wide, columns) = match self.home_wide() {
-            _ if own => (self.px(EDGE), self.px(cell.0) * columns as f32, columns),
+            _ if own => (self.px(EDGE), self.px(CELL.0) * COLUMNS as f32, COLUMNS),
             (w, edge) => (edge, w - 2.0 * edge, FEW),
         };
         let (air, top) = (self.px(AIR), edge + self.px(FIELD) + self.px(AIR));
         // (As many rows with a foot as without: it is the menu that gets lower, not the list longer.)
         let tall = if self.stands() { self.screen.size().1 - air } else { foot };
-        let rows = ((tall - air - top - air - self.px(FOOT)) / self.px(ROW)).floor().clamp(2.0, rows);
-        let cell = ((wide / columns as f32).floor(), self.px(cell.1));
+        let rows = ((tall - air - top - air - self.px(FOOT)) / self.px(ROW)).floor().clamp(2.0, ROWS);
+        let cell = ((wide / columns as f32).floor(), self.px(CELL.1));
         let room = Room { wide, columns, cell, row: self.px(ROW), label: self.px(LABEL), round: self.round(ROUND), high: rows * self.px(ROW) };
         let under = if self.start_foots() { air + self.px(FOOT) } else { edge };
         let (w, h) = (room.wide + 2.0 * edge, top + room.high + under);
@@ -1254,6 +1251,9 @@ impl Bar {
             start.gather(pins, &chosen, most); // (in the pill, `start_room` has)
         }
         start.read(self.aero(), self.chosen.start_windows);
+        if self.is_dock() {
+            return self.pad_open(engine, painter, start, begun);
+        }
         if self.windows81() {
             return self.eight_open(painter, start, begun);
         }
@@ -1572,7 +1572,7 @@ impl Bar {
             Ok(thing)
         };
         // (On an open folder's card they are bigger.)
-        let side = if let Key::In(_) = place.key { self.px(folder::BIG) } else { self.tile_side(at.h) };
+        let side = if let Key::In(_) = place.key { self.card_side() } else { self.tile_side(at.h) };
         let tile = |name: &str| -> Result<Thing> {
             let (text, inset) = (self.dim.tinted(WHITE), self.px(6.0));
             let thing = made(at.w)?;
@@ -1626,7 +1626,7 @@ impl Bar {
             return Ok(());
         }
         let (side, x, y) = match thing.key {
-            Key::In(_) if !self.ten_look() => (self.px(folder::BIG), ((thing.at.w - self.px(folder::BIG)) / 2.0).round(), self.px(12.0)),
+            Key::In(_) if !self.ten_look() => (self.card_side(), ((thing.at.w - self.card_side()) / 2.0).round(), self.px(12.0)),
             Key::Pin(_) | Key::In(_) | Key::Near(..) | Key::Thing(_) if thing.at.h > self.px(ROW) => {
                 let side = self.tile_side(thing.at.h);
                 (side, ((thing.at.w - side) / 2.0).round(), self.px(12.0))
@@ -1648,7 +1648,7 @@ impl Bar {
 
     /// How big the icon is in a cell so high.
     fn tile_side(&self, high: f32) -> f32 {
-        self.px(if self.is_dock() && high > self.px(CELL.1) { APPS.2 } else { TILE })
+        if self.is_dock() && high > self.px(ROW) { self.pad_icon(high) } else { self.px(TILE) }
     }
 
     /// The icon of what is in that place, so big, painted; none if it has none or hasn't been read.
@@ -1688,7 +1688,12 @@ impl Bar {
                     let (w, h) = ((p.w as f32).min(side), (p.h as f32).min(side));
                     picture(dc, &p.bgra, (p.w, p.h), (((side - w) / 2.0).round(), ((side - h) / 2.0).round()), (w, h))
                 }
-                (None, Some(sign)) => written(&self.glyph.tinted(ink), sign.encode_utf8(&mut [0; 4])),
+                (None, Some(sign)) => {
+                    if self.is_dock() {
+                        self.pad_plate(dc, side)?;
+                    }
+                    written(&if self.is_dock() { Text::glyphs(painter, (side * 0.52).round(), ink)? } else { self.glyph.tinted(ink) }, sign.encode_utf8(&mut [0; 4]))
+                }
                 (None, None) => {
                     fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: if self.ten_look() { 0.0 } else { (side * 0.29).round() } }, Color { A: 60, ..ink })?;
                     written(&if side > self.px(TILE) { &self.big } else { &self.letter }.tinted(ink), &name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().to_string())
@@ -1707,6 +1712,9 @@ impl Bar {
         }
         if self.eight.is_some() {
             return self.eight_icons(painter, start);
+        }
+        if self.pad.is_some() {
+            return self.pad_icons(painter, start);
         }
         if self.seven.is_some() {
             return self.seven_icons(painter, start);
@@ -1728,6 +1736,9 @@ impl Bar {
         }
         if self.eight.is_some() {
             return self.eight_read(painter, start, other);
+        }
+        if self.pad.is_some() {
+            return self.pad_read(painter, start, other);
         }
         if self.seven.is_some() {
             return self.seven_read(painter, start, other);
@@ -1767,6 +1778,9 @@ impl Bar {
         if self.eight.is_some() {
             return self.eight_typed(painter, start, unit);
         }
+        if self.pad.is_some() {
+            return self.pad_typed(painter, start, unit);
+        }
         if self.seven.is_some() {
             return self.seven_typed(painter, start, unit);
         }
@@ -1795,7 +1809,7 @@ impl Bar {
 
     /// What is typed now.
     pub fn start_text(&self) -> &str {
-        self.start.as_ref().map(|open| open.field.text()).or_else(|| self.ten_text()).or_else(|| self.eight_text()).or_else(|| self.seven_text()).unwrap_or_default()
+        self.start.as_ref().map(|open| open.field.text()).or_else(|| self.ten_text()).or_else(|| self.eight_text()).or_else(|| self.seven_text()).or_else(|| self.pad_text()).unwrap_or_default()
     }
 
     /// A key that isn't text: Esc empties the field and then closes the menu (all the apps, in the pill, go in
@@ -1810,6 +1824,9 @@ impl Bar {
         }
         if self.eight.is_some() {
             return self.eight_key(painter, start, key);
+        }
+        if self.pad.is_some() {
+            return self.pad_key(painter, start, key);
         }
         if self.seven.is_some() {
             return self.seven_key(painter, start, key);
@@ -1863,8 +1880,7 @@ impl Bar {
         let page = &open.page;
         let step = |from, way| toward(&page.places, from, way);
         // A page is as many rows as show, but one.
-        let line = if open.room.apps() && page.list == List::All { open.room.cell.1 } else { open.room.row };
-        let leap = |way| (1..(open.room.high / line) as usize).fold(page.chosen, |at, _| step(at, way).or(at));
+        let leap = |way| (1..(open.room.high / open.room.row) as usize).fold(page.chosen, |at, _| step(at, way).or(at));
         let to = match key {
             0x1B /* Esc */ => {
                 if open.field.clear() {
@@ -1916,6 +1932,9 @@ impl Bar {
         if self.eight.is_some() {
             return self.eight_wheel(painter, start, at, notches);
         }
+        if self.pad.is_some() {
+            return self.pad_wheel(painter, start, at, notches);
+        }
         if self.seven.is_some() {
             return self.seven_wheel(painter, start, at, notches);
         }
@@ -1946,6 +1965,9 @@ impl Bar {
         }
         if self.eight.is_some() {
             return self.eight_point(at);
+        }
+        if self.pad.is_some() {
+            return self.pad_point(at);
         }
         if self.seven.is_some() {
             return self.seven_point(at);
@@ -1982,6 +2004,9 @@ impl Bar {
         if let Pick::Eight(spot) = pick {
             return self.eight_pick(painter, start, spot);
         }
+        if let Pick::Pad(spot) = pick {
+            return self.pad_pick(painter, start, spot);
+        }
         if let Pick::Seven(spot) = pick {
             return self.seven_pick(painter, start, spot);
         }
@@ -1998,7 +2023,7 @@ impl Bar {
             Pick::Do(what) => self.side_does(painter, &mut open, what)?,
             Pick::Account => Some(Ask::Account),
             Pick::Power(action) => Some(Ask::Power(action)),
-            Pick::Ten(_) | Pick::Eight(_) | Pick::Seven(_) | Pick::Grid(_) | Pick::In(_) | Pick::Name | Pick::Out => None,
+            Pick::Ten(_) | Pick::Eight(_) | Pick::Seven(_) | Pick::Pad(_) | Pick::Grid(_) | Pick::In(_) | Pick::Name | Pick::Out => None,
             Pick::Leaving | Pick::All => {
                 if pick == Pick::Leaving {
                     open.leaving = !open.leaving;

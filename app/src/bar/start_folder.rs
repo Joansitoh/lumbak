@@ -19,7 +19,9 @@ const UNDER: f32 = 14.0;
 const AROUND: f32 = 12.0;
 /// An app of it in our own menus, and its icon. So many go in a line, if there is room.
 const BOX: (f32, f32) = (96.0, 98.0);
-pub(super) const BIG: f32 = 48.0;
+const BIG: f32 = 48.0;
+/// And in macOS'.
+const MAC: ((f32, f32), f32) = ((132.0, 124.0), 80.0);
 const ABREAST: usize = 5;
 /// What the menu is dimmed with, and what the card is of in our own.
 const SCRIM: Color = Color { A: 120, R: 0, G: 0, B: 0 };
@@ -378,8 +380,8 @@ impl Bar {
         if self.windows81() { self.px(start81::PICTURE) } else { self.px(TILE) }
     }
 
-    fn card_side(&self) -> f32 {
-        if self.ten_look() { self.pin_side() } else { self.px(BIG) }
+    pub(super) fn card_side(&self) -> f32 {
+        if self.ten_look() { self.pin_side() } else { self.px(if self.is_dock() { MAC.1 } else { BIG }) }
     }
 
     /// What a pin is made of, for an app of the open folder: its words apart from what holds its icon, for they fade while that
@@ -405,6 +407,9 @@ impl Bar {
         }
         if let Some(eight) = &self.eight {
             return eight.lane();
+        }
+        if let Some(pad) = &self.pad {
+            return pad.lane();
         }
         let (glass, open) = (self.start_at()?, self.start.as_ref()?);
         let (page, corner, size) = match (&open.grid, open.page.list) {
@@ -433,6 +438,9 @@ impl Bar {
         if self.eight.is_some() {
             return self.eight_lights(None);
         }
+        if self.pad.is_some() {
+            return self.pad_lights(None);
+        }
         let Some(open) = &mut self.start else { return self.point_start(None) };
         open.page.choose(None)?;
         open.grid.as_mut().map_or(Ok(()), Grid::unlit)
@@ -445,6 +453,9 @@ impl Bar {
         }
         if self.eight.is_some() {
             return self.eight_lights(Some(i));
+        }
+        if self.pad.is_some() {
+            return self.pad_lights(Some(i));
         }
         self.start_unlit()?;
         let Some(open) = &mut self.start else { return Ok(()) };
@@ -487,6 +498,7 @@ impl Bar {
         let (cell, gap) = match () {
             _ if self.windows81() => ((self.px(start81::TILE), self.px(start81::TILE)), self.px(start81::GAP)),
             _ if self.ten_look() => ((self.px(start10::TILE), self.px(start10::TILE)), self.px(start10::STEP - start10::TILE)),
+            _ if self.is_dock() => ((self.px(MAC.0.0), self.px(MAC.0.1)), 0.0),
             _ => ((self.px(BOX.0), self.px(BOX.1)), 0.0),
         };
         let (step, r) = ((cell.0 + gap, cell.1 + gap), self.round(ROUND));
@@ -526,7 +538,7 @@ impl Bar {
         let lit = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: self.round(NAMED / 2.0) }, LIT)?.hidden()?;
         glass.hold(lit.visual())?;
 
-        let view = View::new(painter, self.px(BOX.0.max(start81::TILE + start81::GAP)) * ABREAST as f32, menu.h.max(laid.shown))?;
+        let view = View::new(painter, self.px(MAC.0.0.max(start81::TILE + start81::GAP)) * ABREAST as f32, menu.h.max(laid.shown))?;
         view.place(side, head)?;
         inner.visual().Children()?.InsertAtTop(view.visual())?;
         let (roll, light) = (view.roll()?, Light::new(painter, if self.windows81() { start81::AROUND } else { LIGHT })?);
@@ -536,12 +548,17 @@ impl Bar {
             }
             roll.hold(plate.visual())?;
         }
+        if let Some(pad) = &self.pad {
+            over.place(0.0, menu.h)?;
+            pad.body.visual().Children()?.InsertAtTop(over.visual())?;
+        }
         match (&self.ten, &self.eight, &self.start) {
             (Some(start10::Ten { body, .. }), ..) | (_, Some(start81::Eight { body, .. }), _) => {
                 over.place(0.0, menu.h)?;
                 body.hold(over.visual())?;
             }
             (.., Some(open)) => open.stand.visual().Children()?.InsertAtTop(over.visual())?,
+            _ if self.pad.is_some() => {}
             _ => return Ok(()),
         }
         let (line, caret) = (Surface::new(painter, 1, 1)?, Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, WHITE)?);
