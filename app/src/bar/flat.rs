@@ -559,8 +559,8 @@ impl Bar {
             if was == is {
                 continue;
             }
-            // (It comes up from the bar; or out of its part of it, as a pill that grows does.)
-            let from = |at| if self.flat() { self.low(at, UP) } else { self.shapes()[self.part_of(panel) as usize] };
+            // (It comes up from the bar; or out of its part of it, as a pill that grows does; or, a column with no panel, from the screen's side.)
+            let from = |at: Shape| if self.centered(panel) { Shape { x: self.screen.size().0, ..at } } else if self.flat() { self.low(at, UP) } else { self.shapes()[self.part_of(panel) as usize] };
             match &self.boards[n] {
                 Some(glass) if is => {
                     glass.raise()?;
