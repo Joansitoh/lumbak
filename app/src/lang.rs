@@ -15,7 +15,8 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::Relaxed};
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
-use windows::Win32::Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLCID, GetUserDefaultUILanguage, LOCALE_IMEASURE, LOCALE_SDECIMAL, LOCALE_SSHORTTIME, LOCALE_STHOUSAND, LOCALE_STIMEFORMAT, TIME_FORMAT_FLAGS};
+use windows::Win32::Globalization::{ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, GetUserDefaultLCID, GetUserDefaultUILanguage, LOCALE_IMEASURE, LOCALE_S1159, LOCALE_S2359, LOCALE_SDECIMAL, LOCALE_SSHORTTIME, LOCALE_STHOUSAND, LOCALE_STIMEFORMAT, TIME_FORMAT_FLAGS};
+use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows::core::{PCWSTR, w};
 
@@ -136,6 +137,12 @@ fn recount(how: &str, halves: bool) -> String {
     }
     let how = all.join("'");
     if halves && !plain.contains('t') { how + " tt" } else { how.trim().into() }
+}
+
+/// That pattern with `letters` written in it, where it asks for Windows' own.
+fn lettered(how: &str, letters: &str) -> String {
+    let pieces = how.split('\'').enumerate().map(|(i, piece)| if i % 2 == 0 { piece.replace("tt", "t").replace('t', &format!("'{letters}'")) } else { piece.into() });
+    pieces.collect::<Vec<_>>().join("'")
 }
 
 /// The text in the user's language: one of the two here, or what the table of another has for the English one.
@@ -302,7 +309,16 @@ pub fn locale() -> PCWSTR {
 /// any language: of the one chosen are only the letters after it.
 pub fn time(at: Option<&SYSTEMTIME>, seconds: bool) -> String {
     let how = pattern(if seconds { LOCALE_STIMEFORMAT } else { LOCALE_SSHORTTIME });
-    let how: Vec<u16> = recount(&how, halves()).encode_utf16().chain([0]).collect();
+    let mut how = recount(&how, halves());
+    // (Many a region that counts to 24 has no letters for the halves: chosen here, ten in the morning and at night were the same.)
+    if marks(|m| m.hours.load(Relaxed)) == Hours::Twelve as u8 {
+        let hour = at.map_or_else(|| unsafe { GetLocalTime() }.wHour, |at| at.wHour);
+        let (which, letters) = if hour < 12 { (LOCALE_S1159, "AM") } else { (LOCALE_S2359, "PM") };
+        if unsafe { GetLocaleInfoEx(locale(), which, None) } <= 1 {
+            how = lettered(&how, letters);
+        }
+    }
+    let how: Vec<u16> = how.encode_utf16().chain([0]).collect();
     let mut text = [0u16; 80];
     let n = unsafe { GetTimeFormatEx(locale(), TIME_FORMAT_FLAGS(0), at.map(std::ptr::from_ref), PCWSTR(how.as_ptr()), Some(&mut text)) };
     String::from_utf16_lossy(&text[..(n as usize).saturating_sub(1)]) // (it counts the 0 at the end)
@@ -386,8 +402,10 @@ mod tests {
         ] {
             assert_eq!([recount(how, true), recount(how, false)], [halves, whole], "{how}");
         }
+        assert_eq!([lettered("h:mm tt", "PM"), lettered("h 'tt' mm t", "AM")], ["h:mm 'PM'", "h 'tt' mm 'AM'"]);
         let at = SYSTEMTIME { wYear: 2026, wMonth: 12, wDay: 30, wHour: 15, wMinute: 7, ..Default::default() };
         count(Hours::Twelve);
+        assert_ne!(time(Some(&at), false), time(Some(&SYSTEMTIME { wHour: 3, ..at }), false), "the afternoon isn't the night, in any region");
         assert!(halves() && time(Some(&at), false).contains("3:07") && !time(Some(&at), false).contains("15"));
         count(Hours::Whole);
         assert!(!halves() && time(Some(&at), false).contains("15:07"));
