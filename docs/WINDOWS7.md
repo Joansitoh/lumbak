@@ -219,4 +219,4 @@ icons' colour; open, a white box in a frame of glass, as the volume's, with the 
 In the Start menu, whose list of pins had none either, there are none: each app of a folder has its own row, in the folder's place.
 
 To see it: `--trial --data <folder> --fake-flat` with `look = "windows7"` in the folder's settings, and `--fake-flyouts`, all of it or
-`volume`, `network`, `power`, `calendar` or `notes` alone; `--fake-start` for the Start menu; the pictures, with `LUMBAK_SHOTS=<folder>` and `cargo test -p lumbak -- aero frame7 start7 menu7`.
+`volume`, `network`, `power`, `calendar` or `notes` alone; `--fake-start` for the Start menu; the pictures, with `LUMBAK_SHOTS=<folder>` and `cargo test -p lumbak -- aero frame7 seven menu7`.
