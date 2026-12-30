@@ -77,6 +77,8 @@ const CELL: (f32, f32) = (96.0, 88.0);
 /// How many go in a line of the pill's panel, which is narrower. Its row of pins is one line.
 const FEW: usize = 5;
 const TILE: f32 = 32.0;
+/// In macOS' look the menu is its view of the apps: how many across, their cell, their icon, and how many rows high.
+const APPS: (usize, (f32, f32), f32, f32) = (5, (122.0, 116.0), 64.0, 10.0);
 const ROW: f32 = 44.0;
 /// How many rows show, where there is room for them. As many results are looked for.
 const ROWS: f32 = 8.0;
@@ -234,9 +236,9 @@ impl Start {
 
     /// The same with these, by key and name.
     #[cfg(test)]
-    pub(super) fn of_these(apps: impl Iterator<Item = (String, String)>) -> Self {
+    pub(super) fn of_these(apps: impl Iterator<Item = (String, String)>, icons: super::Icons) -> Self {
         let items = apps.map(|(key, name)| lumbak_core::search::Item { name, key, ..Default::default() }).collect();
-        Start { index: Index::new(items), stamp: Some(0), ..Start::of_nobody() }
+        Start { index: Index::new(items), stamp: Some(0), icons, ..Start::of_nobody() }
     }
 
     /// Read what there is to find, if it may have changed, off this thread. `shelved`: and the folders the apps are in,
@@ -477,6 +479,11 @@ impl Room {
         self.columns.div_ceil(ABREAST)
     }
 
+    /// Whether all the apps are in lines as the pins are, big, and not in rows: with cells as high as macOS' are.
+    fn apps(&self) -> bool {
+        self.cell.1 > 2.0 * self.row
+    }
+
     /// The row at that column and line of them, from `y` down.
     fn cell_of(&self, key: Key, (column, line): (usize, usize), y: f32) -> Place {
         let all = self.abreast() as f32;
@@ -493,11 +500,15 @@ impl Room {
 
     /// Those of `Start::pins`, in lines from `y` down. Where they end.
     fn grid(&self, places: &mut Vec<Place>, some: Range<usize>, y: f32) -> f32 {
+        self.cells(places, some, Key::Pin, y)
+    }
+
+    fn cells(&self, places: &mut Vec<Place>, some: Range<usize>, key: fn(usize) -> Key, y: f32) -> f32 {
         let ((w, h), first) = (self.cell, some.start);
         let lines = some.len().div_ceil(self.columns);
         places.extend(some.map(|i| {
             let n = i - first;
-            Place { key: Key::Pin(i), at: Shape { x: w * (n % self.columns) as f32, y: y + h * (n / self.columns) as f32, w, h, r: self.round } }
+            Place { key: key(i), at: Shape { x: w * (n % self.columns) as f32, y: y + h * (n / self.columns) as f32, w, h, r: self.round } }
         }));
         y + h * lines as f32
     }
@@ -524,7 +535,8 @@ impl Room {
         }
         if apps > 0 {
             places.push(self.line(Key::All, y, self.label));
-            y = self.rows(&mut places, (0..apps).map(Key::Thing), y + self.label);
+            y += self.label;
+            y = if self.apps() { self.cells(&mut places, 0..apps, Key::Thing, y) } else { self.rows(&mut places, (0..apps).map(Key::Thing), y) };
         }
         (places, y)
     }
@@ -1060,15 +1072,16 @@ impl Bar {
         // The bar may be out of the way: it comes back at once, so the menu goes by where it will be.
         let (tile, pill) = (self.run(self.start_tile()), self.screen.lay(self.panel_at(Panel::Home)));
         let foot = if own || self.centred() { self.floor() } else { pill.y + pill.h - self.sunk() };
+        let (columns, cell, _, rows) = if self.is_dock() { APPS } else { (COLUMNS, CELL, TILE, ROWS) };
         let (edge, wide, columns) = match self.home_wide() {
-            _ if own => (self.px(EDGE), self.px(CELL.0) * COLUMNS as f32, COLUMNS),
+            _ if own => (self.px(EDGE), self.px(cell.0) * columns as f32, columns),
             (w, edge) => (edge, w - 2.0 * edge, FEW),
         };
         let (air, top) = (self.px(AIR), edge + self.px(FIELD) + self.px(AIR));
         // (As many rows with a foot as without: it is the menu that gets lower, not the list longer.)
         let tall = if self.stands() { self.screen.size().1 - air } else { foot };
-        let rows = ((tall - air - top - air - self.px(FOOT)) / self.px(ROW)).floor().clamp(2.0, ROWS);
-        let cell = ((wide / columns as f32).floor(), self.px(CELL.1));
+        let rows = ((tall - air - top - air - self.px(FOOT)) / self.px(ROW)).floor().clamp(2.0, rows);
+        let cell = ((wide / columns as f32).floor(), self.px(cell.1));
         let room = Room { wide, columns, cell, row: self.px(ROW), label: self.px(LABEL), round: self.round(ROUND), high: rows * self.px(ROW) };
         let under = if self.start_foots() { air + self.px(FOOT) } else { edge };
         let (w, h) = (room.wide + 2.0 * edge, top + room.high + under);
@@ -1559,12 +1572,12 @@ impl Bar {
             Ok(thing)
         };
         // (On an open folder's card they are bigger.)
-        let side = if let Key::In(_) = place.key { folder::BIG } else { TILE };
+        let side = if let Key::In(_) = place.key { self.px(folder::BIG) } else { self.tile_side(at.h) };
         let tile = |name: &str| -> Result<Thing> {
             let (text, inset) = (self.dim.tinted(WHITE), self.px(6.0));
             let thing = made(at.w)?;
             let tw = text.measure(name)?.0.min(at.w - 2.0 * inset);
-            thing.face.paint(|dc| text.draw(dc, name, ((at.w - tw) / 2.0).round(), self.px(12.0 + side + 8.0), at.w - 2.0 * inset))?;
+            thing.face.paint(|dc| text.draw(dc, name, ((at.w - tw) / 2.0).round(), self.px(12.0) + side + self.px(8.0), at.w - 2.0 * inset))?;
             Ok(thing)
         };
         // (`more` is dimmed after its name, if there is any.)
@@ -1601,6 +1614,7 @@ impl Bar {
                 let near = &start.near.of(kind)[i];
                 if at.h > self.px(ROW) { tile(&near.name) } else { row(&near.name, &near.says(at.w, self.screen.scale)) }
             }
+            Key::Thing(i) if at.h > self.px(ROW) => tile(&start.entry(i).name),
             Key::Thing(i) => row(&start.entry(i).name, if searching { start.tag(i, crate::say("Settings", "Ajustes")) } else { "" }),
         }
     }
@@ -1613,7 +1627,10 @@ impl Bar {
         }
         let (side, x, y) = match thing.key {
             Key::In(_) if !self.ten_look() => (self.px(folder::BIG), ((thing.at.w - self.px(folder::BIG)) / 2.0).round(), self.px(12.0)),
-            Key::Pin(_) | Key::In(_) | Key::Near(..) if thing.at.h > self.px(ROW) => (self.px(TILE), ((thing.at.w - self.px(TILE)) / 2.0).round(), self.px(12.0)),
+            Key::Pin(_) | Key::In(_) | Key::Near(..) | Key::Thing(_) if thing.at.h > self.px(ROW) => {
+                let side = self.tile_side(thing.at.h);
+                (side, ((thing.at.w - side) / 2.0).round(), self.px(12.0))
+            }
             _ => (self.px(ICON), self.px(PAD), ((thing.at.h - self.px(ICON)) / 2.0).round()),
         };
         if thing.icon.is_some() {
@@ -1627,6 +1644,11 @@ impl Bar {
         thing.face.visual().Children()?.InsertAtTop(icon.visual())?;
         thing.icon = Some(icon);
         Ok(())
+    }
+
+    /// How big the icon is in a cell so high.
+    fn tile_side(&self, high: f32) -> f32 {
+        self.px(if self.is_dock() && high > self.px(CELL.1) { APPS.2 } else { TILE })
     }
 
     /// The icon of what is in that place, so big, painted; none if it has none or hasn't been read.
@@ -1841,7 +1863,8 @@ impl Bar {
         let page = &open.page;
         let step = |from, way| toward(&page.places, from, way);
         // A page is as many rows as show, but one.
-        let leap = |way| (1..(open.room.high / open.room.row) as usize).fold(page.chosen, |at, _| step(at, way).or(at));
+        let line = if open.room.apps() && page.list == List::All { open.room.cell.1 } else { open.room.row };
+        let leap = |way| (1..(open.room.high / line) as usize).fold(page.chosen, |at, _| step(at, way).or(at));
         let to = match key {
             0x1B /* Esc */ => {
                 if open.field.clear() {
@@ -2123,6 +2146,18 @@ fn chosen(open: &Open, start: &Start) -> Option<Ask> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// macOS' view of the apps: they are in lines too, under the pins and as wide, and the arrows go from ones to the others.
+    #[test]
+    fn the_apps_are_big_where_the_cells_are() {
+        let room = Room { wide: 610.0, columns: 5, cell: (122.0, 116.0), high: 440.0, ..ROOM };
+        let (places, long) = room.home([0..6, 6..6], 7);
+        assert_eq!(long, 32.0 + 2.0 * 116.0 + 32.0 + 2.0 * 116.0);
+        assert_eq!(places.last(), Some(&Place { key: Key::Thing(6), at: Shape { x: 122.0, y: 412.0, w: 122.0, h: 116.0, r: 14.0 } }));
+        let at = |key| places.iter().position(|p| p.key == key);
+        assert_eq!(toward(&places, at(Key::Pin(5)), Way::Down), at(Key::Thing(0)));
+        assert_eq!(toward(&places, at(Key::Thing(6)), Way::Up), at(Key::Thing(1)));
+    }
 
     const ROOM: Room = Room { wide: 576.0, columns: 6, cell: (96.0, 88.0), row: 44.0, label: 32.0, round: 14.0, high: 352.0 };
 

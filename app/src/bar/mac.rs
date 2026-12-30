@@ -420,17 +420,21 @@ mod tests {
             fill(dc, Shape { x: -0.1 * w, y: 0.62 * h, w: 0.7 * w, h: 0.7 * w, r: 0.35 * w }, of(hues[3]))?;
             fill(dc, Shape { x: 0.55 * w, y: -0.35 * w, w: 0.5 * w, h: 0.5 * w, r: 0.25 * w }, Color { A: 90, ..of(hues[2]) })
         })?;
-        for n in 0..NAMES.len() {
-            for side in [ICON, 72.0, 44.0, 32.0, 24.0, 22.0, 16.0] {
-                let side = (side * scale).round() as u32;
-                for dressed in [true, false] {
-                    t.icons.have.insert((Seen::app(n + 10), side, dressed), Some(icon(side, n)));
-                }
-            }
-        }
+        iconed(&mut t.icons, scale);
         pinned(&(10..17).map(Seen::app).collect::<Vec<_>>());
         t.bar.show(&t.painter, &mut t.icons, &apps(), 2)?;
         Ok(t)
+    }
+
+    fn iconed(icons: &mut Icons, scale: f32) {
+        for n in 0..NAMES.len() {
+            for side in [ICON, 64.0, 72.0, 44.0, 32.0, 24.0, 22.0, 16.0] {
+                let side = (side * scale).round() as u32;
+                for dressed in [true, false] {
+                    icons.have.insert((Seen::app(n + 10), side, dressed), Some(icon(side, n)));
+                }
+            }
+        }
     }
 
     fn apps() -> Vec<Button> {
@@ -524,7 +528,9 @@ mod tests {
             looked_at(&t, &name("dock-menu"))?;
             t.bar.menu_away()?;
             t.bar.point(None)?;
-            let mut known = start::Start::of_these((0..24).map(|n| (Seen::app(n % 9 + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })));
+            let mut icons = Icons::new();
+            iconed(&mut icons, scale);
+            let mut known = start::Start::of_these((0..24).map(|n| (Seen::app(n % 9 + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })), icons);
             let pins: Vec<String> = (0..9).map(|n| Seen::app(n + 10)).collect();
             t.bar.start(&t.engine, &t.painter, &mut known, &pins)?;
             looked_at(&t, &name("start"))?;

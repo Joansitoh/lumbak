@@ -314,6 +314,8 @@ impl Bar {
             // (On a big tile it is big too, and so are the icons on it: each starts its app.)
             _ if self.windows81() => (if self.folder_big(at) { self.px(BIGGEST) } else { self.px(EIGHT) }, self.px(UP)),
             _ if self.ten_look() => (self.px(TEN), self.px(UP)),
+            // (In macOS' it is as big as the icons, and where they are.)
+            _ if self.tile_side(at.h) > self.px(TILE) => (self.tile_side(at.h), (at.h - self.tile_side(at.h)) / 2.0 - self.px(12.0)),
             _ => (self.px(OURS), at.h / 2.0 - self.px(8.0 + OURS / 2.0)),
         };
         let r = if self.ten_look() { 0.0 } else { side * folder_face::ROUND };
@@ -590,7 +592,7 @@ impl Bar {
                 let face = self.folder_face(at);
                 let small = match folder {
                     Some(_) => self.folder_mini(at, folders::inside(&pins[i].0).position(|x| x.eq_ignore_ascii_case(&app.0))?),
-                    None if left(&app.0) == Some(i) => { let side = self.pin_side(); Shape { x: face.x + (face.w - side) / 2.0, y: face.y + (face.h - side) / 2.0, w: side, h: side, r: 0.0 } }
+                    None if left(&app.0) == Some(i) => { let side = self.pin_side().max(self.tile_side(at.h)); Shape { x: face.x + (face.w - side) / 2.0, y: face.y + (face.h - side) / 2.0, w: side, h: side, r: 0.0 } }
                     None => return None,
                 };
                 Some(Shape { x: small.x - face.x, y: small.y - face.y + down, ..small })
