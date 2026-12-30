@@ -1,7 +1,6 @@
 //! The apps of the bar, with their windows; and what is done when those change.
 use crate::*;
 
-
 /// The bar's apps: the pins, open or not (one without windows isn't), and the other open ones, each
 /// keeping the place it had, or last. And the window in front.
 #[derive(Default)]
