@@ -47,6 +47,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - In lumbak's Win+Tab view, drag a window to another desktop at the foot, or to “New desktop”. You stay on the one you are on.
 - Drop a program, a file or a folder on the Start button, or on the main pill if that opens Start, to pin it to the Start menu: also what isn't in the list of all programs. (#23)
 - In the Windows looks, turn the wheel with an app in your hand to take it to another row of the taskbar. (#20)
+- Sign out is with the other ways of leaving in the Start menu. (#25)
 
 ### Fixed
 

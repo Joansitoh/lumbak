@@ -1377,6 +1377,7 @@ impl Bar {
         let mut all: Vec<(&str, bool, f32, Pick)> = Vec::new();
         if open.leaving {
             for (name, action) in [
+                (crate::say("Sign out", "Cerrar sesión"), power::Action::SignOut),
                 (crate::say("Sleep", "Suspender"), power::Action::Sleep),
                 (crate::say("Restart", "Reiniciar"), power::Action::Restart),
                 (crate::say("Shut down", "Apagar"), power::Action::ShutDown),
@@ -1384,6 +1385,10 @@ impl Bar {
                 all.push((name, true, word.measure(name)?.0 + 2.0 * self.px(PAD), Pick::Power(action)));
             }
             all.push(("\u{E711}", false, door, Pick::Leaving));
+            // (In a language of long words, with less at their sides.)
+            let over = all.iter().map(|d| d.2 + gap).sum::<f32>() - gap - (open.at.w - 2.0 * self.foot_in(open));
+            let words = all.len() as f32 - 1.0;
+            all.iter_mut().filter(|d| d.1).for_each(|d| d.2 -= (over.max(0.0) / words).ceil());
         } else if open.grid.as_ref().is_some_and(Grid::editing) {
             let done = crate::say("Done", "Listo");
             all.push((done, true, word.measure(done)?.0 + 2.0 * self.px(20.0), Pick::Grid(Touch::Done)));
@@ -1437,9 +1442,9 @@ impl Bar {
     }
 
     /// The left of the foot: who the user is, once it is known. A button too. Or not, if it isn't wanted.
-    /// (While its blocks are arranged, how that is done is there.)
+    /// (While its blocks are arranged, how that is done is there; and the ways of leaving take all of the foot.)
     fn sign_foot(&mut self, open: &mut Open, start: &Start) -> Result<()> {
-        if !self.chosen.start_user || open.arranging() {
+        if !self.chosen.start_user || open.arranging() || open.leaving {
             let Some(who) = open.who.take() else { return Ok(()) };
             who.surface.leave()?;
             self.bin(who);
@@ -2041,6 +2046,7 @@ impl Bar {
                     self.fill(painter, start, &mut open, false)?;
                 }
                 self.doors(&mut open)?;
+                self.sign_foot(&mut open, start)?;
                 // The button there now is under the pointer without a move of it.
                 let at = open.near.take();
                 self.put_back(open, was)?;

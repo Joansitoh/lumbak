@@ -725,6 +725,32 @@ mod tests {
         Ok(())
     }
 
+    /// Asked for, they are the four with a word each and the way back, whole in the foot in every language; and who the user is comes back after.
+    #[test]
+    fn the_ways_of_leaving_have_their_room() -> Result<()> {
+        for (spoken, ..) in crate::lang::measured() {
+            crate::lang::choose(spoken);
+            for menu in [StartMenu::Tile, StartMenu::Pill] {
+                let mut start = start();
+                start.user = "Somebody".into();
+                let mut seen = found(Settings { start_menu: menu, ..Settings::default() }, 1.0, &mut start)?;
+                let doors = |seen: &Seen| seen.bar.start.as_ref().unwrap().doors.clone();
+                seen.bar.start_pick(&seen.painter, &mut start, Pick::Leaving)?;
+                let (all, wide) = (doors(&seen), seen.bar.start.as_ref().unwrap().at.w);
+                assert_eq!(all.iter().filter(|d| matches!(d.1, Pick::Power(_))).count(), 4);
+                assert!(all.iter().all(|d| d.1 != Pick::Account && d.0.x >= 0.0 && d.0.x + d.0.w <= wide), "{spoken:?} {menu:?}: {:?} of {wide}", all.iter().map(|d| (d.0.x, d.0.w)).collect::<Vec<_>>());
+                for (word, action) in [("Sign out", power::Action::SignOut), ("Shut down", power::Action::ShutDown)] {
+                    let at = all.iter().find(|d| d.1 == Pick::Power(action)).unwrap().0;
+                    let what = crate::say(word, match action { power::Action::SignOut => "Cerrar sesión", _ => "Apagar" });
+                    assert!(crate::lang::fits(what, seen.bar.dim.measure(what)?.0, at.w), "{spoken:?} {menu:?}: {what}");
+                }
+                seen.bar.start_pick(&seen.painter, &mut start, Pick::Leaving)?;
+                assert!(doors(&seen).iter().any(|d| d.1 == Pick::Account));
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn it_leaves_no_big_icon_behind() -> Result<()> {
         let mut start = start();

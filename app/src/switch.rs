@@ -82,6 +82,8 @@ const CROSS: u32 = 200;
 /// How many of the names or pictures that gave way are kept while they fade. (Tab held down brings thirty a second:
 /// the fifth before has hardly come in when it is let go.)
 const FADING: usize = 4;
+/// For so long after it is let go of the monitor is drawn anew at each frame, ms: past the end of its fading, by a good few.
+const CLEARS: i64 = 340;
 
 /// What it is made with and on.
 pub struct Room<'a> {
@@ -1029,8 +1031,16 @@ impl Switcher {
             }
             view.glass.fade(0.0)?;
             view.dim.as_ref().map_or(Ok(()), |dim| dim.fade(0.0))?;
+            // As the last of it goes, Windows gives the screen back to the app under it, and some graphics cards show one of the
+            // frames before that for an instant: the switcher, blinking. So a few more are drawn with nothing of it, by a plate over
+            // all that nobody can see.
+            // (No recording of the screen has it: that is of what is drawn, not of what the card shows.)
+            let r = bar.screen.rect;
+            let clears = Plate::new(room.painter, Shape { x: 0.0, y: 0.0, w: (r.right - r.left) as f32, h: (r.bottom - r.top) as f32, r: 0.0 }, Color { A: 1, R: 0, G: 0, B: 0 })?;
+            bar.screen.over(clears.visual())?;
+            clears.show(0.0, CLEARS)?;
             bar.lend(false, false)?;
-            bar.bin(view);
+            bar.bin((view, clears));
         }
         Ok(())
     }
