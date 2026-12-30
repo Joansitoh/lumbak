@@ -111,7 +111,7 @@ impl Bar {
 
     /// Look again at who has the monitor.
     pub fn check(&mut self) {
-        self.away.monitor = self.away.made_up.unwrap_or_else(|| fullscreen::monitor(self.screen.rect));
+        self.away.monitor = self.away.made_up.unwrap_or_else(|| if cfg!(test) { Monitor::Free } else { fullscreen::monitor(self.screen.rect) });
         self.look_over();
     }
 

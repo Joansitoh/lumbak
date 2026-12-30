@@ -307,7 +307,7 @@ impl Bar {
                     Kind::Known if entry.page() => crate::say("Setting", "Ajuste"),
                     Kind::Known => crate::say("App", "Aplicación"),
                 };
-                (kind, if entry.file() { entry.key.trim_end_matches('\\').rsplit_once('\\').map_or("", |path| path.0) } else { "" })
+                (kind, if entry.page() { &entry.folder } else if entry.file() { entry.key.trim_end_matches('\\').rsplit_once('\\').map_or("", |path| path.0) } else { "" })
             }
             _ => ("", ""),
         };

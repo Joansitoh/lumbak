@@ -5462,5 +5462,8 @@ Si la tapen
 Always
 Sempre
 
-The switch also gives your apps that style's icons.
-L’interruptor també posa a les teves apps les icones d’aquest estil.
+Matching icons
+Icones a joc
+
+With macOS or Windows, your apps get that system's icons.
+Amb macOS o Windows, les teves apps porten les icones d’aquest sistema.

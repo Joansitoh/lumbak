@@ -5462,5 +5462,8 @@ Se coberta
 Always
 Sempre
 
-The switch also gives your apps that style's icons.
-O botão também dá aos seus apps os ícones desse estilo.
+Matching icons
+Ícones combinando
+
+With macOS or Windows, your apps get that system's icons.
+Com macOS ou Windows, seus apps usam os ícones desse sistema.

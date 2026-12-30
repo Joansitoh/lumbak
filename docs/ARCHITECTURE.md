@@ -886,6 +886,8 @@ pointed at lights and answers to a press, and the keys do it all too (Tab, arrow
 holds the whole of the settings as they would be after it, so there is no list of commands: the loop compares them with
 those of before, gives them to every bar and writes `settings.toml` at once (a slider, when it is let go). The
 monitors' choice makes the bars anew, as a monitor change does.
+The Start menu's search finds the same (`Start::has_ours`): gathered with the first letter and let go with the menu, only what is *called* so, and four at most.
+The one chosen is left as word (`Start::led`), and the settings open with it in sight and lit (`Sheet::lead`).
 
 Nothing in it changes in a cut, and choosing paints nothing. A page is two pictures painted once when it is turned to
 (what is under the words, and the words); between them go the plates that show a choice: the one under the word
@@ -1239,8 +1241,8 @@ None comes with lumbak. A click on one in Settings > Icons fetches its pictures,
 lumbak's folder, with whose they are and their licence beside them; and that folder is then the `icon_pack`, as the user's own would be. It comes to
 a folder on the side and gets its name whole, so half a pack is never one. Only sets with an open licence are offered: a system's own icons are its
 maker's. macOS' and Windows 10's are sets as they come; Windows 8.1's and 7's are plain marks that are put on a tile here, flat or under a glass.
-A look that is as a system's was can bring its pack (`look_icons`, the switch on its card in Settings > Style; `icon_packs::of_look`): while that look is on, that
-folder is the one in use, over the `icon_pack`, which is there again with another look (`own_icons::in_use`). Choosing a pack by hand turns the switch of the look in use off.
+A look that is as a system's was can bring its pack (`look_icons`, one switch for all of them under the looks in Settings > Style; `icon_packs::of_look`): while that look is on, that
+folder is the one in use, over the `icon_pack`, which is there again with another look (`own_icons::in_use`). Choosing a pack by hand turns the switch off.
 They are SVG, which Direct2D draws at the size asked (`lumbak_compose::drawing`), so a pack or an icon of the user's may be too.
 
 **The user's own icons** (`app/src/bar/own_icons.rs`; whose each file is, `lumbak_core::own_icons`, with tests). An app shows

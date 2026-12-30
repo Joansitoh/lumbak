@@ -5462,5 +5462,8 @@ If covered
 Always
 始终
 
-The switch also gives your apps that style's icons.
-打开开关后，应用图标也会换成该样式。
+Matching icons
+配套图标
+
+With macOS or Windows, your apps get that system's icons.
+使用 macOS 或 Windows 样式时，应用会换上该系统的图标。

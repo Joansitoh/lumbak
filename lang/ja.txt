@@ -5463,5 +5463,8 @@ If covered
 Always
 常に
 
-The switch also gives your apps that style's icons.
-スイッチをオンにすると、アプリのアイコンもそのスタイルになります。
+Matching icons
+アイコンも合わせる
+
+With macOS or Windows, your apps get that system's icons.
+macOS や Windows では、アプリがそのシステムのアイコンになります。

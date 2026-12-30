@@ -5462,5 +5462,8 @@ Si couverte
 Always
 Toujours
 
-The switch also gives your apps that style's icons.
-Le bouton donne aussi à vos applis les icônes de ce style.
+Matching icons
+Icônes assorties
+
+With macOS or Windows, your apps get that system's icons.
+Avec macOS ou Windows, vos applis prennent les icônes de ce système.

@@ -5462,5 +5462,8 @@ If covered
 Always
 항상
 
-The switch also gives your apps that style's icons.
-스위치를 켜면 앱 아이콘도 그 스타일로 바뀌어요.
+Matching icons
+어울리는 아이콘
+
+With macOS or Windows, your apps get that system's icons.
+macOS나 Windows에서는 앱이 그 시스템의 아이콘으로 표시됩니다.

@@ -5462,5 +5462,8 @@ Když je zakrytý
 Always
 Vždy
 
-The switch also gives your apps that style's icons.
-Přepínač dá vašim aplikacím i ikony tohoto stylu.
+Matching icons
+Ladící ikony
+
+With macOS or Windows, your apps get that system's icons.
+S macOS nebo Windows mají aplikace ikony daného systému.

@@ -10,7 +10,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A macOS style, in Settings › Style, whole: a Dock with your apps and the recycle bin, where you can drop files, whose icons grow under the pointer and hop while an app starts, and a menu bar at the top with the app in front and its menus (File, Edit, View…), your widgets, the tray and the clock.
 - In the macOS style, Start is a panel with your apps in groups, a magnifier opens a search in the middle of the screen, the quick settings are a control centre, and the clock opens the notifications with cards you choose. Alt+Tab, Win+Tab, the volume, new notifications and the settings window are as a Mac's too.
 - Icon packs ready to use, in Settings › Icons: macOS, Windows 10, 8.1 and 7. Click one and it is downloaded and put on your apps in a moment. They are open sets by their own authors, and an app that isn't in one keeps its icon. Your own packs and icons can be SVG too.
-- A switch on each of the macOS and Windows styles, in Settings › Style, that also gives your apps that style's icons. With another style you have yours back.
+- Matching icons, in Settings › Style: with the macOS and Windows styles, your apps get that system's icons too. With another style you have yours back.
+- The Start menu's search finds lumbak's own settings too, and opens them right where they are.
 - Hide the taskbar only when a window covers it: Settings › Bar and apps, Hide automatically, If covered.
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.

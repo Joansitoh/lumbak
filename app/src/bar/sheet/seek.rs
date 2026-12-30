@@ -55,7 +55,7 @@ fn bare(text: &str) -> String { fold(text).replace('-', "") }
 
 /// That, and where: its page, and the card it is in with the part of it.
 #[derive(Clone)]
-pub(super) struct Found {
+pub struct Found {
     tab: usize,
     card: Option<(Of, Option<String>)>,
     name: String,
@@ -75,6 +75,21 @@ impl Found {
         Found { tab, at: card.is_none().then_some(at), card, name, way, by }
     }
 
+    /// Its number among the pages, and what the Start menu says of it: its name, its page's sign, and where it is.
+    pub(super) fn tab(&self) -> usize { self.tab }
+
+    pub(in crate::bar) fn told(&self) -> (&str, Option<char>, String) {
+        let page = &entries()[self.tab];
+        // (Of a page, `way` is what it is about.)
+        let place = if self.name == page.name { page.name } else { &self.way };
+        (&self.name, page.sign.chars().next(), format!("lumbak \u{203A} {place}"))
+    }
+
+    /// The same, as it is among those.
+    pub(super) fn among(&self, all: Vec<Found>) -> Option<Found> {
+        all.into_iter().find(|one| one.tab == self.tab && one.name == self.name && one.way == self.way)
+    }
+
     #[cfg(test)]
     pub fn called(&self) -> String { format!("{} ({})", self.name, self.way) }
 }
@@ -90,6 +105,29 @@ fn answers(by: &[String; 2], word: &str) -> Option<u32> {
     plain(word).or_else(|| also.filter(|means| by.iter().any(|by| starts(by, means) || by.contains(**means) && means.contains(' '))).map(|_| 2).next())
 }
 
+/// All there is to be found, for who has no such window (`Sheet::lead`): not where, so nothing is measured.
+pub(in crate::bar) fn known(painter: &Painter, chosen: &Settings) -> Result<Vec<Found>> {
+    let any = || Text::new(painter, 13.0, 400, WHITE);
+    all(&[any()?, any()?, any()?, any()?, any()?, any()?, any()?], 0.0, SIZE.0 - SIDE, chosen)
+}
+
+/// Those of them that are called so: what is only said of one is for the settings' own search. By their places, best first.
+pub(in crate::bar) fn named(all: &[Found], typed: &str) -> Vec<usize> {
+    let typed = bare(typed);
+    if typed.len() < 2 { return Vec::new() }
+    let mut found: Vec<(u32, usize)> = all.iter().enumerate().filter_map(|(at, one)| {
+        let ranks = typed.split_whitespace().map(|word| answers(&one.by, word).filter(|rank| *rank < 3));
+        Some((ranks.sum::<Option<u32>>()?, at))
+    }).collect();
+    found.sort();
+    let mut told: Vec<usize> = Vec::new();
+    for (_, at) in found {
+        // (Told by their names, two alike would be one.)
+        if !told.iter().any(|t| all[*t].name == all[at].name) { told.push(at); }
+    }
+    told
+}
+
 /// Those of `all` that have every word typed, the best first and, of two as good, in the pages' order.
 fn sift(all: &[Found], typed: &str) -> Vec<Found> {
     let typed = bare(typed);
@@ -103,7 +141,7 @@ fn sift(all: &[Found], typed: &str) -> Vec<Found> {
 }
 
 /// All there is to be found, in the pages' order.
-fn all(texts: &[Text; 7], scale: f32, wide: f32, chosen: &Settings) -> Result<Vec<Found>> {
+pub(super) fn all(texts: &[Text; 7], scale: f32, wide: f32, chosen: &Settings) -> Result<Vec<Found>> {
     let mut all = Vec::new();
     for (tab, entry) in entries().iter().enumerate() {
         // (Of a page it says what it is about.)
@@ -260,12 +298,15 @@ impl Sheet {
 
     /// To the `n`th of what was found.
     pub(super) fn go(&mut self, painter: &Painter, chosen: &Settings, n: usize) -> Result<()> {
-        let Some(to) = self.doing.found.get(n).cloned() else { return Ok(()) };
+        self.doing.found.get(n).cloned().map_or(Ok(()), |to| self.reach(painter, chosen, &to))
+    }
+
+    pub(super) fn reach(&mut self, painter: &Painter, chosen: &Settings, to: &Found) -> Result<()> {
         match &to.card {
             Some((of, _)) if !of.fixed() => self.unfold(painter, chosen, *of)?,
             _ => {
                 self.doing.unfold(None);
-                self.turn(painter, chosen, to.tab)?;
+                if self.tab == to.tab { self.tell(painter, chosen)? } else { self.turn(painter, chosen, to.tab)? }
             }
         }
         let body = &self.body;
@@ -352,6 +393,15 @@ mod tests {
         write(sheet, "bluetooth")?;
         sheet.hear(&Event::Key(h, 0x0D), &painter, &chosen)?;
         assert!(sheet.tab == Sheet::CLOCK && sheet.doing.unfolded == Some(Of::Quick));
+        // From the Start menu, the same: to a card, to a page's row, and to one in the page that is there already.
+        let known = known(&painter, &chosen)?;
+        assert_eq!(known.iter().map(Found::called).collect::<Vec<_>>(), all(&super::super::widgets::letters(&painter), 1.0, SIZE.0 - SIDE, &chosen)?.iter().map(Found::called).collect::<Vec<_>>());
+        for (typed, tab) in [("bluetooth", Sheet::CLOCK), ("sesion", Sheet::SYSTEM), ("idioma", Sheet::SYSTEM)] {
+            sheet.lit = None;
+            sheet.lead(&painter, &chosen, &known[named(&known, typed)[0]])?;
+            assert!(sheet.tab == tab && sheet.lit.is_some(), "{typed}");
+        }
+        sheet.turn(&painter, &chosen, Sheet::CLOCK)?;
         // And with all of it deleted, the page that was comes back.
         write(sheet, "zzz")?;
         assert!(sheet.tab == Sheet::FOUND && sheet.doing.found.is_empty());

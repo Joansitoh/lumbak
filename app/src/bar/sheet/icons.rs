@@ -299,13 +299,13 @@ pub(super) fn start_tints(chosen: &Settings, free: bool) -> Vec<(Swatch, Act, bo
     swatches(Swatch::Paint(WHITE), &[], chosen.start_tint, free, |tint| Act::Become(Settings { start_tint: tint, ..chosen.clone() }), Act::Free(Hue::Start))
 }
 
-/// What the switches of the looks do; or how what one of them asked for goes.
+/// What the switch under the looks does; or how what it asked for goes.
 pub(super) fn with_looks() -> String {
     let say = crate::say::<&'static str>;
     match packs::coming() {
         Some((_, packs::How::Failed)) => say("It couldn't be downloaded. Check the connection and try again.", "No se ha podido descargar. Revisa la conexión y vuelve a intentarlo.").to_string(),
         Some((id, packs::How::Coming(_))) => format!("{} {}", say("Downloading…", "Descargando…"), READY.iter().find(|one| one.id == id).map_or("", |one| one.name)),
-        None => say("The switch also gives your apps that style's icons.", "El interruptor pone también en tus apps los iconos de ese estilo.").to_string(),
+        None => say("With macOS or Windows, your apps get that system's icons.", "Con macOS o Windows, tus apps llevan los iconos de ese sistema.").to_string(),
     }
 }
 

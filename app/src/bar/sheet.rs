@@ -41,7 +41,7 @@ mod monitors;
 pub mod latest;
 pub mod moved;
 pub(super) mod languages;
-mod seek;
+pub(super) mod seek;
 mod system;
 mod themes;
 mod tiles;
@@ -413,12 +413,13 @@ impl Plan<'_> {
     }
 
     fn wide(&self, pen: Pen, what: &str) -> Result<f32> {
-        Ok(self.texts[pen as usize].measure(what)?.0)
+        // (With no scale it is only to hear what there is in it, `seek::known`: to measure it all is nearly all of the time it takes.)
+        if self.scale == 0.0 { Ok(0.0) } else { Ok(self.texts[pen as usize].measure(what)?.0) }
     }
 
     /// A line of `what`, its middle at the height of `y`.
     fn word(&mut self, pen: Pen, what: &str, x: f32, y: f32, room: f32) -> Result<()> {
-        let h = self.texts[pen as usize].measure(what)?.1;
+        let h = if self.scale == 0.0 { return Ok(()) } else { self.texts[pen as usize].measure(what)?.1 };
         self.words.push((pen, what.to_string(), x, (y - h / 2.0).round(), room));
         Ok(())
     }
@@ -705,7 +706,7 @@ impl Plan<'_> {
 
     /// The looks offered from `top` down, each with its picture: so many at most on a line, ours first and under them those that are as a system's. Where they end.
     /// With a switch on those that have a pack of icons (`icons`).
-    fn looks(&mut self, x: f32, mut top: f32, inner: f32, (most, icons): (usize, bool), chosen: &Settings) -> Result<f32> {
+    fn looks(&mut self, x: f32, mut top: f32, inner: f32, most: usize, chosen: &Settings) -> Result<f32> {
         // What shows is the look in use: one that isn't offered can be in the file, but not on screen.
         let using = looks().into_iter().find(|(look, _)| *look == chosen.look).map_or(settings::Look::Islands, |l| l.0);
         let (gap, (pic, card)) = (self.px(12.0), (self.px(CARD.0), self.px(CARD.1)));
@@ -726,17 +727,9 @@ impl Plan<'_> {
                 self.desk(1.0, Shape { x: at.x + self.px(8.0), y: at.y + self.px(8.0), w: w - self.px(16.0), h: pic, r: 0.0 }, |plan, at| plan.picture(*look, at));
                 let mid = at.y + self.px(8.0) + pic + (card - pic - self.px(8.0)) / 2.0;
                 self.word(Pen::Face, name, at.x + self.px(12.0), mid, f32::MAX)?;
-                let switched = icons && lumbak_core::icon_packs::of_look(*look).is_some();
                 if lit {
-                    let x = if switched { at.x + self.px(18.0) + self.wide(Pen::Face, name)? } else { at.x + w - self.px(12.0) - self.wide(Pen::Glyph, "\u{E73E}")? };
+                    let x = at.x + w - self.px(12.0) - self.wide(Pen::Glyph, "\u{E73E}")?;
                     self.word(Pen::Glyph, "\u{E73E}", x, mid, f32::MAX)?;
-                }
-                if switched {
-                    // (Before its card: a click on it is its own.)
-                    let on = chosen.look_icons.contains(look);
-                    let mut to = chosen.clone();
-                    if on { to.look_icons.retain(|one| one != look) } else { to.look_icons.push(*look) }
-                    self.switch(on, Some(Act::Become(to)), at.x + w - self.px(12.0), mid, true)?;
                 }
                 self.spots.push((at, Act::Become(Settings { look: *look, ..chosen.clone() })));
             }
@@ -1328,8 +1321,11 @@ impl Plan<'_> {
         let between = self.px(26.0);
         let end = match tab {
             Tab::Style => {
-                let end = self.looks(x, y, inner, (3, true), chosen)?;
-                let end = self.note(&icons::with_looks(), x + self.px(4.0), end, inner - self.px(8.0))?;
+                let end = self.looks(x, y, inner, 3, chosen)?;
+                let mut card = Plan { row: self.row, mac: self.mac, ..Plan::new(self.texts, self.scale) };
+                let icons = Control::Switch(chosen.look_icons, Some(with(&|s| s.look_icons ^= true)));
+                let high = card.lines(0.0, 0.0, inner, &[(say("Matching icons", "Iconos a juego"), &icons::with_looks(), icons, true)], false)?;
+                let end = self.card_of(x, end + self.px(12.0), inner, (card, high), None);
                 let fonts = [("Inter", settings::Font::Inter), ("Segoe UI", settings::Font::Windows)].map(|(name, font)| (name, Some(with(&|s| s.font = font)), chosen.font == font));
                 let top = self.part("\u{E8D2}", say("Corners and font", "Esquinas y fuente"), x, end + between, inner, false)?;
                 // (On a card of its own: with another look they wake or go to sleep, and nothing else of the page is painted.)
@@ -2558,6 +2554,16 @@ impl Sheet {
         if tab == self.tab { Ok(()) } else { self.turn(painter, chosen, tab) }
     }
 
+    /// To what the Start menu found of ours, in sight and lit; or to its page, if it isn't in it any more.
+    pub fn lead(&mut self, painter: &Painter, chosen: &Settings, to: &seek::Found) -> Result<()> {
+        self.sought()?;
+        let body = &self.body;
+        match to.among(seek::all(&body.texts, body.scale, body.size.0 - body.px(SIDE), chosen)?) {
+            Some(to) => self.reach(painter, chosen, &to),
+            None => self.look(painter, chosen, to.tab()),
+        }
+    }
+
     /// To the front, with the keyboard, also when it was minimised. (A trial leaves the keyboard where it is.)
     fn show(&self) {
         front(self.window.hwnd());
@@ -3664,7 +3670,7 @@ mod tests {
         // Each look offered is one click.
         let mut plan = Plan::new(&texts, 1.0);
         plan.page(Tab::Style, &Settings::default(), 660.0)?;
-        let cards: Vec<_> = plan.spots.iter().filter(|(_, act)| matches!(act, Act::Become(to) if to.look_icons.is_empty())).collect();
+        let cards: Vec<_> = plan.spots.iter().filter(|(_, act)| matches!(act, Act::Become(_))).collect();
         assert!(looks().iter().zip(cards).all(|((look, _), (_, act))| matches!(act, Act::Become(to) if to.look == *look)));
         Ok(())
     }

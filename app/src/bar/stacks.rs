@@ -507,8 +507,6 @@ mod tests {
                 assert!(first == [12, 11, 7] || scale == 1.5 && first.starts_with(&[12]), "{of} {first:?}");
                 let (key, panel) = (t.bar.home_spot(Spot::Group(12)), t.bar.panel_at(place.1));
                 assert!(key.is_some() && there(&t, Spot::Forget(12)) && !there(&t, Spot::Group(11)), "{of}");
-                // (Beside a bar at a side it grows to one side of where it is: on a low screen that may be too little for any more.)
-                let low = scale == 1.5 && matches!(edge, Edge::Left | Edge::Right);
                 // (One arrow is all it has.)
                 assert!(!there(&t, Spot::Answer(12)) && !there(&t, Spot::Whole(12)), "{of}");
                 t.bar.unfold_app(12);

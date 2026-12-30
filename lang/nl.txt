@@ -5462,5 +5462,8 @@ Indien bedekt
 Always
 Altijd
 
-The switch also gives your apps that style's icons.
-De schakelaar geeft je apps ook de pictogrammen van die stijl.
+Matching icons
+Bijpassende pictogrammen
+
+With macOS or Windows, your apps get that system's icons.
+Met macOS of Windows krijgen je apps de pictogrammen van dat systeem.

@@ -2110,6 +2110,7 @@ fn vault_does(bars: &mut [Bar], i: usize, act: vault_view::Act, vaults: &mut dyn
 fn start_does(bars: &mut [Bar], i: usize, start: &mut Start, opened: &mut Option<(HWND, HWND)>, ask: Ask, trial: bool) -> Result<()> {
     match &ask {
         Ask::Close | Ask::Keep(..) => {} // (that one, `start_keep`)
+        Ask::Start(key) if start.leads(key, bars[i].screen.rect) => {} // (see where `led` is asked)
         Ask::File(_) if trial => eprintln!("would open a file"), // (which one is nobody's business)
         Ask::With(what, _) if trial => eprintln!("would do with a file: {what:?}"),
         _ if trial => eprintln!("would do: {ask:?}"),
@@ -4622,6 +4623,7 @@ fn run() -> Result<()> {
                     }
                     Event::Char(_, unit) => {
                         if !bars[i].menu_shown() {
+                            start.has_ours(&painter, &chosen)?;
                             bars[i].start_typed(&painter, &mut start, unit)?;
                         }
                     }
@@ -5512,6 +5514,11 @@ fn run() -> Result<()> {
             }
             mind.float.keep(&mut pins, (!trial || has("--data")).then_some(&*data));
             mind.pinned.keep(&mut pins, (!trial || has("--data")).then_some(&*data));
+            // What was found in the Start menu may be of lumbak's own settings.
+            if let Some((to, monitor)) = start.led() {
+                Sheet::open(&mut sheet, &engine, &painter, &chosen, monitor, tab)?;
+                sheet.iter_mut().try_for_each(|open| open.lead(&painter, &chosen, &to))?;
+            }
             sheet.iter_mut().for_each(Sheet::watch);
             welcome.iter_mut().try_for_each(|open| open.watch(&painter, &chosen))?;
             scene.iter_mut().try_for_each(Scene::watch)?;

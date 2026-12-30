@@ -5462,5 +5462,8 @@ Wenn verdeckt
 Always
 Immer
 
-The switch also gives your apps that style's icons.
-Der Schalter gibt Ihren Apps auch die Symbole dieses Stils.
+Matching icons
+Passende Symbole
+
+With macOS or Windows, your apps get that system's icons.
+Mit macOS oder Windows erhalten Ihre Apps die Symbole dieses Systems.

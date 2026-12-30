@@ -637,8 +637,8 @@ pub struct Settings {
     pub notifications: News,
     /// A folder of pictures named after apps, which are those apps' icons (`crate::own_icons`). Empty: none.
     pub icon_pack: String,
-    /// The looks that bring the pack that is as they are (`crate::icon_packs::of_look`), in place of that one while they are on.
-    pub look_icons: Vec<Look>,
+    /// A look that is as a system's was brings its icons (`crate::icon_packs::of_look`), in place of that pack while it is on.
+    pub look_icons: bool,
     /// What is done to the bar's icons, all of them: `icon_tint`, `icon_tint_strength`, `icon_plate`, `icon_plate_corners`,
     /// `icon_border`, `icon_border_width`, `icon_glow` and `icon_scale`.
     pub icon_look: IconLook,
@@ -769,7 +769,7 @@ impl Default for Settings {
             clock_in_status: false,
             notifications: News::default(),
             icon_pack: String::new(),
-            look_icons: Vec::new(),
+            look_icons: false,
             icon_look: IconLook::default(),
             update_channel: Channel::default(),
             order: Part::FIRST,
@@ -785,7 +785,7 @@ impl Default for Settings {
 impl Settings {
     /// The pack of icons that goes with the look in use, where the user has that on.
     pub fn look_pack(&self) -> Option<&'static crate::icon_packs::Ready> {
-        crate::icon_packs::of_look(self.look).filter(|_| self.look_icons.contains(&self.look))
+        crate::icon_packs::of_look(self.look).filter(|_| self.look_icons)
     }
 
     /// How many of the parts are at each end of the bar: those the user took there, or as the look has them.
@@ -1148,7 +1148,7 @@ impl Settings {
                 _ => News::Pill,
             },
             icon_pack: t.text("icon_pack").unwrap_or_default().to_string(),
-            look_icons: each_once(t.list("look_icons").unwrap_or_default().iter().filter_map(|name| Look::called(name))),
+            look_icons: t.flag("look_icons").unwrap_or(d.look_icons),
             icon_look: IconLook {
                 tint: t.text("icon_tint").map_or(d.icon_look.tint, Tint::parse),
                 strength: hundredths("icon_tint_strength", d.icon_look.strength),
@@ -1320,7 +1320,7 @@ impl Settings {
                 News::Clock => "clock",
             })),
             ("icon_pack", text(&self.icon_pack)),
-            ("look_icons", Value::List(self.look_icons.iter().map(|look| look.name().to_string()).collect())),
+            ("look_icons", Value::Bool(self.look_icons)),
             ("icon_tint", Value::Text(self.icon_look.tint.text())),
             ("icon_tint_strength", Value::Real(self.icon_look.strength as f64 / 100.0)),
             ("icon_plate", Value::Text(self.icon_look.plate.text())),
@@ -1597,7 +1597,7 @@ mod tests {
             clock_in_status: true,
             notifications: News::Own,
             icon_pack: r"D:\Mis iconos".into(),
-            look_icons: vec![Look::Windows7, Look::Macos],
+            look_icons: true,
             icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: Tint::Fixed([0x12, 0x34, 0x56]), round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
             update_channel: Channel::Nightly,
             order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Lumbi, Part::Status, Part::Load],

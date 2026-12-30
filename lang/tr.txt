@@ -5462,5 +5462,8 @@ If covered
 Always
 Her zaman
 
-The switch also gives your apps that style's icons.
-Anahtar, uygulamalarınıza o stilin simgelerini de verir.
+Matching icons
+Uyumlu simgeler
+
+With macOS or Windows, your apps get that system's icons.
+macOS veya Windows ile uygulamalarınız o sistemin simgelerini alır.

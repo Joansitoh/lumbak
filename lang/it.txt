@@ -5462,5 +5462,8 @@ Se coperta
 Always
 Sempre
 
-The switch also gives your apps that style's icons.
-L’interruttore dà alle app anche le icone di quello stile.
+Matching icons
+Icone abbinate
+
+With macOS or Windows, your apps get that system's icons.
+Con macOS o Windows, le app hanno le icone di quel sistema.

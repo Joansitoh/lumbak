@@ -5462,5 +5462,8 @@ If covered
 Always
 Завжди
 
-The switch also gives your apps that style's icons.
-Перемикач дає програмам і значки цього стилю.
+Matching icons
+Значки в стилі системи
+
+With macOS or Windows, your apps get that system's icons.
+З macOS або Windows програми матимуть значки цієї системи.

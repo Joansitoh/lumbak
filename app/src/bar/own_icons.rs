@@ -656,7 +656,7 @@ pub fn apply(pins: &mut State, chosen: &mut Settings, keep: Option<&Path>, icons
             Change::Pack(folder) => {
                 chosen.icon_pack = folder.clone().unwrap_or_default();
                 // (Chosen by hand, it is over the look's.)
-                chosen.look_icons.retain(|look| *look != chosen.look);
+                chosen.look_icons &= chosen.look_pack().is_none();
             }
         }
         know(pins, chosen, !bar);

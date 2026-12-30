@@ -220,6 +220,8 @@ pub struct Start {
     /// How big, in px, those are that go when the menu shuts, a pin's too: they are shown beside what is found.
     big: u32,
     hunt: found::Hunt,
+    /// The option of lumbak's own that was chosen, and the monitor the settings are to open on.
+    led: Option<(super::sheet::seek::Found, RECT)>,
     /// What the workers call when the index is read, and when an icon is.
     tell: [fn(); 2],
     timing: bool,
@@ -228,7 +230,7 @@ pub struct Start {
 impl Start {
     pub fn new(data: PathBuf, tell: [fn(); 2], timing: bool) -> Self {
         let started = Started::load(&data);
-        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, on_bar: Vec::new(), folding: Default::default(), sizes: Vec::new(), lent: false, near: Default::default(), shows: true, icons: Icons::new(), big: 0, hunt: Default::default(), tell, timing }
+        Start { index: Index::default(), stamp: None, windows: None, reading: false, started, data, user: String::new(), pins: Vec::new(), pinned: 0, on_bar: Vec::new(), folding: Default::default(), sizes: Vec::new(), lent: false, near: Default::default(), shows: true, icons: Icons::new(), big: 0, hunt: Default::default(), led: None, tell, timing }
     }
 
     /// For tests: one that knows no app, and never looks for those of the PC.

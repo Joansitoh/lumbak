@@ -3,6 +3,7 @@
 //!
 //! Whoever looks is there while something is typed, and goes with the menu, as does all that it found.
 use super::*;
+use crate::bar::sheet::seek;
 use lumbak_core::files::{self, Search};
 use lumbak_core::search::{self, Hit};
 use lumbak_platform::keeper::Keeper;
@@ -27,13 +28,61 @@ pub(super) struct Hunt {
     all: Vec<Entry>,
     settings: Vec<Hit>,
     files: Vec<Hit>,
+    /// lumbak's own options, once something is typed ([`Start::has_ours`]).
+    ours: Option<Vec<seek::Found>>,
     /// The last time all had been looked at, there was nothing.
     none: bool,
     /// What came last was only its answer: the apps are the ones there were.
     pub(super) only: bool,
 }
 
+/// How the key of one of lumbak's own options begins: it goes as a page of the settings, which it is. Its place among them follows.
+const OURS: &str = "page:lumbak:";
+/// How many of them show at most.
+const FEW: usize = 4;
+
+impl Hunt {
+    /// Those things have a number from now on, the one they had if they were there.
+    fn number(&mut self, some: Vec<(Hit, Entry)>) -> Vec<Hit> {
+        some.into_iter().map(|(hit, entry)| {
+            let at = self.all.iter().position(|known| known.key.eq_ignore_ascii_case(&entry.key)).unwrap_or_else(|| {
+                self.all.push(entry);
+                self.all.len() - 1
+            });
+            Hit { at: MORE + at, ..hit }
+        }).collect()
+    }
+}
+
 impl Start {
+    /// With the first letter: lumbak's own options, to be found too.
+    pub fn has_ours(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
+        if self.hunt.ours.is_none() { self.hunt.ours = Some(seek::known(painter, chosen)?); }
+        Ok(())
+    }
+
+    /// The best of them for what is typed.
+    fn ours(&mut self, typed: &str) -> Vec<Hit> {
+        let Some(ours) = &self.hunt.ours else { return Vec::new() };
+        let items = seek::named(ours, typed).into_iter().take(FEW).map(|n| {
+            let (name, sign, folder) = ours[n].told();
+            search::Item { name: name.into(), key: format!("{OURS}{n}"), sign, folder, ..Default::default() }
+        });
+        let found = search::best(typed, items.collect(), &self.started, FEW, true).into_iter().map(|(hit, item)| (hit, item.into())).collect();
+        self.hunt.number(found)
+    }
+
+    /// That is one of them: the settings open there, on that monitor, once this is over ([`Start::led`]).
+    pub fn leads(&mut self, key: &str, monitor: RECT) -> bool {
+        let to = key.strip_prefix(OURS).and_then(|n| self.hunt.ours.as_ref()?.get(n.parse::<usize>().ok()?).cloned());
+        self.led = to.map(|to| (to, monitor));
+        self.led.is_some()
+    }
+
+    pub fn led(&mut self) -> Option<(seek::Found, RECT)> {
+        self.led.take()
+    }
+
     /// Look in those places from now on. (Never told, only in the index: so are the tests.)
     pub fn look_in(&mut self, search: &Search) {
         let mut places = Options { search: search.clone(), data: self.data.clone() };
@@ -75,6 +124,7 @@ impl Start {
     pub(super) fn tag<'a>(&'a self, i: usize, setting: &'a str) -> &'a str {
         match self.entry(i) {
             entry if entry.file() => &entry.folder,
+            entry if entry.key.starts_with(OURS) => "lumbak",
             entry if entry.page() => setting,
             _ => "",
         }
@@ -113,7 +163,7 @@ impl Start {
         // (A shortcut to an app that is there is that app once more.)
         let twice = |hit: &&Hit| files::shortcut(&self.entry(hit.at).key) && things.iter().any(|t| named(t.0.at, &self.entry(hit.at).name));
         let files: Vec<Hit> = self.hunt.files.iter().filter(|hit| !twice(hit)).copied().collect();
-        things.extend(more.into_iter().map(|hit| (hit, true)));
+        things.extend(more.into_iter().chain(self.ours(typed)).map(|hit| (hit, true)));
         things.sort_by_key(|t| std::cmp::Reverse(t.0.counts)); // (of two as good, the index's stay first)
         let shown = search::blend(&things, &files, most);
         self.hunt.none = shown.is_empty() && self.knows();
@@ -148,16 +198,7 @@ impl Start {
 
     fn take_in(&mut self, found: Found) {
         let hunt = &mut self.hunt;
-        let mut number = |some: Vec<(Hit, Entry)>| -> Vec<Hit> {
-            some.into_iter().map(|(hit, entry)| {
-                let at = hunt.all.iter().position(|known| known.key.eq_ignore_ascii_case(&entry.key)).unwrap_or_else(|| {
-                    hunt.all.push(entry);
-                    hunt.all.len() - 1
-                });
-                Hit { at: MORE + at, ..hit }
-            }).collect()
-        };
-        let (settings, files) = (number(found.settings), number(found.files));
+        let (settings, files) = (hunt.number(found.settings), hunt.number(found.files));
         // (An answer that isn't whole takes nothing away.)
         if !found.more || !files.is_empty() {
             hunt.files = files;
@@ -258,6 +299,29 @@ mod tests {
             // Typed further, what still may be it stays until the rest is known.
             typed(&mut seen, &mut start, "v")?;
             assert_eq!(start.hunt.files.len(), 1);
+        }
+        Ok(())
+    }
+
+    /// lumbak's own options are found in every menu, as settings; and the one chosen is the one the settings are to go to.
+    #[test]
+    fn lumbaks_own_options_are_found_too() -> Result<()> {
+        crate::lang::choose(lumbak_core::settings::Language::Es);
+        for look in [Look::Islands, Look::Macos, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+            let mut start = start();
+            let mut seen = open(look, &mut start)?;
+            start.has_ours(&seen.painter, &Settings { look, ..Settings::default() })?;
+            typed(&mut seen, &mut start, "iconos")?;
+            if std::env::var_os("LUMBAK_SHOTS").is_some() {
+                std::thread::sleep(std::time::Duration::from_millis(700));
+                looked_at(&seen, &format!("ours-{look:?}"))?;
+            }
+            let Some(Ask::Start(key)) = seen.bar.start_key(&seen.painter, &mut start, 0x0D)? else { panic!("{look:?}") };
+            assert!(start.leads(&key, RECT::default()), "{look:?}: {key}");
+            assert!(start.led().is_some_and(|to| to.0.called().starts_with("Iconos (")), "{look:?}");
+            // An app's key is no option of ours; and what is only said of one isn't its name.
+            assert!(!start.leads(r"C:\Made up\Paint.exe", RECT::default()) && start.led().is_none());
+            assert!(start.results("i", 8).iter().all(|i| start.tag(*i, "") != "lumbak"));
         }
         Ok(())
     }

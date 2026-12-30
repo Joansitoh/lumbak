@@ -5462,5 +5462,8 @@ Gdy zasłonięty
 Always
 Zawsze
 
-The switch also gives your apps that style's icons.
-Przełącznik daje aplikacjom także ikony tego stylu.
+Matching icons
+Pasujące ikony
+
+With macOS or Windows, your apps get that system's icons.
+W stylu macOS lub Windows aplikacje mają ikony tego systemu.
