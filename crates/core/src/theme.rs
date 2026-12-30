@@ -123,6 +123,19 @@ pub fn own() -> &'static Theme {
     all().first().unwrap_or_else(|| OWN.get_or_init(|| Theme::base("lumbak")))
 }
 
+/// What lumbak's own is in the look of macOS: its modules are capsules and circles, what lights up is the circle of the wide ones, and the
+/// sliders are white. It isn't offered by itself: it is that one, dressed as the rest.
+pub fn control() -> &'static Theme {
+    static CONTROL: OnceLock<Theme> = OnceLock::new();
+    CONTROL.get_or_init(|| Theme {
+        card: [255, 255, 255, 26],
+        wide: Tiles { high: 64.0, round: 32.0, circle: 42.0, icon: 17.0, pad: 11.0, ..Tiles::of(Form::Circle) },
+        small: Tiles { high: 95.0, round: 37.0, icon: 20.0, ..Tiles::of(Form::Under) },
+        sliders: Sliders { form: Slide::Bar, fill: Some([255, 255, 255, 235]), rest: [255, 255, 255, 36] },
+        ..own().clone()
+    })
+}
+
 /// One that isn't among them, to see how it looks: it is called "tried" from then on. What is wrong with it, if anything is.
 pub fn try_out(text: &str) -> Result<(), String> {
     read("tried", text).map(|theme| _ = TRIED.set(theme))
@@ -405,6 +418,12 @@ mod tests {
             assert!(all()[..n].iter().all(|other| other.id != theme.id && other.name != theme.name), "{id}");
         }
         assert_eq!(all().len(), FILES.len());
+    }
+
+    #[test]
+    fn the_one_of_macos_is_read_as_any() {
+        assert_eq!(control().check(), Ok(()));
+        assert_eq!(control().id, own().id);
     }
 
     #[test]

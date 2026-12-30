@@ -232,6 +232,13 @@ impl Start {
         Start { reading: true, ..Start::new(PathBuf::new(), [|| {}, || {}], false) }
     }
 
+    /// The same with these, by key and name.
+    #[cfg(test)]
+    pub(super) fn of_these(apps: impl Iterator<Item = (String, String)>) -> Self {
+        let items = apps.map(|(key, name)| lumbak_core::search::Item { name, key, ..Default::default() }).collect();
+        Start { index: Index::new(items), stamp: Some(0), ..Start::of_nobody() }
+    }
+
     /// Read what there is to find, if it may have changed, off this thread. `shelved`: and the folders the apps are in,
     /// which only Windows 7's menu has. `windows`: and what Windows' own Start has pinned.
     fn read(&mut self, shelved: bool, windows: bool) {

@@ -4,7 +4,7 @@
 //! What it is written with stays lumbak's own, whatever the theme: nothing but the ground, the pictures and the names changes.
 use super::*;
 use crate::bar::carousel::{Carousel, On, Sizes, Told};
-use crate::bar::quick::style::picture;
+use crate::bar::quick::style::{picture, worn};
 use lumbak_core::icon_look::{Rgb, Tint as Hue};
 use lumbak_core::settings::Settings;
 
@@ -69,7 +69,7 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let (edge, inner, shows) = (px(EDGE), px(WIDE) - 2.0 * px(EDGE), self.open == Some(Panel::Quick));
-        let (all, now, spanish) = (theme::all(), self.theme_now(), crate::lang::spanish());
+        let (all, now, spanish, mac) = (theme::all(), self.theme_now(), crate::lang::spanish(), self.is_menu());
         let (chosen, mut gone): (&Settings, Vec<Box<dyn std::any::Any>>) = (&self.chosen, Vec::new());
         let paint = (chosen.quick_accent, chosen.quick_black, accent::rgb());
         let middle = |of: f32, in_: f32| ((in_ - of) / 2.0).round();
@@ -81,7 +81,7 @@ impl Bar {
             let line = px(1.0);
             fill(dc, Shape { r: 26.0 * at.w / WIDE, ..at }, Color { A: 46, ..WHITE })?;
             let within = Shape { x: line, y: line, w: at.w - 2.0 * line, h: at.h - 2.0 * line, r: 0.0 };
-            picture(&all[theme], (paint.0, paint.1), paint.2, within).into_iter().try_for_each(|(at, tint)| fill(dc, at, tint))
+            picture(worn(&all[theme], mac), (paint.0, paint.1), paint.2, within).into_iter().try_for_each(|(at, tint)| fill(dc, at, tint))
         };
         let told = Told { sizes: &STAGE, wide: inner, swing: None, all: &all_of, now, words: [&all[now].name[spanish as usize], &all[now].about[spanish as usize]], anew: board.paint.is_some_and(|was| was != paint), paint: &drawn };
         let on = self.tell_carousel(Some(painter), &board.stand, &mut board.row, &told, &mut gone)?;

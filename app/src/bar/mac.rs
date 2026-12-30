@@ -34,6 +34,8 @@ const MARK: f32 = 12.0;
 const SIDE: f32 = 17.0;
 const AFTER: f32 = 14.0;
 const LONGEST: f32 = 240.0;
+/// What stands for the sign of the control centre among the system's, which no typeface has.
+pub(super) const CONTROLS: char = '\u{1}';
 /// The Dock's glass: nothing is read on it, so more is seen through it than through ours.
 pub(super) const CLEAR: Color = Color { A: 88, R: 44, G: 48, B: 60 };
 /// Start's icon in the Dock: how round, and its sign.
@@ -307,6 +309,20 @@ impl Bar {
 
     // ---- The menu bar
 
+    /// The control centre's sign in that box: two toggles, one on and one off.
+    pub(super) fn control_sign(&self, dc: &Context, (x, y): (f32, f32), (w, h): (f32, f32)) -> Result<()> {
+        let px = |v: f32| v * self.screen.scale;
+        let (long, high, line, knob) = (px(14.0).round(), px(6.0).round(), px(1.2), px(3.4));
+        let (x, top) = (x + ((w - long) / 2.0).round(), y + (h / 2.0).round() - high - px(1.0).round());
+        for (n, right) in [true, false].into_iter().enumerate() {
+            let at = Shape { x, y: top + n as f32 * (high + 2.0 * px(1.0).round()), w: long, h: high, r: high / 2.0 };
+            lumbak_compose::ring(dc, at, WHITE, line)?;
+            let side = (high - knob) / 2.0;
+            fill(dc, Shape { x: if right { at.x + long - side - knob } else { at.x + side }, y: at.y + side, w: knob, h: knob, r: knob / 2.0 }, WHITE)?;
+        }
+        Ok(())
+    }
+
     /// Whether that panel is in the corner of the screen, and not under what it is of: the control centre and the notifications.
     pub(super) fn cornered(&self, panel: Panel) -> bool {
         self.is_menu() && matches!(panel, Panel::Quick | Panel::Month)
@@ -395,6 +411,7 @@ mod tests {
     fn made(chosen: &Settings, strip: Strip, scale: f32, light: bool) -> Result<Seen> {
         let size = ((SIZE.0 as f32 * scale) as i32, (SIZE.1 as f32 * scale) as i32);
         let mut t = Seen::on(core::dress(&Settings { look: Look::Macos, ..chosen.clone() }, strip), scale, size)?;
+        t.painter.recolour(accent::follow(lumbak_core::accent::Accent::Own, true))?;
         t.wall.paint(|dc| {
             let (w, h) = (size.0 as f32, size.1 as f32);
             let of = |v: u32| Color { A: 255, R: (v >> 16) as u8, G: (v >> 8) as u8, B: v as u8 };
@@ -411,11 +428,14 @@ mod tests {
                 }
             }
         }
-        let windows: [&[isize]; 9] = [&[1], &[], &[2, 3], &[4], &[], &[5], &[], &[6], &[]];
-        let apps: Vec<Button> = windows.iter().enumerate().map(|(n, all)| Button { app: Seen::app(n + 10), windows: all.iter().map(|hwnd| Win { hwnd: *hwnd, title: NAMES[n].into(), app: Seen::app(n + 10), minimized: false }).collect(), recent: 0 }).collect();
         pinned(&(10..17).map(Seen::app).collect::<Vec<_>>());
-        t.bar.show(&t.painter, &mut t.icons, &apps, 2)?;
+        t.bar.show(&t.painter, &mut t.icons, &apps(), 2)?;
         Ok(t)
+    }
+
+    fn apps() -> Vec<Button> {
+        let windows: [&[isize]; 9] = [&[1], &[], &[2, 3], &[4], &[], &[5], &[], &[6], &[]];
+        windows.iter().enumerate().map(|(n, all)| Button { app: Seen::app(n + 10), windows: all.iter().map(|hwnd| Win { hwnd: *hwnd, title: NAMES[n].into(), app: Seen::app(n + 10), minimized: false }).collect(), recent: 0 }).collect()
     }
 
     /// What the big panels have, made up.
@@ -464,11 +484,25 @@ mod tests {
     /// For somebody to look at.
     #[test]
     fn how_it_looks() -> Result<()> {
+        looks(1.0, false)
+    }
+
+    #[test]
+    fn how_it_looks_bigger() -> Result<()> {
+        looks(1.5, false)
+    }
+
+    #[test]
+    fn how_it_looks_over_something_light() -> Result<()> {
+        looks(1.0, true)
+    }
+
+    fn looks(scale: f32, light: bool) -> Result<()> {
         if std::env::var_os("LUMBAK_SHOTS").is_none() {
             return Ok(());
         }
         let all = Settings { widgets: vec![Widget::Load, Widget::Devices], load_values: vec![Load::Cpu, Load::Ram], ..Settings::default() };
-        for (scale, light) in [(1.0, false), (1.5, false), (1.0, true)] {
+        {
             let name = |what: &str| format!("mac-{what}-{}{}", (scale * 100.0) as u32, if light { "-light" } else { "" });
             let mut t = made(&all, Strip::Dock, scale, light)?;
             looked_at(&t, &name("dock"))?;
@@ -476,6 +510,25 @@ mod tests {
             t.bar.point(Some((dock.x + dock.w * 0.47, dock.y + dock.h / 2.0)))?;
             looked_at(&t, &name("dock-grown"))?;
             t.bar.point(None)?;
+            // What is over it: a name, some windows, a menu, a folder and Start.
+            t.bar.point(Some((t.bar.middle(Hit::App(3)), dock.y + dock.h / 2.0)))?;
+            t.bar.peek(&t.engine, &t.painter, Some((Hit::App(3), "Music")), &[])?;
+            looked_at(&t, &name("dock-name"))?;
+            t.bar.peek(&t.engine, &t.painter, Some((Hit::App(3), "Music")), &[(4, "A made-up song - Music"), (5, "Another window")])?;
+            looked_at(&t, &name("dock-peek"))?;
+            t.bar.peek(&t.engine, &t.painter, None, &[])?;
+            let music = apps()[3].clone();
+            t.bar.menu(&t.engine, &t.painter, (t.bar.middle(Hit::App(3)), dock.y + dock.h / 2.0), Some(&menu::About { on: Hit::App(3), name: "Music", of: menu::Of::App(&music, true) }))?;
+            let row = t.bar.acts()[1].1;
+            t.bar.point(Some((row.x + 30.0, row.y + 10.0)))?;
+            looked_at(&t, &name("dock-menu"))?;
+            t.bar.menu_away()?;
+            t.bar.point(None)?;
+            let mut known = start::Start::of_these((0..24).map(|n| (Seen::app(n % 9 + 10), if n < 9 { NAMES[n].into() } else { format!("{} {n}", NAMES[n % 9]) })));
+            let pins: Vec<String> = (0..9).map(|n| Seen::app(n + 10)).collect();
+            t.bar.start(&t.engine, &t.painter, &mut known, &pins)?;
+            looked_at(&t, &name("start"))?;
+            t.bar.open(None)?;
             t.bar.begin(&t.painter, &Seen::app(11))?;
             looked_at(&t, &name("dock-hop"))?;
             t.bar.look(lumbak_compose::Look::Liquid)?;
@@ -488,6 +541,14 @@ mod tests {
             let track = lumbak_core::pill::Track { title: "A made-up song".into(), artist: "Nobody".into(), app: Seen::app(13), playing: true };
             t.bar.say(&Face::Media(track), &mut t.icons, None)?;
             looked_at(&t, &name("menu-full"))?;
+            t.bar.menu(&t.engine, &t.painter, (700.0 * scale, 12.0 * scale), None)?;
+            looked_at(&t, &name("menu-menu"))?;
+            t.bar.menu_away()?;
+            t.bar.say(&Face::Volume(lumbak_core::pill::Volume { level: 40, muted: false }), &mut t.icons, None)?;
+            let note = lumbak_core::pill::Notification { id: 1, title: "Somebody".into(), text: "Shall we meet at five, by the door?".into(), sender: Seen::app(11), call: false, code: None };
+            t.bar.notice(&t.painter, Some(&notice::Notice { note: &note, name: "Letters", extra: None, more: 0, until: None }), &mut t.icons)?;
+            looked_at(&t, &name("notice"))?;
+            t.bar.notice(&t.painter, None, &mut t.icons)?;
             t.bar.history(&t.painter, &crate::load::Loads::made_up(|_| {}).history)?;
             for (panel, what) in [(Panel::Widget(Widget::Load), "load"), (Panel::Quick, "quick"), (Panel::Month, "month"), (Panel::Home, "home")] {
                 told(&mut t)?;

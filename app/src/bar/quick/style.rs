@@ -32,10 +32,15 @@ pub struct Wants {
     scale: u32,
 }
 
+/// That theme as it is here: lumbak's own is another in the look of macOS.
+pub(super) fn worn(theme: &'static Theme, mac: bool) -> &'static Theme {
+    if mac && theme.id == theme::own().id { theme::control() } else { theme }
+}
+
 impl Wants {
     pub fn new(chosen: &lumbak_core::settings::Settings, flat: bool, scale: f32) -> Self {
         // (The looks of Windows are as Windows has them.)
-        let theme = if flat { theme::own() } else { theme::named(chosen.quick_theme) };
+        let theme = if flat { theme::own() } else { worn(theme::named(chosen.quick_theme), chosen.strip.is_some()) };
         let (hue, black) = if flat { (Hue::Own, 0) } else { (chosen.quick_accent, chosen.quick_black) };
         let longest = Tile::ALL.iter().map(|(tile, _)| told(*tile).1).max_by_key(|name| name.chars().count()).unwrap_or_default();
         Wants { theme, hue, black, accent: accent::rgb(), ours: chosen.font == lumbak_core::settings::Font::Inter, flat, longest, scale: (scale * 100.0).round() as u32 }

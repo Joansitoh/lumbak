@@ -268,7 +268,18 @@ impl Bar {
             return self.lone(&row);
         }
         let (from, long) = self.run(pill);
-        Some(Shape { r: self.corner(self.px(28.0)), ..self.beside(row[2], self.above(), from + long / 2.0, size, self.above()) })
+        Some(Shape { r: self.corner(self.px(28.0)), ..self.beside(row[2], self.above(), if self.is_menu() { f32::MAX } else { from + long / 2.0 }, size, self.above()) })
+    }
+
+    /// Where a card on one bar comes from, and goes back to from `at`: the pill that says it; or, in the corner of macOS' look, the side of
+    /// the screen, as it is.
+    fn notice_from(&self, at: Option<Shape>) -> Shape {
+        if !self.is_menu() {
+            return self.shapes()[Part::Pill as usize];
+        }
+        let foot = self.ground();
+        let at = at.unwrap_or(Shape { x: 0.0, y: foot.y + foot.h + self.above(), w: self.notice_wide(), h: self.px(SENDER + 2.0 * EDGE), r: self.corner(self.px(28.0)) });
+        Shape { x: self.screen.size().0 + self.px(SHADE), ..at }
     }
 
     pub(super) fn lay_notice(&self) -> Result<()> {
@@ -608,7 +619,7 @@ impl Bar {
         let glass = match &self.base {
             _ if let (Some(toast), Some(f)) = (toast, &self.flat) => Some(f.dye().glass(&f.ground, &self.screen, self.ground(), toast.kind)?),
             Some(b) => {
-                let glass = b.ground.another_new(&self.screen, self.shapes()[Part::Pill as usize], TINT)?;
+                let glass = b.ground.another_new(&self.screen, self.notice_from(None), TINT)?;
                 glass.look(&self.screen, self.look)?;
                 glass.appear()?;
                 Some(glass)
@@ -712,7 +723,7 @@ impl Bar {
         leave(card.pieces.stand.visual())?;
         match &card.glass {
             Some(glass) => {
-                glass.go(self.shapes()[Part::Pill as usize])?;
+                glass.go(self.notice_from(Some(glass.to())))?;
                 glass.fade(0.0)?;
             }
             None => arrive(self.faces[0].visual())?,

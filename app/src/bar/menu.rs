@@ -23,6 +23,10 @@ const WIDE: (f32, f32) = (208.0, 340.0);
 const ROW: f32 = 34.0;
 /// On a flat bar, where the light goes from side to side.
 const FLAT_ROW: f32 = 32.0;
+/// In macOS' look, where the light is the accent: how high an item is, and its corners; around the items; and how much of the accent there is,
+/// for white words to be read on whatever it is.
+const MAC: (f32, f32, f32) = (24.0, 8.0, 5.0);
+const LIT: u8 = 168;
 /// The app's name on top, and the room of the line between two groups.
 const HEAD: f32 = 36.0;
 const GAP: f32 = 11.0;
@@ -269,7 +273,8 @@ struct List {
 
 /// The light on an item: one that glides, or Windows 7's, which comes up in one place as it goes out in another.
 enum Lamp {
-    One(Plate),
+    /// And how bright it is until it is pressed.
+    One(Plate, f32),
     Two(start::Light),
 }
 
@@ -306,8 +311,8 @@ impl Menu {
         if (hot, pressed) == (self.hot, self.pressed) {
             return Ok(());
         }
-        let light = match &mut self.list.light {
-            Lamp::One(light) => light,
+        let (light, resting) = match &mut self.list.light {
+            Lamp::One(light, resting) => (light, *resting),
             Lamp::Two(light) => {
                 (self.hot, self.pressed) = (hot, pressed);
                 return light.go(hot.map(|n| self.list.rows[n].0));
@@ -325,7 +330,7 @@ impl Menu {
         } else {
             self.out = Some(Instant::now());
         }
-        let bright = |hot: Option<usize>, pressed| if hot.is_none() { 0.0 } else if pressed { 1.0 } else { RESTING };
+        let bright = |hot: Option<usize>, pressed| if hot.is_none() { 0.0 } else if pressed { 1.0 } else { resting };
         if bright(hot, pressed) != bright(self.hot, self.pressed) {
             light.fade(bright(hot, pressed))?;
         }
@@ -355,7 +360,9 @@ impl Bar {
         if self.aero() {
             return self.menu7(engine, painter, (x, y), about, &groups);
         }
-        let (side, tall) = if self.flat() { (0.0, px(if self.windows81() { marks81::ITEM } else { FLAT_ROW })) } else { (px(EDGE), px(ROW)) };
+        let mac = self.mac.is_some();
+        let (curve, edge) = if mac { (MAC.1, MAC.2) } else { (ROUND, EDGE) };
+        let (side, tall) = if self.flat() { (0.0, px(if self.windows81() { marks81::ITEM } else { FLAT_ROW })) } else { (px(edge), px(if mac { MAC.0 } else { ROW })) };
         let ink = self.ink(Kind::Menu);
         let (label, head) = (self.dim.tinted(ink), self.face.tinted(ink));
 
@@ -369,7 +376,7 @@ impl Bar {
         }
         let start = px(EDGE + PAD);
         let w = (start + px(SIGN + PAD) + wide + px(EDGE + PAD + 4.0)).clamp(px(WIDE.0), px(WIDE.1));
-        let (mut rows, mut lines, mut down) = (Vec::new(), Vec::new(), px(EDGE));
+        let (mut rows, mut lines, mut down) = (Vec::new(), Vec::new(), px(edge));
         if about.is_some() {
             down += px(HEAD);
         }
@@ -379,13 +386,16 @@ impl Bar {
                 down += px(GAP);
             }
             for item in group {
-                rows.push((Shape { x: side, y: down, w: w - 2.0 * side, h: tall, r: self.round(ROUND) }, item.act, item.able));
+                rows.push((Shape { x: side, y: down, w: w - 2.0 * side, h: tall, r: self.round(curve) }, item.act, item.able));
                 down += tall;
             }
         }
-        let h = down + px(EDGE);
+        let h = down + px(edge);
 
         let stand = Stand::new(painter, w)?;
+        // (The accent is under the words.)
+        let ground = if mac { Some(stand.piece(1, 1)?) } else { None };
+        ground.as_ref().map_or(Ok(()), |ground| ground.put(0.0, h))?;
         let page = stand.piece(w as u32, h as u32)?;
         page.put(0.0, h)?;
         stand.tall(h, None)?;
@@ -412,11 +422,11 @@ impl Bar {
             }
             Ok(())
         })?;
-        let light = Plate::new(painter, rows[0].0, Color { A: LIGHT, ..ink })?;
+        let light = Plate::new(painter, rows[0].0, if mac { Tint::Live(lumbak_compose::Accent::Own, LIT) } else { Color { A: LIGHT, ..ink }.into() })?;
         light.visual().SetOpacity(0.0)?;
-        page.surface.visual().Children()?.InsertAtTop(light.visual())?;
-        let list = List { rows, light: Lamp::One(light), _page: page, _ground: None, stand };
-        self.menu_comes((x, y), about, (w, h, self.round(EDGE + ROUND)), list, |bar, from| bar.pane(engine, from, PANE, Kind::Menu))
+        ground.as_ref().unwrap_or(&page).surface.visual().Children()?.InsertAtTop(light.visual())?;
+        let list = List { rows, light: Lamp::One(light, if mac { 1.0 } else { RESTING }), _page: page, _ground: ground, stand };
+        self.menu_comes((x, y), about, (w, h, self.round(edge + curve)), list, |bar, from| bar.pane(engine, from, PANE, Kind::Menu))
     }
 
     /// It comes, `w` x `h` px with such corners, on what `glass` makes; or the one that shows goes there and says this.
@@ -424,7 +434,7 @@ impl Bar {
         let px = |v: f32| self.px(v);
         // Over an app it is over the middle of its icon, wherever in it the click was. A widget's is on the click, as
         // the bar's: a widget is wide, and its middle may be far from the pointer. So is one of the Start menu's things.
-        let apps = self.shapes()[2];
+        let apps = if self.is_dock() { self.dock_box(0.0) } else { self.shapes()[2] };
         // (Worked out for a bar at the bottom, the point too, and turned to its edge.)
         let (along, deep) = self.screen.point((x, y));
         let along = about.filter(|a| matches!(a.of, Of::App(..))).map_or(along, |a| self.middle(a.on));

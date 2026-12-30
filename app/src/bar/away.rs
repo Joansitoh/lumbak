@@ -163,7 +163,7 @@ impl Bar {
             return Some(if self.away.alone && !self.away.over { at } else { self.past(at) });
         }
         let foot = self.screen.lay(row[Part::Apps as usize]).y - self.sunk() - self.above();
-        let at = Shape { r: self.corner(self.px(28.0)), ..self.on_foot(foot, self.screen.long() / 2.0, size, self.above()) };
+        let at = Shape { r: self.corner(self.px(28.0)), ..self.on_foot(foot, if self.is_menu() { f32::MAX } else { self.screen.long() / 2.0 }, size, self.above()) };
         Some(if self.away.alone && !self.away.over { at } else { self.past(at) })
     }
 
