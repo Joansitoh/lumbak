@@ -384,7 +384,7 @@ impl Bar {
 
     /// `Bar::laid` of one: what it hasn't is past the edge. While one of them is a panel, what is one piece with it is in it, and so is what it would be over.
     pub(super) fn tab_row(&self) -> Option<Row> {
-        let tab = self.tab()?;
+        self.tab()?;
         let mut row = [self.screen.turn(Shape { x: 0.0, y: self.screen.deep() + self.px(8.0), w: 0.0, h: 0.0, r: 0.0 }); Part::ALL.len()];
         let (spots, sizes, high) = (self.spots_of(), self.part_sizes(), self.px(self.high()));
         let grown = self.tab_grown(&spots);
