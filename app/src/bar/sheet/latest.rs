@@ -39,8 +39,9 @@ fn nightly() -> bool {
     !coming().trim().is_empty()
 }
 
-/// A line by a number of its own, for what was told to be known without keeping it all.
+/// A line by a number of its own, for what was told to be known without keeping it all. (An issue's number may be put at its end later.)
 fn mark(line: &str) -> String {
+    let line = line.split(" (#").next().unwrap_or(line);
     format!("{:08x}", line.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193)))
 }
 
@@ -887,6 +888,8 @@ mod tests {
             assert_eq!(told(&mut state), due);
             assert_eq!(says(), ["New, in beta  ·  1", "A boat.", "Fixed  ·  1", "An oar.", "From the nightlies before  ·  2", "A pond.", "A leak."]);
         }
+        TRIED.set("\n\n### New\n\n- A pond. (#7)\n- A boat.\n");
+        assert!(!due(&state));
         // (With nothing more it doesn't come, nor when one is taken away.)
         TRIED.set(ONE);
         assert!(!due(&state));

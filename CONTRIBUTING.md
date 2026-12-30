@@ -155,6 +155,7 @@ submit** and must understand it well enough to explain it and change it during r
 - **Release notes** come from [`CHANGELOG.md`](CHANGELOG.md), in English. A change people will
   notice adds its line there, in the same commit, under *Unreleased* (it takes the version when that ships) and *New*,
   *Improved* or *Fixed*: one sentence on what they can do now or what no longer goes wrong, not how it's done.
+  One that answers an issue ends with its number, `(#12)`.
   Changes nobody notices (docs, refactors, tests) add none. A nightly lists the lines since the
   build before it; a stable release, all since the last stable one.
 - **Updates.** Settings checks GitHub Releases when it opens and shows an *Update available*

@@ -20,6 +20,9 @@ $base = git rev-parse --short "$From^{commit}"
 if ($LASTEXITCODE) { throw "no $From here: fetch the tags" }
 
 # "section`tline" for each entry of a changelog.
+# An issue's number, (#12), put at the end of a line that was out already doesn't make it a new one.
+function Get-Bare([string] $entry) { $entry -replace "( \(#\d+\))+$" }
+
 function Get-Entries([string[]] $lines) {
     $section = ""
     foreach ($l in $lines) {
@@ -31,7 +34,8 @@ function Get-Entries([string[]] $lines) {
 # A release from before the changelog has none: everything in it is new.
 # (ls-tree prints nothing for a path a ref lacks; git show would write to stderr.)
 $old = @(if (git ls-tree --name-only $From -- CHANGELOG.md) { Get-Entries (git show "${From}:CHANGELOG.md") })
-$new = @(Get-Entries (Get-Content CHANGELOG.md -Encoding UTF8) | Where-Object { $old -cnotcontains $_ })
+$known = @($old | ForEach-Object { Get-Bare $_ })
+$new = @(Get-Entries (Get-Content CHANGELOG.md -Encoding UTF8) | Where-Object { $known -cnotcontains (Get-Bare $_) })
 
 $url = "https://github.com/$Repo"
 $md = New-Object System.Collections.Generic.List[string]
@@ -43,7 +47,7 @@ if ($Channel -eq "nightly") {
 foreach ($s in "New", "Improved", "Fixed") {
     $of = @($new | Where-Object { $_.StartsWith("$s`t") } | ForEach-Object { $_.Substring($s.Length + 1) })
     if ($of.Count) {
-        $md.Add("## $s")
+        $md.Add("## $s$(if ($s -eq "New" -and $Channel -eq "nightly") { ", in beta" })")
         $md.Add("")
         $of | ForEach-Object { $md.Add($_) }
         $md.Add("")

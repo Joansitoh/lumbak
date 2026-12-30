@@ -13,13 +13,13 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Matching icons, in Settings › Style: with the macOS and Windows styles, your apps get that system's icons too. With another style you have yours back.
 - Write down what you have to do on a day from the month in the main pill's panel or the clock's: click the day, or the plus beside the month. The day opens over the month, which stays where it is.
 - The Start menu's search finds lumbak's own settings too, and opens them right where they are.
-- Hide the taskbar only when a window covers it: Settings › Bar and apps, Hide automatically, If covered.
+- Hide the taskbar only when a window covers it: Settings › Bar and apps, Hide automatically, If covered. (#24)
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
 - Take any part of the taskbar but the apps to another edge of the screen: the main pill, the tray, the clock or a widget, in the Windows looks too. Drag it towards an edge and it sticks there, then moves along it from place to place; its panel opens out of there. How many places there are is in Settings. Drag it back, or right click on it, to have it on the taskbar again.
 - Lock the mail with Windows Hello, from the gear of the mail: what opens your mailboxes is sealed on your PC until you show your face or your finger, or type your PIN. While it is locked no mail is read and no notifications of it come.
 - With several mailboxes, each message says which one it came to, and you can see one alone.
-- The time in 12 or 24 hours, or as Windows has it: Settings › Clock.
+- The time in 12 or 24 hours, or as Windows has it: Settings › Clock. (#22)
 - Pin a tile of the quick settings to the tray, from its menu: it is one click away.
 - In the Windows 8.1 look, Start has the whole screen, and you make its tiles and its folders bigger by dragging their corner. A big folder shows its apps, and a click opens them from there.
 - The charms bar of Windows 8: Win+C brings Search, Start, Devices and Settings in from the right edge. Turn it off in Settings › Keyboard shortcuts.
@@ -45,8 +45,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Lumbi has a pointer of its own, an arrow in your accent colour with Lumbi beside it. Yours stays where you have it: it is only borrowed for the instant of a click.
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
 - In lumbak's Win+Tab view, drag a window to another desktop at the foot, or to “New desktop”. You stay on the one you are on.
-- Drop a program, a file or a folder on the Start button, or on the main pill if that opens Start, to pin it to the Start menu: also what isn't in the list of all programs.
-- In the Windows looks, turn the wheel with an app in your hand to take it to another row of the taskbar.
+- Drop a program, a file or a folder on the Start button, or on the main pill if that opens Start, to pin it to the Start menu: also what isn't in the list of all programs. (#23)
+- In the Windows looks, turn the wheel with an app in your hand to take it to another row of the taskbar. (#20)
 
 ### Fixed
 
@@ -55,7 +55,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - A fault that could make the bar go away and come back, or end with an error, as you moved over it or opened its panels. If something does fail, its log now says what was open.
 - Alt+Tab and Win+Tab over a game or program run as administrator, with control of administrator windows turned on: they are lumbak's there too. If you had it on already, turn it on again once in Settings, System.
 - If Windows' own Alt+Tab ever comes in place of lumbak's, lumbak asks for the keys again at once.
-- An app that came from the pins of Windows' taskbar opens on its own icon, not on another at the end.
+- An app that came from the pins of Windows' taskbar opens on its own icon, not on another at the end. (#19)
 - A folder you add to Start from Explorer's own menu is that folder in lumbak's Start, also when an app has the same name.
 
 ## 2.3.0
