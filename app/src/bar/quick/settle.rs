@@ -46,7 +46,7 @@ impl Bar {
             }
         }
         // (The glass's own when it moves too. When it doesn't, one of now: its last one is of another moment.)
-        let (swing, way) = (if same { Swing::alone() } else { self.glass_of(Panel::Quick).swing() }, px(12.0));
+        let swing = if same { Swing::alone() } else { self.glass_of(Panel::Quick).swing() };
         self.quick.stand.tall(high, shows.then_some(swing))?;
         self.quick.stand.widen(wide, shows.then_some(swing))?;
         let anew = self.lay_month(own, high, shows.then_some(swing))?;
@@ -87,25 +87,8 @@ impl Bar {
                 dress.settle((shows && !p.new).then_some(swing))?;
             }
             if shows && p.new {
-                let surface = &p.piece.surface;
-                match p.key {
-                    _ if rides(&p.key) => {}
-                    _ if aside != 0.0 => surface.enter_after(subview::GOES, aside, 0.0)?,
-                    // These take the place of another.
-                    Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) => surface.enter(0.0, 0.0)?,
-                    Key::Offer(_, None) => surface.enter(0.0, 0.0)?,
-                    // The ways of leaving come one after another out of their button's side, and what they
-                    // took the place of comes back from its own.
-                    Key::Way(i) => surface.enter_after(70 + 30 * i as u32, way, 0.0)?,
-                    Key::Battery(..) | Key::Theme(_) => surface.enter_after(70, -way, 0.0)?,
-                    // (With its tile, wherever that comes from.)
-                    Key::Cross(_) => surface.enter_after(140, 0.0, 0.0)?,
-                    Key::Tile(_, Form::More) | Key::Add if racked != 0.0 => surface.enter_after(40, racked, 0.0)?,
-                    Key::Lock | Key::Gear | Key::Pencil | Key::Done | Key::Unkey => surface.enter_after(70, way, 0.0)?,
-                    // A page comes from its side.
-                    Key::Tile(_, Form::Small) if turned != 0.0 => surface.enter_after(40, turned, 0.0)?,
-                    // The rest need room: they wait until what is over them has mostly left it.
-                    _ => surface.enter_after(140, 0.0, self.edgeward(if grows { px(10.0) } else { -px(10.0) }))?,
+                if !rides(&p.key) {
+                    self.comes_in(p, aside, (turned, racked), grows)?;
                 }
             }
         }
@@ -143,21 +126,50 @@ impl Bar {
             self.bin(sign);
         }
         for p in old.into_iter().filter(|_| shows) {
-            let surface = &p.piece.surface;
-            match p.key {
-                _ if aside != 0.0 => {}
-                Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) | Key::Offer(..) => surface.leave()?,
-                Key::Way(_) | Key::Lock | Key::Gear | Key::Pencil | Key::Done | Key::Unkey => surface.exit(way, 0.0)?,
-                Key::Cross(_) => surface.leave()?,
-                Key::Tile(_, Form::More) if racked != 0.0 => surface.exit(-racked, 0.0)?,
-                Key::Theme(_) => surface.exit(-way, 0.0)?,
-                Key::Battery(..) if busy => surface.exit(-way, 0.0)?,
-                Key::Battery(..) => surface.leave()?,
-                Key::Tile(_, Form::Small) if turned != 0.0 => surface.exit(-turned, 0.0)?,
-                _ => surface.exit(0.0, self.edgeward(px(8.0)))?,
+            if aside == 0.0 {
+                self.goes_out(&p, (turned, racked), busy)?;
             }
             self.bin(p);
         }
         Ok(())
+    }
+
+    /// A piece that wasn't there comes: from the side the other view left, or as each does.
+    fn comes_in(&self, p: &Part, aside: f32, (turned, racked): (f32, f32), grows: bool) -> Result<()> {
+        let (px, way, surface) = (|v: f32| self.px(v), self.px(12.0), &p.piece.surface);
+        match p.key {
+            _ if aside != 0.0 => surface.enter_after(subview::GOES, aside, 0.0),
+            // These take the place of another.
+            Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) => surface.enter(0.0, 0.0),
+            Key::Offer(_, None) => surface.enter(0.0, 0.0),
+            // The ways of leaving come one after another out of their button's side, and what they
+            // took the place of comes back from its own.
+            Key::Way(i) => surface.enter_after(70 + 30 * i as u32, way, 0.0),
+            Key::Battery(..) | Key::Theme(_) => surface.enter_after(70, -way, 0.0),
+            // (With its tile, wherever that comes from.)
+            Key::Cross(_) => surface.enter_after(140, 0.0, 0.0),
+            Key::Tile(_, Form::More) | Key::Add if racked != 0.0 => surface.enter_after(40, racked, 0.0),
+            Key::Lock | Key::Gear | Key::Pencil | Key::Done | Key::Unkey => surface.enter_after(70, way, 0.0),
+            // A page comes from its side.
+            Key::Tile(_, Form::Small) if turned != 0.0 => surface.enter_after(40, turned, 0.0),
+            // The rest need room: they wait until what is over them has mostly left it.
+            _ => surface.enter_after(140, 0.0, self.edgeward(if grows { px(10.0) } else { -px(10.0) })),
+        }
+    }
+
+    /// And one that isn't there now goes. (`busy`: the foot has something else than the battery.)
+    fn goes_out(&self, p: &Part, (turned, racked): (f32, f32), busy: bool) -> Result<()> {
+        let (way, surface) = (self.px(12.0), &p.piece.surface);
+        match p.key {
+            Key::Power | Key::Cancel | Key::Sign(..) | Key::Title(..) | Key::Offer(..) => surface.leave(),
+            Key::Way(_) | Key::Lock | Key::Gear | Key::Pencil | Key::Done | Key::Unkey => surface.exit(way, 0.0),
+            Key::Cross(_) => surface.leave(),
+            Key::Tile(_, Form::More) if racked != 0.0 => surface.exit(-racked, 0.0),
+            Key::Theme(_) => surface.exit(-way, 0.0),
+            Key::Battery(..) if busy => surface.exit(-way, 0.0),
+            Key::Battery(..) => surface.leave(),
+            Key::Tile(_, Form::Small) if turned != 0.0 => surface.exit(-turned, 0.0),
+            _ => surface.exit(0.0, self.edgeward(self.px(8.0))),
+        }
     }
 }

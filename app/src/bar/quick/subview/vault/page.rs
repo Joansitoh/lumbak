@@ -272,6 +272,16 @@ pub(super) struct Span {
     to: f32,
 }
 
+/// How one page takes the place of another: the row of the entry it is about, and whether it goes into it or out of it; whether its rows
+/// turned into lines where they are; and to which side it goes.
+#[derive(Clone, Copy)]
+struct Turned {
+    travels: Option<usize>,
+    into: bool,
+    turned: bool,
+    aside: f32,
+}
+
 impl Bar {
     /// The search, which stays under the head.
     pub(in crate::bar::quick::subview) fn vault_over(&self, painter: &Painter, laying: &mut Laying) -> Result<()> {
@@ -340,6 +350,76 @@ impl Bar {
         told
     }
 
+    /// All of that page, from the top. How long it is, and how far down it is to be seen.
+    fn vault_lays(&self, painter: &Painter, laying: &mut Laying, now: Laid, (trail, begins, room): (Span, f32, f32)) -> Result<(f32, f32)> {
+        let desk = &self.quick.vault;
+        let lists = now.page == Page::List && !desk.side;
+        Ok(match now.page {
+            Page::List if !lists => (self.vault_hint(laying, room)?, begins),
+            Page::List => self.vault_list(painter, laying, trail, begins, room)?,
+            Page::Item if now.edits => {
+                let (long, at) = self.vault_edit(painter, laying)?;
+                // (What has the keyboard is seen, with what is said over it.)
+                (long, at.filter(|_| desk.seeks).map_or(begins, |(from, to)| begins.min(from - self.px(34.0)).max(to + self.px(20.0) - room)))
+            }
+            Page::Item => (self.vault_item(painter, laying)?, begins),
+            Page::New => (self.vault_new(painter, laying)?, begins),
+            Page::Folders => {
+                let long = self.vault_folders(painter, laying)?;
+                let at = laying.parts.iter().find(|p| matches!(p.key, Key::Vault(Bit::Ring | Bit::Slot(Slot::Folder)))).map(|p| p.at.y);
+                (long, at.map_or(begins, |y| begins.min(y - self.px(8.0)).max(y + self.px(60.0) - room)))
+            }
+            Page::Make => (self.vault_make(painter, laying)?, begins),
+            Page::Vaults => (self.vault_all(painter, laying)?, begins),
+            Page::Choose => (self.vault_choose(painter, laying)?, begins),
+            Page::Unlock(id) => (self.vault_unlock(painter, laying, id)?, begins),
+            Page::Connect | Page::Step | Page::Key => (self.vault_connect(painter, laying)?, begins),
+            Page::Enter => (self.vault_enter(painter, laying)?, begins),
+            Page::Away => (self.vault_away(painter, laying)?, begins),
+            Page::Master => (self.vault_master(painter, laying)?, begins),
+        })
+    }
+
+    /// Each piece in its place, or on its way to it; and the new ones come, as what there is becomes what there will be.
+    fn vault_comes_in(&self, (there, old): (&[Part], &[Part]), Turned { travels, into, turned, aside }: Turned, shows: bool, rolls: bool) -> Result<()> {
+        for (n, p) in there.iter().enumerate() {
+            // (Rolled, all is where it was, but for a card cut to what is near.)
+            if p.new || rolls && matches!(p.key, Key::Vault(Bit::Under(_))) { p.piece.put(p.at.x, -p.at.y)? } else if !rolls { p.piece.go(p.at.x, -p.at.y, Swing::alone())? }
+            if !p.new || !shows || self.quick.vault.laid.is_none() || rolls {
+                continue;
+            }
+            match (&p.key, travels) {
+                (Key::Vault(Bit::Round(_) | Bit::Name(_)), Some(_)) if into => {}
+                (key, _) if turned && Twin::of(key) != Twin::None && old.iter().any(|p| Twin::of(&p.key) == Twin::of(key)) => {}
+                (_, Some(row)) if !into && row == n => p.piece.surface.enter_after(60, 0.0, 0.0)?,
+                _ if aside != 0.0 => p.piece.surface.enter_after(50, aside, 0.0)?,
+                // (These are in the place of others.)
+                (Key::Vault(Bit::Slot(_) | Bit::Said(_) | Bit::Button(..) | Bit::Goes(_)), _) => p.piece.surface.enter_after(60, 0.0, self.px(8.0))?,
+                _ => p.piece.surface.enter_after(40, 0.0, 0.0)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// What there was goes: with its page to a side, or by itself.
+    fn vault_goes_out(&mut self, old: Vec<Part>, Turned { travels, into, aside, .. }: Turned, paged: bool) -> Result<()> {
+        for p in old {
+            if paged && !matches!(p.key, Key::Vault(Bit::Round(_) | Bit::Name(_))) {
+                p.piece.surface.exit(-aside, 0.0)?;
+                leave_in(p.piece.surface.visual(), GOES)?;
+            } else if travels.is_none() || !paged {
+                p.piece.surface.leave()?;
+            } else if !into {
+                // (On its way to its row: the entry opened again meanwhile takes it back from wherever it is. Kept as long as `bin` keeps things.)
+                tidy_soon();
+                self.quick.vault.homing.push(p);
+                continue;
+            }
+            self.bin(p);
+        }
+        Ok(())
+    }
+
     /// The page it is at. `shows`: it was there already, so what is new comes in.
     pub(in crate::bar::quick::subview) fn tell_vault(&mut self, painter: &Painter, body: &mut Body, shows: bool) -> Result<()> {
         let Content::Rows(stand, parts) = &mut body.content else { return Ok(()) };
@@ -370,30 +450,7 @@ impl Bar {
             _ if paged.is_some() => Span { from: begins, to: begins },
             _ => Span { from: from.min(begins), to: from.max(begins) },
         };
-        let (long, to) = match now.page {
-            Page::List if !lists => (self.vault_hint(&mut laying, room)?, begins),
-            Page::List => self.vault_list(painter, &mut laying, trail, begins, room)?,
-            Page::Item if now.edits => {
-                let (long, at) = self.vault_edit(painter, &mut laying)?;
-                // (What has the keyboard is seen, with what is said over it.)
-                (long, at.filter(|_| desk.seeks).map_or(begins, |(from, to)| begins.min(from - self.px(34.0)).max(to + self.px(20.0) - room)))
-            }
-            Page::Item => (self.vault_item(painter, &mut laying)?, begins),
-            Page::New => (self.vault_new(painter, &mut laying)?, begins),
-            Page::Folders => {
-                let long = self.vault_folders(painter, &mut laying)?;
-                let at = laying.parts.iter().find(|p| matches!(p.key, Key::Vault(Bit::Ring | Bit::Slot(Slot::Folder)))).map(|p| p.at.y);
-                (long, at.map_or(begins, |y| begins.min(y - self.px(8.0)).max(y + self.px(60.0) - room)))
-            }
-            Page::Make => (self.vault_make(painter, &mut laying)?, begins),
-            Page::Vaults => (self.vault_all(painter, &mut laying)?, begins),
-            Page::Choose => (self.vault_choose(painter, &mut laying)?, begins),
-            Page::Unlock(id) => (self.vault_unlock(painter, &mut laying, id)?, begins),
-            Page::Connect | Page::Step | Page::Key => (self.vault_connect(painter, &mut laying)?, begins),
-            Page::Enter => (self.vault_enter(painter, &mut laying)?, begins),
-            Page::Away => (self.vault_away(painter, &mut laying)?, begins),
-            Page::Master => (self.vault_master(painter, &mut laying)?, begins),
-        };
+        let (long, to) = self.vault_lays(painter, &mut laying, now, (trail, begins, room))?;
         // As high as the list has been: nothing goes from under the pointer, nor as one types.
         let tall = if lists { desk.tall.max(around + long.min(room)) } else { desk.tall };
         let long = long.max((tall - around).min(room));
@@ -425,22 +482,7 @@ impl Bar {
         let side = |was: Laid| if was.page.partial_cmp(&now.page) == Some(std::cmp::Ordering::Less) { 1.0 } else { -1.0 };
         let aside = paged.filter(|was| shows && was.page != now.page).map_or(0.0, |was| side(was) * self.px(SLIDES));
         let Laying { old, parts: there, signs, spots, .. } = laying;
-        for (n, p) in there.iter().enumerate() {
-            // (Rolled, all is where it was, but for a card cut to what is near.)
-            if p.new || rolls && matches!(p.key, Key::Vault(Bit::Under(_))) { p.piece.put(p.at.x, -p.at.y)? } else if !rolls { p.piece.go(p.at.x, -p.at.y, Swing::alone())? }
-            if !p.new || !shows || self.quick.vault.laid.is_none() || rolls {
-                continue;
-            }
-            match (&p.key, travels) {
-                (Key::Vault(Bit::Round(_) | Bit::Name(_)), Some(_)) if into => {}
-                (key, _) if turned && Twin::of(key) != Twin::None && old.iter().any(|p| Twin::of(&p.key) == Twin::of(key)) => {}
-                (_, Some(row)) if !into && row == n => p.piece.surface.enter_after(60, 0.0, 0.0)?,
-                _ if aside != 0.0 => p.piece.surface.enter_after(50, aside, 0.0)?,
-                // (These are in the place of others.)
-                (Key::Vault(Bit::Slot(_) | Bit::Said(_) | Bit::Button(..) | Bit::Goes(_)), _) => p.piece.surface.enter_after(60, 0.0, self.px(8.0))?,
-                _ => p.piece.surface.enter_after(40, 0.0, 0.0)?,
-            }
-        }
+        self.vault_comes_in((&there, &old), Turned { travels, into, turned, aside }, shows, rolls)?;
         if turned {
             self.vault_turns_into(&there, &old)?;
         }
@@ -465,22 +507,9 @@ impl Bar {
         (desk.laid, desk.at, desk.tall) = (Some(now), at, tall);
         (desk.tops, desk.seeks) = (false, false);
         desk.trail = Some(if rolls { (trail, from, Instant::now()) } else { (Span { from: to, to }, to, Instant::now()) });
-        for p in old {
-            // (One that has rolled away isn't seen.)
-            if !rolls {
-                if paged.is_some() && !matches!(p.key, Key::Vault(Bit::Round(_) | Bit::Name(_))) {
-                    p.piece.surface.exit(-aside, 0.0)?;
-                    leave_in(p.piece.surface.visual(), GOES)?;
-                } else if travels.is_none() || paged.is_none() {
-                    p.piece.surface.leave()?;
-                } else if !into {
-                    // (On its way to its row: the entry opened again meanwhile takes it back from wherever it is. Kept as long as `bin` keeps things.)
-                    tidy_soon();
-                    self.quick.vault.homing.push(p);
-                    continue;
-                }
-                self.bin(p);
-            }
+        // (One that has rolled away isn't seen.)
+        if !rolls {
+            self.vault_goes_out(old, Turned { travels, into, turned, aside }, paged.is_some())?;
         }
         signs.into_iter().for_each(|sign| self.bin(sign));
         Ok(())
