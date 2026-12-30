@@ -14,7 +14,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lumbak/)
 
-[**Install**](#install) · [What it does](#what-it-does) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source) · [Roadmap](ROADMAP.md)
+[**Install**](#install) · [New in 2.3](#new-in-23) · [What it does](#what-it-does) · [FAQ](#faq) · [Security and privacy](#security-and-privacy) · [Build from source](#build-from-source) · [Roadmap](ROADMAP.md)
 
 </div>
 
@@ -61,6 +61,18 @@ releases (`2.1.0`) are the tested ones.
 
 </details>
 
+## New in 2.3
+
+<a href="https://www.tiktok.com/@lumbakapp/video/7724792167444516098"><img src="docs/media/film.webp" alt="Moving: the start of the film of lumbak 2.3. The taskbar bends as a band of glass and turns round while the names of what is new go by" width="100%"></a>
+
+<div align="center"><sub><a href="https://www.tiktok.com/@lumbakapp/video/7724792167444516098">Watch the whole film, with sound</a> (one minute)</sub></div>
+
+The Windows Vista look, your passwords edited where you see them, folders in Start that open as a card,
+your mail marked, archived or deleted from the taskbar, and seventeen languages. Windows' own Start and search can
+rest while you use lumbak's, and give back some 200 MB. All of it is in the [changelog](CHANGELOG.md).
+
+What says *nightly* below came after 2.3.0: the command above installs it already, and the next release will have it.
+
 ## What it does
 
 ### A taskbar you arrange
@@ -88,17 +100,36 @@ Sound, network, Bluetooth, power, brightness and the switches you choose, in the
 
 <img src="docs/media/quick-settings.webp" alt="Moving: the quick settings being edited, with a calculator, notes and a calendar added, and then their themes, one after another" width="100%">
 
-Inside there are notes, your mail, a calculator and a calendar. Write “Dentist tomorrow 15:00” and it
+Inside there are notes, a calculator and a calendar. Write “Dentist tomorrow 15:00” and it
 goes to its day, with a reminder if you want one.
 
 <img src="docs/media/calendar.webp" alt="The calendar in the quick settings: the month, what there is tomorrow and a to-do list, with a line to write in" width="100%">
 
+### Your mail, in the taskbar
+
+Gmail, iCloud, Yahoo, Fastmail and others, or your own domain. Read a message right there, mark it, archive it or
+delete it. A new one tells you, and if it brings a code, you copy it from the notification. Outlook.com and
+Microsoft 365 can't be added yet. Windows Hello can lock it all (*nightly*).
+
+<img src="docs/media/mail.webp" alt="Moving: the mail in the quick settings. A message is opened and read, marked as read and deleted, and a new one comes as a notification with its buttons" width="100%">
+
+### Your passwords too
+
+Connect your Bitwarden, or your own Vaultwarden. Search, copy a user, a password or a code, see it all bigger, make a strong
+password, and edit or add entries. lumbak is not affiliated with Bitwarden.
+
+<img src="docs/media/passwords.webp" alt="Moving: a password is found by typing part of its name and copied, the panel gets bigger, with folders and the whole entry, and a new password is made" width="100%">
+
 ### A Start menu you build
 
 It finds your apps, settings, files and folders as you type. Build it with blocks: your pins, music, the
-calendar, a to-do list and more. Or use the one of each Windows look.
+calendar, a to-do list and more. Drop one app on another for a folder. Or use the one of each Windows look.
 
 <img src="docs/media/start.webp" alt="Moving: a search in the Start menu, with what can be done with the result beside it, and then the menu being built, with the player dragged to the top and a to-do list added" width="100%">
+
+Or begin with a template: each one fills the menu its own way, and you can make it any size.
+
+<img src="docs/media/start-templates.webp" alt="Moving: the Start menu goes from one template to another, a column, one for music, one for work, a launcher and a dashboard, and changes its size with each" width="100%">
 
 ### Four kinds of Alt + Tab
 
@@ -109,11 +140,11 @@ A carousel, live pictures, icons or a list. Type to find a window; Delete or its
 ### The look you like
 
 Islands and Base are lumbak's own. Windows 10, 8.1, 7 and Vista come with their own Start menu, tray and panels.
-macOS is a Dock at the bottom and a menu bar at the top.
+macOS is a Dock at the bottom and a menu bar at the top (*nightly*). There are icon packs to go with them (*nightly*).
 Your color, your accent, your corners, and glass or **liquid glass**: its edges bend what is behind,
 split its colors and glow with them.
 
-<img src="docs/media/looks.webp" alt="The five looks of the taskbar, one under another: Islands, Base, Windows 10, Windows 8.1 and Windows 7" width="100%">
+<img src="docs/media/looks.webp" alt="Six looks of the taskbar, one under another: Islands, Base, Windows 10, Windows 8.1, Windows 7 and Windows Vista" width="100%">
 
 ### And the rest
 
@@ -121,10 +152,12 @@ split its colors and glow with them.
   pin it.
 - **Widgets**: system load, AI usage, calls, and your peripherals' battery.
 - **Task view**: Win + Tab shows every window and all your desktops, and finds a window by its name.
-- **Passwords**: your Bitwarden in the quick settings: search it, copy a user, a password or a code, and edit
-  or add entries. lumbak is not affiliated with Bitwarden.
+- **Any edge** (*nightly*): take the clock, the tray or a widget to another edge of the screen, or make a second bar there.
+- **Performance mode** (*nightly*): short and simple animations, and memory given back at rest.
 - **Lumbi** (alpha): tell your PC what to do, in writing or out loud. Off until you turn it on.
-- **Languages**: English and Spanish built in; [more of them](docs/LANGUAGES.md) are a text file.
+- **Languages**: seventeen. English, Spanish, Catalan, French, German, Italian, Portuguese, Dutch, Polish, Czech,
+  Russian, Ukrainian, Turkish, Japanese, Korean and Chinese, simplified and traditional. Most are a first
+  translation: [tell us what sounds wrong](https://github.com/Joansitoh/lumbak/issues), or [add yours](docs/LANGUAGES.md).
 
 Some designs, widgets and options of lumbak 0.5 are not in this version yet.
 
@@ -134,9 +167,9 @@ One file, drawn by Windows' own compositor, with no UI toolkit and nothing to in
 
 | The program | Private memory | Processor, nothing moving |
 | :---: | :---: | :---: |
-| 7 MB | ~14 MB | ~0 % |
+| 8 MB | ~14 to 50 MB | ~0 % |
 
-<sub>Measured on the maintainer's PC, one monitor. [`scripts/budget.ps1`](scripts/budget.ps1) checks that they stay low.</sub>
+<sub>Measured on the maintainer's PC: the least with one monitor, the most with two and in daily use. [`scripts/budget.ps1`](scripts/budget.ps1) checks that they stay low.</sub>
 
 ## FAQ
 
@@ -198,7 +231,7 @@ you return, unless you tick the box to delete them.
 
 | | When, and what for |
 | --- | --- |
-| **GitHub** | Updates |
+| **GitHub** | Updates. And, if you ask for it in the settings, the file that lets Lumbi hear you on your own PC |
 | **Your AI providers** | The AI usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential Manager. Claude's usage is asked of Claude Code itself: lumbak never reads its sign-in |
 | **Your mail server** | If you add a mailbox. It reads, and marks, archives or bins only the message you say; and the password stays in the Credential Manager |
 | **Your Bitwarden server** | If you connect your vault. It is opened on your PC, and changed only when you press Save or move something yourself; your master password is kept nowhere |
