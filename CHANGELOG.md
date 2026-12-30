@@ -29,6 +29,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- On Windows 10 (since version 2004) the previews of your windows are live pictures, as on Windows 11. They were an empty card, and an icon in Win+Tab and Alt+Tab.
 - The settings are better sorted: the corners and the font are with the style, Icons goes by parts, and Alt+Tab, Win+Tab and Win+C are together in Keyboard shortcuts.
 - A folder of the Start menu opens beside its icon, not in the middle of the menu, so its apps are close to the pointer.
 - Each time you take a part of the taskbar to move it, the edges of the screen where it can go light up.

@@ -14,7 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use windows::Foundation::Metadata::ApiInformation;
 use windows::Foundation::TimeSpan;
-use windows::UI::Composition::{CompositionObject, CompositionPropertySet, Compositor, ContainerVisual, Visual};
+use windows::UI::Composition::{CompositionClip, CompositionObject, CompositionPropertySet, Compositor, ContainerVisual, Visual};
 use windows::Win32::Foundation::{E_FAIL, E_NOTIMPL, HWND, RECT};
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -51,8 +51,8 @@ pub(crate) fn compositor() -> Result<Compositor> {
 }
 
 fn picture() -> Result<Picture> {
-    // Only where the number is known to be that function: Windows 11 (contract 14 is its first).
-    if !ApiInformation::IsApiContractPresentByMajor(h!("Windows.Foundation.UniversalApiContract"), 14)? {
+    // Only where the number is known to be that function: Windows 10 since 2004 (contract 10), and 11.
+    if !ApiInformation::IsApiContractPresentByMajor(h!("Windows.Foundation.UniversalApiContract"), 10)? {
         return Err(E_NOTIMPL.into());
     }
     unsafe {
@@ -171,20 +171,13 @@ impl Thumb {
     pub fn new(engine: &Engine, screen: &Screen, of: isize, at: Shape) -> Result<Self> {
         let (comp, on, of) = (engine.comp.clone(), screen.showing(), HWND(of as _));
         let (within, at) = (Cell::new(at), fit(at, size(on, of)?));
-        let round = Vector2 { X: at.r, Y: at.r };
         let props = comp.CreatePropertySet()?;
         for (name, v) in at.numbers() {
             props.InsertScalar(&HSTRING::from(name), v)?;
         }
-        // (Each corner by its two numbers: as one it can't be animated, and there was no picture of anything.)
-        // (Not a clip with a geometry: that one is worked out again at every size it is seen at, so at every frame of a spring.)
-        let (frame, outline) = (comp.CreateContainerVisual()?, comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, at.w, at.h, round, round, round, round)?);
+        let frame = comp.CreateContainerVisual()?;
         tie(&comp, &props, &frame.cast()?, h!("Offset"), "Vector3(p.x, p.y, 0)")?;
-        let clip = outline.cast()?;
-        for (side, to) in [("Right", "p.w"), ("Bottom", "p.h")].into_iter().chain(["TopLeftRadiusX", "TopLeftRadiusY", "TopRightRadiusX", "TopRightRadiusY", "BottomLeftRadiusX", "BottomLeftRadiusY", "BottomRightRadiusX", "BottomRightRadiusY"].map(|corner| (corner, "p.r"))) {
-            tie(&comp, &props, &clip, &HSTRING::from(side), to)?;
-        }
-        frame.SetClip(&outline)?;
+        frame.SetClip(&clip(&comp, &props, at)?)?;
         let moves = RefCell::new(at.numbers().map(|(_, v)| Motion::rest(v)));
         let thumb = Thumb { comp, on, of, frame, props, moves, within, to: Cell::new(at), prints: RefCell::default() };
         thumb.print((at.w, at.h))?;
@@ -270,6 +263,26 @@ impl Thumb {
     }
 }
 
+/// What cuts a picture to its frame, however big `props` say it is.
+///
+/// Windows 11 has a rounded clip of its own, which is the one wanted: one with a geometry is worked out again at every size it is seen
+/// at, so at every frame of a spring. Windows 10 has only that other.
+fn clip(comp: &Compositor, props: &CompositionPropertySet, at: Shape) -> Result<CompositionClip> {
+    let round = Vector2 { X: at.r, Y: at.r };
+    let Ok(outline) = comp.CreateRectangleClipWithSidesAndRadius(0.0, 0.0, at.w, at.h, round, round, round, round) else {
+        let outline = comp.CreateRoundedRectangleGeometry()?;
+        tie(comp, props, &outline.cast()?, h!("Size"), "Vector2(p.w, p.h)")?;
+        tie(comp, props, &outline.cast()?, h!("CornerRadius"), "Vector2(p.r, p.r)")?;
+        return comp.CreateGeometricClipWithGeometry(&outline)?.cast();
+    };
+    // (Each corner by its two numbers: as one it can't be animated, and there was no picture of anything.)
+    let clip = outline.cast()?;
+    for (side, to) in [("Right", "p.w"), ("Bottom", "p.h")].into_iter().chain(["TopLeftRadiusX", "TopLeftRadiusY", "TopRightRadiusX", "TopRightRadiusY", "BottomLeftRadiusX", "BottomLeftRadiusY", "BottomRightRadiusX", "BottomRightRadiusY"].map(|corner| (corner, "p.r"))) {
+        tie(comp, props, &clip, &HSTRING::from(side), to)?;
+    }
+    outline.cast()
+}
+
 /// `what`'s `property` follows `to`, written with the numbers in `props` as p.x, p.y...
 fn tie(comp: &Compositor, props: &CompositionPropertySet, what: &CompositionObject, property: &HSTRING, to: &str) -> Result<()> {
     let e = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(to))?;
@@ -292,7 +305,7 @@ mod tests {
     fn a_window_that_shows_has_a_picture() -> Result<()> {
         use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP};
         if picture().is_err() {
-            return Ok(()); // (Windows 10 has none)
+            return Ok(()); // (Windows 10 before 2004 has none)
         }
         let engine = Engine::new()?;
         let screen = Screen::unseen(&engine, 800, 600, 1.0)?;
