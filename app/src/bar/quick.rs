@@ -68,9 +68,9 @@ const THIN: f32 = 20.0;
 const UNDER: f32 = 16.0;
 /// A wide tile.
 const CARD: f32 = 56.0;
-/// Between two tiles, and between two sections.
 /// From the sides of a loose panel to the ends of its foot.
 const LOOSE: f32 = 10.0;
+/// Between two tiles, and between two sections.
 const GAP: f32 = 8.0;
 const APART: f32 = 14.0;
 /// The dots of the pages: how high their row is, and how wide what answers for each.
