@@ -3,7 +3,7 @@
 //!
 //! What the compositor draws (`Tint::Live`) follows by itself: the painter is told. What is painted asks [`now`], and is
 //! painted again by whoever keeps it, only if it was of another: it keeps the colour beside what it says.
-use crate::{MAIN, WM_PLAY_ACCENT};
+use crate::WM_PLAY_ACCENT;
 use lumbak_compose::{Accent, PAINTS, Painter, Result, Tint};
 use lumbak_core::accent::{self as rules, DARK, OWN};
 use lumbak_core::icon_look::{Rgb, mixed};
@@ -12,8 +12,6 @@ use lumbak_platform::colours::{self, Colours};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::UI::Color;
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
 
 pub use lumbak_core::accent::{SIGNS, WORDS};
 
@@ -140,14 +138,14 @@ pub fn asked(what: usize, colour: isize) -> Ask {
 
 /// The status pill's panel opens, or shuts, for a play: as this one's.
 pub fn panel(opens: bool) {
-    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_ACCENT, WPARAM(if opens { 4 } else { 5 }), LPARAM(0)) };
+    crate::post_with(WM_PLAY_ACCENT, if opens { 4 } else { 5 }, 0);
 }
 
 /// `--fake-accent`: from one to another by itself, with the panel open for some of them.
 pub fn pretend() {
     std::thread::spawn(|| {
         let from = Instant::now();
-        let ask = |what: usize, [r, g, b]: Rgb| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_ACCENT, WPARAM(what), LPARAM(u32::from_be_bytes([0, r, g, b]) as isize)) };
+        let ask = |what: usize, [r, g, b]: Rgb| crate::post_with(WM_PLAY_ACCENT, what, u32::from_be_bytes([0, r, g, b]) as isize);
         let step = |said: &str, wait: u64, what: usize, colour: Rgb| {
             let painted = PAINTS.load(Relaxed);
             eprintln!("accent at {:.1} s: {said}", from.elapsed().as_secs_f32());

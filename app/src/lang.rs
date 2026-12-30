@@ -8,7 +8,7 @@
 //!
 //! A text already painted doesn't follow by itself. When the language changes the loop makes the bars again, as for
 //! another look, so whatever a bar keeps is followed with nobody having to remember it. What outlives a bar, and keeps
-//! words, has to be told there (`Said::Chosen` in main.rs): the signs' words and the settings window.
+//! words, has to be told there (`Said::Chosen` in `run/options.rs`): the signs' words and the settings window.
 use lumbak_core::calc::Way;
 use lumbak_core::settings::{Hours, Language};
 use std::collections::HashMap;

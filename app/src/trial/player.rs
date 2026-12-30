@@ -1,7 +1,7 @@
 //! `--fake-player`: three made-up sources on the card of what is playing, which goes from one to another; and then the big player, with
 //! made-up songs. It opens from the pill's panel, goes through what it can show, and all is as before: the clicks are posted to it, and no player, no sound and no server is asked anything.
 use crate::feeds::lyrics::Said;
-use crate::trial::songs::{ask_of, play};
+use crate::trial::songs::play;
 use crate::{Icon, WM_PLAYER, media};
 use lumbak_compose::PAINTS;
 use lumbak_core::lyrics::{Line, Lyrics};
@@ -65,7 +65,7 @@ pub fn playing(title: &str, at: u64, playing: bool) -> media::Track {
 pub fn pretend() {
     std::thread::spawn(|| {
         let from = Instant::now();
-        let ask = |what: usize| ask_of(WM_PLAYER, what);
+        let ask = |what: usize| crate::post_with(WM_PLAYER, what, 0);
         let step = |what: &str, wait: u64, does: &dyn Fn()| {
             let painted = PAINTS.load(Relaxed);
             eprintln!("player at {:.1} s: {what}", from.elapsed().as_secs_f32());

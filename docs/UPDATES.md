@@ -92,7 +92,7 @@ reads it.
 5. **Goes back** if the new one ends in the first five seconds, or with an error in the thirty: the old file takes its name
    again and is started, and that version is not tried again but by hand. One that has run a minute throws `.old` away.
 
-Only the copy in place does any of it (`placed` in `main.rs`): not a trial, nor one with `--data`, nor a debug build.
+Only the copy in place does any of it (`placed` in `app/src/run/args.rs`): not a trial, nor one with `--data`, nor a debug build.
 
 `--fake-new-version` plays all there is to say, made up, with the settings and the panel open: no network, and nothing is written or
 replaced.

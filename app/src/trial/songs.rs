@@ -1,12 +1,10 @@
 //! `--fake-songs`: in place of what is playing, a made-up run of songs. Nothing of the user's music is read, listened to or
 //! touched. Each step is said on stderr with its time, and with how much the one before painted.
-use crate::{Icon, MAIN, MEDIA, WM_MEDIA_READ, WM_SONGS, levels, media, post};
+use crate::{Icon, MEDIA, WM_MEDIA_READ, WM_SONGS, levels, media, post};
 use lumbak_compose::PAINTS;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
 
 /// What the loop is asked with `WM_SONGS`: open the pill's panel, shut it, let go of the line; and any other number, up to
 /// 100, has it in the hand at so many hundredths.
@@ -40,11 +38,6 @@ pub fn play(track: Option<media::Track>, cover: Option<Arc<Icon>>) {
     crate::feeds::sources::no_more();
     *MEDIA.lock().unwrap_or_else(|e| e.into_inner()) = (track, cover);
     post(WM_MEDIA_READ);
-}
-
-/// The loop is asked that, with that word of its own.
-pub fn ask_of(word: u32, what: usize) {
-    unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), word, WPARAM(what), LPARAM(0)) };
 }
 
 /// The pill's run (32 s), and then the card's (35 s): `--fake-songs panel` plays that one alone.
@@ -92,7 +85,7 @@ fn pill() {
 /// The panel opens by itself, and its card goes through all it can show.
 fn card() {
     let from = Instant::now();
-    let ask = |what: usize| ask_of(WM_SONGS, what);
+    let ask = |what: usize| crate::post_with(WM_SONGS, what, 0);
     let step = |what: &str, wait: u64, does: &dyn Fn()| {
         let painted = PAINTS.load(Relaxed);
         eprintln!("card at {:.1} s: {what}", from.elapsed().as_secs_f32());

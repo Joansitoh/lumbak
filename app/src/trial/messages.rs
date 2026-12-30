@@ -43,7 +43,7 @@ pub fn begin() {
         };
         let does = |step: Step| {
             let n = STEPS.iter().position(|s| *s == step).unwrap_or(0);
-            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_FAKE_MESSAGES, WPARAM(n), LPARAM(0)) };
+            crate::post_with(WM_FAKE_MESSAGES, n, 0);
         };
         hold(&[]);
         does(Step::Go(News::Own));
@@ -76,7 +76,7 @@ pub fn begin() {
         hold(&[]);
         does(Step::Back);
         step("done", 800);
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }
 

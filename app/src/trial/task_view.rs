@@ -83,7 +83,7 @@ pub fn charms(bar: isize, r: RECT) {
             post(WM_CHARMS);
             pause(wait);
         }
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }
 
@@ -98,7 +98,7 @@ pub fn begin(bars: Vec<(isize, RECT)>) {
             eprintln!("pace {what} {from:.1} {:.1}", now());
         };
         let turn = || post(WM_VIEW);
-        let asks = |ask: Ask| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_VIEW, WPARAM(1 + ask.number()), LPARAM(0)) };
+        let asks = |ask: Ask| crate::post_with(WM_VIEW, 1 + ask.number(), 0);
         let made: Vec<HWND> = WINDOWS
             .iter()
             .enumerate()
@@ -124,7 +124,7 @@ pub fn begin(bars: Vec<(isize, RECT)>) {
                 step("open", 750, &turn);
                 step("away", 550, &turn);
             }
-            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+            crate::post(WM_QUIT);
             return;
         }
         step("open", 900, &turn);
@@ -172,6 +172,6 @@ pub fn begin(bars: Vec<(isize, RECT)>) {
         made.iter().skip(1).for_each(|h| unsafe { _ = DestroyWindow(*h) });
         pause(200);
         eprintln!("step: the end");
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }

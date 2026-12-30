@@ -6,7 +6,7 @@
 //! pointer or pressed is all plates on the ground: the compositor fades and moves them, and nothing is painted.
 //!
 //! Where each thing goes is `lumbak_core::flat`'s. A bar is of one look for life: another one chosen, the bars are
-//! made again (`main.rs`). The rest of the bar asks here what changes with the look: how round a corner is
+//! made again (`run/options.rs`). The rest of the bar asks here what changes with the look: how round a corner is
 //! ([`Bar::round`]), what glass a panel is ([`Bar::glass_of`]), from where to where an app goes ([`Bar::slot`]).
 use crate::bar::looks::skin::{Dye, Kind, Mark, Skin, Under};
 use crate::bar::*;

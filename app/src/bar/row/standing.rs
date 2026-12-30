@@ -60,7 +60,7 @@ pub(in crate::bar) fn on_foot(edge: Edge, (long, deep): (f32, f32), foot: f32, m
     Shape { x, y, w, h, r: 0.0 }
 }
 
-/// The time and the day as `clock` in `main.rs` writes them, in lines: the hour and the minute; the seconds, if there are
+/// The time and the day as `clock` in `run/clock.rs` writes them, in lines: the hour and the minute; the seconds, if there are
 /// any; and the day, if there is one.
 fn lines(text: &str) -> [&str; 3] {
     let (day, time) = text.split_once("   ").unwrap_or(("", text));

@@ -35,7 +35,7 @@ pub fn begin() {
         let step = |what: &str, wait: u64, step: Option<Step>| {
             eprintln!("full screen at {:.1} s: {what}", from.elapsed().as_secs_f32());
             if let Some(n) = step.and_then(|step| STEPS.iter().position(|s| *s == step)) {
-                unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_FAKE_FULL, WPARAM(n), LPARAM(0)) };
+                crate::post_with(WM_FAKE_FULL, n, 0);
             }
             std::thread::sleep(Duration::from_millis(wait));
         };
@@ -68,7 +68,7 @@ pub fn begin() {
         step("and lets go of it: the bar comes back under it", 1300, Some(Step::Free));
         hold(&[]);
         step("the card closes into the pill", 1200, None);
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }
 

@@ -2,7 +2,7 @@
 //! posted to it, and no player, no sound and no server is asked anything.
 use crate::bar::Bar;
 use crate::trial::player::{FIRST, picture, playing};
-use crate::trial::songs::{ask_of, play};
+use crate::trial::songs::play;
 use crate::{Event, Spot, WM_FAKE_FLOAT, WM_PLAYER};
 use lumbak_compose::PAINTS;
 use std::sync::atomic::Ordering::Relaxed;
@@ -42,32 +42,32 @@ pub fn pretend() {
             std::thread::sleep(Duration::from_millis(wait));
             eprintln!("  painted {}", PAINTS.load(Relaxed) - painted);
         };
-        let click = |spot: Spot| SPOTS.iter().position(|s| *s == spot).into_iter().for_each(|n| ask_of(WM_FAKE_FLOAT, n));
+        let click = |spot: Spot| SPOTS.iter().position(|s| *s == spot).into_iter().for_each(|n| crate::post_with(WM_FAKE_FLOAT, n, 0));
         let song = |on: bool| play(Some(playing(FIRST, 72 + from.elapsed().as_secs(), on)), picture([236.0, 120.0, 60.0], [90.0, 30.0, 60.0]));
         step("a song, and the panel opens", 1200, &|| {
             song(true);
-            ask_of(WM_PLAYER, crate::trial::player::OPEN);
+            crate::post_with(WM_PLAYER, crate::trial::player::OPEN, 0);
         });
         step("a click on its card: the big player", 1400, &|| click(Spot::Player));
         step("its pin: it goes, and comes free on the screen; its pill is one again", 1800, &|| click(Spot::Pin));
         step("dragged by its cover", 1000, &|| {
             for n in DOWN..=UP {
-                ask_of(WM_FAKE_FLOAT, n);
+                crate::post_with(WM_FAKE_FLOAT, n, 0);
                 std::thread::sleep(Duration::from_millis(16));
             }
         });
         step("its lyrics", 2600, &|| click(Spot::Lyrics));
         step("asked for again: it shows where it is", 1200, &|| {
-            ask_of(WM_PLAYER, crate::trial::player::OPEN);
+            crate::post_with(WM_PLAYER, crate::trial::player::OPEN, 0);
             std::thread::sleep(Duration::from_millis(600));
-            ask_of(WM_PLAYER, crate::trial::player::CLICKS);
+            crate::post_with(WM_PLAYER, crate::trial::player::CLICKS, 0);
         });
-        step("the panel shuts, and it stays", 700, &|| ask_of(WM_PLAYER, crate::trial::player::SHUT));
+        step("the panel shuts, and it stays", 700, &|| crate::post_with(WM_PLAYER, crate::trial::player::SHUT, 0));
         step("paused", 600, &|| song(false));
         step("back to its cover", 900, &|| click(Spot::Back));
         step("its pin again: back into the bar, open", 1700, &|| click(Spot::Pin));
         step("the panel shuts, and nothing plays", 800, &|| {
-            ask_of(WM_PLAYER, crate::trial::player::SHUT);
+            crate::post_with(WM_PLAYER, crate::trial::player::SHUT, 0);
             play(None, None);
         });
         eprintln!("float at {:.1} s: done", from.elapsed().as_secs_f32());

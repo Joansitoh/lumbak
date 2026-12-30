@@ -58,7 +58,7 @@ pub fn begin() {
         let from = Instant::now();
         let does = |step: Step| {
             let n = STEPS.iter().position(|s| *s == step).unwrap_or(0);
-            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_FAKE_STACKS, WPARAM(n), LPARAM(0)) };
+            crate::post_with(WM_FAKE_STACKS, n, 0);
         };
         let step = |what: &str, wait: u64, step: Option<Step>| {
             eprintln!("stacks at {:.1} s: {what}", from.elapsed().as_secs_f32());
@@ -100,7 +100,7 @@ pub fn begin() {
         step("undone", 1300, Some(Step::Click(Spot::Act(OURS, 0))));
         hold(&[]);
         step("done", 800, Some(Step::Back));
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }
 

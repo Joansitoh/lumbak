@@ -49,11 +49,11 @@ pub fn begin() {
         std::thread::sleep(Duration::from_millis(900));
         for (n, (says, wait)) in STEPS.iter().enumerate() {
             eprintln!("joined step {n}, {:.1} s: {says}", from.elapsed().as_secs_f32());
-            unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_FAKE_JOINED, WPARAM(n), LPARAM(0)) };
+            crate::post_with(WM_FAKE_JOINED, n, 0);
             let waits = ON.contains(&n) || OFF.contains(&n);
             std::thread::sleep(Duration::from_millis(*wait).mul_f32(if waits { slow } else { 1.0 }));
         }
-        unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+        crate::post(WM_QUIT);
     });
 }
 
