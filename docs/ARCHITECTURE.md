@@ -150,10 +150,11 @@ the screen it grows beside the bar, as the panels do. What goes on meanwhile is 
 
 **The apps of the last session** (`resume_apps`, off to begin with; `core::resume` decides, `platform::resume` asks Windows, `app/src/resume.rs`
 goes between them and `bar/resume.rs` paints). After Windows starts again the pill asks whether to open the apps that were open, with their icons, Yes and
-No; behind a notification or a volume, over a timer, for two minutes and once. Yes opens them one after another as a click on their icon does, with
-a ring and which one it is of how many, and the first window of each goes where it was.
+No; behind a notification or a volume, over a timer, for two minutes and once. Yes opens them as a click on their icon does, up to
+four at a time, with a ring and how many there are; and each window goes where it was as it comes, and once more a second later, for many go to a place
+of their own once they are seen. So do those of the apps that came by themselves; with all of them there already nothing is asked.
 
-- *What is kept*: each app's id, the box of its last used window, its monitor and whether it was maximised or minimised (`resume.toml`; 30 apps at
+- *What is kept*: each app's id, the box of each of its windows (10 at most), its monitor and whether it was maximised or minimised (`resume.toml`; 30 apps at
   most). Never a title nor what is open in it. While the session lasts it is only in memory, renewed when the bar hears of the windows (`WM_WINS`);
   the file is written once, at `WM_ENDSESSION`. So lumbak closing, updating or falling writes none (nor does `ENDSESSION_CLOSEAPP`, an installer's),
   and after a power cut there is nothing to offer.
