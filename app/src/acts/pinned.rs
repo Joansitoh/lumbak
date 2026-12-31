@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, MSG, SetForeg
 
 #[derive(Default)]
 pub struct Pinned {
-    bar: Option<Bar>,
+    bar: Option<Box<Bar>>,
     /// Where the user left it, as the state file has it.
     kept: state::Float,
     /// It is on its way out of sight, and what comes then.
@@ -52,11 +52,11 @@ impl Pinned {
 
     /// The bar they are on, for what is done to every bar.
     pub fn bar(&self) -> Option<&Bar> {
-        self.bar.as_ref()
+        self.bar.as_deref()
     }
 
     pub fn bar_mut(&mut self) -> Option<&mut Bar> {
-        self.bar.as_mut()
+        self.bar.as_deref_mut()
     }
 
     /// Where they were left is written down, if it is another place.
@@ -122,7 +122,7 @@ pub fn off(i: usize, room: &mut Room) -> Result<()> {
         return Ok(());
     }
     let at = room.bars[i].loose();
-    let mut free = Bar::free_view(room.engine, room.painter, room.sound, &room.bars[i], at)?;
+    let mut free = Box::new(Bar::free_view(room.engine, room.painter, room.sound, &room.bars[i], at)?);
     free.docks();
     free.take_vault(&mut room.bars[i]);
     room.bars[i].emptied()?;
@@ -212,7 +212,7 @@ fn landed(room: &mut Room) -> Result<()> {
 /// It is made again on bar `i`, where it is seen at `at`: on another monitor, or because all that was painted is lost, or is to be written otherwise.
 fn again(i: usize, at: Shape, room: &mut Room) -> Result<()> {
     let Some(was) = room.mind.pinned.bar.take() else { return Ok(()) };
-    let done = remade(was, i, at, room);
+    let done = remade(*was, i, at, room);
     if room.mind.pinned.bar.is_none() {
         // (There is no card any more: they open on the bar.)
         vault_view::pinned(false);
@@ -222,7 +222,7 @@ fn again(i: usize, at: Shape, room: &mut Room) -> Result<()> {
 
 fn remade(mut was: Bar, i: usize, at: Shape, room: &mut Room) -> Result<()> {
     let (bar, had) = (&room.bars[i], unsafe { GetForegroundWindow() } == was.screen.input());
-    let mut free = Bar::free_view(room.engine, room.painter, room.sound, bar, card(bar, at))?;
+    let mut free = Box::new(Bar::free_view(room.engine, room.painter, room.sound, bar, card(bar, at))?);
     was.menu_away()?;
     free.take_vault(&mut was);
     told(&mut free, room)?;

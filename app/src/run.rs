@@ -245,3 +245,7 @@ impl App {
         give_back();
     }
 }
+
+/// What starts the program has it all on the main thread's stack, more than once, and that is 1 MB: whole bars in it, not in a box, and
+/// what ships fell as it started.
+const _: () = assert!(size_of::<App>() < 64 << 10);

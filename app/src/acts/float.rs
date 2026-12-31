@@ -93,7 +93,7 @@ struct Last {
 
 #[derive(Default)]
 pub struct Float {
-    bar: Option<Bar>,
+    bar: Option<Box<Bar>>,
     /// Whether the user left it free, and where: as the state file has it.
     kept: state::Float,
     way: Option<Then>,
@@ -128,11 +128,11 @@ impl Float {
 
     /// The bar the free player is on, for what is done to every bar.
     pub fn bar(&self) -> Option<&Bar> {
-        self.bar.as_ref()
+        self.bar.as_deref()
     }
 
     pub fn bar_mut(&mut self) -> Option<&mut Bar> {
-        self.bar.as_mut()
+        self.bar.as_deref_mut()
     }
 
     fn is(&self, h: HWND) -> bool {
@@ -235,7 +235,7 @@ pub fn off(i: usize, mind: &mut Mind, room: &mut Room) -> Result<()> {
     }
     let bar = &mut room.bars[i];
     let (w, h) = bar.player_size();
-    let mut free = Bar::free(room.engine, room.painter, room.sound, bar, Shape { w, h, ..bar.big_at() })?;
+    let mut free = Box::new(Bar::free(room.engine, room.painter, room.sound, bar, Shape { w, h, ..bar.big_at() })?);
     free.rise()?;
     free.take_player(bar)?;
     room.bars[i].emptied()?;
@@ -305,7 +305,7 @@ fn come(mind: &mut Mind, room: &mut Room) -> Result<()> {
         let bar = &mut room.bars[i];
         (0, bar.rests_at(bar.player_size()))
     });
-    let mut free = Bar::free(room.engine, room.painter, room.sound, &room.bars[i], Shape { r: room.bars[i].round_player(), ..at })?;
+    let mut free = Box::new(Bar::free(room.engine, room.painter, room.sound, &room.bars[i], Shape { r: room.bars[i].round_player(), ..at })?);
     let now = mind.more(false);
     mind.home(|home| free.play_big(room.painter, home, now, room.icons))?;
     free.rise()?;
@@ -351,7 +351,7 @@ pub fn moved(lost: bool, mind: &mut Mind, room: &mut Room) -> Result<()> {
 /// same scale; and else painted anew.
 fn cross(i: usize, at: Shape, mind: &mut Mind, room: &mut Room) -> Result<()> {
     let Some(mut was) = mind.float.bar.take() else { return Ok(()) };
-    let mut free = Bar::free(room.engine, room.painter, room.sound, &room.bars[i], at)?;
+    let mut free = Box::new(Bar::free(room.engine, room.painter, room.sound, &room.bars[i], at)?);
     if was.screen.scale == free.screen.scale && (was.at().w, was.at().h) == (at.w, at.h) {
         free.take_player(&mut was)?;
     } else {
@@ -551,7 +551,7 @@ pub fn turn(m: &MSG, mind: &mut Mind, room: &mut Room) -> Result<bool> {
             come(mind, room)?;
         }
     } else if m.hwnd.is_invalid() && m.message == WM_FAKE_FLOAT {
-        let on = mind.float.bar.as_ref().or(room.bars.first());
+        let on = mind.float.bar.as_deref().or(room.bars.first());
         crate::EVENTS.with_borrow_mut(|events| events.extend(on.and_then(|bar| crate::trial::float::does(m.wParam.0, bar))));
     } else if mind.float.goes.rang(m) {
         arrived(mind, room)?;
