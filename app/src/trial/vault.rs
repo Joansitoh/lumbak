@@ -170,7 +170,7 @@ impl Fake {
         let takes = self.takes * if matches!(then, Then::Back) { 8 } else { 1 };
         self.waits.push((Instant::now() + takes, then));
         if !takes.is_zero() {
-            std::thread::spawn(move || {
+            lumbak_core::aside::spawn(move || {
                 std::thread::sleep(takes);
                 crate::post(crate::WM_VAULT);
             });

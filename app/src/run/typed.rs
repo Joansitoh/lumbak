@@ -142,7 +142,7 @@ impl App {
         if self.args.trial {
             return reply::tell(reply::Word::Pasted(made_up.into()));
         }
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             if let Some(text) = clipboard::text(long) {
                 reply::tell(reply::Word::Pasted(text));
             }

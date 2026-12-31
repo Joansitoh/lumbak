@@ -65,7 +65,7 @@ pub fn tell(undone: Undone, trial: bool) {
     if trial {
         return eprintln!("would say: {main}. {text}");
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if let Err(e) = dialog::ask(&Question { title: "lumbak", main, text, yes: None, no: say("OK", "Aceptar"), check: None }) {
             eprintln!("lumbak: there is no saying what was undone: {e}");
         }

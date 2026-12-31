@@ -24,7 +24,7 @@ pub(crate) fn picture() -> Option<(String, i32)> {
 pub fn watch(changed: fn()) {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        std::thread::spawn(move || unsafe {
+        lumbak_core::aside::spawn(move || unsafe {
             let mut key = HKEY::default();
             if RegOpenKeyExW(HKEY_CURRENT_USER, PICTURE, None, KEY_NOTIFY, &mut key).is_ok() {
                 while RegNotifyChangeKeyValue(key, false, REG_NOTIFY_CHANGE_LAST_SET, None, false).is_ok() {

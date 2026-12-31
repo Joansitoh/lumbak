@@ -48,7 +48,7 @@ pub fn ask(made_up: bool) {
     if ASKING.swap(true, Relaxed) {
         return;
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let pins = if made_up { Some([r"C:\Windows\System32\notepad.exe", r"C:\Windows\System32\charmap.exe"].map(|app| (app.to_string(), app.to_string())).to_vec()) } else { start_pins::of_taskbar() };
         *lumbak_core::held(&CAME) = Some(pins);
         ASKING.store(false, Relaxed);

@@ -107,7 +107,7 @@ impl Ear {
         *lumbak_core::held(&NOW) = Arc::downgrade(&shared);
         let (send, words) = mpsc::channel();
         let of = shared.clone();
-        std::thread::Builder::new().name("ear".into()).spawn(move || {
+        lumbak_core::aside::begin("ear", move || {
             let say = |heard| if send.send(heard).is_ok() { tell() };
             let apps = apps();
             while hear(&of, spanish, &apps, &sound, &say).is_err() && of.wants.load(SeqCst) != 0 {

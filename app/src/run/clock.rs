@@ -105,7 +105,7 @@ impl App {
         // (They take some of it back little by little.)
         if self.args.take && self.chosen.rest_windows && own_start(&self.chosen) && self.rested.is_none_or(|at| at.elapsed() > Duration::from_secs(900)) {
             self.rested = Some(Instant::now());
-            std::thread::spawn(lumbak_platform::rest::windows_start);
+            lumbak_core::aside::spawn(lumbak_platform::rest::windows_start);
         }
         if self.args.take && (!HIDDEN.load(Relaxed) || !tray::on()) {
             let (dir, strips) = (self.args.data.clone(), strips(&self.bars));

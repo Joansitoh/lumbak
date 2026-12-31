@@ -138,7 +138,7 @@ fn copies(what: Secret, hides: bool) {
     if crate::only_said() {
         return;
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         use lumbak_platform::clipboard;
         let copied = if hides { clipboard::copy_secret(what.text()).map(Some) } else { clipboard::copy(what.text()).map(|_| None) };
         drop(what);

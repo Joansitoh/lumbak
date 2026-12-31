@@ -86,7 +86,7 @@ pub fn unknown() -> bool { there().0.is_none() }
 pub fn look_around(chosen: &Settings, tell: fn()) {
     crate::feeds::ai::look(MAKERS.iter().filter_map(Maker::signs).filter_map(|of| account(of, chosen)).collect(), || crate::post(crate::WM_AI));
     if !crate::feeds::ai::real() { return }
-    _ = std::thread::Builder::new().spawn(move || {
+    _ = lumbak_core::aside::begin("", move || {
         let now = MAKERS.iter().filter(|maker| match maker.way {
             _ if maker.local() => false,
             Way::Program(_, exe, _) => brain::find(exe).is_some(),
@@ -144,7 +144,7 @@ pub fn follow(maker: &'static Maker, model: &str, tell: fn()) {
 /// Look which microphones there are, and who can hear by them, on a thread of its own; `again` only if it was done before. `tell` as above.
 pub fn listen_for_microphones(again: bool, tell: fn()) {
     if !crate::feeds::ai::real() || again && heard_by().0.is_none() { return }
-    _ = std::thread::Builder::new().spawn(move || {
+    _ = lumbak_core::aside::begin("", move || {
         let now = Ears {
             microphones: outputs::microphones().into_iter().map(|m| (m.id, m.name)).collect(),
             keys: SCRIBES.iter().map(|s| s.id).filter(|id| vault::key(id).is_some()).collect(),
@@ -185,7 +185,7 @@ pub fn bring_here() { if crate::feeds::ai::real() { here::bring(brought); } }
 /// It stops coming, or goes. (On a thread of its own: its program may be ending still.)
 pub fn forget_here() {
     if !crate::feeds::ai::real() { return }
-    _ = std::thread::Builder::new().spawn(|| { here::forget(); brought(); });
+    _ = lumbak_core::aside::begin("", || { here::forget(); brought(); });
 }
 
 /// By whom the person is heard.

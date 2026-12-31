@@ -880,7 +880,7 @@ impl Bar {
             [shut, more].map(middle)
         });
         let cross = middle(seven.cross());
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             first();
             let p = player.begins();
             let over = |y: f32| (at.x + 100.0 * scale, at.y + y * scale);

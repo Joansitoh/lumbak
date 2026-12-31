@@ -54,7 +54,7 @@ pub fn begin() {
     let with = |new: &[notes::Note]| new.iter().chain(&first).cloned().collect::<Vec<_>>();
     let (one, two) = (with(&[mail(10, "One that has just come")]), with(&[mail(11, "And another"), mail(10, "One that has just come")]));
     let (last, alone) = ([mail(20, "One that comes with the panel shut")], first.to_vec());
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let from = Instant::now();
         let does = |step: Step| {
             let n = STEPS.iter().position(|s| *s == step).unwrap_or(0);

@@ -104,7 +104,7 @@ pub struct Hands(Sender<Job>);
 impl Hands {
     pub fn new() -> Option<Self> {
         let (send, jobs) = channel::<Job>();
-        std::thread::Builder::new().spawn(move || {
+        lumbak_core::aside::begin("", move || {
             unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) };
             let Ok(mut eyes) = Eyes::new(Ways::real()) else { return };
             for job in jobs { job(&mut eyes); }

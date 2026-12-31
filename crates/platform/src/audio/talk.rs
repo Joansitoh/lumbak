@@ -84,7 +84,7 @@ impl Follow {
         let shared = Arc::new(Mutex::new(Shared { on, heard: Heard { owed: owed.to_vec(), ..Heard::default() }, ..Shared::default() }));
         *held(&THERE) = Some(to.clone());
         let (callbacks, there, owed) = (to.clone(), shared.clone(), Owed::from_lines(owed));
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             run(callbacks, from, &there, owed, tell);
             drop(ends);
         });

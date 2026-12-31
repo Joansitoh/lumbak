@@ -783,7 +783,7 @@ impl Bar {
     pub(super) fn play_ten(&self, first: impl FnOnce() + Send + 'static) {
         let Some(at) = self.ten.as_ref().map(|ten| ten.at) else { return };
         let (player, scale) = (self.player(0), self.screen.scale);
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             first();
             let p = player.begins();
             // A place of the menu, px at 100 % from its top left corner (the rail's, from its foot).

@@ -19,7 +19,7 @@ pub struct Asker(Sender<Box<dyn FnOnce() + Send>>);
 impl Asker {
     pub fn new() -> Self {
         let (to, jobs) = channel::<Box<dyn FnOnce() + Send>>();
-        _ = std::thread::Builder::new().name("taskbar".into()).spawn(move || jobs.into_iter().for_each(|job| job()));
+        _ = lumbak_core::aside::begin("taskbar", move || jobs.into_iter().for_each(|job| job()));
         Asker(to)
     }
 
@@ -51,7 +51,7 @@ pub fn give_back() {
 /// A loop that no longer answers is a taskbar that nobody has, and nobody else would say so: it ends as if it had fallen, and the
 /// guard starts another. (From the thread of its own, which is all that still runs then.)
 pub fn watchdog() {
-    _ = std::thread::Builder::new().name("watchdog".into()).spawn(|| {
+    _ = lumbak_core::aside::begin("watchdog", || {
         let mut missed = 0;
         while missed < 4 {
             std::thread::sleep(Duration::from_secs(20));
@@ -82,7 +82,7 @@ pub fn reserve(strips: Vec<Strip>) {
 /// Starting with Windows follows its option: the task at log on is made (for this file, wherever it is now) or
 /// taken away. Off this thread: it talks to a service.
 pub fn with_windows(on: bool) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if let Err(e) = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| autostart::set(&exe, on).map_err(|e| e.to_string())) {
             eprintln!("lumbak: starting with Windows stays as it was: {e}");
         }

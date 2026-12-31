@@ -452,7 +452,7 @@ const STEPS: [Step; 55] = [
 
 /// The made-up run after its first step, which the loop has [`play`]ed: each step is said on stderr, and when.
 pub fn pretend() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let begun = Instant::now();
         for (n, (says, wait, _)) in STEPS.iter().enumerate() {
             eprintln!("quick step {n}, {:.1} s: {says}", begun.elapsed().as_secs_f32());

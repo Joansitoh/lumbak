@@ -96,7 +96,7 @@ pub fn pretend(bar: HWND, ask: fn(), flat: bool, seven: bool) {
     hold(if flat { &SOME } else { &[33, 32, 9] }, false);
     UNFOLDED.store(false, Relaxed);
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let hand = Hand { bar, ask, seven, begun: Instant::now(), before: Cell::new(lumbak_compose::PAINTS.load(Relaxed)) };
         let plays = |what: &str| flat && only.as_deref().is_none_or(|only| only == what);
         wait(2000);

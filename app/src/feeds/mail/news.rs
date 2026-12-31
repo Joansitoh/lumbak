@@ -179,7 +179,7 @@ impl Mail {
             let told = self.news.told.iter().filter(|t| kept.of.is(&t.address) && ear.mark.is_some_and(|mark| mark.valid == t.valid)).map(|t| t.message.id).collect();
             let asks = Asks { known: ear.mark, codes: self.news.codes, told };
             let (id, of, live, source, says, tell) = (kept.id, kept.of.clone(), ear.live.take(), self.source, self.news.heard.0.clone(), self.tell);
-            std::thread::spawn(move || {
+            lumbak_core::aside::spawn(move || {
                 let came = match live {
                     Some(mut live) => live.turn(&asks, !came).map(|(mark, news)| (Some(live), mark, news)),
                     None => (source.key)(&of).ok_or(Fail::Rejected).and_then(|password| (source.listen)(&of, &password, &asks)),

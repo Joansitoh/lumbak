@@ -373,7 +373,7 @@ impl IMMNotificationClient_Impl for OnDevice_Impl {
         if flow == eRender && role == eConsole {
             OUTPUT.fetch_add(1, Relaxed);
             // Nothing may be registered from inside this call (documented): a thread that does it and ends.
-            std::thread::spawn(|| {
+            lumbak_core::aside::spawn(|| {
                 follow_output();
                 tell(What::Sound);
                 outputs::tell();

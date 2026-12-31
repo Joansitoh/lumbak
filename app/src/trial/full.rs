@@ -30,7 +30,7 @@ pub fn begin() {
     let mail = move |id: u32, title: &str| note(id, "notepad", "Made-up mail", title, "This is a made-up message, long enough to need a second line on its card", Extra { buttons: vec![button("Mark as read", Tone::Plain)], ..Extra::default() });
     let chat = |id: u32, text: &str| note(id, "mspaint", "Made-up chat", "Somebody", text, Extra { reply: Some(Reply { input: "box".into(), hint: "Type a reply".into(), go: Go::App("answer".into()) }), ..Extra::default() });
     let call = note(6, "", "Made-up calls", "Somebody is calling", "", Extra { call: true, buttons: vec![button("Answer", Tone::Good), button("Decline", Tone::Bad)], ..Extra::default() });
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let from = Instant::now();
         let step = |what: &str, wait: u64, step: Option<Step>| {
             eprintln!("full screen at {:.1} s: {what}", from.elapsed().as_secs_f32());

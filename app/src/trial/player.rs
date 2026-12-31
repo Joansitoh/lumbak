@@ -63,7 +63,7 @@ pub fn playing(title: &str, at: u64, playing: bool) -> media::Track {
 }
 
 pub fn pretend() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let from = Instant::now();
         let ask = |what: usize| crate::post_with(WM_PLAYER, what, 0);
         let step = |what: &str, wait: u64, does: &dyn Fn()| {

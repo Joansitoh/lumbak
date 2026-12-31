@@ -26,7 +26,7 @@ pub fn word_does(what: words::Do, app: Option<&wins::Button>, apps: &Apps) {
     }
     match what {
         words::Do::Open(what) => wins::launch(what),
-        words::Do::Power(action) => _ = std::thread::spawn(move || power::run(action)),
+        words::Do::Power(action) => _ = lumbak_core::aside::spawn(move || power::run(action)),
         words::Do::Ask(_) | words::Do::Never => {}
         words::Do::Others => all().filter(|w| !w.minimized && app.is_none_or(|app| app.windows.iter().all(|own| own.hwnd != w.hwnd))).for_each(|w| wins::minimize(w.hwnd)),
         words::Do::All => {

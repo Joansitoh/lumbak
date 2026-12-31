@@ -33,7 +33,7 @@ pub fn does(step: usize, bar: &Bar) -> Option<Event> {
 }
 
 pub fn pretend() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let from = Instant::now();
         let step = |what: &str, wait: u64, does: &dyn Fn()| {
             let painted = PAINTS.load(Relaxed);

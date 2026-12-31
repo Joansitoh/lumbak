@@ -80,7 +80,7 @@ impl Devices {
             let fresh = Settings::default();
             chosen.widgets = vec![Widget::Devices];
             (chosen.devices_kinds, chosen.devices_many, chosen.devices_numbers, chosen.devices_low, chosen.devices_only_low) = (fresh.devices_kinds, fresh.devices_many, fresh.devices_numbers, fresh.devices_low, fresh.devices_only_low);
-            std::thread::spawn(move || pretend(tell));
+            lumbak_core::aside::spawn(move || pretend(tell));
         }
         let mut devices = Devices { found: if real { Vec::new() } else { made_up() }, real, tell };
         devices.want(chosen);
@@ -99,7 +99,7 @@ impl Devices {
             let (mut reader, tell) = (READER.lock().unwrap(), self.tell);
             match &*reader {
                 Some(reader) => reader.unpark(),
-                None if wanted => *reader = Some(std::thread::spawn(move || read(tell)).thread().clone()),
+                None if wanted => *reader = Some(lumbak_core::aside::spawn(move || read(tell)).thread().clone()),
                 None => {}
             }
         }

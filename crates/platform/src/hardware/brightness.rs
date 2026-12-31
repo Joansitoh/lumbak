@@ -102,7 +102,7 @@ pub fn set(id: &str, percent: u8) {
     let mut wanted = WANTED.lock().unwrap();
     wanted.put(id, percent.min(100));
     if !std::mem::replace(&mut wanted.busy, true) {
-        std::thread::spawn(work);
+        lumbak_core::aside::spawn(work);
     }
 }
 

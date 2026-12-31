@@ -81,7 +81,7 @@ pub fn pretend(pins: Vec<String>) {
     const PLAIN: &str = "the first app without any of it";
     const OWN: &str = "and with a look of its own";
     let Some(dir) = MADE_UP.get() else { return eprintln!("--fake-icons draws its pictures in the folder of --data: there is none") };
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
         let (picture, pack) = match draw(dir) {

@@ -48,7 +48,7 @@ pub fn begin() {
     let chat = note(2, "mspaint", "Made-up chat", "Somebody", "Shall we?", Extra { reply: Some(Reply { input: "box".into(), hint: "Type a reply".into(), go: Go::App("answer".into()) }), ..Extra::default() });
     let code = note(4, "", "Made-up messages", "A made-up bank", "482 913 is your made-up code. Tell nobody", Extra::default());
     let call = note(3, "", "Made-up calls", "Somebody is calling", "", Extra { call: true, buttons: vec![button("Answer", Tone::Good), button("Decline", Tone::Bad)], ..Extra::default() });
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let from = Instant::now();
         let step = |what: &str, wait: u64| {
             eprintln!("pill at {:.1} s: {what}", from.elapsed().as_secs_f32());
@@ -110,7 +110,7 @@ pub fn begin() {
 /// `--fake-note-pace`: a notification comes and goes, four times, and when each of those was (`pace`, as `fake_switch` says it), to
 /// be set beside the frames the screen had.
 pub fn pace() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         hold(&[]);
         // (What the program does as it starts is not of this.)
         std::thread::sleep(Duration::from_secs(4));

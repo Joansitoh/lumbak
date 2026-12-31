@@ -67,7 +67,7 @@ impl Icons {
             return;
         }
         let (wanted, round, to) = (std::mem::take(&mut self.wanted), self.round, self.to.clone());
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
             for key in wanted {
                 let app = key.0.clone();

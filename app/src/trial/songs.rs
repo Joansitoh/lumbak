@@ -43,7 +43,7 @@ pub fn play(track: Option<media::Track>, cover: Option<Arc<Icon>>) {
 /// The pill's run (32 s), and then the card's (35 s): `--fake-songs panel` plays that one alone.
 pub fn pretend() {
     let panel = std::env::args().skip_while(|arg| arg != "--fake-songs").nth(1).is_some_and(|arg| arg == "panel");
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if !panel {
             pill();
         }

@@ -136,7 +136,7 @@ pub fn answer(old: &Path, data: &Path, chosen: &Settings, pins: &mut State) -> O
 // ponytail: once, and by itself. If lumbak ends in that second, what was left stays for good: nothing looks for it again, for by then it
 // could be of an old lumbak installed anew.
 pub fn done_with(old: PathBuf, placed: bool) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if !placed {
             return eprintln!("trial: would delete the old settings: {}", all_told(&all_of(&old)));
         }

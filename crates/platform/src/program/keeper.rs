@@ -76,7 +76,7 @@ impl Keeper {
         let event = |stays| unsafe { Some(Owned::new(CreateEventW(None, stays, false, None).ok()?)) };
         let calls = Arc::new(Calls { stop: event(true)?, looked: event(false)? });
         let (its, places) = (calls.clone(), places.clone());
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             unsafe { _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) };
             _ = fs::create_dir_all(file.parent().unwrap_or(Path::new("")));
             keep(&file, &places, &its);

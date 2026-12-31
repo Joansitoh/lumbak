@@ -53,7 +53,7 @@ pub fn bring(tell: fn()) {
     if matches!(state(), State::Coming(_) | State::There) { return }
     let turn = TURN.fetch_add(1, SeqCst) + 1;
     *coming() = Some(State::Coming(0));
-    let went = std::thread::Builder::new().name("hears".into()).spawn(move || {
+    let went = lumbak_core::aside::begin("hears", move || {
         let live = || TURN.load(SeqCst) == turn;
         let told = |all: u64| {
             let now = State::Coming((all * 100 / ALL.iter().map(|one| one.size).sum::<u64>()).min(99) as u8);
@@ -149,8 +149,8 @@ impl Writer {
         let mut child = start(&mut command, &halt)?;
         let ((sound, given), mut to, from) = (channel::<Flow>(), child.stdin.take()?, child.stdout.take()?);
         // (Each ends by itself when it does.)
-        std::thread::Builder::new().spawn(move || while let Ok(flow) = given.recv() { if to.write_all(&sent(&flow)).is_err() { break } }).ok()?;
-        std::thread::Builder::new().spawn(move || {
+        lumbak_core::aside::begin("", move || while let Ok(flow) = given.recv() { if to.write_all(&sent(&flow)).is_err() { break } }).ok()?;
+        lumbak_core::aside::begin("", move || {
             for text in BufReader::new(from).lines() {
                 let Ok(text) = text else { break };
                 tell(match text.split_at_checked(1) { Some(("?", so)) => Wrote::So(here::read(so)), Some(("=", all)) => Wrote::Whole(here::read(all)), _ => Wrote::Ready });

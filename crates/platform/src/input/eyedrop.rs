@@ -53,7 +53,7 @@ pub fn pick(done: impl FnOnce(Option<Rgb>) + Send + 'static) -> bool {
     if BUSY.swap(true, Relaxed) {
         return false;
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let colour = wait().ok().flatten();
         BUSY.store(false, Relaxed);
         done(colour);

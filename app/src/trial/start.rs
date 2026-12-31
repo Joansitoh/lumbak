@@ -6,7 +6,7 @@ use crate::*;
 /// and back; then the buttons of the foot, the ways of leaving there and back, and the user's. All that after `first`.
 pub fn pretend_start(bar: HWND, pill: bool, first: impl FnOnce() + Send + 'static) {
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         first();
         const ESC: usize = 0x1B;
         const DOWN: usize = 0x28;
@@ -41,7 +41,7 @@ pub fn pretend_start(bar: HWND, pill: bool, first: impl FnOnce() + Send + 'stati
 
 /// The options of the Start menu one after another, each told to the loop by its number and said on stderr.
 pub fn pretend_start_options(kind: settings::StartMenu) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         std::thread::sleep(Duration::from_millis(2000));
         for (n, step) in bar::start_steps(kind).iter().enumerate() {
             eprintln!("start option {n}: {}", step.says);

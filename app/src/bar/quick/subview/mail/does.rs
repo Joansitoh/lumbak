@@ -24,7 +24,7 @@ impl Bar {
     /// Ctrl+V: what was copied is on its way (`WM_MAIL`; see `pasted`). `made_up`: what the user has copied isn't read.
     pub fn mail_paste(&self, made_up: bool) {
         let Some(slot) = self.quick.mail.form.as_ref().map(|form| form.on) else { return };
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let text = if made_up { Some(if slot == Slot::Address { "vera@gmail.com" } else { "abcd efgh ijkl mnop" }.to_string()) } else { lumbak_platform::clipboard::text(LONG) };
             *lumbak_core::held(&PASTED) = text.map(|text| (slot, Secret::new(text)));
             crate::post(crate::WM_MAIL);

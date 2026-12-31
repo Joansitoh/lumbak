@@ -432,7 +432,7 @@ impl Vaults {
         let (id, turn) = (self.all[at].id, self.all[at].turn.clone());
         let (outside, dir) = (outside.clone(), real.folder(&self.data, id));
         let (answers, tell, able) = (self.answers.0.clone(), self.tell, self.able.clone());
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             // (Asked before anything else: a lock from here on is heard.)
             let says = {
                 let (turn, left) = (turn.clone(), left.clone());

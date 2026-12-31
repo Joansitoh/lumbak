@@ -143,7 +143,7 @@ pub fn panel(opens: bool) {
 
 /// `--fake-accent`: from one to another by itself, with the panel open for some of them.
 pub fn pretend() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let from = Instant::now();
         let ask = |what: usize, [r, g, b]: Rgb| crate::post_with(WM_PLAY_ACCENT, what, u32::from_be_bytes([0, r, g, b]) as isize);
         let step = |said: &str, wait: u64, what: usize, colour: Rgb| {

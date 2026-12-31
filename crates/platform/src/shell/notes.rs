@@ -214,7 +214,7 @@ unsafe extern "system" fn hear(name: u64, _: u32, _: *const c_void, _: *mut c_vo
                 return;
             }
         };
-        if std::thread::Builder::new().spawn(later).is_err() {
+        if lumbak_core::aside::begin("", later).is_err() {
             POSTS.store(0, Release);
         }
     }
@@ -327,7 +327,7 @@ pub fn clear() {
 // goes all the same, and what the app says comes as another.
 pub fn press(note: &Note, part: Part, done: impl FnOnce(bool) + Send + 'static) {
     let note = note.clone();
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let typed = if let Part::Reply(typed) = &part { Some(&typed[..]) } else { None };
         let taken = note.go(&part).is_some_and(|go| toast::press(note.id_of_app(), &note.extra, go, typed));
         if !taken && typed.is_none() {
@@ -348,7 +348,7 @@ fn open(note: &Note) {
     if app.is_empty() {
         return;
     }
-    std::thread::spawn(move || unsafe {
+    lumbak_core::aside::spawn(move || unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
         let windows = wins::list_windows(&mut HashMap::new()).windows;
         let named = windows.iter().find(|w| wins::same_key(&w.app, &app));

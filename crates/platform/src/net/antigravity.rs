@@ -258,7 +258,7 @@ fn over(child: &mut Child) -> Option<bool> {
 /// What it prints, as it comes. (Its thread ends with the program, which is in a job that ends with the sign-in.)
 fn listen(from: Option<impl Read + Send + 'static>, to: &Arc<Mutex<Vec<u8>>>) {
     let (Some(mut from), to) = (from, to.clone()) else { return };
-    _ = std::thread::Builder::new().spawn(move || {
+    _ = lumbak_core::aside::begin("", move || {
         let mut some = [0; 4096];
         while let Ok(n @ 1..) = from.read(&mut some) {
             let mut all = held(&to);

@@ -44,7 +44,7 @@ fn slow() -> f32 {
 
 /// The play, on a thread of its own.
 pub fn begin() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let (from, slow) = (Instant::now(), slow());
         std::thread::sleep(Duration::from_millis(900));
         for (n, (says, wait)) in STEPS.iter().enumerate() {

@@ -41,7 +41,7 @@ impl Kept {
             self.all.joins(read);
         }
         *lumbak_core::held(&WAITS) = Some((dir.clone(), self.all.told()));
-        if std::thread::Builder::new().spawn(flush).is_err() { flush(); }
+        if lumbak_core::aside::begin("", flush).is_err() { flush(); }
     }
 
     /// Lumbi is off: out of memory.

@@ -214,7 +214,7 @@ pub fn really(what: impl std::fmt::Debug, job: impl FnOnce() + Send + 'static) {
     if only_said() {
         eprintln!("would do: {what:?}");
     } else {
-        std::thread::spawn(job);
+        lumbak_core::aside::spawn(job);
     }
 }
 

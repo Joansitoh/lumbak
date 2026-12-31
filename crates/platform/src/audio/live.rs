@@ -93,7 +93,7 @@ impl Talk {
         let shared = Arc::new(Shared { over: AtomicBool::new(false), muted: AtomicBool::new(false), again: AtomicBool::new(false), talking: AtomicBool::new(false), sounds: AtomicBool::new(false), wakes });
         *lumbak_core::held(&NOW) = Arc::downgrade(&shared);
         let ((send, words), (does, asked), of) = (channel(), channel(), shared.clone());
-        std::thread::Builder::new().name("live".into()).spawn(move || {
+        lumbak_core::aside::begin("live", move || {
             let say = |word| if send.send(word).is_ok() { tell() };
             run(hears, spanish, &chosen, &of, &asked, &say);
             of.talking.store(false, SeqCst);
@@ -368,7 +368,7 @@ fn run(hears: Hears, spanish: bool, chosen: &str, shared: &Arc<Shared>, asked: &
     // (What takes a while: nothing waits for it, and it is dropped if nobody does.)
     let helper = |job: Job| {
         let (send, of) = (send.clone(), shared.clone());
-        _ = std::thread::Builder::new().spawn(move || { job(&of, &send); of.wake(); });
+        _ = lumbak_core::aside::begin("", move || { job(&of, &send); of.wake(); });
     };
     let connect = |live: &'static Live| helper(Box::new(move |of, send| {
         let went = match vault::key(live.id) {

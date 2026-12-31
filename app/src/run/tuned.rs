@@ -24,7 +24,7 @@ pub struct Tuned {
 }
 
 pub fn read_tuned() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         static WATCH: Once = Once::new();
         WATCH.call_once(|| {
             _ = outputs::watch(|| post(WM_QUICK));
@@ -92,7 +92,7 @@ pub fn volume(to: f32) {
     let mut next = NEXT.lock().unwrap();
     next.1 = Some(to);
     if !std::mem::replace(&mut next.0, true) {
-        std::thread::spawn(|| {
+        lumbak_core::aside::spawn(|| {
             loop {
                 let newest = {
                     let mut next = NEXT.lock().unwrap();

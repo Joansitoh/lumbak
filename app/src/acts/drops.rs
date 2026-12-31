@@ -175,7 +175,7 @@ impl Drops {
                 room.bars[i].let_go()?;
                 self.landing = true;
                 let known: Vec<String> = room.apps.all.iter().map(|b| b.app.clone()).collect();
-                std::thread::spawn(move || leave_word(Word::Are(keys(&things, &known))));
+                lumbak_core::aside::spawn(move || leave_word(Word::Are(keys(&things, &known))));
                 room.bars[i].point(None)
             }
         }
@@ -280,7 +280,7 @@ fn bin(files: Vec<String>, trial: bool) {
         tests::BINNED.set(tests::BINNED.get() + files.len());
         return eprintln!("would move {} to the bin", files.len());
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if let Err(e) = lumbak_platform::bin::put(&files) {
             eprintln!("lumbak: not all went to the bin: {}", e.code());
         }
@@ -324,7 +324,7 @@ fn close(room: &mut Room) -> Result<()> {
 /// before the first, where it moves. Each step is said on stderr. Then the program ends.
 pub fn pretend(screen: &Screen, dir: Option<PathBuf>) {
     let (bar, corner) = (screen.input().0 as isize, screen.rect);
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         match dir {
             Some(dir) => play(bar, corner, &dir),
             None => eprintln!("nothing to let go: it is made in the folder that --data says"),

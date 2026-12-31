@@ -97,7 +97,7 @@ fn learn_program(ai: Ai) {
 
 /// See who is signed in with those, or which key there is, for the settings: what is on this PC and no more, off this thread.
 pub fn look(who: Vec<Ai>, tell: fn()) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         // (Claude's program is asked, and may take its time: what is known of the others is told before.)
         let (claudes, others): (Vec<Ai>, Vec<Ai>) = who.into_iter().partition(|ai| ai.is_claude());
         if let Some(ai) = others.iter().find(|ai| ai.signs_in()) {
@@ -154,7 +154,7 @@ pub fn forget(ai: Ai) {
         }
         if REAL.load(Relaxed) {
             held(&LEAVING).push(ai);
-            std::thread::spawn(move || {
+            lumbak_core::aside::spawn(move || {
                 // (That one ends first. Not one that has begun since, which waits for this.)
                 while going.as_ref().is_some_and(|was| self::going().is_some_and(|now| Arc::ptr_eq(was, &now.1))) {
                     std::thread::sleep(MOMENT);
@@ -240,7 +240,7 @@ pub fn sign_in(ai: Ai, name: &str, tell: fn()) -> bool {
     let lumbi = sign.as_ref().is_some_and(|sign| sign.lumbi && sign.ai == ai);
     *sign = Some(Sign { ai, name: name.to_string(), how: Signing::Open, stop: stop.clone(), lumbi });
     drop(sign);
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         // (The one that had that number is still leaving.)
         while held(&LEAVING).contains(&ai) {
             std::thread::sleep(MOMENT);
@@ -383,7 +383,7 @@ impl Ais {
         if fake {
             chosen.widgets = vec![Widget::Ai];
             (chosen.ai_providers, chosen.ai_panel, chosen.ai_look, chosen.ai_shows, chosen.ai_pace) = (vec![Ai::CLAUDE, Ai::CODEX], Vec::new(), ValueLook::Numbers, AiShows::Used, false);
-            std::thread::spawn(move || pretend(tell));
+            lumbak_core::aside::spawn(move || pretend(tell));
         }
         let mut ais = Ais { on: Vec::new(), kept: Vec::new(), plays: None, levels: Vec::new(), told: Instant::now(), rolled: 0.0, ask: real.then_some(asked::ask), tell };
         ais.want(chosen);
@@ -466,7 +466,7 @@ impl Ais {
         }
         if line.0.is_none() && let Some(first) = line.1.pop_front() {
             line.0 = Some(first);
-            std::thread::spawn(move || work(first, ask, tell));
+            lumbak_core::aside::spawn(move || work(first, ask, tell));
         }
     }
 
@@ -505,7 +505,7 @@ impl Ais {
             self.plays = Some(Instant::now() + PLAYED);
             self.kept.iter_mut().for_each(|k| k.1.since = Some(now()));
             let tell = self.tell;
-            std::thread::spawn(move || {
+            lumbak_core::aside::spawn(move || {
                 std::thread::sleep(PLAYED);
                 tell(0);
             });

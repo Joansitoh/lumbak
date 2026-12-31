@@ -91,7 +91,7 @@ impl Seeker {
     pub fn new(options: Options, started: Started, tell: fn()) -> Seeker {
         let shared = Arc::new(Shared { asked: Mutex::default(), wake: Condvar::new(), found: Mutex::new(None) });
         let its = shared.clone();
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
             seek(&its, &options, &started, tell);
             unsafe {

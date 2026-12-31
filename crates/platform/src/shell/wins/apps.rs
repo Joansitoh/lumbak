@@ -21,7 +21,7 @@ pub fn join_pins(windows: &mut [Win], pins: &[String], learned: fn()) {
         }
     }
     if !new.is_empty() && !ASKING.swap(true, Relaxed) {
-        thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let ask = |pin: String| {
                 let plain = !pin.starts_with(APPS) || entry_says(&pin, &PKEY_Link_Arguments).is_none();
                 let program = if plain { program_of(&pin) } else { None };
@@ -256,7 +256,7 @@ pub(crate) fn link(lnk: &str) -> Option<Link> {
 /// The first question to the Apps folder takes some 70 ms, once for the whole process (Windows loads its list of apps):
 /// asked from a thread of its own as the program starts, the first list of windows finds half of that done.
 pub fn warm() {
-    std::thread::spawn(|| in_apps_folder(&format!("{APPS}Microsoft.Windows.Explorer")));
+    lumbak_core::aside::spawn(|| in_apps_folder(&format!("{APPS}Microsoft.Windows.Explorer")));
 }
 
 /// The Apps folder has an entry for `key` (`shell:AppsFolder\<AUMID>`).

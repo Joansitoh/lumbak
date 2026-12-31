@@ -503,7 +503,7 @@ impl Icons {
         self.wanted.clear();
         self.asked = keys.clone();
         let (round, to) = (self.round, self.to.clone());
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
             let all: Vec<Read> = keys.into_iter().map(|key| Read { round, again: true, icon: read(&key.0, key.1, key.2), key }).collect();
             all.into_iter().for_each(|read| _ = to.send(read));
@@ -562,7 +562,7 @@ pub fn ask(ask: Ask, owner: HWND) {
         return;
     }
     let owner = owner.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let picture = |of: &str| {
             let title = format!("{}: {of}", crate::say("Icon", "Icono"));
             pick::pick(owner, &title, Some((crate::say("Pictures and programs", "Imágenes y programas"), "*.png;*.ico;*.svg;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.exe;*.dll")))

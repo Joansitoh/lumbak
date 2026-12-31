@@ -279,7 +279,7 @@ impl Mail {
     pub fn watch(chosen: &mut Settings, real: bool, fake: bool, tell: fn(usize)) -> Self {
         if fake {
             chosen.mail_boxes = ["vera@example.com", "vera.montes@example.org"].iter().filter_map(|address| Mailbox::of(address, "imap.example.com").ok()).collect();
-            std::thread::spawn(move || pretend(tell));
+            lumbak_core::aside::spawn(move || pretend(tell));
         }
         let mut mail = Mail { kept: Vec::new(), changes: Vec::new(), changing: false, changed: channel(), refused: None, adding: None, opened: None, opening: false, texts: channel(), shown: false, last_id: 0, news: Default::default(), lock: Lock::Off, turning: None, stuck: None, turned: channel(), source: if real { REAL } else { MADE_UP }, answers: channel(), tell };
         for of in &chosen.mail_boxes {
@@ -314,7 +314,7 @@ impl Mail {
     fn start(&self, jobs: Vec<Job>) {
         if !jobs.is_empty() {
             let (source, answers, tell) = (self.source, self.answers.0.clone(), self.tell);
-            std::thread::spawn(move || work(jobs, source, &answers, tell));
+            lumbak_core::aside::spawn(move || work(jobs, source, &answers, tell));
         }
     }
 
@@ -334,7 +334,7 @@ impl Mail {
             self.lets_go();
         }
         let (boxes, act, says, tell) = (self.kept.iter().map(|k| k.of.clone()).collect::<Vec<_>>(), self.source.turn, self.turned.0.clone(), self.tell);
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             _ = says.send(act(turn, &boxes, turn.asks().then_some(click)));
             tell(0);
         });
@@ -402,7 +402,7 @@ impl Mail {
         let Some((c, k)) = next.and_then(|c| Some((c, kept.iter().find(|k| k.of.is(&c.address))?))) else { return };
         let (of, which, what, source, says, tell) = (k.of.clone(), c.which, c.what, self.source, self.changed.0.clone(), self.tell);
         self.changing = true;
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let came = (source.key)(&of).ok_or(Fail::Rejected).and_then(|password| (source.change)(&of, &password, which, what));
             _ = says.send(came);
             tell(0);
@@ -456,7 +456,7 @@ impl Mail {
         };
         self.opening = true;
         let (of, which, turn, source, texts, tell) = (kept.of.clone(), opened.which, opened.turn, self.source, self.texts.0.clone(), self.tell);
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let came = (source.key)(&of).ok_or(Fail::Rejected).and_then(|password| (source.open)(&of, &password, which));
             _ = texts.send((turn, came));
             tell(0);

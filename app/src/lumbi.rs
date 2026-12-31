@@ -368,7 +368,7 @@ impl Lumbi {
         (self.owner, self.rose) = (Some(bar.screen.input()), false);
         if self.real {
             // (So that the first order to open one doesn't wait for the list.)
-            _ = std::thread::Builder::new().spawn(|| _ = pc::apps());
+            _ = lumbak_core::aside::begin("", || _ = pc::apps());
         }
         bar.lumbi_panel(self, painter)
     }
@@ -481,7 +481,7 @@ impl Lumbi {
     fn work(&mut self, job: impl FnOnce() -> Reply + Send + 'static) {
         let (send, receive) = mpsc::sync_channel(1);
         self.waiting = Some(receive);
-        if std::thread::Builder::new().spawn(move || {
+        if lumbak_core::aside::begin("", move || {
             if send.send(job()).is_ok() { crate::post(CAME); }
         }).is_err() { self.stop(); }
     }
@@ -630,7 +630,7 @@ impl Lumbi {
     fn copies(&mut self, answer: bool) {
         let text = if answer { self.answered().unwrap_or_default() } else { self.field.picked() }.to_string();
         if text.is_empty() { return }
-        if self.real { _ = std::thread::Builder::new().spawn(move || _ = lumbak_platform::clipboard::copy(&text)); }
+        if self.real { _ = lumbak_core::aside::begin("", move || _ = lumbak_platform::clipboard::copy(&text)); }
         if answer {
             self.copied = Some(Instant::now());
             self.revision += 1;

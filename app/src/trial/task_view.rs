@@ -69,7 +69,7 @@ pub fn put(desks: Desks) {
 
 /// `--fake-charms`: they come and go, and a made-up pointer goes down them.
 pub fn charms(bar: isize, r: RECT) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let (w, h) = (r.right - r.left, r.bottom - r.top);
         pause(3000);
         post(WM_CHARMS);
@@ -89,7 +89,7 @@ pub fn charms(bar: isize, r: RECT) {
 
 /// Over the bars' monitors, each with the window that takes its pointer.
 pub fn begin(bars: Vec<(isize, RECT)>) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64() * 1e3 % 1e8);
         let step = |what: &str, wait: u64, does: &dyn Fn()| {
             let from = now();

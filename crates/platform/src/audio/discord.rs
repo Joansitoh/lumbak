@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn its_keys_are_found_read_and_pressed_with_no_focus() {
         let (to, from) = channel();
-        let window = std::thread::spawn(move || unsafe {
+        let window = lumbak_core::aside::spawn(move || unsafe {
             let make = |class: PCWSTR, name: PCWSTR, style: WINDOW_STYLE, on: Option<HWND>| CreateWindowExW(if on.is_none() { WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW } else { Default::default() }, class, name, style, if on.is_none() { -30_000 } else { 0 }, 0, 90, 30, on, None, None, None).unwrap();
             let top = make(w!("Static"), w!("made up"), WS_POPUP, None);
             for name in [w!("Undo"), w!("Deafen"), w!("Mute")] {

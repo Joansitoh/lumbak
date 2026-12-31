@@ -205,7 +205,7 @@ fn tell(what: usize) {
 /// The run, over the first bar, whose input window is `bar`.
 pub fn play(bar: HWND) {
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let (hand, started) = (Hand(HWND(bar as _)), Instant::now());
         let step = |what: &str| eprintln!("step {:>5} ms: {what}", started.elapsed().as_millis());
         pause(1500);
@@ -304,7 +304,7 @@ pub fn play(bar: HWND) {
 /// cross. It takes about 30 s.
 pub fn previews(bar: HWND) {
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let (hand, started) = (Hand(HWND(bar as _)), Instant::now());
         let step = |what: &str| eprintln!("step {:>5} ms: {what}", started.elapsed().as_millis());
         pause(1500);
@@ -418,7 +418,7 @@ pub fn previews(bar: HWND) {
 /// second one. What each bar shows is said at each step.
 pub fn monitors(bar: HWND) {
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let (hand, started) = (Hand(HWND(bar as _)), Instant::now());
         let step = |what: &str| eprintln!("step {:>5} ms: {what}", started.elapsed().as_millis());
         let shown = || {

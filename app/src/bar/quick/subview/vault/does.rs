@@ -45,7 +45,7 @@ impl Bar {
         let slot = desk.form.on;
         // (More than it can keep is not brought.)
         let most = if desk.line(slot).is_kept() { lumbak_core::vault::draft::most(NOTES) } else { PASSWORD };
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let text = if made_up { Some("demo".to_string()) } else { lumbak_platform::clipboard::text(most) };
             *lumbak_core::held(&PASTED) = text.map(|text| (slot, Secret::new(text)));
             crate::post(crate::WM_VAULT);

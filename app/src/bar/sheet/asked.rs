@@ -82,7 +82,7 @@ impl Sheet {
         let changed = line.is_some_and(|line| match unit {
             // (What the user has copied isn't read in a trial. And whoever has it may take its time to say it.)
             PASTE if !TRIAL.load(Relaxed) => {
-                std::thread::spawn(move || {
+                lumbak_core::aside::spawn(move || {
                     *PASTED.lock().unwrap_or_else(PoisonError::into_inner) = clipboard::text(lumbak_core::ai::KEY).map(|text| (adding, text));
                     crate::post(crate::WM_PASTED);
                 });

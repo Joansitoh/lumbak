@@ -50,7 +50,7 @@ pub fn listen(source: Option<Source>, tell: fn()) {
     asked.0 = source;
     // (One that was told to stop a moment ago and hasn't yet goes on.)
     if source.is_some() && !std::mem::replace(&mut asked.1, true) {
-        std::thread::spawn(move || run(tell));
+        lumbak_core::aside::spawn(move || run(tell));
     }
 }
 

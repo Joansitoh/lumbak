@@ -256,7 +256,7 @@ pub fn places() -> Vec<(f32, f32)> {
 /// locked from its menu, which is unlocked after.
 pub fn pretend(bar: HWND) {
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
         let send = move |message, what: usize, (x, y): (f32, f32)| {
             let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
@@ -345,7 +345,7 @@ pub fn pretend(bar: HWND) {
 /// frames the screen had.
 pub fn pace(bar: HWND, times: usize) {
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
         let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64() * 1e3 % 1e8);
         let send = |message, what: usize, (x, y): (f32, f32)| {
@@ -371,7 +371,7 @@ pub fn pace(bar: HWND, times: usize) {
         let notes = Arc::new(AtomicBool::new(false));
         if times > 1 {
             let on = notes.clone();
-            std::thread::spawn(move || {
+            lumbak_core::aside::spawn(move || {
                 for n in 0u32.. {
                     std::thread::sleep(Duration::from_millis(700));
                     if on.load(Relaxed) {

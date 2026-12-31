@@ -12,7 +12,7 @@ use lumbak_core::search::{self, Item, LINK, PAGE, PANEL};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::{env, fs, thread};
+use std::{env, fs};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HLOCAL, HWND, LocalFree, PROPERTYKEY};
 use windows::Win32::Security::Authentication::Identity::{GetUserNameExW, NameDisplay};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
@@ -313,7 +313,7 @@ pub fn start(key: &str) {
     let Some(page) = key.strip_prefix(PAGE) else { return wins::launch(key) };
     // What Windows' own search passes for a page, and for something in it.
     let page = HSTRING::from(format!("page={page}{}", if page.contains("&group=") { "" } else { "&ActivationType=Search" }));
-    thread::spawn(move || unsafe {
+    lumbak_core::aside::spawn(move || unsafe {
         _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let open = || {
             let manager: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)?;
@@ -329,7 +329,7 @@ pub fn start(key: &str) {
 /// Open one of the old Control Panel by its canonical name, and the page of it that comes after a `\`. Off the calling thread.
 fn panel(item: &str) {
     let item = item.to_string();
-    thread::spawn(move || unsafe {
+    lumbak_core::aside::spawn(move || unsafe {
         _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let (name, page) = item.split_once('\\').unwrap_or((&item, ""));
         if let Ok(panels) = CoCreateInstance::<_, IOpenControlPanel>(&OpenControlPanel, None, CLSCTX_ALL) {
@@ -367,7 +367,7 @@ pub fn elevate(key: &str, owner: isize) {
 /// Empty the recycle bin of every drive, once the user has said yes to Windows' own question, over `owner`. Off the calling
 /// thread, which would wait for the answer.
 pub fn empty_bin(owner: isize) {
-    thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         // (With no flags it asks, and shows how it goes. An empty one is an error, and nothing happens.)
         _ = unsafe { SHEmptyRecycleBinW(Some(HWND(owner as _)), None, 0) };
@@ -383,7 +383,7 @@ pub fn show_place(key: &str) {
         return;
     }
     let key = key.to_string();
-    thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         // (One with arguments is another thing that this exe does: a console's many.)
         let its = |lnk: &PathBuf| lnk.to_str().and_then(wins::link).is_some_and(|l| !l.args && canonical_app(&l.target).eq_ignore_ascii_case(&key));
         let file = shortcuts().into_iter().find(its).unwrap_or_else(|| PathBuf::from(&key));
@@ -395,7 +395,7 @@ pub fn show_place(key: &str) {
 /// Open the folder that file or folder is in, with it chosen. Off the calling thread.
 pub fn show_file(path: &str) {
     let path = path.to_string();
-    thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         with(&path, |item| _ = unsafe { SHOpenFolderAndSelectItems(item, None, 0) });
     });
@@ -424,7 +424,7 @@ fn ask(key: &str, verb: PCWSTR, owner: isize) {
     }
     let key = key.to_string();
     let verb = verb.0 as usize; // (a pointer to a constant, for the other thread)
-    thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         with(&key, |item| {
             let mut asked = SHELLEXECUTEINFOW {

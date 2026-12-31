@@ -51,7 +51,7 @@ pub fn pretend(bar: windows::Win32::Foundation::HWND, edge: Edge, ask: fn()) {
         _ => "the desktop",
     };
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
         let send = |message, what: usize, (x, y): (f32, f32)| {
             let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));

@@ -37,7 +37,7 @@ pub fn begin() {
     };
     *lumbak_core::held(&FRONT) = Some(1);
     calls::on_change(|| post(WM_CALLS));
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let from = Instant::now();
         let step = |what: &str, wait: u64| {
             eprintln!("calls at {:.1} s: {what}", from.elapsed().as_secs_f32());

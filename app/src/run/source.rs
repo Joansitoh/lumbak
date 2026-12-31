@@ -55,7 +55,7 @@ impl Source {
 
 /// The notifications Windows holds. A list that could not be read leaves the last one standing.
 pub fn read_notes() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         static WATCH: OnceLock<bool> = OnceLock::new();
         let told = *WATCH.get_or_init(|| notes::watch(|| post(WM_NOTES)));
         let list = notes::list();
@@ -79,7 +79,7 @@ pub fn read_media() {
     if READING.swap(true, Relaxed) {
         return;
     }
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         static WATCH: Once = Once::new();
         loop {
             while AGAIN.swap(false, Relaxed) {
@@ -109,7 +109,7 @@ pub fn system_says(on: Hit) -> Option<String> {
 
 /// The network, the sound and the battery.
 pub fn read_status() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         static WATCH: Once = Once::new();
         WATCH.call_once(|| _ = status::watch(|_| post(WM_STATUS)));
         let (network, sound, battery) = (status::network(), status::sound(), status::battery());

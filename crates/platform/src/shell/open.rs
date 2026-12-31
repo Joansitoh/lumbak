@@ -13,7 +13,7 @@ use windows::core::{BSTR, HSTRING, Interface, PCWSTR, Result};
 /// app. What can't be opened, Windows says.
 pub(crate) fn open(what: &str, folder: &str) {
     let (what, folder) = (what.to_string(), folder.to_string());
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         // (With no Explorer, or with one that doesn't answer, it is ours to open.)
         if by_explorer(&what, &folder).is_err() {

@@ -125,13 +125,13 @@ impl App {
                 // (Nothing opens: whoever copies one may want another, so the menu stays as it is.)
                 Do::Copy | Do::CopyPath => {
                     let (whole, path) = (*what == Do::Copy, path.clone());
-                    std::thread::spawn(move || if whole { clipboard::copy_file(&path) } else { clipboard::copy(&format!("\"{path}\"")) });
+                    lumbak_core::aside::spawn(move || if whole { clipboard::copy_file(&path) } else { clipboard::copy(&format!("\"{path}\"")) });
                 }
                 _ => {}
             },
             Ask::Power(action) => {
                 let action = *action;
-                std::thread::spawn(move || power::run(action));
+                lumbak_core::aside::spawn(move || power::run(action));
             }
         }
         if let Ask::With(Do::Copy | Do::CopyPath, _) = ask {

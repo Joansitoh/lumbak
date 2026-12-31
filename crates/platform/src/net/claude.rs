@@ -302,7 +302,7 @@ pub(crate) fn said(command: &mut Command, within: Duration) -> Option<String> {
     let mut child = brain::start(command, &halt)?;
     let (from, too_much) = (child.stdout.take()?, halt.clone());
     let (send, all) = sync_channel(1);
-    std::thread::Builder::new().spawn(move || {
+    lumbak_core::aside::begin("", move || {
         let mut said = Vec::new();
         let whole = from.take(SAID + 1).read_to_end(&mut said).is_ok() && said.len() as u64 <= SAID;
         if !whole {

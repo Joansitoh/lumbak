@@ -64,7 +64,7 @@ impl Talks {
     pub fn watch(chosen: &mut Settings, pins: &State, real: bool, fake: bool, play: fn(usize)) -> Self {
         if fake {
             chosen.widgets = vec![Widget::Talk];
-            std::thread::spawn(move || pretend(play));
+            lumbak_core::aside::spawn(move || pretend(play));
         }
         let mut talks = Talks { follow: None, real, call: (!real && !fake).then(|| made_up(0)), own: false, rings: None, since: None, answered: None, told: None, asked: 0, timer: 0, tell: came };
         talks.want(chosen, pins);

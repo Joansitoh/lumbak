@@ -5,7 +5,7 @@ use crate::*;
 /// as it is.
 pub fn copy(id: u32, code: String, pretend: bool) {
     let told = move || crate::post_with(WM_COPIED, 0, id as isize);
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if pretend {
             eprintln!("would copy a code");
             return told();
@@ -31,7 +31,7 @@ pub fn press(held: &Option<Vec<notes::Note>>, id: u32, part: notes::Part, fake: 
     if fake {
         let go = note.go(&part).cloned();
         eprintln!("would do: {go:?}, of {part:?} of {id}");
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             // (An app takes a moment to take an answer.)
             std::thread::sleep(Duration::from_millis(if answers { 700 } else { 0 }));
             let gone = !matches!(go, Some(Go::App(to)) if to == bar::flyout::NOBODY);

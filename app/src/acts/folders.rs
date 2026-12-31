@@ -204,7 +204,7 @@ pub fn tell(bar: &Bar) {
 pub fn pretend(bar: HWND) {
     let bar = bar.0 as isize;
     let short = |key: &str| key.rsplit(['\\', '/']).next().unwrap_or(key).split(['_', '!']).next().unwrap_or_default().to_string();
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let (started, wait) = (Instant::now(), crate::trial::windows::pause);
         let send = move |message, (x, y): Point| {
             let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));

@@ -5,7 +5,7 @@ use crate::*;
 /// notification, another, one that goes as the next comes, a full list, one gone from the middle, a full
 /// list again and one more, a song that comes, changes and goes, and all cleared.
 pub fn pretend() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let steps: [(&[u32], u8, u64); 12] = [
             (&[], 0, 2600),
             (&[1], 0, 1100),

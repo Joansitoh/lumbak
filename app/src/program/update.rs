@@ -200,7 +200,7 @@ impl Updater {
             news(|now| if !matches!(now, News::Ready(_)) { *now = News::Looking });
         }
         let (data, channel, tried, before) = (self.data.clone(), chosen.update_channel, state.update_tried.clone(), state.update_asked);
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let (is, answered) = look(&data, channel, &tried, by_hand, ask, before);
             *lumbak_core::held(&BROUGHT) = Some((channel, is, answered));
             post(WM_UPDATE);
@@ -394,7 +394,7 @@ fn tell_loop(what: usize) {
 }
 
 fn later(what: usize, wait: Duration) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         std::thread::sleep(wait);
         tell_loop(what);
     });
@@ -437,7 +437,7 @@ pub fn no() -> &'static str {
 
 /// The same in a dialog of Windows', where there is no such pill.
 pub fn offer() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let text = say("The taskbar is back in a moment. You can also do it later, in Settings > System.", "La barra vuelve en un momento. También puedes hacerlo luego, en Ajustes > Sistema.");
         let asked = Question { title: "lumbak", main: question(), text, yes: Some((yes(), true)), no: no(), check: None };
         match dialog::ask(&asked) {
@@ -562,7 +562,7 @@ fn clock(then: i64) -> String {
 /// of the real ones. Each step is told on stderr, and it ends by itself.
 pub fn pretend() {
     let Some(new) = Version::parse("99.1.0") else { return };
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let from = Instant::now();
         let step = |is: News, what: &str, wait: u64| {
             news(|now| *now = is);

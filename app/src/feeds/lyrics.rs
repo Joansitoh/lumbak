@@ -56,7 +56,7 @@ pub fn of(song: Song) -> Said {
         desk.said = if only_said() { crate::trial::player::lyrics(&song.title) } else { Said::Looking };
         desk.song = Some(song);
         if !only_said() && !std::mem::replace(&mut desk.asking, true) {
-            std::thread::spawn(look);
+            lumbak_core::aside::spawn(look);
         }
     }
     desk.said.clone()

@@ -62,7 +62,7 @@ impl App {
         trial::plays::pins(&args, &mut pins);
         // What Start's pins are called, known by the time it first opens: the shell takes a while to say.
         let named = pins.start_pins();
-        std::thread::spawn(move || named.iter().for_each(|app| _ = wins::name(app, None)));
+        lumbak_core::aside::spawn(move || named.iter().for_each(|app| _ = wins::name(app, None)));
         bar::flyout::UNFOLDED.store(pins.tiles_unfolded, Relaxed);
         bar::HOOKS_LEARNT.set(pins.hooks_learnt);
         bar::joined::FOLDED.store(pins.calendar_folded, Relaxed);

@@ -82,7 +82,7 @@ fn open(flyout: Flyout, uri: PCWSTR) {
         return;
     }
     let uri = uri.0 as usize; // a literal: it lives for ever
-    std::thread::spawn(move || unsafe {
+    lumbak_core::aside::spawn(move || unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,

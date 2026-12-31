@@ -110,7 +110,7 @@ impl Brain {
             begins.store(true, Ordering::Release);
             if send.send(word).is_ok() { tell(); }
         };
-        std::thread::Builder::new().spawn(move || {
+        lumbak_core::aside::begin("", move || {
             let tool = asks(say.clone());
             let came = match maker.way {
                 Way::Api(..) => api(maker, &model, &effort, brief, sees, order, &own, &say, &tool, &stream::ask, || vault::key(maker.id)),
@@ -266,7 +266,7 @@ fn program(speaks: Speaks, (exe, home): (&Path, Option<&Path>), own: &[&str], us
         let mut guest = Guest::new(speaks, order.is_some().then_some(&server), &folder.to_string_lossy(), model, effort, brief, order);
         // (Read apart: what it does by itself is waited for so long and no more. It ends with the program.)
         let (send, lines) = sync_channel(64);
-        std::thread::Builder::new().spawn(move || {
+        lumbak_core::aside::begin("", move || {
             let mut from = BufReader::new(from);
             while let Some(line) = line(&mut from) { if send.send(line).is_err() { return } }
         }).map_err(|_| Trouble::Broken)?;
@@ -317,7 +317,7 @@ fn serve(name: &str, sees: bool, halt: Arc<Halt>, tool: impl Fn(String, String) 
     let mut to = unsafe { std::fs::File::from_raw_handle(pipe.0) };
     let done = Arc::new(AtomicBool::new(false));
     let over = done.clone();
-    std::thread::Builder::new().spawn(move || {
+    lumbak_core::aside::begin("", move || {
         while !over.load(Ordering::Acquire) && halt.live() {
             let pipe = HANDLE(to.as_raw_handle());
             unsafe {

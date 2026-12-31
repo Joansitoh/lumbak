@@ -75,7 +75,7 @@ pub(in crate::bar) fn want(ready: &'static Ready, in_use: bool) {
         return done(&there);
     }
     say(turn, Some((ready.id, How::Coming(0))));
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let aside = there.with_extension(format!("new{}", std::process::id()));
         let came = fetch(ready, &aside, &|part| say(turn, Some((ready.id, How::Coming(part))))) && std::fs::rename(&aside, &there).is_ok();
         if !came {

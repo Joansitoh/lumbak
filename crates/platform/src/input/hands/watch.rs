@@ -32,7 +32,7 @@ impl Watch {
     pub fn new(tell: fn()) -> Option<Self> {
         let held = Arc::new(Mutex::new(Held::default()));
         let ((ready, is), (send, felt), own) = (channel(), channel(), held.clone());
-        std::thread::Builder::new().spawn(move || unsafe {
+        lumbak_core::aside::begin("", move || unsafe {
             let Ok(window) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None) else { return };
             let device = |usage, flags, to| RAWINPUTDEVICE { usUsagePage: 1, usUsage: usage, dwFlags: flags, hwndTarget: to };
             let size = size_of::<RAWINPUTDEVICE>() as u32;

@@ -357,7 +357,7 @@ pub fn start(state_dir: &Path, changed: fn()) -> bool {
     held(&ICONS).extend(kept::read(state_dir, crate::taskbar::falls() > 0));
     *held(&KEEP) = Some(state_dir.into());
     let (tx, rx) = std::sync::mpsc::channel::<isize>();
-    _ = std::thread::Builder::new().name("tray".into()).spawn(move || unsafe {
+    _ = lumbak_core::aside::begin("tray", move || unsafe {
         let Some((h, hook)) = create() else { return };
         _ = tx.send(h.0 as isize);
         let mut m = MSG::default();

@@ -82,7 +82,7 @@ fn turn(on: bool) {
     post(WM_ADMIN); // (for whoever shows it)
     if only_said() {
         eprintln!("would have Windows ask to {} the helper for administrators' windows", if on { "put in place" } else { "take away" });
-        std::thread::spawn(|| {
+        lumbak_core::aside::spawn(|| {
             std::thread::sleep(Duration::from_millis(900));
             bring(Came::Set(Consent::Done));
         });
@@ -91,7 +91,7 @@ fn turn(on: bool) {
     // (Windows' question comes over ours, if it is ours that is in front.)
     let front = keys::front().0 as isize;
     let owner = if wins::ours(front) { front } else { 0 };
-    std::thread::spawn(move || bring(Came::Set(platform::set(on, owner))));
+    lumbak_core::aside::spawn(move || bring(Came::Set(platform::set(on, owner))));
 }
 
 pub struct Admin {
@@ -165,7 +165,7 @@ impl Admin {
         } else if only_said() {
             eprintln!("would ask in a dialog: {}", question());
         } else {
-            std::thread::spawn(|| {
+            lumbak_core::aside::spawn(|| {
                 let text = say(
                     "The bar can't minimize, open or close them, and the Windows key opens Windows' Start over them. If you turn it on, Windows asks you once.",
                     "La barra no puede minimizarlas, abrirlas ni cerrarlas, y la tecla Windows abre sobre ellas el Inicio de Windows. Si lo activas, Windows te pide permiso una vez.",
@@ -267,7 +267,7 @@ const FAIL: usize = 7;
 /// and the pill once more, No. Windows is asked nothing. Each step is told on stderr, and it ends by itself.
 pub fn pretend() {
     let does = |step: usize| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_ADMIN, WPARAM(step), LPARAM(0)) };
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let from = Instant::now();
         for (step, what, wait) in [
             (ASK, "something came to nothing: it is said", 1800),

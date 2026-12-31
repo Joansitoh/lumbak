@@ -201,7 +201,7 @@ fn veil() {
     if running {
         return; // its thread waits the new time
     }
-    let wait = thread::Builder::new().name("veil".into()).spawn(|| {
+    let wait = lumbak_core::aside::begin("veil", || {
         loop {
             let mut until = held(&VEIL);
             let Some(left) = until.map(|t| t.saturating_duration_since(Instant::now())) else { return };
@@ -291,7 +291,7 @@ pub fn hide(state_dir: &Path) -> io::Result<()> {
 fn watch() {
     static HOOK: std::sync::Once = std::sync::Once::new();
     HOOK.call_once(|| {
-        _ = thread::Builder::new().name("taskbar watch".into()).spawn(|| unsafe {
+        _ = lumbak_core::aside::begin("taskbar watch", || unsafe {
             SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(on_show), 0, 0, WINEVENT_OUTOFCONTEXT);
             let mut m = MSG::default();
             while GetMessageW(&mut m, None, 0, 0).as_bool() {
@@ -458,7 +458,7 @@ pub fn session_end(state_dir: &Path) {
 /// Do it on another thread, waiting for it no longer than `most`. False: it isn't done.
 pub fn within(most: Duration, f: impl FnOnce() + Send + 'static) -> bool {
     let (done, wait) = std::sync::mpsc::channel();
-    let run = thread::Builder::new().spawn(move || {
+    let run = lumbak_core::aside::begin("", move || {
         f();
         _ = done.send(());
     });

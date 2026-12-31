@@ -117,7 +117,7 @@ pub fn press(ask: Ask, owner: HWND, chosen: &Settings, pins: &State, made_up: Op
     fresh();
     let text = (ask == Ask::Out).then(|| rules::out(chosen, pins, &home()));
     let owner = owner.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let kind = (say("lumbak configuration", "Configuración de lumbak"), "*.toml");
         let path = made_up.map(|path| path.to_string_lossy().into_owned()).or_else(|| match ask {
             Ask::Out => pick::save(owner, say("Export the configuration", "Exportar la configuración"), kind, "lumbak.toml"),
@@ -145,7 +145,7 @@ pub fn report(owner: HWND, chosen: &Settings, data: &Path, made_up: Option<PathB
     }
     fresh();
     let (owner, chosen, data, used) = (owner.0 as isize, chosen.clone(), data.to_path_buf(), crate::program::own::look());
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let trial = made_up.is_some();
         let path = made_up.map(|path| path.to_string_lossy().into_owned());
         let path = path.or_else(|| pick::save(owner, say("Create a report", "Crear un informe"), (say("Text", "Texto"), "*.txt"), "lumbak-report.txt"));

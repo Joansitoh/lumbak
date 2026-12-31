@@ -759,7 +759,7 @@ impl Bar {
     pub(super) fn play_eight(&self, first: impl FnOnce() + Send + 'static) {
         let Some(eight) = &self.eight else { return };
         let (player, at, scale, doors, rows) = (self.player(150), eight.at, eight.scale, eight.doors, eight.rows[0]);
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             first();
             let p = player.begins();
             // (px of Start's own corner.)

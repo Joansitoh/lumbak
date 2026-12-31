@@ -40,7 +40,7 @@ pub fn made_up() -> Vec<String> {
 
 /// `--fake-moved`: what it does by itself, once open.
 pub fn pretend() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let from = Instant::now();
         for (n, (wait, said, _)) in PLAY.iter().enumerate() {
             std::thread::sleep(std::time::Duration::from_millis(*wait));

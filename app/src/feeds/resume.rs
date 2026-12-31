@@ -107,7 +107,7 @@ impl Again {
     /// Looks for what the last session left, off the loop: the disk and the shell are asked about each app.
     pub fn begin(&self) {
         let Some(dir) = self.dir.clone().filter(|dir| KEPT.with_borrow(Option::is_some) && dir.join(rules::FILE).exists()) else { return };
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let mut found = rules::take(&dir, pc::session());
             // (All at once: the shell takes its time for each as Windows has just started. And their names are known by the time they are said.)
             let there: Vec<bool> = std::thread::scope(|all| {
@@ -165,7 +165,7 @@ impl Again {
             // (With nothing more to say there are still windows to put in their places.)
             if self.wakes != Some(until) {
                 self.wakes = Some(until);
-                std::thread::spawn(move || {
+                lumbak_core::aside::spawn(move || {
                     std::thread::sleep(until.saturating_duration_since(Instant::now()));
                     post(WM_RESUME);
                 });
@@ -219,7 +219,7 @@ pub fn pretend() {
         post(WM_RESUME);
     };
     let does = |step: usize| unsafe { _ = PostThreadMessageW(MAIN.load(Relaxed), WM_PLAY_RESUME, WPARAM(step), LPARAM(0)) };
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let from = Instant::now();
         let step = |what: &str, wait: u64| {
             eprintln!("resume at {:.1} s: {what}", from.elapsed().as_secs_f32());

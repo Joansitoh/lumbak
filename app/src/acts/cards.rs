@@ -345,9 +345,9 @@ impl Cards {
                     crate::trial::windows::plays();
                 }
             }
-            Control::Previous => _ = std::thread::spawn(|| media::previous(media::SHOWN)),
-            Control::Play => _ = std::thread::spawn(|| media::play_pause(media::SHOWN)),
-            Control::Next => _ = std::thread::spawn(|| media::next(media::SHOWN)),
+            Control::Previous => _ = lumbak_core::aside::spawn(|| media::previous(media::SHOWN)),
+            Control::Play => _ = lumbak_core::aside::spawn(|| media::play_pause(media::SHOWN)),
+            Control::Next => _ = lumbak_core::aside::spawn(|| media::next(media::SHOWN)),
         }
     }
 }

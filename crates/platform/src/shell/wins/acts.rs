@@ -70,7 +70,7 @@ pub fn activate(hwnd: isize) {
     // sound, until a second click.
     if unsafe { IsIconic(HWND(hwnd as _)).as_bool() } {
         if told(hwnd, |h| unsafe { ShowWindowAsync(h, SW_RESTORE).ok() }, SC_RESTORE, Do::Bring) {
-            thread::spawn(move || {
+            lumbak_core::aside::spawn(move || {
                 for _ in 0..20 {
                     if !unsafe { IsIconic(HWND(hwnd as _)).as_bool() } {
                         break;
@@ -94,7 +94,7 @@ pub fn activate(hwnd: isize) {
             keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), SENT);
             keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, SENT);
         }
-        thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             for _ in 0..20 {
                 thread::sleep(Duration::from_millis(50));
                 unsafe {

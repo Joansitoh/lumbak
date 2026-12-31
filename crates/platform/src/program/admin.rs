@@ -136,7 +136,7 @@ pub fn begin(news: fn(News)) {
 
 /// It may be there now, or no more.
 pub fn look() {
-    thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         ON.store(there(), SeqCst);
         if ON.load(SeqCst) { greet() } else { tell(News::Off) }
     });
@@ -151,7 +151,7 @@ pub fn keys(wants: Wants) {
 /// It wants others now: those, or the volume's (`keys::volume`).
 pub(crate) fn others() {
     if ON.load(SeqCst) {
-        thread::spawn(greet);
+        lumbak_core::aside::spawn(greet);
     }
 }
 
@@ -179,7 +179,7 @@ pub(crate) fn instead(what: Do, window: isize) {
     if TELL.get().is_none() {
         return;
     }
-    thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if ask(Ask::Act(what, window)) != Some(Answer::Done) {
             tell(News::Refused);
         }

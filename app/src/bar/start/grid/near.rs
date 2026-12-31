@@ -76,7 +76,7 @@ impl Known {
             return;
         }
         self.waits.push(kind);
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let new = read(kind);
             READ.lock().unwrap().push((kind, new));
             tell();

@@ -27,7 +27,7 @@ pub fn copy(text: String) {
     if only_said() {
         return tell(Said::Copied);
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if clipboard::copy(&text).is_ok() {
             tell(Said::Copied);
         }
@@ -39,5 +39,5 @@ pub fn paste(most: usize, instead: &str) {
     if only_said() {
         return tell(Said::Pasted(instead.into()));
     }
-    std::thread::spawn(move || clipboard::text(most).into_iter().for_each(|text| tell(Said::Pasted(text))));
+    lumbak_core::aside::spawn(move || clipboard::text(most).into_iter().for_each(|text| tell(Said::Pasted(text))));
 }

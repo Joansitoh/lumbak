@@ -35,7 +35,7 @@ pub(super) const PLAY: &[(u64, &str, Hand)] = &[
 
 /// `--fake-welcome`: it goes through the steps by itself, once open.
 pub fn pretend() {
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         let from = Instant::now();
         eprintln!("welcome at 0.0 s: hello");
         for (n, (wait, said, _)) in PLAY.iter().enumerate() {

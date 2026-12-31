@@ -18,7 +18,7 @@ pub use switcher::{choose, deck, keys, rolled, shortcut, switch, task_view};
 mod program;
 pub use program::{admin, carry, install, migrate, names, own, report, settings, state, store, update};
 mod base;
-pub use base::{back, json, line_up, spring, svg};
+pub use base::{aside, back, json, line_up, spring, svg};
 pub mod lumbi;
 pub use lumbi::{alive, gesture, route};
 pub mod ai;

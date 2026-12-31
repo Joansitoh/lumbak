@@ -91,7 +91,7 @@ impl Follow {
     fn of(whose: Whose, apps: Arc<Mutex<Vec<Arc<App>>>>, tell: fn()) -> Self {
         let ((to, from), heard) = (channel(), Arc::<Mutex<_>>::default());
         let (callbacks, there) = (to.clone(), heard.clone());
-        std::thread::spawn(move || run(&whose, callbacks, from, &there, tell));
+        lumbak_core::aside::spawn(move || run(&whose, callbacks, from, &there, tell));
         Follow { to, heard, apps }
     }
 

@@ -93,7 +93,7 @@ pub fn look(desks: &Desks, monitor: isize, px: u32) -> Option<Receiver<Found>> {
         return None;
     }
     let (desks, (tell, told)) = (desks.clone(), channel());
-    std::thread::Builder::new().spawn(move || unsafe {
+    lumbak_core::aside::begin("", move || unsafe {
         let up = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
         find(&desks, monitor, px, &tell);
         if up {
@@ -144,7 +144,7 @@ const TURNS: Duration = Duration::from_millis(1500);
 /// ponytail: an administrator's window doesn't let itself be hidden, and the shell doesn't forget a Store app's frame: those stay, and nobody goes anywhere.
 pub fn carry(window: isize, to: Option<Id>) -> Option<Receiver<bool>> {
     let (tell, told) = channel();
-    std::thread::Builder::new().spawn(move || unsafe {
+    lumbak_core::aside::begin("", move || unsafe {
         let up = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
         _ = tell.send(taken(HWND(window as _), to).unwrap_or(false));
         if up {

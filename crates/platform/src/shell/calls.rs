@@ -231,7 +231,7 @@ pub(crate) fn begin(tray: HWND) {
     claim();
     let (tx, rx) = channel();
     let own = tx.clone();
-    if std::thread::Builder::new().name("badges".into()).spawn(move || listen(own, &rx)).is_ok() {
+    if lumbak_core::aside::begin("badges", move || listen(own, &rx)).is_ok() {
         *held(&READER) = Some(tx);
     }
 }

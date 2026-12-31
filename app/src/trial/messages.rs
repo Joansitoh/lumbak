@@ -35,7 +35,7 @@ pub fn begin() {
         note(2, "mspaint", "Made-up chat", "Somebody", "Shall we?", Extra { reply: Some(answer), ..Extra::default() }),
         note(1, "notepad", "Made-up mail", "Nobody in particular", "This is a made-up message, long enough to be cut before the end of its card, for it is only one line there", Extra { buttons: vec![read], ..Extra::default() }),
     ];
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let from = Instant::now();
         let step = |what: &str, wait: u64| {
             eprintln!("messages at {:.1} s: {what}", from.elapsed().as_secs_f32());

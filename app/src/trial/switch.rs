@@ -66,7 +66,7 @@ impl Hand {
 /// Held and moved along with Tab, Shift+Tab and an arrow, let go; a quick one; one put away with Esc; and Tab held down
 /// until it has gone round.
 pub fn pretend(takes: Takes, asked: fn(Ask), paced: bool) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         if paced {
             // (The user's own windows, of which nothing is said.)
             return pace(&|_, _| {
@@ -178,7 +178,7 @@ pub enum Run {
 /// The run. `chosen` are the settings it starts from: their kind of switcher is the one the first steps have. `monitors`
 /// are the bars': the last two windows go on the first that the pointer isn't on.
 pub fn options(chosen: Settings, monitors: Vec<RECT>, run: Run, asked: fn(Ask)) {
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let mut p = POINT::default();
         _ = unsafe { GetCursorPos(&mut p) };
         let pointed = |r: &&RECT| p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom;

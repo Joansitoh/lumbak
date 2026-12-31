@@ -138,7 +138,7 @@ pub fn clear(spot: Spot, held: &Option<Vec<notes::Note>>, (fake, trial): (bool, 
         }
         return;
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         away.into_iter().for_each(notes::dismiss);
         // (The list follows when Windows has let go of them.)
         post(WM_NOTES);

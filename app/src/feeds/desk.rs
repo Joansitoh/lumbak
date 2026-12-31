@@ -294,7 +294,7 @@ impl State {
             lumbak_core::held(&WENT).push(well);
             post(WM_PAD);
         };
-        if std::thread::Builder::new().spawn(writes).is_err() {
+        if lumbak_core::aside::begin("", writes).is_err() {
             self.wrote(false);
         }
     }

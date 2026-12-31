@@ -39,9 +39,9 @@ pub fn song_does(spot: Spot, bar: &mut Bar, y: f32, mind: &mut Mind, apps: &mut 
                 apps.bring(&player);
             }
         }
-        Spot::Previous => _ = std::thread::spawn(move || media::previous(of)),
-        Spot::Play => _ = std::thread::spawn(move || media::play_pause(of)),
-        Spot::Next => _ = std::thread::spawn(move || media::next(of)),
+        Spot::Previous => _ = lumbak_core::aside::spawn(move || media::previous(of)),
+        Spot::Play => _ = lumbak_core::aside::spawn(move || media::play_pause(of)),
+        Spot::Next => _ = lumbak_core::aside::spawn(move || media::next(of)),
         // (What it shows is another once its app says so.)
         Spot::Own => mind.own.iter().for_each(|(window, own)| buttons::press(*window, own.id)),
         _ => {}
@@ -54,7 +54,7 @@ pub fn seek(there: Played, mind: &mut Mind, fake: bool, trial: bool) {
         eprintln!("would do: {:?} to {}", Spot::Seek, played::figures(there.at));
     } else {
         let of = mind.source();
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             if !media::seek(of, there.at) {
                 post(WM_MEDIA);
             }

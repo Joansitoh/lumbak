@@ -73,7 +73,7 @@ impl Loads {
             }
             loads.history.drives = drives(MADE_UP.into_iter().take(1));
             *HEATS.lock().unwrap() = made_up_heats(BEFORE);
-            std::thread::spawn(move || pretend(tell));
+            lumbak_core::aside::spawn(move || pretend(tell));
             return Ok(loads);
         }
         loads.want(chosen);
@@ -112,7 +112,7 @@ impl Loads {
         let mut reader = READER.lock().unwrap();
         match &*reader {
             Some(reader) => reader.unpark(),
-            None if wanted != 0 => *reader = Some(std::thread::spawn(move || read(since, tell)).thread().clone()),
+            None if wanted != 0 => *reader = Some(lumbak_core::aside::spawn(move || read(since, tell)).thread().clone()),
             None => {}
         }
         tell(0);
@@ -187,7 +187,7 @@ fn ask_disks(of: Drives, tell: fn(usize)) {
         // Since the last time: what there is is too old to be shown.
         return heat_of_drives(Vec::new());
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let ask = |drive: Drive| Some((Thing { load: Load::Disk, drive: Some(drive.letter) }, heat::disk(drive.letter)?));
         heat_of_drives(of.into_iter().flatten().filter_map(ask).collect());
         ASKING.store(false, Relaxed);

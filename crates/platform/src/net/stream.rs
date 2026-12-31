@@ -168,7 +168,7 @@ mod tests {
     fn it_comes_in_pieces_and_is_dropped_at_once() {
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://localhost:{}/v1/x", server.local_addr().unwrap().port());
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let (mut to, mut kept) = (server.accept().unwrap().0, [0u8; 2000]);
             let mut all = Vec::new();
             while !all.ends_with(b"{}") { let n = to.read(&mut kept).unwrap(); all.extend_from_slice(&kept[..n]); }

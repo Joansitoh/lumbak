@@ -131,7 +131,7 @@ impl Clicks {
         }
         self.menu = true;
         // It may wait on the program the icon belongs to.
-        std::thread::spawn(move || tray::click(&key, button, Some(at)));
+        lumbak_core::aside::spawn(move || tray::click(&key, button, Some(at)));
     }
 
     fn wait(&mut self, ms: u32) {
@@ -149,7 +149,7 @@ impl Clicks {
     /// The program's menu, if one may be up, goes: a click on the bar takes no focus, so it wouldn't by itself.
     pub fn dismiss(&mut self) {
         if std::mem::take(&mut self.menu) {
-            std::thread::spawn(tray::dismiss_menu);
+            lumbak_core::aside::spawn(tray::dismiss_menu);
         }
     }
 
@@ -256,7 +256,7 @@ enum Step {
 /// nowhere; one dropped by Esc; and all but one put on the bar, and that one too.
 pub fn pretend(bar: HWND) {
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         use Step::*;
         let steps = [
             (Click("arrow"), 1100),

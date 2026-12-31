@@ -18,7 +18,7 @@ use lumbak_core::switch::{ALT, Answer, Ask, NOTHING, Switch, TAB, Takes};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock, mpsc};
-use std::thread::{self, JoinHandle};
+use std::thread::JoinHandle;
 use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount;
@@ -90,7 +90,7 @@ pub fn start(wants: Wants, on_action: fn(Action)) -> Result<()> {
         return Ok(());
     }
     let (tx, rx) = mpsc::channel();
-    let thread = thread::Builder::new().name("keys".into()).spawn(move || {
+    let thread = lumbak_core::aside::begin("keys", move || {
         let mut keys = Keys::new(wants);
         keys.join(down);
         STATE.set(Some((keys, on_action)));
@@ -257,7 +257,7 @@ pub(crate) fn down(vk: u32) -> bool {
 pub fn press_in(window: isize, keys: &'static [u32]) {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let there = move || unsafe { GetForegroundWindow() }.0 as isize == window;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let wait = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
         if (0..60).any(|_| there() || { wait(10); false }) {
             wait(30); // (it says which of its boxes has it)

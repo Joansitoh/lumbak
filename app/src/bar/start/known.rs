@@ -52,7 +52,7 @@ impl Start {
             return;
         }
         let (known, had, tell, timing) = (self.stamp, self.windows, self.tell[0], self.timing);
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let begun = Instant::now();
             // (With the folders it is another reading: a change of look asks for it.)
             let stamp = programs::stamp() ^ u64::from(shelved);
@@ -213,7 +213,7 @@ impl Start {
     /// Write down what is started, off this thread.
     pub(super) fn save(&self) {
         let (started, data) = (self.started.clone(), self.data.clone());
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             _ = std::fs::create_dir_all(&data);
             if let Err(e) = started.save(&data) {
                 eprintln!("lumbak: what was started wasn't written down: {e}");

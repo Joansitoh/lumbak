@@ -362,7 +362,7 @@ pub fn listen(who: isize, on: Option<DispatcherQueue>) {
     }
     let (id, jobs) = THREAD.get_or_init(|| {
         let ((to, jobs), (ready, started)) = (channel(), channel());
-        _ = std::thread::Builder::new().name("behind".into()).spawn(move || {
+        _ = lumbak_core::aside::begin("behind", move || {
             let mut m = MSG::default();
             unsafe { _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE) }; // from here on it takes messages
             _ = ready.send(unsafe { GetCurrentThreadId() });

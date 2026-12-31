@@ -175,7 +175,7 @@ mod tests {
     fn who_says_no_is_told_from_who_is_not_there() {
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://localhost:{}/v1/live", server.local_addr().unwrap().port());
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let mut to = server.accept().unwrap().0;
             _ = to.read(&mut [0; 2000]);
             to.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n").unwrap();

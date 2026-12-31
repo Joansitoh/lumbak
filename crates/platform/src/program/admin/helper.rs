@@ -322,7 +322,7 @@ mod tests {
             let (heard, over) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicBool::new(false)));
             let (to, end, called) = (heard.clone(), over.clone(), name.clone());
             let (made, ready) = std::sync::mpsc::channel();
-            let thread = thread::spawn(move || {
+            let thread = lumbak_core::aside::spawn(move || {
                 let pipe = Pipe::new(&called, &pipe_rights(&user)).unwrap();
                 made.send(()).unwrap();
                 let wait = |event| loop {

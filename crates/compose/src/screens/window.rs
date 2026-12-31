@@ -126,7 +126,7 @@ impl Window {
                 return;
             }
         }
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let (hwnd, from) = (HWND(hwnd as _), std::time::Instant::now());
             loop {
                 let left = 1.0 - from.elapsed().as_secs_f32() / Self::GOES.as_secs_f32();

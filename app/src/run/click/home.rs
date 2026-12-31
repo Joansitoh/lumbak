@@ -125,7 +125,7 @@ impl App {
             Spot::Did(id) => self.mind.do_this(|todo| todo.turn(id)),
             Spot::Undo(id) => self.mind.do_this(|todo| todo.drop(id)),
             Spot::Clear => {
-                std::thread::spawn(|| {
+                lumbak_core::aside::spawn(|| {
                     notes::clear();
                     post(WM_NOTES);
                 });

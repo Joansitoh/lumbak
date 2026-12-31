@@ -376,7 +376,7 @@ pub fn watch(changed: fn()) -> bool {
         let manager = Manager::RequestAsync()?.join()?;
         manager.SessionsChanged(&TypedEventHandler::new(|_, _| {
             // Not from inside Windows' call, which `follow` would call back into: a thread that does it and ends.
-            std::thread::spawn(|| {
+            lumbak_core::aside::spawn(|| {
                 follow();
                 tell();
             });
@@ -531,7 +531,7 @@ fn moved(id: u32, names: bool) {
     if LOOKING.swap(true, Relaxed) {
         return;
     }
-    std::thread::spawn(|| {
+    lumbak_core::aside::spawn(|| {
         loop {
             loop {
                 let moved = std::mem::take(&mut *MOVED.lock().unwrap());

@@ -16,7 +16,7 @@ pub(super) fn read_face(tell: fn(), side: u32) {
     if cfg!(test) {
         return;
     }
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let face = programs::face(side);
         let mut read = FACE_READ.lock().unwrap_or_else(|e| e.into_inner());
         if face.is_some() && face.as_ref().map(|p| &p.bgra) != read.face.as_ref().map(|p| &p.bgra) {

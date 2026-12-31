@@ -358,7 +358,7 @@ impl Sheet {
     /// it, and Esc; out again and Portuguese pressed; English, by its letter and Enter; and as Windows again, by the keys.
     pub fn pretend_languages() {
         let started = std::time::Instant::now();
-        std::thread::spawn(move || {
+        lumbak_core::aside::spawn(move || {
             let steps: [(&str, &[Hand], u64); 14] = [
                 ("the list comes out", &[Hand::Click(None)], 1500),
                 ("down", &[Hand::Key(0x28)], 350),

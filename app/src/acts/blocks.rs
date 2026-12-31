@@ -176,7 +176,7 @@ pub fn pretend(bar: HWND, scale: f32, wide: bool) {
     _ = unsafe { GetWindowRect(bar, &mut at) };
     let on_screen = (at.left as f32, at.top as f32);
     let bar = bar.0 as isize;
-    std::thread::spawn(move || {
+    lumbak_core::aside::spawn(move || {
         let widths = vec![
             ("the pencil: the menu as it comes, in blocks", Click(Touch::Edit), 1400),
             ("the templates", Click(Touch::Templates(true)), 700),
