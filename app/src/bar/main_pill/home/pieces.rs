@@ -83,6 +83,11 @@ pub(in crate::bar) struct Pieces {
     pub piles: Vec<crate::bar::main_pill::stacks::Pile>,
     pub unfolded: Vec<String>,
     pub grown: (f32, bool),
+    /// How many of the newest of each of those the wheel has gone past, and the one it was just over; how many stacks it has; and what is left of a notch.
+    pub past: Vec<(String, usize)>,
+    pub rolled: Option<String>,
+    pub skipped: std::cell::Cell<usize>,
+    pub notch: f32,
     /// The notifications of which all shows, in the order they were opened, and the one that is to be; and the one the pointer is on.
     pub whole: Vec<u32>,
     pub asked: Option<u32>,
@@ -103,7 +108,7 @@ impl Pieces {
         let light = Plate::new(painter, Shape::default(), Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         stand.visual().hold(light.visual())?;
-        Ok(Pieces { stand, parts: Vec::new(), deck: None, timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), whole: Vec::new(), asked: None, near: None, light, hot: None })
+        Ok(Pieces { stand, parts: Vec::new(), deck: None, timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), past: Vec::new(), rolled: None, skipped: Default::default(), notch: 0.0, whole: Vec::new(), asked: None, near: None, light, hot: None })
     }
 
     /// What is under the pointer is lit so, on another ground.

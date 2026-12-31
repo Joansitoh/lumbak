@@ -211,7 +211,8 @@ them stays a plain list.
   is the compositor's (`compose::Sash`), on the panel's own spring. Not kept once the panel shuts. There is always room left for one card, unless the bar is at a
   side of a low screen; with no room for all that are open, those opened first are lines again.
 - *Room*: stacks are counted folded, as many as fit up to ten; one that is unfolded has what is left, the one unfolded first before the others, and
-  nothing else gives way, but for a card that is open already, which stays so. What doesn't fit is told in the key ("+5" by the arrow). With no room for even one more, it only says how many there are.
+  nothing else gives way, but for a card that is open already, which stays so. What doesn't fit is told in the key ("+5" by the arrow), and the wheel
+  goes along to it, a card a notch, until that number is none (`Bar::stacks_roll`); over a stack with nothing more to show, along the stacks that don't fit. With no room for even one more, it only says how many there are.
   Which are unfolded is forgotten as the panel shuts.
 - *The key by the word* turns do-not-disturb on and off: the same state as the quick settings' tile (`Mind::quieted`, `Mind::turn_quiet`), wherever it was
   changed. While it is on, that line is there with no notifications too, for it is where it is turned off; once off, until the panel shuts.

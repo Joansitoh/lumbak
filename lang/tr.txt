@@ -2664,6 +2664,9 @@ Posta kutularınızdan. Her biri okuyana kadar listede kalır.
 See fewer
 Daha azını gör
 
+See fewer. The wheel shows the rest
+Daha az göster. Kalanlar için tekerleği çevirin
+
 Notifications are off
 Bildirimler kapalı
 

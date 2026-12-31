@@ -268,6 +268,29 @@ fn pictures_of_the_list_in_motion() -> Result<()> {
     Ok(())
 }
 
+/// And of the wheel over one with many.
+#[test]
+fn pictures_of_the_wheel() -> Result<()> {
+    if std::env::var_os("LUMBAK_SHOTS").is_none() {
+        return Ok(());
+    }
+    let panel = PLACES[1].1;
+    for edge in [Edge::Bottom, Edge::Top] {
+        let many: Vec<(u32, usize)> = (0..20).map(|n| (100 - n, 0)).chain([(7, 1)]).collect();
+        let mut t = open(Look::Islands, edge, PLACES[1], 1.0, &many)?;
+        t.bar.unfold_app(100);
+        tell(&mut t, panel, has(&many))?;
+        t.seen(&format!("wheel-{edge:?}-0"))?;
+        let on = t.bar.home_spot(Spot::Note(cards(&t)[1])).unwrap();
+        assert!(t.bar.stacks_roll((on.x + 30.0, on.y + 4.0), -1.0));
+        tell(&mut t, panel, has(&many))?;
+        let times = [20, 80, 140, 220, 700];
+        let seen = lumbak_compose::shots(&t.painter, &[&t.bar.screen], &times)?;
+        seen.iter().zip(times).try_for_each(|(shot, ms)| shot.keep(&format!("wheel-{edge:?}-{ms:03}")).map_err(windows::core::Error::from))?;
+    }
+    Ok(())
+}
+
 /// With the pointer on a card its keys are there, and when it came isn't; only on that one.
 #[test]
 fn a_card_has_its_keys_under_the_pointer() -> Result<()> {
@@ -286,6 +309,67 @@ fn a_card_has_its_keys_under_the_pointer() -> Result<()> {
             }
             t.bar.point(None)?;
             assert_eq!(t.bar.pieces(panel).near, None);
+        }
+    }
+    Ok(())
+}
+
+/// However many an app has, the wheel goes through all of them and back, with its key where it was; and it ends at the last.
+#[test]
+fn the_wheel_goes_through_all_of_a_stack() -> Result<()> {
+    let notes: Vec<(u32, usize)> = (0..30).map(|n| (100 - n, 0)).chain([(7, 1)]).collect();
+    for (look, edge, place) in everywhere() {
+        let of = format!("{look:?} {edge:?} {:?}", place.0);
+        let mut t = open(look, edge, place, 1.0, &notes)?;
+        t.bar.unfold_app(100);
+        tell(&mut t, place.1, has(&notes))?;
+        let (mut seen, first) = (cards(&t), cards(&t));
+        assert!(first.len() < 31 && first.starts_with(&[100, 99]) && first.ends_with(&[7]), "{of}: {first:?}");
+        let roll = |t: &mut Seen, notches: f32| -> Result<()> {
+            let on = t.bar.home_spot(Spot::Note(cards(t)[1])).unwrap();
+            assert!(t.bar.stacks_roll((on.x + 30.0, on.y + 4.0), notches), "{of}");
+            tell(t, place.1, has(&notes))?;
+            assert!(whole(t, place.1), "{of}");
+            Ok(())
+        };
+        for _ in 0..40 {
+            roll(&mut t, -1.0)?;
+            seen.extend(cards(&t));
+        }
+        let last = cards(&t);
+        assert!(last.ends_with(&[72, 71, 7]) && last.is_sorted_by(|a, b| a > b), "{of}: {last:?}");
+        assert!((71..=100).all(|id| seen.contains(&id)), "{of}: some are never seen");
+        // (One notch back is one back: it didn't go on past the end.)
+        roll(&mut t, 1.0)?;
+        assert!(cards(&t).ends_with(&[73, 72, 7]), "{of}");
+        roll(&mut t, 60.0)?;
+        assert!(cards(&t).starts_with(&[100, 99]), "{of}");
+        // Folded and unfolded again it begins at the newest.
+        roll(&mut t, -5.0)?;
+        let top = cards(&t)[0];
+        t.bar.unfold_app(top);
+        tell(&mut t, place.1, has(&notes))?;
+        assert_eq!(cards(&t), [100, 7], "{of}");
+    }
+    Ok(())
+}
+
+/// And over folded ones, through those of the apps that don't fit.
+#[test]
+fn the_wheel_goes_through_the_stacks_that_do_not_fit() -> Result<()> {
+    let notes: Vec<(u32, usize)> = (0..14).map(|n| (100 - n, n as usize)).collect();
+    for (look, edge, place) in everywhere() {
+        let of = format!("{look:?} {edge:?} {:?}", place.0);
+        let mut t = open(look, edge, place, 1.0, &notes)?;
+        let first = cards(&t);
+        assert!(first.len() < 14 && first[0] == 100, "{of}");
+        for (notches, end) in [(-1.0, 87), (1.0, 100)] {
+            for _ in 0..20 {
+                let on = t.bar.home_spot(Spot::Note(cards(&t)[0])).unwrap();
+                assert!(t.bar.stacks_roll((on.x + 30.0, on.y + 4.0), notches), "{of}");
+                tell(&mut t, place.1, has(&notes))?;
+            }
+            assert!(cards(&t).contains(&end) && cards(&t).len() == first.len(), "{of}: {:?}", cards(&t));
         }
     }
     Ok(())

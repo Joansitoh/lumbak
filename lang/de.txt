@@ -2664,6 +2664,9 @@ Aus den Postfächern. Jede bleibt in der Liste, bis sie gelesen ist.
 See fewer
 Weniger anzeigen
 
+See fewer. The wheel shows the rest
+Weniger anzeigen. Das Mausrad zeigt den Rest
+
 Notifications are off
 Benachrichtigungen aus
 

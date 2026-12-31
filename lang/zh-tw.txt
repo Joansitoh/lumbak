@@ -2664,6 +2664,9 @@ From your mailboxes. Each stays in the list until you read it.
 See fewer
 查看較少
 
+See fewer. The wheel shows the rest
+收合。滾動滾輪可查看其餘通知
+
 Notifications are off
 通知已關閉
 

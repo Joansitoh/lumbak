@@ -2664,6 +2664,9 @@ Uit je mailboxen. Elk blijft in de lijst tot je het leest.
 See fewer
 Minder tonen
 
+See fewer. The wheel shows the rest
+Minder tonen. Met het wiel zie je de rest
+
 Notifications are off
 Meldingen staan uit
 

@@ -5,7 +5,7 @@
 //! What opens it closes it from the same place. A panel that grows up has its foot still, so there the key is on the last card of the stack,
 //! which comes out where the first was; in one that hangs, the first card is still, and has it. Beside a bar
 //! at a side a panel is where it is folded, and grows to the side with more room (`Bar::stretched`). For all of that nothing else gives
-//! way: an unfolded stack has the room that is left, and what doesn't fit is told in a number. Which go together and how many show is
+//! way: an unfolded stack has the room that is left, and what doesn't fit is told in a number, and seen with the wheel (`Bar::stacks_roll`). Which go together and how many show is
 //! `lumbak_core::stacks`'. Which are unfolded is forgotten as the panel shuts.
 //!
 //! **Nothing opens by itself under the pointer.** A card with more to it than a line (its text, its buttons, a box to answer in) has an arrow, which
@@ -47,6 +47,9 @@ pub(in crate::bar) struct Pile {
     open: bool,
     shown: usize,
     fits: usize,
+    /// How many newer ones the wheel has gone past: they are the last of `ids`, so that the first is the one on top. And it has just gone.
+    past: usize,
+    rolled: bool,
 }
 
 impl Pile {
@@ -94,9 +97,10 @@ impl Bar {
         any || home.quiet == Some(true) || home.quiet.is_some() && there(|k| matches!(k, Key::Quiet(_))) && !there(|k| matches!(k, Key::Note(..) | Key::Off(_)))
     }
 
-    /// The first so many stacks of what `home` has, for that panel.
+    /// The first so many stacks of what `home` has, for that panel, but for those that the wheel has gone past.
     pub(in crate::bar) fn piles(&self, panel: Panel, home: &Home, most: usize) -> Vec<Pile> {
-        let (unfolded, answered) = (&self.pieces(panel).unfolded, self.answering_to());
+        let (pieces, answered) = (self.pieces(panel), self.answering_to());
+        let unfolded = &pieces.unfolded;
         let senders: Vec<&str> = home.notes.iter().map(|n| n.5).collect();
         let mut piles: Vec<Pile> = stacks::of(&senders).into_iter().map(|mut notes| {
             let who = senders[notes[0]].to_string();
@@ -104,12 +108,18 @@ impl Bar {
             if !open {
                 stacks::on_top(&mut notes, answered.and_then(|id| home.notes.iter().position(|n| n.0 == id)));
             }
-            Pile { app: home.notes[notes[0]].1.into(), ids: notes.iter().map(|n| home.notes[*n].0).collect(), off: home.off.is_some_and(|off| off.who == who), who, notes, open, ..Pile::default() }
+            let past = pieces.past.iter().find(|p| open && p.0 == who).map_or(0, |p| p.1.min(notes.len() - 1));
+            notes.rotate_left(past);
+            Pile { past, app: home.notes[notes[0]].1.into(), ids: notes.iter().map(|n| home.notes[*n].0).collect(), off: home.off.is_some_and(|off| off.who == who), who, notes, open, ..Pile::default() }
         }).collect();
         // (Windows may have let go of them all as it was turned off.)
         if let Some(off) = home.off.filter(|_| !piles.iter().any(|p| p.off)) {
             piles.insert(off.place.min(piles.len()), Pile { who: off.who.into(), app: off.app.into(), off: true, ..Pile::default() });
         }
+        // (Never past the last that show.)
+        let skipped = if self.open == Some(panel) { pieces.skipped.get().min(piles.len().saturating_sub(pieces.piles.len().max(1))) } else { 0 };
+        pieces.skipped.set(skipped);
+        piles.drain(..skipped);
         piles.truncate(most);
         piles
     }
@@ -161,7 +171,9 @@ impl Bar {
         let pieces = self.pieces_mut(panel);
         if opening {
             pieces.whole.clear();
+            pieces.past.clear();
         }
+        let rolled = pieces.rolled.take();
         let (mut whole, asked, mut unfolded) = (std::mem::take(&mut pieces.whole), pieces.asked.take().filter(|_| !opening), std::mem::take(&mut pieces.unfolded));
         // How much higher that one is with all of it there.
         let more = |id: u32| home.notes.iter().find(|n| n.0 == id).map_or(Ok(0.0), |n| Ok::<f32, windows::core::Error>(self.whole_high(n, inner)? - note));
@@ -183,6 +195,12 @@ impl Bar {
         for (n, pile) in piles.iter_mut().enumerate() {
             pile.shown = shown[n];
             pile.open = shown[n] > 0;
+            pile.rolled = rolled.as_ref() == Some(&pile.who);
+            // (Never past the last that show.)
+            let back = (pile.past + pile.shown + 1).saturating_sub(pile.ids.len()).min(pile.past);
+            pile.past -= back;
+            pile.notes.rotate_right(back);
+            pile.ids.rotate_right(back);
             pile.fits = if pile.open { shown[n] } else { stacks::shown(&under[n..=n], &[0], left).0[0] };
         }
         let used = free - left;
@@ -200,6 +218,7 @@ impl Bar {
         let grown = own + used;
         let pieces = self.pieces_mut(panel);
         (pieces.unfolded, pieces.grown, pieces.whole) = (unfolded, (grown, up), open);
+        pieces.past = piles.iter().filter(|p| p.past > 0).map(|p| (p.who.clone(), p.past)).collect();
         Ok(grown)
     }
 
@@ -283,7 +302,7 @@ impl Bar {
         let px = |v: f32| self.px(v);
         let behind = pile.ids.len() - 1;
         let more = |many: usize| if many == 0 { String::new() } else { format!("+{many}") };
-        let (says, other) = if pile.open { (more(behind - pile.shown), more(behind)) } else { (more(behind), more(behind - pile.fits)) };
+        let (says, other) = if pile.open { (more(behind - pile.shown - pile.past), more(behind)) } else { (more(behind), more(behind - pile.fits)) };
         // The arrow says which way they go; and it is as wide folded as it is unfolded, for the pointer to be still on it.
         let (arrow, opens) = (if up != pile.open { "\u{E70E}" } else { "\u{E70D}" }, pile.fits > 0);
         let sign = self.glyph.tinted(self.dim.colour());
@@ -340,7 +359,8 @@ impl Bar {
     pub(in crate::bar) fn slides(&self, piles: &[Pile], parts: &mut [Part], old: &mut [Part], high: f32, swing: Swing) -> Result<()> {
         parts.iter().filter_map(|p| p.whole.as_ref()).try_for_each(|whole| whole.sash.go(whole.high, swing))?;
         let of = |part: &Part, ids: &[u32]| matches!(part.key, Key::Note(id, _) | Key::Pane(id) if ids.contains(&id));
-        for pile in piles.iter().filter(|p| !p.off) {
+        // (With the wheel they go along in their row: those that were there move, and the rest come and go at its ends.)
+        for pile in piles.iter().filter(|p| !p.off && !p.rolled) {
             let Some(at) = parts.iter().position(|p| of(p, &pile.ids[..1])) else { continue };
             let (up, new) = (high - parts[at].y, parts[at].new);
             let was = if new { up } else { parts[at].piece.goes_up() };
@@ -368,6 +388,7 @@ impl Bar {
         match pieces.unfolded.iter().position(|w| *w == who) {
             Some(at) => {
                 pieces.unfolded.remove(at);
+                pieces.past.retain(|p| p.0 != who);
                 pieces.whole.retain(|one| !ids.contains(one));
             }
             None => {
@@ -375,6 +396,33 @@ impl Bar {
                 pieces.asked = Some(id);
             }
         }
+    }
+
+    /// The wheel over one of them goes along its stack, if that is unfolded and not all of it fits; and else along the stacks. False: there is
+    /// none there. It is seen when its panel is next told. (What is being written in stays.)
+    pub fn stacks_roll(&mut self, at: (f32, f32), notches: f32) -> bool {
+        let (Some(panel), Some(Hit::Home(spot))) = (self.stacked(), self.hit(at.0, at.1)) else { return false };
+        let Some(id) = (if let Spot::Group(id) = spot { Some(id) } else { home::card_of(spot) }) else { return false };
+        let answering = self.answering();
+        let pieces = self.pieces_mut(panel);
+        let Some(pile) = pieces.piles.iter().find(|p| p.ids.contains(&id)) else { return false };
+        pieces.notch -= notches;
+        let by = std::mem::replace(&mut pieces.notch, 0.0);
+        if by.abs() < 1.0 {
+            pieces.notch = by;
+            return true;
+        }
+        let goes = |from: usize| from.saturating_add_signed(by.trunc() as isize);
+        if answering {
+        } else if pile.open && pile.ids.len() > pile.shown + 1 {
+            let (who, to) = (pile.who.clone(), goes(pile.past));
+            pieces.past.retain(|p| p.0 != who);
+            pieces.past.push((who.clone(), to));
+            pieces.rolled = Some(who);
+        } else {
+            pieces.skipped.set(goes(pieces.skipped.get()));
+        }
+        true
     }
 
     /// All of that notification shows, or no more than its first line: when its panel is next told.
@@ -396,7 +444,9 @@ impl Bar {
     /// What the key of that stack does, in words.
     pub(in crate::bar) fn pile_says(&self, id: u32) -> Option<&'static str> {
         let pile = self.pieces(self.stacked()?).piles.iter().find(|p| p.ids.first() == Some(&id))?;
-        Some(if pile.open { crate::say("See fewer", "Ver menos") } else { crate::say("See all", "Ver todas") })
+        Some(if pile.open && pile.ids.len() > pile.shown + 1 {
+            crate::say("See fewer. The wheel shows the rest", "Ver menos. Con la rueda ves el resto")
+        } else if pile.open { crate::say("See fewer", "Ver menos") } else { crate::say("See all", "Ver todas") })
     }
 
     /// The notification that was opened last, of those of which all shows.

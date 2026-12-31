@@ -34,6 +34,12 @@ impl App {
             }
             return Ok(());
         }
+        // The notifications that don't fit.
+        if !side && self.bars[i].stacks_roll(at, notches) {
+            self.speak()?;
+            self.bars[i].point(Some(at))?;
+            return Ok(());
+        }
         // A subview of the status pill's rolls, if it is longer than its place.
         if self.bars[i].notes_rolls(&self.painter, at, notches)? || self.bars[i].quick_rolls(&self.painter, at, notches)? {
             return Ok(());

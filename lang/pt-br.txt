@@ -2664,6 +2664,9 @@ Das suas caixas de correio. Cada um fica na lista até você ler.
 See fewer
 Ver menos
 
+See fewer. The wheel shows the rest
+Ver menos. Com a roda você vê o resto
+
 Notifications are off
 Notificações desativadas
 

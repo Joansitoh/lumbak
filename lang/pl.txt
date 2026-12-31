@@ -2664,6 +2664,9 @@ Z Twoich skrzynek. Każda zostaje na liście, aż ją przeczytasz.
 See fewer
 Pokaż mniej
 
+See fewer. The wheel shows the rest
+Pokaż mniej. Kółko pokazuje resztę
+
 Notifications are off
 Powiadomienia wyłączone
 

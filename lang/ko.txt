@@ -2664,6 +2664,9 @@ From your mailboxes. Each stays in the list until you read it.
 See fewer
 적게 보기
 
+See fewer. The wheel shows the rest
+간단히 보기. 휠로 나머지를 볼 수 있어요
+
 Notifications are off
 알림이 꺼져 있어요
 

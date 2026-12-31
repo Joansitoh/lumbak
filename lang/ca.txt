@@ -2664,6 +2664,9 @@ De les teves bústies. Cadascun queda a la llista fins que el llegeixis.
 See fewer
 Mostra’n menys
 
+See fewer. The wheel shows the rest
+Mostra'n menys. Amb la roda veus la resta
+
 Notifications are off
 Les notificacions estan desactivades
 

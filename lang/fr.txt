@@ -2664,6 +2664,9 @@ De vos boîtes e-mail. Chacun reste dans la liste jusqu’à ce que vous le lisi
 See fewer
 Voir moins
 
+See fewer. The wheel shows the rest
+Voir moins. La molette montre le reste
+
 Notifications are off
 Notifications désactivées
 

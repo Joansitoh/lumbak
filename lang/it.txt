@@ -2664,6 +2664,9 @@ Dalle tue caselle. Ognuna resta nell'elenco finché non la leggi.
 See fewer
 Vedi meno
 
+See fewer. The wheel shows the rest
+Mostra meno. Con la rotellina vedi le altre
+
 Notifications are off
 Notifiche disattivate
 

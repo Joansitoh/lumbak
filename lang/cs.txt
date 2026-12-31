@@ -2664,6 +2664,9 @@ Z vašich schránek. Každá zůstane v seznamu, dokud ji nepřečtete.
 See fewer
 Zobrazit méně
 
+See fewer. The wheel shows the rest
+Zobrazit méně. Kolečkem uvidíte ostatní
+
 Notifications are off
 Oznámení jsou vypnutá
 
