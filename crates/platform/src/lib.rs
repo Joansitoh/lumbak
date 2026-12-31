@@ -9,7 +9,7 @@ mod audio;
 use audio::discord;
 pub use audio::{levels, media, sessions, talk};
 mod input;
-pub use input::{clipboard, dialog, drops, eyedrop, keys, pick, typing};
+pub use input::{clipboard, dialog, drops, eyedrop, keys, methods, pick, typing};
 mod net;
 pub use net::{ai, back, claude, cng, hello, http, mail, vault, vault_file, vaults};
 use net::{antigravity, child, sqlite, vscdb};

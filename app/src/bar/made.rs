@@ -7,7 +7,8 @@ impl Bar {
         let scale = screen.scale;
         let px = move |v: f32| (v * scale).round();
         titles::forget(screen.input());
-        let (skin, edge) = (skin::Skin::of(chosen.look), screen.edge);
+        let (size, edge) = (chosen.buttons(), screen.edge);
+        let skin = skin::Skin::of(chosen.look, size);
         let (is_flat, is_base) = (skin.is_some(), chosen.look == lumbak_core::settings::Look::Base);
         let high = chosen.strip.map_or_else(|| standing::high(skin, is_base, edge.stands()), mac::high);
         // (What it has along the bar, and across it.)
@@ -23,13 +24,14 @@ impl Bar {
         let letter = written(px(14.0), 600, WHITE)?;
         let (w, h) = face.measure("00:00")?;
         let time = Surface::new(painter, w as u32 + 2, h as u32)?;
-        let light = || -> Result<Surface> {
-            let light = sized(px(if chosen.strip.is_some() { mac::SLOT } else { SLOT } - 4.0), px(high - 8.0))?;
+        let light = |slot: f32| -> Result<Surface> {
+            let light = sized(px(slot - 4.0), px(high - 8.0))?;
             light.paint(|dc| fill(dc, Shape::of(light.size().0 as f32, light.size().1 as f32, px(16.0)), Color { A: 30, ..WHITE }))?;
             light.visual().SetOpacity(0.0)?;
             Ok(light)
         };
-        let (light, held) = (light()?, light()?);
+        let slot = if chosen.strip.is_some() { mac::SLOT } else { flat::OURS[size as usize].0 };
+        let (light, held) = (light(slot)?, light(slot)?);
         let flags = [Surface::new(painter, 1, 1)?, Surface::new(painter, 1, 1)?];
 
         let nowhere = Shape::of(1.0, 1.0, 0.0);
@@ -57,7 +59,7 @@ impl Bar {
         let asked = resume::Asked::new(painter, scale, px(high))?;
         let (title, big) = (written(px(19.0), 600, WHITE)?, written(px(30.0), 600, WHITE)?);
         let mac = chosen.strip.map(|strip| mac::Mac::new(painter, strip, scale, edge)).transpose()?;
-        let mut bar = Bar { mac, chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, pad: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, choosing: false, gauges: Default::default(), quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, seat: px(PAD), signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, days: Default::default(), kept: false, steps: Vec::new(), talk: Default::default(), news, joint: joined::Joint::new(painter)?, hooks: Default::default(), gone: Vec::new(), guest: None };
+        let mut bar = Bar { mac, size, chosen: Default::default(), zones: None, peek: None, gaze: None, flying: None, menu: None, start: None, ten: None, eight: None, pad: None, seven: None, drops: None, screen, pill, faces, said: None, music, loud, asked, stale: false, tint: accent::now(), home, dates, choosing: false, gauges: Default::default(), quick, open: None, draft: None, drafts: Vec::new(), notice: None, pointer: None, spots: Vec::new(), title, dim, big, apps, status, clock, widgets, button: None, page: 0, pages: 1, light, held, holds: None, flags, start_own: None, seat: px(PAD), signed: None, tiles: Vec::new(), shown: Vec::new(), marks: Vec::new(), worn: Vec::new(), waits: false, folding: Default::default(), signs, tray, system: String::new(), glyph, time, face, letter, hot: None, begun: Vec::new(), look: Look::Glass, lent: false, docked: false, pressed: None, lift, player: None, afloat: None, away: away::Away::default(), pens, flat, base, boards: Default::default(), risen: Default::default(), hand: None, starts: Default::default(), grips: Vec::new(), fit: Default::default(), slide, wish: 0.0, front: None, veiled: false, framed: None, plain: false, untold: false, days: Default::default(), kept: false, steps: Vec::new(), talk: Default::default(), news, joint: joined::Joint::new(painter)?, hooks: Default::default(), gone: Vec::new(), guest: None };
         // Made where they belong but under the edge of the screen: they come up from there.
         let below = |at: Shape| bar.screen.turn(Shape { y: bar.screen.deep() + px(8.0), ..bar.screen.lay(at) });
         // (A widget with nothing to tell yet waits there already; on a flat bar, in its place.)
@@ -91,7 +93,13 @@ impl Bar {
             bar.quick.stand.on(&bar.status)?;
             bar.dates.stand.on(&bar.clock)?;
         }
-        // (And a flat bar's lights are plates.)
+        // (And a flat bar's lights are plates. What its Start has in the place of its own mark is on it, unseen.)
+        if let Some(f) = &bar.flat {
+            for flag in &bar.flags {
+                flag.visual().SetOpacity(0.0)?;
+                f.ground.hold(flag.visual())?;
+            }
+        }
         if !is_flat {
             let start = edge.pair((px(bar.pad()), 0.0));
             let light = edge.pair((px(bar.pad() + 2.0), px(4.0)));

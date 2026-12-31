@@ -155,7 +155,7 @@ impl Bar {
 
     /// From one app to the next, at the closest.
     pub(in crate::bar) fn closest(&self) -> f32 {
-        if self.is_dock() { ICON + 4.0 } else { fit::CLOSEST }
+        if self.is_dock() { ICON + 4.0 } else { fit::CLOSEST.min(self.slot()) }
     }
 
     /// How long the apps are, with one every `step`; or what the menu bar has in their place.
@@ -355,9 +355,26 @@ impl Bar {
 
     /// Where the magnifier is, beside the control centre's sign.
     pub(in crate::bar) fn seek_box(&self) -> Option<Shape> {
-        let n = self.system.chars().rev().position(|c| c == SEEK).filter(|_| self.is_menu())?;
+        self.sign_box(|c| c == SEEK).filter(|_| self.is_menu())
+    }
+
+    /// Where that one of the system's signs is, on a bar of ours.
+    pub(in crate::bar) fn sign_box(&self, is: impl Fn(char) -> bool) -> Option<Shape> {
+        let n = self.system.chars().rev().position(is)?;
         let (status, one) = (self.shapes()[Part::Status as usize], self.px(self.sign_wide()));
-        Some(Shape { x: status.x + self.before_tray() + self.signs_width() - one * (n + 1) as f32, w: one, ..status })
+        Some(self.with_run(status, (self.run(status).0 + self.before_tray() + self.signs_width() - one * (n + 1) as f32, one)))
+    }
+
+    /// What the user writes with, among the signs, if that point of a bar of ours is on it.
+    pub(in crate::bar) fn writes_at(&self, x: f32, y: f32) -> Option<Hit> {
+        let n = self.system.chars().position(crate::feeds::writing::is)?;
+        let at = self.sign_box(crate::feeds::writing::is)?;
+        (x >= at.x && x < at.x + at.w && y >= at.y && y < at.y + at.h).then_some(Hit::Sign(n))
+    }
+
+    /// Whether that is it.
+    pub fn writes(&self, on: Hit) -> bool {
+        matches!(on, Hit::Sign(n) if self.system.chars().nth(n).is_some_and(crate::feeds::writing::is))
     }
 
     pub(in crate::bar) fn on_seek(&self, x: f32, y: f32) -> bool {

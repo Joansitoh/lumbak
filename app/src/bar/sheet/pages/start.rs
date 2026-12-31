@@ -29,16 +29,19 @@ impl Plan<'_> {
         let pill = ours && chosen.start_menu == StartMenu::Pill && !mac;
         let tile = ours && !pill;
         // (The user's own is always asked for: so is another in its place.)
-        let act = |icon| if icon == StartIcon::Own { Act::Icons(own_icons::Ask::Start) } else { Act::Become(with(chosen, |s| s.start_icon = icon)) };
-        let marks = StartIcon::ALL.map(|(icon, _)| (icon, act(icon), icon == chosen.start_icon));
+        let act = |icon| if icon == StartIcon::Own { Act::Icons(own_icons::Ask::Start) } else { Act::Become(with(chosen, |s| *s.start_mark() = icon)) };
+        // (Four square panes are Windows 10's own already, and 8.1's nearly.)
+        let (look, now) = (Some(chosen.look).filter(|_| flat), if flat { chosen.start_icon_windows } else { chosen.start_icon });
+        let all = StartIcon::ALL.into_iter().map(|one| one.0).filter(|icon| *icon != StartIcon::Windows || !matches!(look, Some(settings::Look::Windows10 | settings::Look::Windows81)));
+        let marks: Vec<_> = all.map(|icon| ((icon, look), act(icon), icon == now)).collect();
         let tints = icons::start_tints(chosen, self.free == Some(Hue::Start));
         let (from, to) = if chosen.edge().stands() { (say("Top", "Arriba"), say("Bottom", "Abajo")) } else { (say("Left side", "Izquierda"), say("Right side", "Derecha")) };
         let sides = words(chosen, |s| &mut s.start_side, &[(from, StartSide::Start), (to, StartSide::End)]);
         // ("Where you click" is true of its button and of the main pill: the page is the same for both.)
         let places = words(chosen, |s| &mut s.start_place, &[(say("Where you click", "Donde haces clic"), StartPlace::Tile), (say("In the middle", "En el centro"), StartPlace::Middle)]);
         let mut rows = vec![
-            (say("Icon", "Icono"), say("The last one is any picture of yours.", "El último es cualquier imagen tuya."), Control::Marks(&marks), tile),
-            (say("Icon color", "Color del icono"), say("A picture of several colors keeps its own.", "Una imagen de varios colores conserva los suyos."), Control::Swatches(&tints), tile),
+            (say("Icon", "Icono"), say("The last one is any picture of yours.", "El último es cualquier imagen tuya."), Control::Marks(&marks), tile || flat),
+            (say("Icon color", "Color del icono"), say("A picture of several colors keeps its own.", "Una imagen de varios colores conserva los suyos."), Control::Swatches(&tints), tile || flat && now != StartIcon::Tiles),
             // (Windows' own Start has a button on our bars too; only in the pill is there none, and this sleeps: a row that went would have the
             // whole page come through itself.)
             (say("Where the button is", "Dónde está el botón"), say("Beside your apps. You can also drag it.", "Junto a tus apps. También puedes arrastrarlo."), Control::Words(&sides), !flat && !pill && !mac),

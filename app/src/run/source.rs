@@ -97,6 +97,12 @@ pub fn read_media() {
 
 /// What the system's signs say, or one of them. None: it is something else.
 pub fn system_says(on: Hit) -> Option<String> {
+    // (Before them is what the user writes with, if that is said.)
+    let on = match (on, writing::says()) {
+        (Hit::Sign(0), Some(writes)) => return Some(writes),
+        (Hit::Sign(n), Some(_)) => Hit::Sign(n - 1),
+        _ => on,
+    };
     let system = SYSTEM.lock().unwrap();
     match on {
         Hit::System => Some(system.2.clone()),

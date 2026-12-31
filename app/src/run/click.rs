@@ -11,6 +11,10 @@ impl App {
             return Ok(());
         }
         let (x, y) = at;
+        // What the user writes with has its list, which a second click puts away.
+        if let Some(on) = self.bars[i].hit(x, y).filter(|on| self.bars[i].writes(*on)) {
+            return self.writing_asked(i, h, at, on);
+        }
         // (Which of the signs it was is only for their names.)
         let hit = self.bars[i].hit(x, y).map(|hit| if matches!(hit, Hit::Sign(_)) && self.bars[i].flyout_of(hit).is_none() { Hit::System } else { self.bars[i].meant(hit) });
         let hit = self.opener.click(h, (x, y), self.bars[i].screen.scale, hit, self.bars[i].opened());

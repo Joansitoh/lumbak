@@ -689,6 +689,15 @@ Akzentfarbe
 For switches and what is selected.
 Für Schalter und Auswahl.
 
+Button size
+Größe der Schaltflächen
+
+The smaller they are, the more apps fit.
+Je kleiner, desto mehr Apps passen hinein.
+
+Normal
+Normal
+
 When there are too many apps
 Bei zu vielen Apps
 
@@ -813,6 +822,15 @@ Datum
 
 The day and month, before the time.
 Tag und Monat vor der Uhrzeit.
+
+Keyboard language
+Tastatursprache
+
+Click it to change. Only with two or more.
+Mit einem Klick wechseln. Nur bei zwei oder mehr.
+
+Language settings
+Spracheinstellungen
 
 Calendar
 Kalender
@@ -1200,6 +1218,9 @@ Symbolfarbe
 
 A picture of several colors keeps its own.
 Ein mehrfarbiges Bild behält seine Farben.
+
+This style's own
+Die dieses Stils
 
 Rounded panes
 Abgerundete Flächen

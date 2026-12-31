@@ -689,6 +689,15 @@ Accent color
 For switches and what is selected.
 用於開關和已選取的項目。
 
+Button size
+按鈕大小
+
+The smaller they are, the more apps fit.
+按鈕越小，能放下的應用程式越多。
+
+Normal
+正常
+
 When there are too many apps
 應用程式過多時
 
@@ -813,6 +822,15 @@ Date
 
 The day and month, before the time.
 日和月顯示在時間前方。
+
+Keyboard language
+鍵盤語言
+
+Click it to change. Only with two or more.
+按一下即可切換。僅在有兩種或以上時顯示。
+
+Language settings
+語言設定
 
 Calendar
 行事曆
@@ -1200,6 +1218,9 @@ Icon color
 
 A picture of several colors keeps its own.
 多色圖片會保留原本的顏色。
+
+This style's own
+此樣式內建的
 
 Rounded panes
 圓角窗格

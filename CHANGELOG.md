@@ -22,6 +22,9 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Ctrl and a click on an open app of the taskbar mutes it, and the main pill says so. Once more and it is heard again, as loud as it was. (#25)
 - Lock the mail with Windows Hello, from the gear of the mail: what opens your mailboxes is sealed on your PC until you show your face or your finger, or type your PIN. While it is locked no mail is read and no notifications of it come.
 - With several mailboxes, each message says which one it came to, and you can see one alone.
+- Which keyboard or input method you write with, beside the network's sign, if you have more than one. Click it to choose another. You can hide it in Settings › Clock and tray. (#27)
+- The size of the apps' buttons, in Settings › Bar and apps: normal, small or compact. Compact fits about twice as many apps. (#18)
+- Choose the icon of Start in the Windows 10, 8.1, 7 and Vista styles too: dots, a circle, lumbak's or a picture of yours. (#18)
 - The time in 12 or 24 hours, or as Windows has it: Settings › Clock. (#22)
 - Pin a tile of the quick settings to the tray, from its menu: it is one click away.
 - In the Windows 8.1 look, Start has the whole screen, and you make its tiles and its folders bigger by dragging their corner. A big folder shows its apps, and a click opens them from there.

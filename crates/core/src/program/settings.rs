@@ -87,6 +87,8 @@ options! {
         corners: u8 = 20 => |n| n.min(20);
         /// The colour of what is on or chosen.
         accent: Accent = Accent::Own;
+        /// Of our looks and of Windows' whose buttons have no titles ([`Settings::buttons`]).
+        button_size: ButtonSize;
         overflow: Overflow;
         /// The main pill tells of a notification that comes, and of what plays, with its waves.
         pill_notifications: bool = true;
@@ -164,11 +166,15 @@ options! {
         start_menu: StartMenu;
         /// Of our own Start menu, in our own looks. The mark is its tile's: with none, not read.
         start_icon: StartIcon;
-        /// The picture's file (or a program, which has one), for the mark that is the user's own. Empty: none was chosen.
+        /// Of the button of Windows' looks: with the first, each has the one that Windows had.
+        start_icon_windows: StartIcon;
+        /// The picture's file (or a program, which has one), for a mark that is the user's own. Empty: none was chosen.
         start_image: String;
         /// What the mark is painted in; its own colours, else.
         start_tint: Tint = Tint::Own;
         start_place: StartPlace;
+        /// Beside the system's signs, what the user writes with, where there is more than one keyboard or input method.
+        language_sign: bool = true;
         /// How many sections each edge of the screen has for what is hooked there.
         hook_sections: u8 = 5 => |n| if hook::SECTIONS.contains(&n) { n } else { 5 };
         /// What is hooked at the edge that faces the bar's is on a bar too, from end to end, and windows stop at it. ([`Settings::far_bar_at`].)
@@ -224,6 +230,16 @@ options! {
 }
 
 impl Settings {
+    /// How big the apps' buttons are. Those of the Mac's Dock have their own size, and Vista's are as wide as they fit.
+    pub fn buttons(&self) -> ButtonSize {
+        if self.strip.is_some() || matches!(self.look, Look::Macos | Look::WindowsVista) { ButtonSize::Normal } else { self.button_size }
+    }
+
+    /// The mark of Start in the look there is: Windows' looks have theirs apart from ours.
+    pub fn start_mark(&mut self) -> &mut StartIcon {
+        if self.look.flat() { &mut self.start_icon_windows } else { &mut self.start_icon }
+    }
+
     /// `settings.toml` in `dir`. What is missing or wrong keeps its default, key by key.
     pub fn load(dir: &Path) -> Settings {
         Settings::from_table(&store::load(dir, FILE))

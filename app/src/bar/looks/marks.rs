@@ -14,6 +14,8 @@ const LINE: f32 = 14.0;
 const DOT: f32 = 5.0;
 const TALL: f32 = 3.0;
 const AIR: f32 = 3.0;
+/// The same three where three marks of these would be wider than their app.
+const CLOSE: (f32, f32, f32) = (9.0, 4.0, 2.0);
 
 impl Bar {
     /// Where the marks of the app in place `i` go, in its pill: in a row, under the middle of its icon. (At a side, in a
@@ -22,8 +24,9 @@ impl Bar {
         if let Some(dots) = self.dots(i, marks) {
             return dots;
         }
-        let (slot, tall, air) = (self.px(self.slot()), self.px(TALL), self.px(AIR));
-        let widths: Vec<f32> = (0..marks.count).map(|n| self.px(if marks.front == Some(n) { LINE } else { DOT })).collect();
+        let (line, dot, air) = if self.slot() < 30.0 { CLOSE } else { (LINE, DOT, AIR) };
+        let (slot, tall, air) = (self.px(self.slot()), self.px(TALL), self.px(air));
+        let widths: Vec<f32> = (0..marks.count).map(|n| self.px(if marks.front == Some(n) { line } else { dot })).collect();
         let all = widths.iter().sum::<f32>() + air * (marks.count as f32 - 1.0);
         let mut x = self.tile_at(i) + ((slot - all) / 2.0).round();
         let place = |w| {

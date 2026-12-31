@@ -75,8 +75,8 @@ fn what_is_written_on_a_light_accent_is_dark() -> Result<()> {
     };
     assert_eq!([held(Tab::Look)?, held(Tab::Start)?], [(0, true); 2]);
     accent::follow(yellow, true);
-    // Glass, its colour (the sign of none) and the typeface; of the bar its edge, when it hides, the monitors and what doesn't fit, and how many places its edges have; where the notifications are, and on which monitors they come; the hours and the calendar; of Start the kind, its mark, where its button is and its place.
-    assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 5, 2, 2, 4]);
+    // Glass, its colour (the sign of none) and the typeface; of the bar its edge, when it hides, the monitors, how big the buttons are and what doesn't fit, and how many places its edges have; where the notifications are, and on which monitors they come; the hours and the calendar; of Start the kind, its mark, where its button is and its place.
+    assert_eq!([plan(Tab::Look, yellow)?.inked.len(), plan(Tab::Content, yellow)?.inked.len(), plan(Tab::Notices, yellow)?.inked.len(), plan(Tab::Clock, yellow)?.inked.len(), plan(Tab::Start, yellow)?.inked.len()], [2, 6, 2, 2, 4]);
     let start = plan(Tab::Start, yellow)?;
     let dark = accent::ink(accent::now(), accent::WORDS);
     let mark: Vec<_> = start.over.iter().filter(|(at, _)| start.inked.iter().any(|lit| lit.has(at.x, at.y))).collect();

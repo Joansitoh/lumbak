@@ -3,7 +3,7 @@ pub use crate::acts::{bar_pins, blocks, cards, drops, float, folders, hand, hook
 pub use crate::bar::words::{self, Word};
 pub use crate::bar::talk::Key;
 pub use crate::bar::{mail_view, vault_view, reply, About, Act, Ask, Bar, Hit, Home, Icons, Latest, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
-pub use crate::feeds::{ai, desk, devices, load, lyrics, mail, mixer, plan, resume, sources, talk, vaults};
+pub use crate::feeds::{ai, desk, devices, load, lyrics, mail, mixer, plan, resume, sources, talk, vaults, writing};
 pub use crate::lang::say;
 pub use crate::program::{admin, carry, install, migrate, own, proof, update};
 pub use crate::run::apps::Apps;

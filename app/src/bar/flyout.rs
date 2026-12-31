@@ -172,6 +172,7 @@ impl Bar {
     /// Which of these a click there opens, if it does.
     pub fn flyout_of(&self, on: Hit) -> Option<Panel> {
         match on {
+            _ if self.writes(on) => None,
             Hit::Sign(n) if self.system.chars().nth(n).is_some_and(of_sound) => Some(Panel::Volume),
             Hit::Sign(n) if self.skin()?.aero() => Some(if self.system.chars().nth(n).is_some_and(of_power) { Panel::Power } else { Panel::Network }),
             Hit::Clock if self.flat() => Some(Panel::Calendar),
@@ -193,7 +194,7 @@ impl Bar {
 
     /// The network's, which is neither that nor the battery's.
     pub(super) fn network_sign(&self) -> Option<Hit> {
-        self.system.chars().position(|c| !of_sound(c) && !of_power(c)).map(Hit::Sign)
+        self.system.chars().position(|c| !of_sound(c) && !of_power(c) && !crate::feeds::writing::is(c)).map(Hit::Sign)
     }
 
     pub(super) fn power_sign(&self) -> Option<Hit> {

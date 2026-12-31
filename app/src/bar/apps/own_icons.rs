@@ -607,7 +607,8 @@ pub fn apply(pins: &mut State, chosen: &mut Settings, keep: Option<&Path>, icons
         // (These two are only the settings'.)
         let only = match &change {
             Change::Start(file) => {
-                (chosen.start_icon, chosen.start_image) = (StartIcon::Own, file.clone());
+                *chosen.start_mark() = StartIcon::Own;
+                chosen.start_image.clone_from(file);
                 true
             }
             Change::Folder(out, folder) => {

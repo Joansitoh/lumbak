@@ -67,7 +67,7 @@ impl Seen {
         bar.tell("12:34")?;
         let mut icons = Icons::new();
         for (n, rgb) in HUES.into_iter().enumerate() {
-            for (side, dressed) in [64.0, 48.0, 44.0, 32.0, 24.0, 22.0, 16.0].into_iter().flat_map(|v| [(v, true), (v, false)]) {
+            for (side, dressed) in [64.0, 48.0, 44.0, 32.0, 24.0, 22.0, 20.0, 18.0, 16.0].into_iter().flat_map(|v| [(v, true), (v, false)]) {
                 let side = (side * scale).round() as u32;
                 icons.have.insert((Self::app(n), side, dressed), Some(icon(side, rgb)));
             }
@@ -93,6 +93,13 @@ impl Seen {
             .collect();
         let apps = titles::split(self.bar.screen.input().0 as isize, &apps).unwrap_or(apps);
         self.bar.show(&self.painter, &mut self.icons, &apps, front)
+    }
+
+    /// The middle of that on the bar, on its monitor.
+    pub fn at(&self, on: Hit) -> (f32, f32) {
+        let (ground, middle) = (self.bar.ground(), self.bar.middle(on));
+        let deep = (if self.bar.is_menu() { 12.0 } else { 20.0 }) * self.bar.screen.scale;
+        if self.bar.screen.edge.stands() { (ground.x + deep, middle) } else { (middle, ground.y + deep) }
     }
 
     /// With the pointer on that, `aside` px from its middle.
@@ -150,7 +157,7 @@ fn nothing_is_used_once_what_held_it_is_gone() {
         seed as usize % n
     };
     fn any(dice: &mut impl FnMut(usize) -> usize, look: Look, position: Edge) -> Settings {
-        use lumbak_core::settings::{Load, News, Overflow, StartMenu, StartSide, ValueLook};
+        use lumbak_core::settings::{ButtonSize, Load, News, Overflow, StartIcon, StartMenu, StartSide, ValueLook};
         let values = [ValueLook::Numbers, ValueLook::Rings, ValueLook::Charts];
         let widgets = [Widget::Load, Widget::Ai, Widget::Devices, Widget::Notes, Widget::Talk].into_iter().filter(|_| dice(4) > 0).collect();
         Settings {
@@ -159,6 +166,7 @@ fn nothing_is_used_once_what_held_it_is_gone() {
             overflow: if dice(2) == 0 { Overflow::Compress } else { Overflow::Scroll },
             start_menu: if dice(2) == 0 { StartMenu::Tile } else { StartMenu::Pill },
             start_side: if dice(2) == 0 { StartSide::Start } else { StartSide::End },
+            button_size: ButtonSize::ALL[dice(3)].0, start_icon_windows: StartIcon::ALL[dice(5)].0,
             load_look: values[dice(3)], ai_look: values[dice(3)],
             app_names: dice(3) == 0, clock_in_status: dice(3) == 0, calendar_on_clock: dice(2) == 0, pointer_light: dice(2) == 0,
             clock_seconds: dice(2) == 0, light_motion: dice(2) == 0, lock_bar: dice(5) == 0, corners: (dice(5) * 25) as u8, bar_blur: (dice(3) * 40) as u8,

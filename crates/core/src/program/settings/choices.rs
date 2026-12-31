@@ -116,6 +116,16 @@ words! {
         Scroll = "scroll",
     }
 
+    /// How big the buttons of the apps are, and their icons with them.
+    #[derive(Default)]
+    pub enum ButtonSize {
+        #[default]
+        Normal = "normal",
+        Small = "small",
+        /// As narrow as an icon of 16 px lets it be: twice as many fit as in the first.
+        Compact = "compact",
+    }
+
     /// What the load's pill tells, each thing it can.
     pub enum Load {
         Cpu = "cpu",

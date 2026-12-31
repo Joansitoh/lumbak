@@ -689,6 +689,15 @@ Colore d'accento
 For switches and what is selected.
 Per interruttori e voci selezionate.
 
+Button size
+Dimensione dei pulsanti
+
+The smaller they are, the more apps fit.
+Più sono piccoli, più app ci stanno.
+
+Normal
+Normale
+
 When there are too many apps
 Quando ci sono troppe app
 
@@ -813,6 +822,15 @@ Data
 
 The day and month, before the time.
 Giorno e mese, prima dell'ora.
+
+Keyboard language
+Lingua della tastiera
+
+Click it to change. Only with two or more.
+Fai clic per cambiarla. Solo se ne hai due o più.
+
+Language settings
+Impostazioni della lingua
 
 Calendar
 Calendario
@@ -1200,6 +1218,9 @@ Colore dell'icona
 
 A picture of several colors keeps its own.
 Un'immagine a più colori conserva i suoi.
+
+This style's own
+Quella di questo stile
 
 Rounded panes
 Finestre arrotondate

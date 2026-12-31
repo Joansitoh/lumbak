@@ -64,7 +64,7 @@ pub use folders::Pulled;
 pub use mac::{pinned, pretend as pretend_dock, with_apps};
 pub use home::{Home, Noted, Off, Spot, TODO, player};
 pub use sources::{Among, Song};
-pub use menu::{About, Act, Of};
+pub use menu::{About, Act, Of, Offer};
 pub use notice::Notice;
 pub use peek_controls::{Control, Player};
 pub use plans::{brand, reason, told};
@@ -337,6 +337,8 @@ pub struct Bar {
     flat: Option<flat::Flat>,
     /// Which of the two of macOS' look it is, and what that one has (`bar/looks/mac.rs`).
     mac: Option<mac::Mac>,
+    /// How big the apps' buttons are: as its look, for life.
+    size: lumbak_core::settings::ButtonSize,
     /// The one glass of our look Base.
     base: Option<base::Base>,
     /// The panels' glasses where they are not a pill grown, in the order of `flat::BOARDS`: made the first time each opens,
@@ -464,7 +466,7 @@ impl Bar {
         if was.corners != chosen.corners || was.overflow != chosen.overflow || was.hooks != chosen.hooks {
             self.lay()?;
         }
-        if (was.start_icon, was.start_tint) != (chosen.start_icon, chosen.start_tint) {
+        if (was.start_icon, was.start_icon_windows, was.start_tint) != (chosen.start_icon, chosen.start_icon_windows, chosen.start_tint) {
             self.start_sign(tile)?;
         }
         self.start_set(first, tile)

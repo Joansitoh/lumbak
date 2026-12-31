@@ -8,7 +8,8 @@ pub(super) enum Control<'a> {
     /// With no settings to become, it isn't built yet.
     Switch(bool, Option<Settings>),
     /// The marks of the Start menu's tile, one to choose.
-    Marks(&'a [(StartIcon, Act, bool)]),
+    /// Marks of the Start button; the first is that look's own, if it is one of Windows'.
+    Marks(&'a [((StartIcon, Option<settings::Look>), Act, bool)]),
     /// Colours, one to choose.
     Swatches(&'a [(Swatch, Act, bool)]),
     /// The signs of a folder, one to choose, and none of them.
@@ -56,13 +57,21 @@ impl Plan<'_> {
     }
 
     /// A mark of the Start menu's tile in the middle of its place.
-    pub(super) fn mark(&mut self, icon: StartIcon, at: Shape) -> Result<()> {
+    pub(super) fn mark(&mut self, (icon, flat): (StartIcon, Option<settings::Look>), at: Shape) -> Result<()> {
         let side = self.px(GLYPH);
         if icon == StartIcon::Own {
             let sign = "\u{E8B9}"; // a picture
             let w = self.wide(Pen::Glyph, sign)?;
             return self.word(Pen::Glyph, sign, at.x + ((at.w - w) / 2.0).round(), at.y + at.h / 2.0, f32::MAX);
         }
+        // (Windows 7's and Vista's own is a ball with the panes in it.)
+        let ball = matches!((icon, flat), (StartIcon::Tiles, Some(settings::Look::Windows7 | settings::Look::WindowsVista)));
+        if ball {
+            let r = (side * 0.62).round();
+            self.over.push((Shape { x: at.x + (at.w / 2.0).round() - r, y: at.y + (at.h / 2.0).round() - r, w: 2.0 * r, h: 2.0 * r, r }, Color { A: 255, R: 0x1C, G: 0x6E, B: 0xA4 }));
+        }
+        let side = if ball { (side * 0.6).round() } else { side };
+        let icon = if icon == StartIcon::Tiles && flat.is_some() { StartIcon::Windows } else { icon };
         self.over.extend(start::mark(icon, at.x + ((at.w - side) / 2.0).round(), at.y + ((at.h - side) / 2.0).round(), side, self.scale));
         Ok(())
     }
@@ -134,7 +143,7 @@ impl Plan<'_> {
                 let left = self.choices(38.0, marks, (right, y), Self::mark, awake)?;
                 if awake {
                     let (w, h) = (self.px(38.0), self.px(30.0));
-                    self.tips.extend(marks.iter().enumerate().map(|(n, (icon, ..))| (Shape { x: left + w * n as f32, y: y - h / 2.0, w, h, r: 0.0 }, start::called(*icon).to_string())));
+                    self.tips.extend(marks.iter().enumerate().map(|(n, ((icon, flat), ..))| (Shape { x: left + w * n as f32, y: y - h / 2.0, w, h, r: 0.0 }, start::called(*icon, flat.is_some()).to_string())));
                 }
                 self.ink_over(boxes);
                 Ok(left)

@@ -12,3 +12,4 @@ pub mod resume;
 pub mod sources;
 pub mod talk;
 pub mod vaults;
+pub mod writing;

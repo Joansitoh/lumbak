@@ -248,6 +248,7 @@ impl Bar {
             Hit::Arrow => tray + self.px(self.cell()) * (self.tray.before() as f32 + 0.5),
             // (Of those before the magnifier, where there is one.)
             Hit::System => tray + self.signs_width() - self.system_width() / 2.0 - self.seek_box().map_or(0.0, |at| at.w),
+            Hit::Sign(n) => half(self.sign_box(|c| self.system.chars().nth(n) == Some(c)).unwrap_or(status)),
             Hit::Seek => half(self.seek_box().unwrap_or(status)),
             Hit::Clock => half(clock),
             Hit::Notes => {

@@ -6,8 +6,9 @@ const MASCOT_TILE: Color = Color { A: 255, R: 58, G: 60, B: 70 };
 const MASCOT_RIM: Color = Color { A: 255, R: 92, G: 95, B: 110 };
 
 /// What each mark is, for who rests on it.
-pub(in crate::bar) fn called(icon: StartIcon) -> &'static str {
+pub(in crate::bar) fn called(icon: StartIcon, flat: bool) -> &'static str {
     match icon {
+        StartIcon::Tiles if flat => crate::say("This style's own", "El de este estilo"),
         StartIcon::Tiles => crate::say("Rounded panes", "Ventanas redondeadas"),
         StartIcon::Windows => crate::say("Windows", "Windows"),
         StartIcon::Dots => crate::say("Dots", "Puntos"),
@@ -138,16 +139,31 @@ impl Bar {
         self.lay()
     }
 
+    /// Which mark it has. (In Windows' looks the first is that Windows' own, which the bar already has: [`Bar::start_own_mark`].)
+    fn start_face(&self) -> StartIcon {
+        if self.flat() { self.chosen.start_icon_windows } else { self.chosen.start_icon }
+    }
+
+    fn start_own_mark(&self) -> bool {
+        self.flat() && self.start_face() == StartIcon::Tiles
+    }
+
+    /// How big a picture of the user's is there: as an app's icon or, on a flat bar, as those of its look are with big buttons.
+    fn start_big(&self) -> f32 {
+        self.skin().and_then(|s| skin::Skin::of(s.look, Default::default())).map_or(self.icon(), |s| s.icon.max(ICON))
+    }
+
     /// The tile's mark, on the surface that shows.
     pub(in crate::bar) fn paint_flag(&self) -> Result<()> {
-        if self.is_menu() {
+        if self.is_menu() || self.start_own_mark() {
             return Ok(()); // (Start is on the Dock)
         }
-        let (flag, side) = (&self.flags[0], self.px(GLYPH));
-        let (w, h) = self.pair((self.px(self.slot()), self.px(self.high())));
+        let (flag, icon) = (&self.flags[0], self.start_face());
+        let side = self.px((GLYPH * self.start_big() / ICON).max(12.0));
+        let (w, h) = self.pair((self.span(Hit::Start).map_or(self.px(self.slot()), |s| s.w), self.px(self.high())));
         flag.resize(w as u32, h as u32)?;
         let ink = self.chosen.start_tint.colour(accent::rgb()).map_or(WHITE, |[r, g, b]| Color { A: 255, R: r, G: g, B: b });
-        if let Some(own) = self.start_own.as_ref().filter(|_| self.chosen.start_icon == StartIcon::Own) {
+        if let Some(own) = self.start_own.as_ref().filter(|_| icon == StartIcon::Own) {
             let at = (((w - own.w as f32) / 2.0).round(), ((h - own.h as f32) / 2.0).round());
             let size = (own.w as f32, own.h as f32);
             if self.chosen.start_tint == Tinted::Own {
@@ -157,19 +173,19 @@ impl Bar {
             return flag.paint(|dc| picture(dc, &bgra, (own.w, own.h), at, size));
         }
         if self.is_dock() {
-            return self.dock_flag(flag, self.chosen.start_icon, ink);
+            return self.dock_flag(flag, icon, ink);
         }
         let (x, y) = (((w - side) / 2.0).round(), ((h - side) / 2.0).round());
-        flag.paint(|dc| mark(self.chosen.start_icon, x, y, side, self.screen.scale).into_iter().try_for_each(|(at, tint)| fill(dc, at, if tint == WHITE { ink } else { tint })))
+        flag.paint(|dc| mark(icon, x, y, side, self.screen.scale).into_iter().try_for_each(|(at, tint)| fill(dc, at, if tint == WHITE { ink } else { tint })))
     }
 
     /// The user's own picture for the tile, asked for if it is their choice; once it is here, or it is known not to be, the tile
     /// has it.
     pub(in crate::bar) fn start_picture(&mut self, icons: &mut Icons) -> Result<()> {
-        if self.chosen.start_icon != StartIcon::Own || self.chosen.start_image.is_empty() || self.flat() {
+        if self.start_face() != StartIcon::Own || self.chosen.start_image.is_empty() {
             return Ok(());
         }
-        let (of, px) = (format!("{}{}", own_icons::PICTURE, self.chosen.start_image), self.px(self.icon()) as u32);
+        let (of, px) = (format!("{}{}", own_icons::PICTURE, self.chosen.start_image), self.px(self.start_big()) as u32);
         let got = icons.get(&of, px).map(|i| Icon { w: i.w, h: i.h, bgra: i.bgra.clone() });
         if (got.is_none() && icons.waits(&of, px, false)) || own_icons::same(got.as_ref(), self.start_own.as_ref()) {
             return Ok(());
@@ -180,8 +196,15 @@ impl Bar {
 
     /// The tile has another mark: one comes through the other. (`shown`: there is a tile; else nobody sees it.)
     pub(in crate::bar) fn start_sign(&mut self, shown: bool) -> Result<()> {
-        if self.flat() || self.is_menu() {
+        if self.is_menu() {
             return Ok(());
+        }
+        let own = self.start_own_mark();
+        if let Some(f) = &mut self.flat {
+            f.replace(!own)?;
+        }
+        if own {
+            return self.flags.iter().try_for_each(|flag| flag.fade(0.0));
         }
         if !shown {
             return self.paint_flag();

@@ -1,7 +1,7 @@
 //! The bar itself: where it is, when it shows, its apps, the music.
 use super::*;
 use lumbak_core::hook::SECTIONS;
-use settings::{Overflow, Screens};
+use settings::{ButtonSize, Look, Overflow, Screens};
 
 impl Plan<'_> {
     pub(super) fn bar_page(&mut self, (x, y, inner): At, chosen: &Settings) -> Result<f32> {
@@ -30,6 +30,12 @@ impl Plan<'_> {
                 &crate::acts::bar_pins::hint(),
                 Control::Button(say("Import", "Importar"), Some(Act::Carry(carry::Ask::Pins))),
                 true,
+            ),
+            (
+                say("Button size", "Tamaño de los botones"),
+                say("The smaller they are, the more apps fit.", "Cuanto más pequeños, más apps caben."),
+                Control::Words(&words(chosen, |s| &mut s.button_size, &[(say("Normal", "Normal"), ButtonSize::Normal), (say("Small", "Pequeño"), ButtonSize::Small), (say("Compact", "Compacto"), ButtonSize::Compact)])),
+                !mac && chosen.look != Look::WindowsVista,
             ),
             (
                 say("When there are too many apps", "Si hay demasiadas apps"),

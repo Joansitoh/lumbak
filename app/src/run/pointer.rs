@@ -92,6 +92,7 @@ impl App {
         // A menu goes as soon as the button is down anywhere else.
         self.shut = self.bars[i].menu_shown() && match self.bars[i].beneath(x, y) {
             Some(Hit::Found(_)) => true,
+            Some(on) if self.bars[i].writes(on) => true,
             Some(Hit::App(n)) => self.bars[i].together(n) && self.apps.on(i).get(n).zip(self.about.as_ref()).is_some_and(|(a, b)| a.app == b.app),
             _ => false,
         };

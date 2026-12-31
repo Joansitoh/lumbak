@@ -689,6 +689,15 @@ Barva zvýraznění
 For switches and what is selected.
 Pro přepínače a výběr.
 
+Button size
+Velikost tlačítek
+
+The smaller they are, the more apps fit.
+Čím menší, tím více aplikací se vejde.
+
+Normal
+Normální
+
 When there are too many apps
 Když je aplikací moc
 
@@ -813,6 +822,15 @@ Datum
 
 The day and month, before the time.
 Den a měsíc před časem.
+
+Keyboard language
+Jazyk klávesnice
+
+Click it to change. Only with two or more.
+Kliknutím ho změníte. Jen pokud máte dva nebo více.
+
+Language settings
+Nastavení jazyka
 
 Calendar
 Kalendář
@@ -1200,6 +1218,9 @@ Barva ikony
 
 A picture of several colors keeps its own.
 Obrázek s více barvami si zachová své.
+
+This style's own
+Vlastní tomuto stylu
 
 Rounded panes
 Zaoblené panely

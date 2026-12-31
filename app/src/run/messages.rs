@@ -141,6 +141,8 @@ pub const WM_FLOAT: u32 = WM_APP + 77;
 pub const WM_FAKE_FLOAT: u32 = WM_APP + 78;
 /// The lyrics of what is playing have come, or it is known that they won't.
 pub const WM_LYRICS: u32 = WM_APP + 70;
+/// What the user writes with is another (`feeds::writing`).
+pub const WM_WRITES: u32 = WM_APP + 115;
 /// Posted when there is something new to know of the sound of the windows in the previews (see `cards`).
 pub const WM_SOUNDS: u32 = WM_APP + 31;
 

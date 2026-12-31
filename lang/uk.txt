@@ -689,6 +689,15 @@ Accent color
 For switches and what is selected.
 Для перемикачів і вибраного.
 
+Button size
+Розмір кнопок
+
+The smaller they are, the more apps fit.
+Що вони менші, то більше програм вміщується.
+
+Normal
+Звичайний
+
 When there are too many apps
 Коли програм забагато
 
@@ -813,6 +822,15 @@ Date
 
 The day and month, before the time.
 День і місяць перед часом.
+
+Keyboard language
+Мова клавіатури
+
+Click it to change. Only with two or more.
+Клацніть, щоб змінити. Лише якщо їх дві або більше.
+
+Language settings
+Параметри мови
 
 Calendar
 Календар
@@ -1200,6 +1218,9 @@ Icon color
 
 A picture of several colors keeps its own.
 Зображення з кількома кольорами зберігає їх.
+
+This style's own
+Власний цього стилю
 
 Rounded panes
 Заокруглені вікна

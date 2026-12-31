@@ -245,7 +245,7 @@ impl Bar {
     pub(in crate::bar) fn tab_suits(&self, chosen: &Settings) -> Option<bool> {
         let tab = self.tab()?;
         let base = own_look(chosen, tab.edge) == Style::Base;
-        Some(tab.whole == chosen.far_bar_at(tab.edge) && self.base.is_some() == base && tab.offer.is_some() == (!tab.whole && chosen.may_have_bar(tab.edge)))
+        Some(self.size == self.own_options(chosen)?.buttons() && tab.whole == chosen.far_bar_at(tab.edge) && self.base.is_some() == base && tab.offer.is_some() == (!tab.whole && chosen.may_have_bar(tab.edge)))
     }
 
     /// The options of a tab, out of everybody's.

@@ -118,7 +118,7 @@ impl App {
             signs::fake(bar.screen.input());
         }
         // The tray's icons as shown.
-        let tray_keys = signs::sign(&mut bars, &painter, &SYSTEM.lock().unwrap().0, &mut pins)?;
+        let tray_keys = signs::sign(&mut bars, &painter, &writing::with(&lumbak_core::held(&SYSTEM).0, chosen.language_sign), &mut pins)?;
         switcher.prepare(&chosen, &apps.all, &bars, &mut icons);
         icons.fetch(icons_came);
         mark("the tray's signs, the switcher ready, icons asked for");
@@ -131,6 +131,10 @@ impl App {
         again.begin();
         _ = lyrics::KEPT.set(args.data.join("lyrics"));
         let system = Source::new(plays.status().unwrap_or(read_status));
+        // (Nor is what they write with said among made-up signs.)
+        if !args.all().iter().any(|a| a.starts_with("--fake")) {
+            writing::begin();
+        }
         let noted = Source::new(plays.notes(&args).unwrap_or(read_notes));
         let playing = Source::new(plays.media(&args).unwrap_or(read_media));
         let cards = cards::Cards::new(args.trial, plays.fake, plays.previews, args.timing);

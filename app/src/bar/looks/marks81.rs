@@ -31,7 +31,7 @@ impl Bar {
     /// The four of app `i`, out of sight: the sheet behind, the outer line, the plate, and it in front.
     pub(in crate::bar) fn sheets(&self, painter: &Painter, f: &flat::Flat, i: usize) -> Result<Vec<Plate>> {
         let ((left, top), h, line) = (self.tile_to(i), self.px(self.high()), self.px(1.0).max(1.0));
-        let [first, behind] = places::sheets(1, self.screen.scale);
+        let [first, behind] = places::sheets(1, self.button(), self.screen.scale);
         let made = |x: f32, w: f32, within: f32, tint: Color, edge: Color| -> Result<Plate> {
             let at = Shape { x: left + x + within, y: top + within, w: w - 2.0 * within, h: h - 2.0 * within, r: 0.0 };
             let plate = Plate::new(painter, at, tint)?.hidden()?;
@@ -51,7 +51,7 @@ impl Bar {
     pub(in crate::bar) fn stack(&self, i: usize, marks: Marks) -> Result<()> {
         let Some([behind, outer, plate, front]) = self.marks.get(i).map(Vec::as_slice) else { return Ok(()) };
         let (left, line) = (self.tile_at(i), self.px(1.0).max(1.0));
-        let [first, end] = places::sheets(marks.count, self.screen.scale);
+        let [first, end] = places::sheets(marks.count, self.button(), self.screen.scale);
         for (what, at, within) in [(behind, end, 0.0), (outer, first, 0.0), (plate, first, line), (front, first, line)] {
             what.go(Shape { x: left + at.x + within, w: at.w - 2.0 * within, ..what.to() })?;
         }

@@ -689,6 +689,15 @@ Cor de destaque
 For switches and what is selected.
 Em interruptores e no que é selecionado.
 
+Button size
+Tamanho dos botões
+
+The smaller they are, the more apps fit.
+Quanto menores, mais aplicativos cabem.
+
+Normal
+Normal
+
 When there are too many apps
 Se houver apps demais
 
@@ -813,6 +822,15 @@ Data
 
 The day and month, before the time.
 O dia e o mês, antes da hora.
+
+Keyboard language
+Idioma do teclado
+
+Click it to change. Only with two or more.
+Clique para mudar. Só com dois ou mais.
+
+Language settings
+Configurações de idioma
 
 Calendar
 Calendário
@@ -1200,6 +1218,9 @@ Cor do ícone
 
 A picture of several colors keeps its own.
 Uma imagem de várias cores mantém as suas.
+
+This style's own
+O deste estilo
 
 Rounded panes
 Janelas arredondadas

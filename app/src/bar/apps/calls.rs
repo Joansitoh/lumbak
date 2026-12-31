@@ -279,7 +279,7 @@ impl Bar {
                 self.stood(Shape { x: ((self.px(self.slot()) - long) / 2.0).round(), y: high - self.px(7.0), w: long, h: tall, r: tall / 2.0 })
             }
             Some(Lies::Line) => self.stood(Shape { x: 0.0, y: 0.0, w: self.px(self.button()), h: high - if windows > 0 { self.px(places::TALL) } else { 0.0 }, r: 0.0 }),
-            Some(Lies::Sheets) => within(places::sheets(windows, scale)[0], edge, 0.0),
+            Some(Lies::Sheets) => within(places::sheets(windows, self.button(), scale)[0], edge, 0.0),
             Some(Lies::Frames) => within(frames::frames(windows, self.px(self.button()), scale)[0], 1.0, 1.0),
             Some(Lies::Titles) => self.titled_line(n),
         }

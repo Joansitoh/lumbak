@@ -7,6 +7,7 @@ use crate::bar::looks::flat::{BOARD, GROUND, MENU, NOTE, RIM};
 use lumbak_compose::{Coat, DOWN, Page, Rise, Shade, Sheet};
 use lumbak_core::aero;
 use lumbak_core::flat::Measures;
+use lumbak_core::settings::ButtonSize;
 use lumbak_core::{settings, tint};
 
 /// The kinds of things that come out of a flat bar.
@@ -334,12 +335,25 @@ impl Skin {
         }
     };
 
-    /// That look's, if it is one of a flat bar.
-    pub fn of(look: settings::Look) -> Option<&'static Skin> {
+    /// The same with the apps' buttons and icons of another size.
+    const fn sized(self, button: f32, icon: f32) -> Skin {
+        Skin { sizes: self.sizes.with_buttons(button), icon, ..self }
+    }
+
+    const SMALL: [Skin; 3] = [Skin::WINDOWS10.sized(36.0, 18.0), Skin::WINDOWS81.sized(44.0, 24.0), Skin::WINDOWS7.sized(44.0, 24.0)];
+    const COMPACT: [Skin; 3] = [Skin::WINDOWS10.sized(24.0, 16.0), Skin::WINDOWS81.sized(28.0, 16.0), Skin::WINDOWS7.sized(28.0, 16.0)];
+
+    /// That look's, if it is one of a flat bar, with buttons of that size. (Vista's have their windows' titles, and are as wide as they fit.)
+    pub fn of(look: settings::Look, size: ButtonSize) -> Option<&'static Skin> {
+        let all: [&'static Skin; 3] = match size {
+            ButtonSize::Normal => [&Skin::WINDOWS10, &Skin::WINDOWS81, &Skin::WINDOWS7],
+            ButtonSize::Small => [&Skin::SMALL[0], &Skin::SMALL[1], &Skin::SMALL[2]],
+            ButtonSize::Compact => [&Skin::COMPACT[0], &Skin::COMPACT[1], &Skin::COMPACT[2]],
+        };
         match look {
-            settings::Look::Windows10 => Some(&Skin::WINDOWS10),
-            settings::Look::Windows81 => Some(&Skin::WINDOWS81),
-            settings::Look::Windows7 => Some(&Skin::WINDOWS7),
+            settings::Look::Windows10 => Some(all[0]),
+            settings::Look::Windows81 => Some(all[1]),
+            settings::Look::Windows7 => Some(all[2]),
             settings::Look::WindowsVista => Some(&Skin::VISTA),
             _ => None,
         }
@@ -467,7 +481,9 @@ mod tests {
     #[test]
     fn the_flat_looks_have_a_skin_and_no_other() {
         for look in [Look::Islands, Look::Base, Look::Macos, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
-            assert_eq!(Skin::of(look).map(|s| s.look), Some(look).filter(|l| l.flat()));
+            for size in [ButtonSize::Normal, ButtonSize::Small, ButtonSize::Compact] {
+                assert_eq!(Skin::of(look, size).map(|s| s.look), Some(look).filter(|l| l.flat()));
+            }
         }
     }
 

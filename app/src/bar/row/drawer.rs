@@ -242,6 +242,12 @@ impl Bar {
             self.signs.resize(w as u32, high as u32)?;
             let glyph = self.flat.as_ref().map_or(&self.glyph, |f| &f.glyph);
             let across = h / abreast as f32;
+            // (What the user writes with is in letters, or in one bigger sign.)
+            let letters = system.chars().find_map(crate::feeds::writing::letters);
+            let pen = letters.as_ref().map(|says| {
+                let size = self.px(if says.chars().count() == 1 { 13.0 } else { 10.5 });
+                if self.flat() { Text::named(painter, "Segoe UI", size, 400, WHITE) } else { Text::new(painter, size, 600, WHITE) }
+            }).transpose()?;
             self.signs.paint(|dc| {
                 let mut one = [0; 4];
                 for (i, c) in system.chars().enumerate() {
@@ -251,7 +257,8 @@ impl Bar {
                     }
                     let c = if c == mac::SEEK { "\u{E721}" } else { &*c.encode_utf8(&mut one) };
                     let ((x, y), (cw, ch)) = (self.pair((sign * (i / abreast) as f32, across * (i % abreast) as f32)), self.pair((sign, across)));
-                    glyph.centred(dc, c, Shape { x, y, w: cw, h: ch, r: 0.0 })?;
+                    let (pen, c) = pen.as_ref().zip(letters.as_deref()).filter(|_| c.chars().any(crate::feeds::writing::is)).unwrap_or((glyph, c));
+                    pen.centred(dc, c, Shape { x, y, w: cw, h: ch, r: 0.0 })?;
                 }
                 Ok(())
             })?;

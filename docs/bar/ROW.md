@@ -2,6 +2,25 @@
 
 Where each part goes, how the user moves them, the bar at other edges and out of the way.
 
+## How big the buttons are
+
+`button_size` (`Settings::buttons`) gives the place each app takes and its icon: `OURS` in `app/src/bar/looks/flat/sizes.rs` for our
+looks, and a `Skin` for each size in Windows' (`Skin::of`). A bar has the size it was made with, as its look: another size is another
+bar (`Bar::suits`). When the row is compressed the icons keep their size and the places go down to `fit::CLOSEST`, never up to it.
+
+## What the user writes with
+
+Before the system's signs, where there is more than one keyboard or input method, goes the one in use (`language_sign`;
+`app/src/feeds/writing.rs`): three letters, or one sign for Chinese, Japanese and Korean. In the string of signs it is one more, of a
+private code that no typeface has, and `Bar::sign` writes the letters in its place. `lumbak_platform::methods` lists them, as
+Windows' own switcher does (`ITfInputProcessorProfileMgr`). Windows tells nobody
+when it is another (the shell hook's `HSHELL_LANGUAGE` never comes: seen on Windows 10), but it gives the window in front its place
+again, before the change with Win+Space and after it with Alt+Shift: from then it is looked at seven times in a second and a bit,
+off the loop, and only with more than one. A click has
+the list of them (`App::writing_asked`), a second one puts it away. A keyboard is asked of the app in front
+(`WM_INPUTLANGCHANGEREQUEST`), and an input method of Windows (`ActivateProfile`). Whether an input method is writing its own signs
+or Latin letters isn't said: only itself knows.
+
 ## A row wider than its monitor
 
 **A row wider than its monitor** (`app/src/bar/row/fit.rs`; the option is `overflow`). To *compress*, its parts give up room in

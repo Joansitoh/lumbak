@@ -46,7 +46,7 @@ impl App {
         if was.screens != self.chosen.screens && self.settling == 0 {
             self.settling = ring_in(10);
         }
-        // And a bar is of one look, one language and at one edge for life: these go, and others come in their place.
+        // And a bar is of one look, one language, one size of buttons and at one edge for life: these go, and others come in their place.
         let reworded = was.language != self.chosen.language && lang::choose(self.chosen.language);
         lang::count(self.chosen.hours); // (the clock is told below, and the rest as it opens)
         if reworded {
@@ -54,7 +54,7 @@ impl App {
         }
         // (So is what is written with another typeface: all of it again.)
         let reworded = self.painter.write_with(self.chosen.font == settings::Font::Inter) || reworded;
-        if reworded || was.look != self.chosen.look || was.edge() != self.chosen.edge() {
+        if reworded || was.look != self.chosen.look || was.edge() != self.chosen.edge() || was.buttons() != self.chosen.buttons() {
             self.bars.iter_mut().filter(|b| reworded || !b.suits(&self.chosen)).try_for_each(Bar::sink)?;
             if self.settling != 0 {
                 stop_timer(self.settling);
@@ -71,6 +71,9 @@ impl App {
         }
         if let Some(all) = bar::own_icons::follow(&self.chosen, last, &mut self.icons) && (all || self.chosen.icons_in_start) {
             self.start.icons_again(None);
+        }
+        if was.language_sign != self.chosen.language_sign {
+            self.sign()?;
         }
         lumbak_compose::move_lightly(self.chosen.light_motion);
         self.give()?;

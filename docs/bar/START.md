@@ -28,7 +28,9 @@ What our own is like is the user's too, in Islands (Windows 10's menu reads none
 seen on screen:
 
 - **The tile's mark** (`start_icon`) is a few boxes (`start::mark`), the same ones on the bar and on the buttons of the
-  settings. Another comes through the one there (two surfaces, `Bar::flags`).
+  settings. Another comes through the one there (two surfaces, `Bar::flags`). Windows' looks draw their own (`Flat::start`, and the ball of
+  7 and Vista in `aero.rs`), and have an option apart (`start_icon_windows`): with another chosen theirs goes out of sight
+  (`Flat::replace`) and the flags' surface has it, as big as that look's icons are with normal buttons.
 - **What it shows**: the pins (`start_pins`), a line of the apps started most from this menu (`start_used`, out of
   `started.toml`, without the pins that show), the user's name (`start_user`), locking and leaving (`start_power`), and in
   the pill the panel's head (`start_greeting`). With neither name nor buttons the tile's menu has no foot and is that

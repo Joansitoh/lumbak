@@ -99,6 +99,9 @@ pub enum Act {
     Tray(Tile, bool),
     /// Its shortcut is chosen.
     Keys(Tile),
+    /// What the user writes with from now on (`feeds::writing`); and Windows' settings for that.
+    Write(usize),
+    Languages,
     /// Of the menus of the menu bar.
     Word(crate::bar::looks::words::Do),
 }

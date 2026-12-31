@@ -689,6 +689,15 @@ Accent color
 For switches and what is selected.
 スイッチと選択中の項目に使われます。
 
+Button size
+ボタンのサイズ
+
+The smaller they are, the more apps fit.
+小さいほど多くのアプリが並びます。
+
+Normal
+標準
+
 When there are too many apps
 アプリが多すぎるとき
 
@@ -813,6 +822,15 @@ Date
 
 The day and month, before the time.
 時刻の前に日と月を表示します。
+
+Keyboard language
+キーボードの言語
+
+Click it to change. Only with two or more.
+クリックで切り替えます。2 つ以上ある場合のみ。
+
+Language settings
+言語の設定
 
 Calendar
 カレンダー
@@ -1200,6 +1218,9 @@ Icon color
 
 A picture of several colors keeps its own.
 複数の色の画像は、元の色を保ちます。
+
+This style's own
+このスタイルのもの
 
 Rounded panes
 角丸のパネル

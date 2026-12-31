@@ -76,6 +76,11 @@ impl Measures {
         strip: 0.0,
     };
 
+    /// The same with apps `button` wide, as far from each other and from Start as they were.
+    pub const fn with_buttons(self, button: f32) -> Measures {
+        Measures { button, every: button + self.every - self.button, ..self }
+    }
+
     /// The button of the app in place `n` of its row.
     pub fn app(&self, n: usize, scale: f32) -> Span {
         Span { x: px(self.first, scale) + px(self.every, scale) * n as f32, w: px(self.button, scale) }
@@ -217,8 +222,8 @@ pub fn row(p: Parts) -> Row {
 
 /// Windows 8.1's plate under an app with windows, counted from its button's left: with several, it ends sooner and the end
 /// of another shows past it, as of sheets one on another.
-pub fn sheets(windows: usize, scale: f32) -> [Span; 2] {
-    let (button, less) = (px(Measures::WINDOWS81.button, scale), if windows > 1 { px(BEHIND, scale) } else { 0.0 });
+pub fn sheets(windows: usize, button: f32, scale: f32) -> [Span; 2] {
+    let (button, less) = (px(button, scale), if windows > 1 { px(BEHIND, scale) } else { 0.0 });
     // (The one behind begins under the last px of the first, which is its line.)
     [Span { x: 0.0, w: button - less }, Span { x: button - less - px(1.0, scale).max(1.0), w: less + px(1.0, scale).max(1.0) }]
 }
@@ -234,11 +239,11 @@ pub struct Under {
     pub rest: Span,
 }
 
-/// What is under an app with so many windows: with one of them in front, or under the pointer (`wide`), the line is
+/// What is under an app with so many windows, in a button so wide: with one of them in front, or under the pointer (`wide`), the line is
 /// as wide as the button.
-pub fn under(windows: usize, wide: bool, scale: f32) -> Under {
+pub fn under(windows: usize, wide: bool, button: f32, scale: f32) -> Under {
     let px = |v| px(v, scale);
-    let (button, cut) = (px(BUTTON), px(BUTTON - IN));
+    let (button, cut) = (px(button), px(button - IN));
     let none = |x| Span { x, w: 0.0 };
     match windows {
         // It comes out of the middle and goes back there.
@@ -335,12 +340,12 @@ mod tests {
 
     #[test]
     fn the_line_grows_to_the_whole_button() {
-        assert_eq!((under(1, false, 1.0).line, under(1, true, 1.0).line), (span(4.0, 40.0), span(0.0, 48.0)));
+        assert_eq!((under(1, false, 48.0, 1.0).line, under(1, true, 48.0, 1.0).line), (span(4.0, 40.0), span(0.0, 48.0)));
     }
 
     #[test]
     fn several_windows_cut_the_line_and_darken_the_edge() {
-        let u = under(3, true, 1.0);
+        let u = under(3, true, 48.0, 1.0);
         assert_eq!((u.line, u.rest), (span(0.0, 44.0), span(45.0, 3.0)));
         assert_eq!((u.fill, u.edge), (span(0.0, 44.0), span(44.0, 4.0)));
     }
@@ -369,13 +374,13 @@ mod tests {
 
     #[test]
     fn several_windows_show_the_end_of_the_sheet_behind() {
-        assert_eq!(sheets(1, 1.0), [span(0.0, 60.0), span(59.0, 1.0)]);
-        assert_eq!(sheets(3, 1.0), [span(0.0, 56.0), span(55.0, 5.0)]);
+        assert_eq!(sheets(1, 60.0, 1.0), [span(0.0, 60.0), span(59.0, 1.0)]);
+        assert_eq!(sheets(3, 60.0, 1.0), [span(0.0, 56.0), span(55.0, 5.0)]);
     }
 
     #[test]
     fn a_pin_with_no_windows_has_no_line() {
-        let u = under(0, true, 1.0);
+        let u = under(0, true, 48.0, 1.0);
         assert_eq!((u.line.w, u.rest.w), (0.0, 0.0));
     }
 }

@@ -108,6 +108,9 @@ impl Bar {
             if self.on_seek(x, y) {
                 return Some(Hit::Seek);
             }
+            if let Some(hit) = self.writes_at(x, y) {
+                return Some(hit);
+            }
             return Some(self.hit_tray((along - self.run(status).0, 0.0)).unwrap_or(Hit::System));
         }
         // (The pill's end is the tile's too; where there is no tile, that app's.)

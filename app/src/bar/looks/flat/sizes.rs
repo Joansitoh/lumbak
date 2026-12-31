@@ -1,6 +1,9 @@
 //! What a flat bar has of its own in size, corners and colours.
 use super::*;
 
+/// Ours: from one app to the next, and its icon, by the size of the buttons (`ButtonSize`).
+pub(in crate::bar) const OURS: [(f32, f32); 3] = [(SLOT, ICON), (32.0, 20.0), (24.0, 16.0)];
+
 impl Bar {
     /// How high this bar is, in logical px. (Or, at a side, how wide.)
     pub(in crate::bar) fn high(&self) -> f32 {
@@ -29,7 +32,7 @@ impl Bar {
 
     /// From one app to the next; what the button of one takes of that; and what a tray icon takes.
     pub(in crate::bar) fn slot(&self) -> f32 {
-        self.skin().map_or(if self.is_dock() { crate::bar::looks::mac::SLOT } else { SLOT }, |s| s.sizes.every)
+        self.skin().map_or(if self.is_dock() { crate::bar::looks::mac::SLOT } else { OURS[self.size as usize].0 }, |s| s.sizes.every)
     }
 
     pub(in crate::bar) fn button(&self) -> f32 {
@@ -52,7 +55,7 @@ impl Bar {
 
     /// How big an app's icon is on the bar.
     pub(in crate::bar) fn icon(&self) -> f32 {
-        self.skin().map_or(if self.is_dock() { crate::bar::looks::mac::ICON } else { ICON }, |s| s.icon)
+        self.skin().map_or(if self.is_dock() { crate::bar::looks::mac::ICON } else { OURS[self.size as usize].1 }, |s| s.icon)
     }
 
     /// The notifications' button, where it is between the tray and the signs.
@@ -152,5 +155,59 @@ impl Bar {
             clock: if self.is_gone(Part::Clock) { 0.0 } else { f.clock },
             main: f.main,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bar::seen::{Seen, looked_at};
+    use lumbak_core::settings::{ButtonSize, Look, Settings, StartIcon};
+
+    #[test]
+    fn with_smaller_buttons_more_apps_fit_and_each_is_under_the_pointer_where_it_is_seen() -> Result<()> {
+        for look in [Look::Islands, Look::Windows11, Look::Base, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+            for (edge, scale) in [(Edge::Bottom, 1.0), (Edge::Left, 1.5)] {
+                let mut every = Vec::new();
+                for (button_size, name) in ButtonSize::ALL {
+                    let t = Seen::with(Settings { look, position: edge, button_size, ..Settings::default() }, scale)?;
+                    let at = [1, 2, 3].map(|n| t.bar.middle(Hit::App(n)));
+                    every.push(at[2] - at[1]);
+                    for n in 1..4 {
+                        let (x, y) = t.at(Hit::App(n));
+                        assert!(t.bar.hit(x, y) == Some(Hit::App(n)), "{look:?} {name} {edge:?}: app {n} at {x},{y}");
+                    }
+                    looked_at(&t, &format!("size-{look:?}-{name}-{edge:?}"))?;
+                }
+                // (Vista's have titles.)
+                assert!(if look == Look::WindowsVista { every[0] == every[2] } else { every[0] > every[1] && every[1] > every[2] }, "{look:?}: {every:?}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn start_has_the_mark_that_is_chosen_in_the_looks_of_windows_and_theirs_back() -> Result<()> {
+        for look in [Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista] {
+            let own = Settings { look, ..Settings::default() };
+            let mut t = Seen::with(own.clone(), 1.0)?;
+            // What is seen where Start is: over it, for the one that comes out of the bar, too.
+            let start = |t: &Seen, name: &str| -> Result<Vec<[u8; 4]>> {
+                let shot = t.seen(&format!("start-{look:?}-{name}"))?;
+                Ok((0..60).flat_map(|x| (580..640).map(move |y| (x, y))).map(|(x, y)| shot.at(x, y)).collect())
+            };
+            let first = start(&t, "own")?;
+            for (icon, name) in [(StartIcon::Dots, "dots"), (StartIcon::Lumbak, "lumbak")] {
+                t.bar.set(&Settings { start_icon_windows: icon, ..own.clone() })?;
+                assert!(start(&t, name)? != first, "{look:?} {name}");
+                assert!(t.bar.hit(t.bar.middle(Hit::Start), 620.0) == Some(Hit::Start));
+            }
+            // An icon for our own looks changes nothing here.
+            t.bar.set(&Settings { start_icon: StartIcon::Dots, ..own.clone() })?;
+            let last = start(&t, "back")?;
+            let other = first.iter().zip(&last).filter(|(a, b)| a.iter().zip(b.iter()).any(|(a, b)| a.abs_diff(*b) > 12)).count();
+            assert!(other < 20, "{look:?}: {other} places aren't as they were");
+        }
+        Ok(())
     }
 }

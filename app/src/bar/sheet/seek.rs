@@ -106,6 +106,12 @@ fn answers(by: &[String; 2], word: &str) -> Option<u32> {
     plain(word).or_else(|| also.filter(|means| by.iter().any(|by| starts(by, means) || by.contains(**means) && means.contains(' '))).map(|_| 2).next())
 }
 
+/// It is called just that, or it is a page that begins so.
+fn just(one: &Found, typed: &str) -> bool {
+    let (name, typed) = (bare(&one.name), typed.trim());
+    name.trim() == typed || one.at.is_none() && name.starts_with(typed)
+}
+
 /// All there is to be found, for who has no such window (`Sheet::lead`): not where, so nothing is measured.
 pub(in crate::bar) fn known(painter: &Painter, chosen: &Settings) -> Result<Vec<Found>> {
     let any = || Text::new(painter, 13.0, 400, WHITE);
@@ -116,24 +122,24 @@ pub(in crate::bar) fn known(painter: &Painter, chosen: &Settings) -> Result<Vec<
 pub(in crate::bar) fn named(all: &[Found], typed: &str) -> Vec<usize> {
     let typed = bare(typed);
     if typed.len() < 2 { return Vec::new() }
-    let mut found: Vec<(u32, usize)> = all.iter().enumerate().filter_map(|(at, one)| {
+    let mut found: Vec<(bool, u32, usize)> = all.iter().enumerate().filter_map(|(at, one)| {
         let ranks = typed.split_whitespace().map(|word| answers(&one.by, word).filter(|rank| *rank < 3));
-        Some((ranks.sum::<Option<u32>>()?, at))
+        Some((!just(one, &typed), ranks.sum::<Option<u32>>()?, at))
     }).collect();
     found.line_up();
     let mut told: Vec<usize> = Vec::new();
-    for (_, at) in found {
+    for (.., at) in found {
         // (Told by their names, two alike would be one.)
         if !told.iter().any(|t| all[*t].name == all[at].name) { told.push(at); }
     }
     told
 }
 
-/// Those of `all` that have every word typed, the best first and, of two as good, in the pages' order.
+/// Those of `all` that have every word typed, the best first (a page or an option called just that, before all) and, of two as good, in the pages' order.
 fn sift(all: &[Found], typed: &str) -> Vec<Found> {
     let typed = bare(typed);
     let mut found: Vec<(u32, &Found)> = all.iter().filter_map(|one| Some((typed.split_whitespace().map(|word| answers(&one.by, word)).sum::<Option<u32>>()?, one))).collect();
-    found.line_up_by_key(|(rank, _)| *rank);
+    found.line_up_by_key(|(rank, one)| (!just(one, &typed), *rank));
     let mut told: Vec<Found> = Vec::new();
     for (_, one) in found {
         if told.len() < MOST && !told.iter().any(|t| t.name == one.name && t.way == one.way) { told.push(one.clone()); }
@@ -424,6 +430,12 @@ mod tests {
             let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
             let _body = Body::new(&painter, &window, (tab, None, &doing), &Settings::default())?;
             lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-{tab}")).map_err(windows::core::Error::from)?;
+        }
+        // Start's in two looks of Windows, whose own mark is another.
+        for look in [settings::Look::Windows10, settings::Look::Windows7] {
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let _body = Body::new(&painter, &window, (entries().iter().position(|e| e.tab == Tab::Start).unwrap_or(0), None, &Doing::new()), &Settings { look, start_icon_windows: settings::StartIcon::Dots, ..Settings::default() })?;
+            lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-start-{look:?}")).map_err(windows::core::Error::from)?;
         }
         // The rest of those that are longer.
         for (tab, downs) in [(0, &[900.0][..]), (Sheet::ICONS, &[330.0, 830.0]), (3, &[380.0, 900.0]), (8, &[900.0])] {

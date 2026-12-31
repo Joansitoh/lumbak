@@ -47,6 +47,7 @@ impl Apps {
         self.ours_in_front = self.bars.contains(&window);
         if !self.ours_in_front {
             self.front = window;
+            writing::fronted(window);
         }
     }
 

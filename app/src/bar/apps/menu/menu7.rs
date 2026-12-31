@@ -103,7 +103,7 @@ impl Bar {
         let kind = if listed.is_some() { Kind::Board } else { Kind::Menu };
         let pen = Text::plain(painter, px(12.0), 400, self.ink(kind))?;
         // (Over something of the bar it says what that is; what is right-clicked in the Start menu stays lit.)
-        let title = about.filter(|a| !matches!(a.of, Of::Thing(_)) && !self.titled()).map(|a| a.name);
+        let title = about.filter(|a| !a.name.is_empty() && !matches!(a.of, Of::Thing(_)) && !self.titled()).map(|a| a.name);
         let (from, end, limits) = if title.is_some() { (INSIDE + NAMES, INSIDE + LIT + 8.0, JUMP) } else if listed.is_some() { (WINDOWS_AT, EDGE + 14.0, PLAIN) } else { (NAME_AT, EDGE + 14.0, PLAIN) };
         let mut wide: f32 = 0.0;
         for item in groups.iter().flatten() {

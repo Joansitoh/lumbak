@@ -689,6 +689,15 @@ Accent color
 For switches and what is selected.
 Для переключателей и выбранного.
 
+Button size
+Размер кнопок
+
+The smaller they are, the more apps fit.
+Чем меньше, тем больше приложений.
+
+Normal
+Обычный
+
 When there are too many apps
 Если приложений слишком много
 
@@ -813,6 +822,15 @@ Date
 
 The day and month, before the time.
 День и месяц перед временем.
+
+Keyboard language
+Язык клавиатуры
+
+Click it to change. Only with two or more.
+Щёлкните, чтобы сменить. Только если их два или больше.
+
+Language settings
+Параметры языка
 
 Calendar
 Календарь
@@ -1200,6 +1218,9 @@ Icon color
 
 A picture of several colors keeps its own.
 Цветная картинка сохраняет свои цвета.
+
+This style's own
+Свой у этого стиля
 
 Rounded panes
 Скруглённые панели

@@ -689,6 +689,15 @@ Color d’accent
 For switches and what is selected.
 Per als interruptors i el que està seleccionat.
 
+Button size
+Mida dels botons
+
+The smaller they are, the more apps fit.
+Com més petits, més aplicacions hi caben.
+
+Normal
+Normal
+
 When there are too many apps
 Si hi ha massa aplicacions
 
@@ -813,6 +822,15 @@ Data
 
 The day and month, before the time.
 El dia i el mes, abans de l’hora.
+
+Keyboard language
+Idioma del teclat
+
+Click it to change. Only with two or more.
+En fer clic el canvies. Només si en tens dos o més.
+
+Language settings
+Configuració d'idioma
 
 Calendar
 Calendari
@@ -1200,6 +1218,9 @@ Color de la icona
 
 A picture of several colors keeps its own.
 Una imatge de diversos colors conserva els seus.
+
+This style's own
+El d'aquest estil
 
 Rounded panes
 Finestres arrodonides

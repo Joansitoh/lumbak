@@ -12,6 +12,7 @@ pub(in crate::bar) use pretend::PLACES;
 pub use pretend::{pretend, tell};
 mod pretend;
 mod sizes;
+pub(in crate::bar) use sizes::OURS;
 use crate::bar::looks::skin::{Dye, Kind, Mark, Skin, Under};
 use crate::bar::*;
 use lumbak_compose::Shade;
@@ -74,6 +75,8 @@ pub(in crate::bar) struct Flat {
     pub from: Option<Hit>,
     /// Start's mark; none, if it is Windows 7's orb.
     start: Option<Logo>,
+    /// The user has another in its place.
+    replaced: bool,
     /// The lines of its edge and before the desktop's strip.
     _lines: [Option<Plate>; 2],
     /// The bar's own small icons beside Start: Windows Vista's.
@@ -222,7 +225,7 @@ impl Flat {
         if let Some(aero) = &aero {
             aero.lights().try_for_each(|light| rows.hold_light(light))?;
         }
-        Ok(Flat { skin, ground, shade, aero, rows, colours, washes, turn: 0, lit: (None, false), out, from: None, start, _lines: lines, _own: own, noted: Cell::new(row.notes.x), notes, some: false, glyph, arrow, word, says: Default::default(), clock: 0.0, icons: Vec::new(), hues: Vec::new(), flyout: None, main })
+        Ok(Flat { skin, ground, shade, aero, rows, colours, washes, turn: 0, lit: (None, false), out, from: None, start, replaced: false, _lines: lines, _own: own, noted: Cell::new(row.notes.x), notes, some: false, glyph, arrow, word, says: Default::default(), clock: 0.0, icons: Vec::new(), hues: Vec::new(), flyout: None, main })
     }
 
     /// Start's mark has the accent: the pointer is on it, or its menu is open.
@@ -233,7 +236,24 @@ impl Flat {
     /// It takes it or loses it, if that is other than it was.
     fn start_follows(&self, was: bool) -> Result<()> {
         let is = self.start_lit();
-        self.start.as_ref().filter(|_| was != is).map_or(Ok(()), |mark| mark.glow(is, self.light()))
+        self.start.as_ref().filter(|_| was != is && !self.replaced).map_or(Ok(()), |mark| mark.glow(is, self.light()))
+    }
+
+    /// Another mark is in the place of Start's own, or that is back.
+    pub(in crate::bar) fn replace(&mut self, by: bool) -> Result<()> {
+        if std::mem::replace(&mut self.replaced, by) == by {
+            return Ok(());
+        }
+        let much = if by { 0.0 } else { 1.0 };
+        match &self.start {
+            Some(Logo::Panes(panes)) => panes.iter().try_for_each(|pane| pane.fade(much))?,
+            Some(Logo::Drawn { on, .. }) => {
+                on[0].fade(much)?;
+                on[1].fade(0.0)?;
+            }
+            None => {}
+        }
+        self.aero.as_mut().map_or(Ok(()), |aero| aero.replace(by))
     }
 
     /// What Start's mark is lit in.
@@ -572,6 +592,7 @@ impl Bar {
             _ if still => 0.0,
             // (These have lights of their own.)
             Some(Hit::App(n)) if f.skin.titled() && n < f.rows.apps().1 => f.skin.hover,
+            Some(Hit::Start) if f.replaced => f.skin.hover,
             Some(Hit::Start | Hit::App(_)) if f.aero.is_some() => 0.0,
             Some(Hit::Desktop) if f.aero.is_some() && !f.skin.titled() => 0.0,
             Some(Hit::Desktop) => 1.0,
@@ -620,7 +641,7 @@ impl Bar {
                 continue;
             }
             let ((left, top), h, tall, line) = (self.tile_to(i), self.px(self.high()), self.px(flat::TALL), self.lit(true));
-            let u = flat::under(0, false, self.screen.scale);
+            let u = flat::under(0, false, self.button(), self.screen.scale);
             let made = |s: Span, foot: bool, tint: Tint| -> Result<Plate> {
                 let (y, h) = if foot { (h - tall, tall) } else { (0.0, h) };
                 let at = self.stood(Shape { x: s.x, y, w: s.w, h, r: 0.0 });
@@ -646,7 +667,7 @@ impl Bar {
         let (Some(f), Some([fill, edge, line, rest])) = (&self.flat, self.marks.get(i).map(Vec::as_slice)) else { return Ok(()) };
         let (hot, down) = (f.lit.0 == Some(Hit::App(i)), f.lit.1);
         let front = marks.front.is_some();
-        let u = flat::under(marks.count, front || hot, self.screen.scale);
+        let u = flat::under(marks.count, front || hot, self.button(), self.screen.scale);
         let left = self.tile_at(i);
         for (plate, s) in [(fill, u.fill), (edge, u.edge), (line, u.line), (rest, u.rest)] {
             plate.go(self.with_run(plate.to(), (left + s.x, s.w)))?;
@@ -759,8 +780,8 @@ impl Bar {
         if let Some(suits) = self.strip_suits(chosen) {
             return suits && !self.away.over;
         }
-        let own = |look| Skin::of(look).map(|s| s.look);
+        let own = Skin::of(chosen.look, self.size).map(|s| s.look);
         let base = chosen.look == lumbak_core::settings::Look::Base;
-        !self.away.over && self.skin().map(|s| s.look) == own(chosen.look) && self.base.is_some() == base && self.screen.edge == chosen.edge()
+        !self.away.over && self.size == chosen.buttons() && self.skin().map(|s| s.look) == own && self.base.is_some() == base && self.screen.edge == chosen.edge()
     }
 }

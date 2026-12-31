@@ -88,6 +88,8 @@ pub(in crate::bar) struct Aero {
     at: f32,
     /// What holds it where it is bigger than the bar, in px of that: where its middle is and half of it across.
     ball: Option<(Glass, (f32, f32, f32))>,
+    /// The user has another mark in its place.
+    gone: bool,
     hangs: bool,
     /// Only 7's: the dark of the right end, where it begins and the rest of it; and the strip's light.
     ends: Option<[Plate; 2]>,
@@ -203,7 +205,7 @@ impl Aero {
         let orb = [made(false, false)?, made(true, false)?, made(false, true)?];
         // (Inside of the frame's dark line, as all that comes over it.)
         let glow = || Glow::new(painter, (px(60.0) - 2.0, high - 2.0), px(ROUND) - 1.0, 2.0 * px(REACH));
-        Ok(Aero { orb, ball, hangs, glows: [glow()?, glow()?, glow()?], turn: 0, lit: false, at: 0.0, ends, strip, _still: still })
+        Ok(Aero { orb, ball, gone: false, hangs, glows: [glow()?, glow()?, glow()?], turn: 0, lit: false, at: 0.0, ends, strip, _still: still })
     }
 
     /// What is lit under the pointer, over the frames of the apps.
@@ -225,12 +227,12 @@ impl Aero {
 
     /// Whether that point of the bar's is on what of the orb is out of it.
     pub fn out(&self, x: f32, y: f32) -> bool {
-        self.ball.as_ref().is_some_and(|(ball, at)| (y < 0.0 || y >= ball.to().h - (OUT / BIG.0 * at.0).round()) && (x - at.0).hypot(y - at.1) <= at.2)
+        !self.gone && self.ball.as_ref().is_some_and(|(ball, at)| (y < 0.0 || y >= ball.to().h - (OUT / BIG.0 * at.0).round()) && (x - at.0).hypot(y - at.1) <= at.2)
     }
 
     /// And a box with that, on a bar that is there.
     pub fn beyond(&self, bar: Shape) -> Option<Shape> {
-        let (_, (x, y, r)) = self.ball.as_ref()?;
+        let (_, (x, y, r)) = self.ball.as_ref().filter(|_| !self.gone)?;
         let far = if self.hangs { y + r - bar.h } else { r - y }.max(0.0);
         // (As wide as the ball is where the bar ends.)
         let half = (r * r - (r - far) * (r - far)).max(0.0).sqrt();
@@ -244,8 +246,18 @@ impl Aero {
 
     /// The orb with the pointer on it, or pressed, or with its menu out.
     pub fn start(&self, hot: bool, down: bool) -> Result<()> {
+        if self.gone {
+            return Ok(());
+        }
         self.orb[1].fade(if hot && !down { 1.0 } else { 0.0 })?;
         self.orb[2].fade(if down { 1.0 } else { 0.0 })
+    }
+
+    /// Another mark is in its place, or it is back.
+    pub fn replace(&mut self, by: bool) -> Result<()> {
+        self.gone = by;
+        self.orb[0].fade(if by { 0.0 } else { 1.0 })?;
+        self.orb[1..].iter().try_for_each(|orb| orb.fade(0.0))
     }
 
     pub fn desktop(&self, much: f32) -> Result<()> {

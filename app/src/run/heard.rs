@@ -182,6 +182,7 @@ impl App {
                 }
             }
             WM_STATUS => self.system.changed(),
+            WM_WRITES => self.sign()?,
             WM_NOTES => self.noted.changed(),
             WM_MEDIA => self.playing.changed(),
             WM_NOTES_READ => self.notes_came(true)?,
@@ -355,7 +356,7 @@ impl App {
 
     /// The signs of the bars: the tray's icons, and the network, the sound and the battery.
     pub fn sign(&mut self) -> Result<()> {
-        self.tray_keys = signs::sign(&mut self.bars, &self.painter, &SYSTEM.lock().unwrap().0, &mut self.pins)?;
+        self.tray_keys = signs::sign(&mut self.bars, &self.painter, &writing::with(&lumbak_core::held(&SYSTEM).0, self.chosen.language_sign), &mut self.pins)?;
         Ok(())
     }
 }

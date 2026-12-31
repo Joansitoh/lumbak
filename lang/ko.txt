@@ -689,6 +689,15 @@ Accent color
 For switches and what is selected.
 스위치와 선택된 항목에 쓰여요.
 
+Button size
+단추 크기
+
+The smaller they are, the more apps fit.
+작을수록 더 많은 앱이 들어갑니다.
+
+Normal
+보통
+
 When there are too many apps
 앱이 너무 많을 때
 
@@ -813,6 +822,15 @@ Date
 
 The day and month, before the time.
 시간 앞에 날짜(일과 월)를 표시해요.
+
+Keyboard language
+키보드 언어
+
+Click it to change. Only with two or more.
+클릭하여 바꿉니다. 두 개 이상일 때만 표시됩니다.
+
+Language settings
+언어 설정
 
 Calendar
 달력
@@ -1200,6 +1218,9 @@ Icon color
 
 A picture of several colors keeps its own.
 여러 색이 있는 그림은 원래 색을 유지해요.
+
+This style's own
+이 스타일의 것
 
 Rounded panes
 둥근 창

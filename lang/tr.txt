@@ -689,6 +689,15 @@ Vurgu rengi
 For switches and what is selected.
 Düğmeler ve seçili öğeler için.
 
+Button size
+Düğme boyutu
+
+The smaller they are, the more apps fit.
+Ne kadar küçük olurlarsa o kadar çok uygulama sığar.
+
+Normal
+Normal
+
 When there are too many apps
 Uygulama çok olduğunda
 
@@ -813,6 +822,15 @@ Tarih
 
 The day and month, before the time.
 Gün ve ay, saatten önce.
+
+Keyboard language
+Klavye dili
+
+Click it to change. Only with two or more.
+Değiştirmek için tıklayın. Yalnızca iki veya daha fazlaysa.
+
+Language settings
+Dil ayarları
 
 Calendar
 Takvim
@@ -1200,6 +1218,9 @@ Simge rengi
 
 A picture of several colors keeps its own.
 Birden çok renkli bir resim kendi renklerini korur.
+
+This style's own
+Bu stilin kendisininki
 
 Rounded panes
 Yuvarlak paneller

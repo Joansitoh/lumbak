@@ -498,14 +498,14 @@ impl Bar {
     /// gets there, and what `was` under it moves by half a place: it still is.)
     pub fn start_under(&self, (x, y): (f32, f32), was: bool) -> Option<Hit> {
         let (at, on) = if self.start_in_pill() { (self.shapes()[Part::Pill as usize], Hit::Pill) } else { (self.start_tile(), Hit::Start) };
-        let ((from, long), more, along) = (self.run(at), if was { self.px(SLOT) / 2.0 } else { 0.0 }, self.along_at(x, y));
+        let ((from, long), more, along) = (self.run(at), if was { self.px(self.slot()) / 2.0 } else { 0.0 }, self.along_at(x, y));
         (long > 0.0 && self.on_row((x, y)) && along >= from - more && along < from + long + more).then_some(on)
     }
 
     /// The recycle bin, if what comes from another program is over it. (As with Start: the place that was made closes in, and it moves.)
     pub fn bin_under(&self, (x, y): (f32, f32), was: bool) -> Option<Hit> {
         let on = Hit::App(self.shown.iter().position(|(app, _)| app == lumbak_platform::bin::KEY)?);
-        let near = self.step() / 2.0 + if was { self.px(SLOT) / 2.0 } else { 0.0 };
+        let near = self.step() / 2.0 + if was { self.px(self.slot()) / 2.0 } else { 0.0 };
         (self.on_row((x, y)) && (self.along_at(x, y) - self.middle(on)).abs() < near).then_some(on)
     }
 

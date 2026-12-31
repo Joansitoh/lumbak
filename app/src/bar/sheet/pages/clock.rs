@@ -26,8 +26,11 @@ impl Plan<'_> {
                 ours && !mac,
             ),
         ][usize::from(!ours)..])?;
-        let top = self.part("\u{E9E9}", say("Tray", "Bandeja"), x, end + self.between())?;
+        let end = self.group("\u{E9E9}", say("Tray", "Bandeja"), (x, end + self.between(), inner), &[
+            switch(chosen, |s| &mut s.language_sign, say("Keyboard language", "Idioma del teclado"),
+                say("Click it to change. Only with two or more.", "Al hacer clic lo cambias. Solo si tienes dos o más."), true),
+        ])?;
         // (The last: it grows and shrinks, and nothing of the page is under it to be painted again.)
-        self.card(Of::Quick, x, top, inner, chosen)
+        self.card(Of::Quick, x, end + self.px(widgets::GAP), inner, chosen)
     }
 }

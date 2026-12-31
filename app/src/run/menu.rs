@@ -106,6 +106,9 @@ impl App {
             }
             (Act::Notices, _) if self.args.trial => eprintln!("would do: {act:?}"),
             (Act::Notices, _) => wins::launch("ms-settings:notifications"),
+            (Act::Write(_) | Act::Languages, _) if self.args.trial => eprintln!("would do: {act:?}"),
+            (Act::Write(n), _) => writing::choose(n),
+            (Act::Languages, _) => wins::launch("ms-settings:regionlanguage"),
             // A window of its own: open already, it comes to the front.
             (Act::Settings, _) => self.open_sheet(self.bars[i].screen.rect, self.tab)?,
             (Act::Update, _) => update::press(),
@@ -196,6 +199,22 @@ impl App {
             }
             self.speak()?;
         }
+        Ok(())
+    }
+
+    /// The list of what the user can write with, over its sign. (With a menu out, the press put that away, and it is no click.)
+    pub fn writing_asked(&mut self, i: usize, h: HWND, (x, y): (f32, f32), on: Hit) -> Result<()> {
+        if std::mem::take(&mut self.shut) {
+            return Ok(());
+        }
+        self.clear(i)?;
+        self.nothing_over(i)?;
+        if self.bars[i].peeked().is_some() {
+            self.bars[i].peek(&self.engine, &self.painter, None, &[])?;
+        }
+        self.opened = Some((h, in_front()));
+        self.bars[i].menu(&self.engine, &self.painter, (x, y), Some(&About { on, name: "", of: Of::Offers(&writing::offers()) }))?;
+        self.take_keyboard();
         Ok(())
     }
 

@@ -689,6 +689,15 @@ Kolor akcentu
 For switches and what is selected.
 Dla przełączników i zaznaczenia.
 
+Button size
+Rozmiar przycisków
+
+The smaller they are, the more apps fit.
+Im mniejsze, tym więcej aplikacji się mieści.
+
+Normal
+Normalny
+
 When there are too many apps
 Gdy jest za dużo aplikacji
 
@@ -813,6 +822,15 @@ Data
 
 The day and month, before the time.
 Dzień i miesiąc, przed godziną.
+
+Keyboard language
+Język klawiatury
+
+Click it to change. Only with two or more.
+Kliknij, aby zmienić. Tylko gdy są co najmniej dwa.
+
+Language settings
+Ustawienia języka
 
 Calendar
 Kalendarz
@@ -1200,6 +1218,9 @@ Kolor ikony
 
 A picture of several colors keeps its own.
 Obraz w kilku kolorach zachowuje swoje.
+
+This style's own
+Własny tego stylu
 
 Rounded panes
 Zaokrąglone okna
