@@ -363,6 +363,25 @@ fn the_wheel_goes_through_the_stacks_that_do_not_fit() -> Result<()> {
         let mut t = open(look, edge, place, 1.0, &notes)?;
         let first = cards(&t);
         assert!(first.len() < 14 && first[0] == 100, "{of}");
+        // Under them it says how many are left, and goes to them and back.
+        let says = |t: &Seen, said: usize| t.bar.pieces(place.1).parts.iter().any(|p| matches!(&p.key, Key::Rest(says) if *says == format!("+{said}")));
+        assert!(says(&t, 14 - first.len()) && there(&t, Spot::Rest) && whole(&t, place.1), "{of}");
+        looked_at(&t, &format!("stacks-rest-{look:?}-{edge:?}-{:?}", place.0))?;
+        let mut seen = first.clone();
+        for _ in 0..13_usize.div_ceil(first.len()) {
+            t.bar.turn_rest();
+            tell(&mut t, place.1, has(&notes))?;
+            seen.extend(cards(&t));
+        }
+        t.bar.turn_rest();
+        tell(&mut t, place.1, has(&notes))?;
+        seen.extend(cards(&t));
+        assert!((87..=100).all(|id| seen.contains(&id)), "{of}: {seen:?}");
+        while t.bar.pieces(place.1).skipped.get() > 0 {
+            t.bar.turn_rest();
+            tell(&mut t, place.1, has(&notes))?;
+        }
+        assert_eq!(cards(&t), first, "{of}");
         for (notches, end) in [(-1.0, 87), (1.0, 100)] {
             for _ in 0..20 {
                 let on = t.bar.home_spot(Spot::Note(cards(&t)[0])).unwrap();

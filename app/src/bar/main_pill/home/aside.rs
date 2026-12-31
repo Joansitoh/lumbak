@@ -34,12 +34,16 @@ impl Bar {
         }
         let mut bare = 2.0 * air + day.filter(|day| day.under).map_or(0.0, |day| day.high) + if tops && piles.is_empty() { px(HEADS) } else { 0.0 };
         let one = self.one_whole(&piles, home, inner)?;
-        let (some, month) = fits(self.tallest(), bare + one, &highs, px(HEADS), if calendar { tall + px(8.0) } else { 0.0 });
         // Folded it leaves its room to the notifications, but where they are over what folds it: it would go from under the pointer.
         let shut = calendar && self.joint.folded();
         let line = if shut { px(MONTH) } else { tall };
         let kept_high = if self.screen.hangs() { tall } else { line };
-        let some = if month && kept_high < tall { fits(self.tallest(), bare + one, &highs, px(HEADS), kept_high + px(8.0)).0 } else { some };
+        let ((some, month), rest) = self.with_rest(panel, gap, |rest| {
+            let of = |month: f32| fits(self.tallest(), bare + one + rest, &highs, px(HEADS), month);
+            let (some, month) = of(if calendar { tall + px(8.0) } else { 0.0 });
+            (if month && kept_high < tall { of(kept_high + px(8.0)).0 } else { some }, month)
+        });
+        bare += rest;
         piles.truncate(some);
         let month = calendar && (month || some == 0);
         // (Over the month only if there is room for both, and where Windows lets us know.)

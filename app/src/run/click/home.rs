@@ -102,6 +102,7 @@ impl App {
             }
             Spot::Group(id) => self.bars[i].unfold_app(id),
             Spot::Whole(id) => self.bars[i].turn_note(id),
+            Spot::Rest => self.bars[i].turn_rest(),
             Spot::Settings => {
                 return self.look_at(self.bars[i].screen.rect, Sheet::NOTICES);
             }

@@ -119,9 +119,20 @@ impl Bar {
         // (Never past the last that show.)
         let skipped = if self.open == Some(panel) { pieces.skipped.get().min(piles.len().saturating_sub(pieces.piles.len().max(1))) } else { 0 };
         pieces.skipped.set(skipped);
+        pieces.every.replace(piles.iter().map(|p| p.ids.len()).collect());
         piles.drain(..skipped);
         piles.truncate(most);
         piles
+    }
+
+    /// What `fits` of the stacks of that panel, told how much less room there is, and of what else gives way to them; and how high the line
+    /// under them is, that tells how many more there are. Not where that would leave no room for one of them, or for the rest.
+    pub(in crate::bar) fn with_rest(&self, panel: Panel, gap: f32, fits: impl Fn(f32) -> (usize, bool)) -> ((usize, bool), f32) {
+        let (pieces, plain, line) = (self.pieces(panel), fits(0.0), self.px(HIGH) + gap);
+        let less = if plain.0 > 0 && pieces.every.borrow().len() > plain.0 { fits(line) } else { (0, false) };
+        let there = less.0 > 0 && less.1 == plain.1;
+        pieces.line.set(there);
+        if there { (less, line) } else { (plain, 0.0) }
     }
 
     /// How high it is folded.
@@ -266,7 +277,35 @@ impl Bar {
                 y += gap;
             }
         }
+        if pieces.line.get() {
+            let (every, first) = (pieces.every.borrow(), pieces.skipped.get());
+            let (over, under): (usize, usize) = (every[..first].iter().sum(), every[first + piles.len()..].iter().sum());
+            // (As wide whatever it says, for the pointer to be still on it.)
+            let (says, arrow) = if under > 0 { (format!("+{under}"), "\u{E70D}") } else { (format!("+{over}"), "\u{E70E}") };
+            let sign = self.glyph.tinted(self.dim.colour());
+            let words = self.dim.measure(&format!("+{}", every.iter().sum::<usize>()))?.0.ceil();
+            let wide = words + 2.0 * self.px(PAD + BETWEEN) + self.px(BETWEEN) + sign.measure(arrow)?.0.ceil();
+            let at = (edge + ((inner - wide) / 2.0).round(), y);
+            if loose {
+                self.backed(painter, u32::MAX, Shape { x: at.0, y, w: wide, h: self.px(HIGH), r: self.round(HIGH / 2.0) }, told)?;
+            }
+            told.show(Key::Rest(says.clone()), at, (wide, self.px(HIGH)), format!("{wide} {arrow}"), &mut |dc, spots| self.number(dc, spots, wide, (&says, arrow), Spot::Rest))?;
+            y += self.px(HIGH) + gap;
+        }
         Ok(y)
+    }
+
+    /// A key so `wide`, of a number, if there is one, and an arrow.
+    fn number(&self, dc: &Context, spots: &mut home::Spots, wide: f32, (says, arrow): (&str, &str), spot: Spot) -> Result<()> {
+        let px = |v: f32| self.px(v);
+        let (key, middle, sign) = (Shape::of(wide, px(HIGH), self.round(HIGH / 2.0)), |high: f32| ((px(HIGH) - high) / 2.0).round(), self.glyph.tinted(self.dim.colour()));
+        let ((w, h), (gw, gh)) = (self.dim.measure(says)?, sign.measure(arrow)?);
+        fill(dc, key, home::RAISED)?;
+        spots.push((key, spot));
+        // (With no number, the arrow alone in the middle.)
+        let from = ((wide - gw - if says.is_empty() { 0.0 } else { w + px(BETWEEN) }) / 2.0).round();
+        self.dim.draw(dc, says, from, middle(h), w.ceil())?;
+        sign.draw(dc, arrow, if says.is_empty() { from } else { from + w.ceil() + px(BETWEEN) }, middle(gh), f32::MAX)
     }
 
     /// Under a card: the edges of those behind it.
@@ -306,22 +345,16 @@ impl Bar {
         // The arrow says which way they go; and it is as wide folded as it is unfolded, for the pointer to be still on it.
         let (arrow, opens) = (if up != pile.open { "\u{E70E}" } else { "\u{E70D}" }, pile.fits > 0);
         let sign = self.glyph.tinted(self.dim.colour());
-        let ((w, h), (gw, gh)) = (self.dim.measure(&says)?, sign.measure(arrow)?);
+        let ((w, h), (gw, _)) = (self.dim.measure(&says)?, sign.measure(arrow)?);
         let words = w.max(self.dim.measure(&other)?.0).ceil();
         let wide = words + 2.0 * px(PAD) + if opens { px(BETWEEN) + gw.ceil() } else { 0.0 };
         let at = (right - wide, low - px(ASIDE.1) - px(HIGH));
         let id = pile.ids[0];
         told.show(Key::More(pile.who.clone(), says.clone(), pile.open), at, (wide, px(HIGH)), format!("{id} {opens} {wide} {arrow}"), &mut |dc, spots| {
-            let (key, middle) = (Shape::of(wide, px(HIGH), self.round(HIGH / 2.0)), |high: f32| ((px(HIGH) - high) / 2.0).round());
             if !opens {
-                return self.dim.draw(dc, &says, px(PAD), middle(h), words);
+                return self.dim.draw(dc, &says, px(PAD), ((px(HIGH) - h) / 2.0).round(), words);
             }
-            fill(dc, key, home::RAISED)?;
-            spots.push((key, Spot::Group(id)));
-            // (With no number, the arrow alone in the middle.)
-            let from = ((wide - gw - if says.is_empty() { 0.0 } else { w + px(BETWEEN) }) / 2.0).round();
-            self.dim.draw(dc, &says, from, middle(h), words)?;
-            sign.draw(dc, arrow, if says.is_empty() { from } else { from + w.ceil() + px(BETWEEN) }, middle(gh), f32::MAX)
+            self.number(dc, spots, wide, (&says, arrow), Spot::Group(id))
         })?;
         // (Over the cards that have come out since it was made.)
         let Some((key, cards)) = told.parts.split_last() else { return Ok(at.0) };
@@ -402,10 +435,13 @@ impl Bar {
     /// none there. It is seen when its panel is next told. (What is being written in stays.)
     pub fn stacks_roll(&mut self, at: (f32, f32), notches: f32) -> bool {
         let (Some(panel), Some(Hit::Home(spot))) = (self.stacked(), self.hit(at.0, at.1)) else { return false };
-        let Some(id) = (if let Spot::Group(id) = spot { Some(id) } else { home::card_of(spot) }) else { return false };
+        let id = if let Spot::Group(id) = spot { Some(id) } else { home::card_of(spot) };
+        if id.is_none() && spot != Spot::Rest {
+            return false;
+        }
         let answering = self.answering();
         let pieces = self.pieces_mut(panel);
-        let Some(pile) = pieces.piles.iter().find(|p| p.ids.contains(&id)) else { return false };
+        let pile = id.and_then(|id| pieces.piles.iter().find(|p| p.ids.contains(&id))).filter(|p| p.open && p.ids.len() > p.shown + 1);
         pieces.notch -= notches;
         let by = std::mem::replace(&mut pieces.notch, 0.0);
         if by.abs() < 1.0 {
@@ -414,7 +450,7 @@ impl Bar {
         }
         let goes = |from: usize| from.saturating_add_signed(by.trunc() as isize);
         if answering {
-        } else if pile.open && pile.ids.len() > pile.shown + 1 {
+        } else if let Some(pile) = pile {
             let (who, to) = (pile.who.clone(), goes(pile.past));
             pieces.past.retain(|p| p.0 != who);
             pieces.past.push((who.clone(), to));
@@ -423,6 +459,14 @@ impl Bar {
             pieces.skipped.set(goes(pieces.skipped.get()));
         }
         true
+    }
+
+    /// The key under them: as many stacks further as show, or from the last back to the first. When their panel is next told.
+    pub fn turn_rest(&mut self) {
+        let Some(panel) = self.stacked() else { return };
+        let pieces = self.pieces(panel);
+        let (first, shown) = (pieces.skipped.get(), pieces.piles.len());
+        pieces.skipped.set(if first + shown < pieces.every.borrow().len() { first + shown } else { 0 });
     }
 
     /// All of that notification shows, or no more than its first line: when its panel is next told.

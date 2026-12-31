@@ -244,6 +244,8 @@ pub enum Spot {
     Card(lumbak_core::mac::Card),
     /// By the id of its newest notification, an app: all of its show, or a few; and all of them away.
     Group(u32),
+    /// The stacks that don't fit: to those under the ones that show, or back to the first.
+    Rest,
     Forget(u32),
     /// The app that was just turned off notifies again.
     Allow,
@@ -345,6 +347,8 @@ pub(in crate::bar) enum Key {
     Off(String),
     /// And of one: the arrow that shows all of it, and whether it does.
     Whole(u32, bool),
+    /// Under them all, how many there are in the stacks that don't fit.
+    Rest(String),
     /// In blocks of the Start menu, of the timer: its ring; and what starts one.
     Dial(Color),
     Go,
@@ -458,7 +462,8 @@ impl Bar {
         let rest = rest + if tops && piles.is_empty() { px(NEWS) } else { 0.0 };
         let highs: Vec<f32> = piles.iter().map(|p| self.pile_high(p) + gap).collect();
         let one = self.one_whole(&piles, home, inner)?;
-        let (some, month) = fits(room, rest + one, &highs, px(NEWS) + px(8.0), tall);
+        let ((some, month), line) = self.with_rest(Panel::Home, gap, |line| fits(room, rest + one + line, &highs, px(NEWS) + px(8.0), tall));
+        let rest = rest + line;
         let (month, tops) = (month && !self.month_apart(), tops && (some > 0 || piles.is_empty()));
         // (With none, what is over them and that there are none give way to the month. Where Windows doesn't let us know, nothing is said.)
         let left = room - rest - if month { tall } else { 0.0 };

@@ -390,11 +390,13 @@ impl Bar {
         while !rows.is_empty() && first + all(&rows) > room {
             rows.pop();
         }
-        let mut left = room - after - one - all(&rows);
-        let some = highs.iter().take_while(|high| { left -= **high; left >= 0.0 }).count();
+        let ((some, _), line) = self.with_rest(panel, gap, |line| {
+            let mut left = room - after - one - all(&rows) - line;
+            (highs.iter().take_while(|high| { left -= **high; left >= 0.0 }).count(), true)
+        });
         piles.truncate(some);
         let grown = self.pieces(panel).grown;
-        self.give_room(panel, home, &mut piles, (wide, after + highs[..some].iter().sum::<f32>() + all(&rows)), gap)?;
+        self.give_room(panel, home, &mut piles, (wide, after + line + highs[..some].iter().sum::<f32>() + all(&rows)), gap)?;
 
         let old = home::kept(std::mem::take(&mut self.dates.parts), self.open != Some(panel));
         let mut told = Told { stand: &self.dates.stand, old, parts: Vec::new() };
