@@ -336,7 +336,7 @@ fn one_is_connected_with_the_widget_off() -> Result<()> {
     let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
     let doing = Doing::new();
     let body = Body::new(&painter, &window, (Sheet::WIDGETS, None, &doing), &chosen)?;
-    let mut sheet = Sheet { tab: Sheet::WIDGETS, seek: seek::Seek::default(), lit: None, held: None, grip: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
+    let mut sheet = Sheet { tab: Sheet::WIDGETS, seek: seek::Seek::default(), lit: None, held: None, grip: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: Default::default(), list: None, doing, body, gone: Vec::new(), window };
     let h = sheet.window.hwnd();
     let place = |sheet: &Sheet, act: Act| sheet.body.page.leaf.spots.iter().position(|(_, a)| *a == act).map(Place::Page).unwrap();
     sheet.widget(&painter, &chosen, Widget::Ai)?;

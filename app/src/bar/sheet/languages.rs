@@ -274,9 +274,7 @@ impl Sheet {
             }
             Event::Wheel(.., notches) => {
                 list.roll(list.roll.to() - notches * (3.0 * HIGH * list.scale).round())?;
-                if let Some(at) = self.pointer {
-                    list.point(at)?;
-                }
+                list.point((-1.0, -1.0))?;
             }
             Event::Key(_, CLOSE) => return Ok(None),
             Event::Key(_, 0x0D | 0x20) => {

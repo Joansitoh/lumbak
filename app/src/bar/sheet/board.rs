@@ -184,7 +184,9 @@ impl Plan<'_> {
                 if !thing.fixed && (zone.off || zones.iter().zip(0..).any(|(to, z)| to.off && thing.goes.contains(&z))) {
                     self.spots.push((seen, Act::Put(n, thing.key.clone(), if zone.off { Put::Add } else { Put::Off })));
                 }
-                self.tips.push((seen, thing.tip.clone()));
+                // (An icon has no name by it: that comes first.)
+                let tip = if zone.form != Form::Icon || thing.tip.starts_with(&thing.name) { thing.tip.clone() } else { format!("{}  ·  {}", thing.name, thing.tip).trim_end_matches("  ·  ").to_string() };
+                self.tips.push((seen, tip));
                 self.name(&thing.name, &thing.tip, y + at.y, y + at.y + at.h);
                 let look = Look { form: zone.form, name: thing.name.clone(), off: zone.off, size: (at.w, at.h) };
                 cells.push(Cell { thing, look, at });
@@ -668,6 +670,25 @@ mod tests {
         t.let_go()?;
         assert_eq!(t.order(1, 0)[..2], ["dark", "network"]);
         assert!(!t.order(1, 1).contains(&"dark".into()));
+        Ok(())
+    }
+
+    /// What one is called comes a while after the pointer, and goes along with it to the next at once; and with the page rolled there is
+    /// no light nor word on what goes by.
+    #[test]
+    fn its_name_goes_from_one_to_the_next_and_a_roll_puts_it_out() -> Result<()> {
+        let mut t = Hand::new(Settings::default())?;
+        let (a, b) = (t.at(0, "a"), t.at(0, "b"));
+        t.hear(Event::Move, a)?;
+        assert!(!t.sheet().hint.is_seen());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(t.sheet().hint.is_seen());
+        t.hear(Event::Move, b)?;
+        assert!(t.sheet().hint.is_seen() && t.sheet().hot.is_some());
+        let Hand { sheet, painter, chosen } = &mut t;
+        let sheet = sheet.as_mut().unwrap();
+        sheet.hear(&Event::Wheel(sheet.hwnd(), b.0, b.1, -1.0), painter, chosen)?;
+        assert!(!sheet.hint.is_seen() && sheet.hot.is_none());
         Ok(())
     }
 

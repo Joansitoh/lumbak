@@ -151,7 +151,7 @@ pub struct Sheet {
     /// The card a colour is picked on, while it is out.
     picker: Option<Picker>,
     /// What the thing under the pointer is for.
-    hint: Option<hint::Hint>,
+    hint: hint::Hints,
     /// The list of the languages, while it is out.
     list: Option<languages::List>,
     /// What is being done among the widgets' cards.
@@ -206,7 +206,7 @@ impl Sheet {
             let mut doing = Doing::new();
             doing.begin(tab, chosen);
             let body = Body::new(painter, &window, (tab, None, &doing), chosen)?;
-            let mut sheet = Sheet { tab, seek: seek::Seek::default(), lit: None, held: None, grip: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
+            let mut sheet = Sheet { tab, seek: seek::Seek::default(), lit: None, held: None, grip: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: Default::default(), list: None, doing, body, gone: Vec::new(), window };
             sheet.dress(painter)?;
             *open = Some(sheet);
         }
@@ -255,7 +255,7 @@ impl Sheet {
     /// All of it painted anew: its monitor has another scale, or Windows took the painting device away.
     pub fn renew(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         self.drop_grip();
-        (self.held, self.hot, self.picker, self.list, self.hint) = (None, None, None, None, None);
+        (self.held, self.hot, self.picker, self.list, self.hint) = (None, None, None, None, Default::default());
         self.gone.clear();
         self.body = Body::new(painter, &self.window, (self.tab, self.picked.as_deref(), &self.doing), chosen)?;
         self.lit = None;
@@ -267,7 +267,7 @@ impl Sheet {
     fn recast(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         self.put_list_away()?;
         self.drop_grip();
-        (self.held, self.picker, self.hint, self.lit) = (None, None, None, None);
+        (self.held, self.picker, self.hint, self.lit) = (None, None, Default::default(), None);
         let new = Body::new(painter, &self.window, (self.tab, self.picked.as_deref(), &self.doing), chosen)?;
         let old = std::mem::replace(&mut self.body, new);
         // (As slowly as the other comes: between the two the window is never empty.)

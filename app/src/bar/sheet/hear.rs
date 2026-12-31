@@ -231,10 +231,12 @@ impl Sheet {
             }
             Event::Wheel(.., notches) => {
                 self.put_away(painter, chosen)?;
-                self.body.roll(self.body.page.roll.to() - notches * self.body.px(ROW * 1.5))?;
+                let was = self.body.page.roll.to();
+                self.body.roll(was - notches * self.body.px(ROW * 1.5))?;
                 // (What is in the hand stays in it, over another part of the page.)
                 if let (Some(Held::Cell), Some(at)) = (self.held, self.pointer) { return self.carry(painter, chosen, at) }
-                self.point(self.pointer)?;
+                // (The light would run after the pointer over all that goes by: it goes out, until the hand moves.)
+                self.point(self.pointer.filter(|_| was == self.body.page.roll.to()))?;
             }
             Event::Key(_, CLOSE) => return Ok(Said::Close),
             Event::Key(_, key) if self.held == Some(Held::Cell) => if key == ESC {

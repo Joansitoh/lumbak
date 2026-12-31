@@ -381,7 +381,7 @@ mod tests {
         let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
         let doing = Doing::new();
         let body = Body::new(&painter, &window, (3, None, &doing), &chosen)?;
-        let sheet = sheet.insert(Sheet { tab: 3, seek: Seek::default(), lit: None, held: None, grip: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window });
+        let sheet = sheet.insert(Sheet { tab: 3, seek: Seek::default(), lit: None, held: None, grip: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: Default::default(), list: None, doing, body, gone: Vec::new(), window });
         let h = sheet.window.hwnd();
         let shot = |sheet: &Sheet, name: &str| if std::env::var_os("LUMBAK_SHOTS").is_some() { lumbak_compose::shot_of(&sheet.window, 900)?.keep(name).map_err(windows::core::Error::from) } else { Ok(()) };
         shot(sheet, "seek-before")?;
