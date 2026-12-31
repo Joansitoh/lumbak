@@ -1219,6 +1219,15 @@ Kolor ikony
 A picture of several colors keeps its own.
 Obraz w kilku kolorach zachowuje swoje.
 
+Button
+Przycisk
+
+How it opens
+Jak się otwiera
+
+Top and bottom
+Góra i dół
+
 This style's own
 Własny tego stylu
 

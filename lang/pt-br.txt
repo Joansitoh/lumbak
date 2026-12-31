@@ -1219,6 +1219,15 @@ Cor do ícone
 A picture of several colors keeps its own.
 Uma imagem de várias cores mantém as suas.
 
+Button
+Botão
+
+How it opens
+Como abre
+
+Top and bottom
+Cabeçalho e rodapé
+
 This style's own
 O deste estilo
 

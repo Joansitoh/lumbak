@@ -1219,6 +1219,15 @@ Icon color
 A picture of several colors keeps its own.
 複数の色の画像は、元の色を保ちます。
 
+Button
+ボタン
+
+How it opens
+開き方
+
+Top and bottom
+上部と下部
+
 This style's own
 このスタイルのもの
 

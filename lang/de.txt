@@ -1219,6 +1219,15 @@ Symbolfarbe
 A picture of several colors keeps its own.
 Ein mehrfarbiges Bild behält seine Farben.
 
+Button
+Schaltfläche
+
+How it opens
+Öffnen
+
+Top and bottom
+Kopf- und Fußbereich
+
 This style's own
 Die dieses Stils
 

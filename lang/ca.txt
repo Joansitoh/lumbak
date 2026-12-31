@@ -1219,6 +1219,15 @@ Color de la icona
 A picture of several colors keeps its own.
 Una imatge de diversos colors conserva els seus.
 
+Button
+Botó
+
+How it opens
+Com s'obre
+
+Top and bottom
+Capçalera i peu
+
 This style's own
 El d'aquest estil
 

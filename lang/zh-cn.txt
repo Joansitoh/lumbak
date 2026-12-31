@@ -1219,6 +1219,15 @@ Icon color
 A picture of several colors keeps its own.
 多色图片保留其原色。
 
+Button
+按钮
+
+How it opens
+打开方式
+
+Top and bottom
+顶部和底部
+
 This style's own
 此样式自带的
 

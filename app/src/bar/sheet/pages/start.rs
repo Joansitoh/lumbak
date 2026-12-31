@@ -17,8 +17,8 @@ impl Plan<'_> {
         let end = if flat { self.note(say("This look always opens its own Start menu.", "Este estilo abre siempre su propio menú Inicio."), x, end, inner)? } else { end };
         // (What the kind chosen doesn't have is asleep.)
         let ours = !flat && chosen.start_menu != StartMenu::Windows;
-        let end = self.start_opens((x, end + self.px(14.0), inner), chosen, ours)?;
-        let end = self.start_shows((x, end + self.px(14.0), inner), chosen, ours)?;
+        let end = self.start_opens((x, end + self.between(), inner), chosen, ours)?;
+        let end = self.start_shows((x, end + self.between(), inner), chosen, ours)?;
         self.start_search((x, end + self.between(), inner), chosen, ours || flat)
     }
 
@@ -39,13 +39,16 @@ impl Plan<'_> {
         let sides = words(chosen, |s| &mut s.start_side, &[(from, StartSide::Start), (to, StartSide::End)]);
         // ("Where you click" is true of its button and of the main pill: the page is the same for both.)
         let places = words(chosen, |s| &mut s.start_place, &[(say("Where you click", "Donde haces clic"), StartPlace::Tile), (say("In the middle", "En el centro"), StartPlace::Middle)]);
-        let mut rows = vec![
+        let end = self.group("\u{E8B0}", say("Button", "Botón"), (x, y, wide), &[
             (say("Icon", "Icono"), say("The last one is any picture of yours.", "El último es cualquier imagen tuya."), Control::Marks(&marks), tile || flat),
             (say("Icon color", "Color del icono"), say("A picture of several colors keeps its own.", "Una imagen de varios colores conserva los suyos."), Control::Swatches(&tints), tile || flat && now != StartIcon::Tiles),
             // (Windows' own Start has a button on our bars too; only in the pill is there none, and this sleeps: a row that went would have the
             // whole page come through itself.)
             (say("Where the button is", "Dónde está el botón"), say("Beside your apps. You can also drag it.", "Junto a tus apps. También puedes arrastrarlo."), Control::Words(&sides), !flat && !pill && !mac),
+        ])?;
+        let mut rows = vec![
             (say("Where it opens", "Dónde se abre"), say("In the middle it always opens in the same place.", "En el centro se abre siempre en el mismo sitio."), Control::Words(&places), ours && !mac),
+            switch(chosen, |s| &mut s.start_key, say("Open with the Windows key", "Abrir con la tecla Windows"), say("If off, the key opens Windows' Start.", "Si lo desactivas, la tecla abre el Inicio de Windows."), ours),
         ];
         // (Only the menu of blocks has it.)
         if ours && !mac && !chosen.start_blocks.is_empty() {
@@ -56,21 +59,22 @@ impl Plan<'_> {
                 true,
             ));
         }
-        rows.push(switch(chosen, |s| &mut s.start_key, say("Open with the Windows key", "Abrir con la tecla Windows"), say("If off, the key opens Windows' Start.", "Si lo desactivas, la tecla abre el Inicio de Windows."), ours));
-        self.rows(x, y, wide, &rows)
+        self.group("\u{E8A7}", say("How it opens", "Cómo se abre"), (x, end + self.between(), wide), &rows)
     }
 
-    /// What it shows.
+    /// What it shows: the apps, and what is over and under them.
     fn start_shows(&mut self, (x, y, wide): At, chosen: &Settings, ours: bool) -> Result<f32> {
         let say = crate::say::<&'static str>;
         let (flat, mac) = (chosen.look.flat(), self.mac);
-        self.rows(x, y, wide, &[
+        let end = self.group("\u{E71D}", "Apps", (x, y, wide), &[
             switch(chosen, |s| &mut s.start_pins, say("Pinned apps", "Apps ancladas"), say("Shows the apps pinned to the bar first.", "Muestra primero las apps que tienes ancladas en la barra."), ours),
             // (Windows' looks always show the pins.)
             switch(chosen, |s| &mut s.start_windows, say("Windows' pinned apps", "Apps ancladas en Windows"),
                 say("Adds those of Windows' Start. Removing them here keeps them there.", "Añade las del Inicio de Windows. Quitarlas aquí no las quita allí."), (ours && chosen.start_pins) || flat),
             // (The menu of Windows' looks has them too, at the top of its list.)
             switch(chosen, |s| &mut s.start_used, say("Most used", "Más usadas"), say("The apps you open most from this menu.", "Las apps que más abres desde este menú."), ours || flat),
+        ])?;
+        self.group("\u{E77B}", say("Top and bottom", "Cabecera y pie"), (x, end + self.between(), wide), &[
             switch(chosen, |s| &mut s.start_greeting, say("Greeting, day and time", "Saludo, día y hora"),
                 say("Only if Start opens from the main pill.", "Solo si Inicio se abre desde la píldora principal."), ours && chosen.start_menu == StartMenu::Pill && !mac),
             switch(chosen, |s| &mut s.start_user, say("Your name", "Tu nombre"), say("Click it to open your Windows account.", "Al hacer clic se abre tu cuenta de Windows."), ours && !mac),

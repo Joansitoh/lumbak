@@ -1219,6 +1219,15 @@ Barva ikony
 A picture of several colors keeps its own.
 Obrázek s více barvami si zachová své.
 
+Button
+Tlačítko
+
+How it opens
+Jak se otevírá
+
+Top and bottom
+Záhlaví a zápatí
+
 This style's own
 Vlastní tomuto stylu
 

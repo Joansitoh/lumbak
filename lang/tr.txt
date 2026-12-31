@@ -1219,6 +1219,15 @@ Simge rengi
 A picture of several colors keeps its own.
 Birden çok renkli bir resim kendi renklerini korur.
 
+Button
+Düğme
+
+How it opens
+Nasıl açılır
+
+Top and bottom
+Üst ve alt
+
 This style's own
 Bu stilin kendisininki
 

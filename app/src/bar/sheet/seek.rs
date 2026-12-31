@@ -438,7 +438,7 @@ mod tests {
             lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-start-{look:?}")).map_err(windows::core::Error::from)?;
         }
         // The rest of those that are longer.
-        for (tab, downs) in [(0, &[900.0][..]), (Sheet::ICONS, &[330.0, 830.0]), (3, &[380.0, 900.0]), (8, &[900.0])] {
+        for (tab, downs) in [(0, &[900.0][..]), (Sheet::ICONS, &[330.0, 830.0]), (3, &[380.0, 900.0]), (7, &[330.0, 700.0, 1100.0]), (8, &[900.0])] {
             let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
             let body = Body::new(&painter, &window, (tab, None, &Doing::new()), &Settings::default())?;
             for down in downs {

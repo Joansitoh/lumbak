@@ -1219,6 +1219,15 @@ Icon color
 A picture of several colors keeps its own.
 Зображення з кількома кольорами зберігає їх.
 
+Button
+Кнопка
+
+How it opens
+Як відкривається
+
+Top and bottom
+Верх і низ
+
 This style's own
 Власний цього стилю
 

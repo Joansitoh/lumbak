@@ -1219,6 +1219,15 @@ Pictogramkleur
 A picture of several colors keeps its own.
 Een afbeelding houdt haar eigen kleuren.
 
+Button
+Knop
+
+How it opens
+Openen
+
+Top and bottom
+Boven- en onderkant
+
 This style's own
 Die van deze stijl
 
