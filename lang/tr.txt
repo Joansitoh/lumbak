@@ -2377,8 +2377,8 @@ Panelde notlarınız, denetim listeleri ve hatırlatıcılarla.
 What you have each day, with reminders.
 Her gün ne var, hatırlatıcılarla.
 
-Dentist tomorrow 15:00
-Yarın 15:00 dişçi
+Write here: dentist tomorrow 15:00
+Buraya yazın: yarın 15:00 dişçi
 
 Nothing this day
 Bu gün hiçbir şey yok

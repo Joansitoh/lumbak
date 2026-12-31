@@ -2377,8 +2377,8 @@ Your notes in the panel, with checklists and reminders.
 What you have each day, with reminders.
 Ваши дела на каждый день, с напоминаниями.
 
-Dentist tomorrow 15:00
-Стоматолог завтра, 15:00
+Write here: dentist tomorrow 15:00
+Пишите здесь: стоматолог завтра, 15:00
 
 Nothing this day
 В этот день ничего нет

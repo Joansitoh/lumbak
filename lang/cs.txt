@@ -2377,8 +2377,8 @@ Vaše poznámky v panelu, se seznamy a připomínkami.
 What you have each day, with reminders.
 Co máte každý den, s připomínkami.
 
-Dentist tomorrow 15:00
-Zubař zítra 15:00
+Write here: dentist tomorrow 15:00
+Pište sem: zubař zítra 15:00
 
 Nothing this day
 Tento den nic

@@ -358,9 +358,11 @@ pub(in crate::bar) enum Key {
     Do(u32, bool),
     /// In one with nothing to tell: that.
     Nothing(&'static str),
-    /// The day, with what it stands on; what shows it and puts it away; and what is on that day in the month.
+    /// The day, with what it stands on; what shows it and puts it away, that sign on its button, which says what it does; and what is on that day in the month.
     Daily,
     Unfold,
+    Unfolds(Color),
+    UnfoldSays(&'static str),
     Chosen,
     /// The month's arrows, and the days' names; and the month (year, month).
     Frame,

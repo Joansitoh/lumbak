@@ -2377,8 +2377,8 @@ Your notes in the panel, with checklists and reminders.
 What you have each day, with reminders.
 毎日の予定を、リマインダーとともに表示します。
 
-Dentist tomorrow 15:00
-明日 15:00 歯医者
+Write here: dentist tomorrow 15:00
+ここに入力: 明日 15:00 歯医者
 
 Nothing this day
 この日の予定はありません

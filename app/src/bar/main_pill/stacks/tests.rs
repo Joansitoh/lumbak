@@ -136,7 +136,7 @@ fn a_card_opens_by_its_arrow_alone() -> Result<()> {
                 t.bar.turn_note(id);
                 tell(t, place.1, has(&notes))?;
                 // (On a low screen, the taller panel may have room for a day over its month.)
-                assert!(t.bar.pieces(place.1).parts.iter().all(|part| !part.new || matches!(part.key, Key::Whole(..) | Key::Unfold)), "{of} {id}");
+                assert!(t.bar.pieces(place.1).parts.iter().all(|part| !part.new || matches!(part.key, Key::Whole(..) | Key::Unfold | Key::Unfolds(_) | Key::UnfoldSays(_))), "{of} {id}");
                 assert!(whole(t, place.1) && cards(t) == seen, "{of} {id}");
                 Ok(())
             };

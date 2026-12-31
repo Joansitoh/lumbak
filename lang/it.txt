@@ -2377,8 +2377,8 @@ Le tue note nel pannello, con liste e promemoria.
 What you have each day, with reminders.
 Ciò che hai ogni giorno, con i promemoria.
 
-Dentist tomorrow 15:00
-Dentista domani 15:00
+Write here: dentist tomorrow 15:00
+Scrivi qui: dentista domani 15:00
 
 Nothing this day
 Niente in questo giorno

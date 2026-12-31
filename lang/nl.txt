@@ -2377,8 +2377,8 @@ Je notities in het paneel, met checklists en herinneringen.
 What you have each day, with reminders.
 Wat je elke dag hebt, met herinneringen.
 
-Dentist tomorrow 15:00
-Tandarts morgen 15:00
+Write here: dentist tomorrow 15:00
+Schrijf hier: tandarts morgen 15:00
 
 Nothing this day
 Niets op deze dag

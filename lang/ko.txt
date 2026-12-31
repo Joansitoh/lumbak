@@ -2377,8 +2377,8 @@ Your notes in the panel, with checklists and reminders.
 What you have each day, with reminders.
 매일의 일정을 알림과 함께 보여요.
 
-Dentist tomorrow 15:00
-내일 15:00 치과
+Write here: dentist tomorrow 15:00
+여기에 입력: 내일 15:00 치과
 
 Nothing this day
 이날은 일정이 없어요

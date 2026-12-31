@@ -2377,8 +2377,8 @@ Notizen im Panel, mit Listen und Erinnerungen.
 What you have each day, with reminders.
 Was an jedem Tag ansteht, mit Erinnerungen.
 
-Dentist tomorrow 15:00
-Zahnarzt morgen 15:00
+Write here: dentist tomorrow 15:00
+Hier schreiben: Zahnarzt morgen 15:00
 
 Nothing this day
 Nichts an diesem Tag

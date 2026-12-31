@@ -2377,8 +2377,8 @@ Your notes in the panel, with checklists and reminders.
 What you have each day, with reminders.
 每天的行程，含提醒。
 
-Dentist tomorrow 15:00
-明天 15:00 看牙醫
+Write here: dentist tomorrow 15:00
+在此輸入：明天 15:00 看牙醫
 
 Nothing this day
 這天沒有安排

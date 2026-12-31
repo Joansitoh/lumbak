@@ -2377,8 +2377,8 @@ Les teves notes al panell, amb llistes i recordatoris.
 What you have each day, with reminders.
 El que tens cada dia, amb recordatoris.
 
-Dentist tomorrow 15:00
-Dentista demà 15:00
+Write here: dentist tomorrow 15:00
+Escriu aquí: dentista demà 15:00
 
 Nothing this day
 Res aquest dia

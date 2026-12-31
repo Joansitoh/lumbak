@@ -2377,8 +2377,8 @@ Vos notes dans le panneau, avec listes et rappels.
 What you have each day, with reminders.
 Vos activités du jour, avec rappels.
 
-Dentist tomorrow 15:00
-Dentiste demain 15:00
+Write here: dentist tomorrow 15:00
+Écrivez ici : dentiste demain 15:00
 
 Nothing this day
 Rien ce jour-là

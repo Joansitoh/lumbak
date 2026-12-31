@@ -33,6 +33,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- The button that writes something down beside the month is a button that says so, Add, in your accent, and the box you write in says that it is one.
 - The network, the volume, the battery and the keyboard's language can be put in any order on the taskbar, among your tray icons and the buttons you have pinned there: drag them. In the Islands and Base styles.
 - The tray and the status panel have a page of their own in Settings, Tray and panel. It shows what is on the taskbar, what is behind the arrow and what is on the panel, Windows' own icons too: drag each one to where you want it, or take it off and put it back with a click. A right click on the tray takes you there.
 - In Settings, the name of a button with no words comes sooner and goes along from one to the next, and the light no longer runs after the pointer as you scroll.

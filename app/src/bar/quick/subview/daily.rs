@@ -132,17 +132,17 @@ impl Bar {
     pub(super) fn lay_box(&self, write: &mut Written, at: Shape, told: &mut Told) -> Result<(Shape, Spot)> {
         let (scale, soft) = (self.screen.scale, self.soft());
         let px = move |v: f32| (v * scale).round();
-        let pale = self.glyph.tinted(PALE);
+        let (pale, light) = (self.glyph.tinted(PALE), self.glyph.tinted(self.accent(true)));
         let key = |dc: &Context, glyph: &Text, what: &str| home::sign(dc, glyph, scale, 0.0, px(2.0), what);
-        told.show(Key::Plan(What::Plus), (at.x + px(2.0), at.y), (px(34.0), at.h), String::new(), &mut |dc, spots| {
-            spots.push((key(dc, &pale, "\u{E710}")?, Spot::Plan(Does::Add)));
+        told.show(Key::Plan(What::Plus), (at.x + px(2.0), at.y), (px(34.0), at.h), format!("{:?}", light.colour()), &mut |dc, spots| {
+            spots.push((key(dc, &light, "\u{E710}")?, Spot::Plan(Does::Add)));
             Ok(())
         })?;
         let (read, bell) = plan::with(|plan| plan.read());
         let mut end = at.x + at.w - px(4.0);
         if let Some(on) = bell {
             end -= px(34.0);
-            let sign = if on { self.glyph.tinted(self.accent(true)) } else { pale.clone() };
+            let sign = if on { light.clone() } else { pale.clone() };
             told.show(Key::Plan(What::Bell(on)), (end, at.y), (px(34.0), at.h), String::new(), &mut |dc, spots| {
                 // (Crossed out, one that is off.)
                 spots.push((key(dc, &sign, if on { BELL } else { "\u{E7ED}" })?, Spot::Plan(Does::Bell)));
@@ -159,7 +159,7 @@ impl Bar {
                 self.dim.tinted(WHITE).draw(dc, &word, px(10.0), ((high - h) / 2.0).round(), f32::MAX)
             })?;
         }
-        let hint = crate::say("Dentist tomorrow 15:00", "Dentista mañana 15:00");
+        let hint = crate::say("Write here: dentist tomorrow 15:00", "Escribe aquí: dentista mañana 15:00");
         plan::with(|plan| self.lay_field(write, &plan.field, (at, px(36.0), at.x + at.w - end + px(8.0)), (true, true), hint))?;
         Ok((Shape { x: at.x + px(36.0), w: end - at.x - px(40.0), r: 0.0, ..at }, Spot::Plan(Does::Write)))
     }
@@ -291,7 +291,7 @@ impl Bar {
         self.days.open.filter(|place| place.panel == panel)
     }
 
-    /// The month of that panel has just been told, `y` px from its top: beside its arrows, what shows the day and puts it away; and with the
+    /// The month of that panel has just been told, `y` px from its top: beside its arrows, the button that shows the day and puts it away; and with the
     /// day, the plate on the one that is chosen, and its place. `foot`: from the month to the panel's end. `under`: its name is under its days. Where the day
     /// is, or would be (`day_is`).
     pub(in crate::bar) fn day_beside(&self, panel: Panel, home: &home::Home, (edge, y, inner): (f32, f32, f32), foot: f32, under: bool, told: &mut Told) -> Result<Option<Place>> {
@@ -303,9 +303,21 @@ impl Bar {
         let (scale, week) = (self.screen.scale, self.px(home::WEEK));
         let px = move |v: f32| (v * scale).round();
         let top = y + if under { px(DAYS) + week * 6.0 } else { 0.0 };
-        told.show(Key::Unfold, (edge + inner - px(110.0), top - px(2.0)), (px(34.0), px(32.0)), String::new(), &mut |dc, spots| {
-            spots.push((home::sign(dc, &self.glyph, scale, 0.0, 0.0, "\u{E710}")?, Spot::Daily));
+        // (As wide for either word: it stays under the pointer.)
+        let (add, close) = (crate::say("Add", "Añadir"), crate::say("Close", "Cerrar"));
+        let (says, (_, tall_word), accent) = (if open.is_some() { close } else { add }, self.face.measure(add)?, self.accent(false));
+        let wide = (px(30.0) + self.face.measure(add)?.0.max(self.face.measure(close)?.0).ceil() + px(12.0)).min(px(140.0));
+        let ink = accent::ink(accent, accent::WORDS);
+        let (x, high) = (edge + inner - px(78.0) - wide, px(28.0));
+        told.show(Key::Unfolds(accent), (x, top), (wide, high), format!("{wide}"), &mut |dc, spots| {
+            let own = Shape::of(wide, high, high / 2.0 * self.soft());
+            fill(dc, own, accent)?;
+            spots.push((own, Spot::Daily));
             Ok(())
+        })?;
+        told.show(Key::Unfold, (x, top - px(2.0)), (px(34.0), px(32.0)), format!("{ink:?}"), &mut |dc, _| home::sign(dc, &self.glyph.tinted(ink), scale, 0.0, 0.0, "\u{E710}").map(drop))?;
+        told.show(Key::UnfoldSays(says), (x + px(30.0), top), (wide - px(34.0), high), format!("{wide} {ink:?}"), &mut |dc, _| {
+            self.face.tinted(ink).draw(dc, says, 0.0, ((high - tall_word) / 2.0).round(), wide - px(34.0))
         })?;
         let Some(place) = open else { return Ok(can) };
         let day = plan::with(|plan| plan.day);

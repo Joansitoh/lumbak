@@ -290,7 +290,7 @@ fn turning_the_clocks_month_paints_the_month_alone() -> Result<()> {
     t.bar.open(Some(Panel::Month))?;
     let mut turn = |month| -> Result<usize> {
         t.bar.aside(&t.painter, Panel::Month, &day(month), &mut t.icons)?;
-        assert_eq!(t.bar.dates.parts.len(), 5);
+        assert_eq!(t.bar.dates.parts.len(), 7);
         Ok(t.bar.dates.parts.iter().filter(|p| p.new).count())
     };
     assert_eq!([turn(11)?, turn(11)?, turn(12)?], [1, 0, 1]);
