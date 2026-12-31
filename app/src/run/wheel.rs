@@ -35,7 +35,7 @@ impl App {
             return Ok(());
         }
         // A subview of the status pill's rolls, if it is longer than its place.
-        if self.bars[i].notes_rolls(&self.painter, at, notches)? || self.bars[i].quick_rolls(&self.painter, at, notches)? || self.bars[i].lumbi_rolls(&self.painter, &self.lumbi, at, notches)? {
+        if self.bars[i].notes_rolls(&self.painter, at, notches)? || self.bars[i].quick_rolls(&self.painter, at, notches)? {
             return Ok(());
         }
         // And so does the status pill's, where its small tiles are in several.

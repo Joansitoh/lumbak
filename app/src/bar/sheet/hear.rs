@@ -102,17 +102,13 @@ impl Sheet {
                     Act::Fold(of) => self.fold(painter, chosen, of)?,
                     Act::Carry(ask) => return Ok(Said::Carry(ask)),
                     Act::Ai(ask) => return self.ai(painter, chosen, ask),
-                    Act::Mind(ask) => return self.mind(painter, chosen, ask),
                     Act::Update => crate::program::update::press(),
                     Act::Notes => crate::program::update::read_notes(),
                     Act::Restart => crate::program::update::restart(),
                     Act::Themes => return Ok(Said::Themes),
                     Act::Latest(latest::Ask::Open) => return Ok(Said::Latest),
                     Act::Admin => crate::program::admin::press(),
-                    Act::Become(to) if to != *chosen => {
-                        if self.tab == Self::LUMBI && to.has(Widget::Lumbi) && !chosen.has(Widget::Lumbi) { crate::lumbi::models(&to); }
-                        return Ok(Said::Chosen(to, true));
-                    }
+                    Act::Become(to) if to != *chosen => return Ok(Said::Chosen(to, true)),
                     // (A slider goes to the pointer by itself, and the rest is of other windows than this.)
                     Act::Become(_) | Act::Slide(_) | Act::Latest(_) | Act::Tour(_) | Act::Scene(_) => {}
                 }
@@ -250,7 +246,7 @@ impl Sheet {
             0x20 if self.seek.on => return Ok(Said::Nothing),
             0x20 if self.doing.line(chosen).is_some_and(|line| !line.text().is_empty()) => return Ok(Said::Nothing),
             // With a box open and nothing else lit by the keys, it is what the box is for.
-            0x0D if self.typing() && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return match self.doing.enter(chosen) { Act::Mind(ask) => self.mind(painter, chosen, ask), Act::Ai(ask) => self.ai(painter, chosen, ask), _ => Ok(Said::Nothing) },
+            0x0D if self.typing() && self.doing.adding().is_some() && self.hot.is_none_or(|hot| self.pointer.is_some_and(|(x, y)| self.body.at(x, y) == Some(hot))) => return self.ai(painter, chosen, self.doing.enter(chosen)),
             // With two lines in the box, Tab goes from the first to the second, and back with Shift; after them, on to the buttons.
             0x09 if self.typing() && !self.keyed() && self.doing.next_line(shifted(), chosen) => return self.tell(painter, chosen).map(|_| Said::Nothing),
             // The first of what was found, if the keys lit no other.

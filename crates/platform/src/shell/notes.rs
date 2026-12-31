@@ -236,21 +236,17 @@ pub fn quieted() -> Option<bool> {
 /// none. Not documented; v1 tried it on Windows 11. It blocks a moment (COM): call it on a worker thread. [`watch`]
 /// tells when it is done, and nothing that it wasn't: read [`quieted`] again after.
 pub fn set_quiet(on: bool) {
-    set_quiet_while(on, || true);
-}
-
-const ALL_THROUGH: PCWSTR = w!("Microsoft.QuietHoursProfile.Unrestricted");
-
-pub(crate) fn set_quiet_while(on: bool, live: impl FnOnce() -> bool) {
     type Put = unsafe extern "system" fn(this: *mut c_void, profile: PCWSTR) -> HRESULT;
     let profile = if on { w!("Microsoft.QuietHoursProfile.PriorityOnly") } else { ALL_THROUGH };
     let Some(quiet) = quiet_hours() else { return };
     // The profile the user has chosen: the fifth of its functions, after IUnknown's three and the one that reads it.
     unsafe {
         let functions = *quiet.as_raw().cast::<*const Put>();
-        if live() { _ = (*functions.add(4))(quiet.as_raw(), profile); }
+        _ = (*functions.add(4))(quiet.as_raw(), profile);
     }
 }
+
+const ALL_THROUGH: PCWSTR = w!("Microsoft.QuietHoursProfile.Unrestricted");
 
 /// Do not disturb is on and the user hasn't turned it on: it is one of Windows' automatic rules. False when this Windows can't
 /// say. It blocks a moment (COM): call it on a worker thread.

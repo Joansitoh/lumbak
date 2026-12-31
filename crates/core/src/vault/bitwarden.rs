@@ -10,7 +10,7 @@ use super::cbor::{self, Content, GCM, Sealed, XAES};
 use super::ciphers::{Ciphers, Hash, Raw, same};
 use super::{Fail, Secret};
 use crate::json::Json;
-use crate::lumbi::wire;
+use crate::base64;
 use crate::mail::header;
 
 /// No string of a vault is longer. (Notes have 10,000 characters at most, and a whole item is some of them.)
@@ -94,7 +94,7 @@ impl Master {
 
     /// What signs in, in place of the password: the one thing of it that is ever sent.
     pub fn login_hash(&self, with: &dyn Ciphers, password: &Secret) -> Result<Secret, Fail> {
-        with.pbkdf2(&self.0, password.text().as_bytes(), 1).map(|hash| Secret::new(wire::base64(&hash))).ok_or(Fail::Broken)
+        with.pbkdf2(&self.0, password.text().as_bytes(), 1).map(|hash| Secret::new(base64(&hash))).ok_or(Fail::Broken)
     }
 
     /// The account's own key. `Fail::Wrong`: it isn't that password.
@@ -223,7 +223,7 @@ impl Key {
         let mut iv = [0; 16];
         let sealed = with.random(&mut iv).then(|| with.cbc_seals(cipher, &iv, text.as_bytes())).flatten().ok_or(Fail::Broken)?;
         let mac = with.hmac(Hash::Sha256, signer, &[&iv[..], &sealed].concat()).ok_or(Fail::Broken)?;
-        let out = format!("2.{}|{}|{}", wire::base64(&iv), wire::base64(&sealed), wire::base64(&mac));
+        let out = format!("2.{}|{}|{}", base64(&iv), base64(&sealed), base64(&mac));
         if self.text(with, &out)?.text() == text { Ok(out) } else { Err(Fail::Broken) }
     }
 

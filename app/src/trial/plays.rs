@@ -27,13 +27,6 @@
 //!   --fake-devices          the same of the peripherals' widget: made-up devices whose batteries change, its panel opened and shut (some
 //!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
-//!   --fake-lumbi            Lumbi tries commands on a made-up PC for 25 s. Needs --data.
-//!   --fake-lumbi-job        the same of a whole job of a made-up AI, with its plan, its steps, what it asks, and the list of chats. Nothing is
-//!                           opened, clicked, typed nor sent (25 s). Needs --data.
-//!   --fake-lumbi-alive      the same of how Lumbi is seen: its eyes on a made-up pointer, asleep, hearing a made-up voice, and its
-//!                           own pointer over made-up places. Nothing is heard, clicked nor typed (25 s). Needs --data.
-//!   --fake-lumbi-live       the same of a conversation by voice: what is said, answered and asked for is made up, with no microphone,
-//!                           no sound and no network (25 s). Needs --data.
 //!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
 //!                           more call, and its pill is clicked (some 15 s, and it ends by itself; see `talk::pretend`). In any
 //!                           trial no real call is looked at, and nothing is muted nor answered
@@ -141,11 +134,6 @@ use crate::*;
 /// What is made up in this run. In what ships it is always [`Plays::NONE`], a constant: `Args::plays`.
 #[derive(Clone, Copy)]
 pub struct Plays {
-    /// Lumbi: any of its trials, and which.
-    pub demo: bool,
-    pub alive: bool,
-    pub job: bool,
-    pub converses: bool,
     pub songs: bool,
     pub previews: bool,
     pub player: bool,
@@ -173,24 +161,22 @@ pub struct Plays {
 }
 
 impl Plays {
-    pub const NONE: Plays = Plays { demo: false, alive: false, job: false, converses: false, songs: false, previews: false, player: false, flyouts: false, messages: false, stacks: false, pill: false, resume: false, admin: false, update: false, fake: false, accents: false, blocks: false, joined: false, made_up: false, side: false, too_wide: false, start: false, panels: false };
+    pub const NONE: Plays = Plays { songs: false, previews: false, player: false, flyouts: false, messages: false, stacks: false, pill: false, resume: false, admin: false, update: false, fake: false, accents: false, blocks: false, joined: false, made_up: false, side: false, too_wide: false, start: false, panels: false };
 
     pub fn of(args: &Args) -> Plays {
         let is = |flag| args.fake(flag);
-        let (alive, job, converses) = (is("--fake-lumbi-alive"), is("--fake-lumbi-job"), is("--fake-lumbi-live"));
         let (songs, flyouts, player) = (is("--fake-songs"), is("--fake-flyouts"), is("--fake-player") || is("--fake-float"));
         let (messages, stacks, resume, admin, update) = (is("--fake-messages"), is("--fake-stacks"), is("--fake-resume"), is("--fake-admin"), is("--fake-new-version"));
         let pill = is("--fake-pill") || is("--fake-note-pace") || messages || stacks || is("--fake-fullscreen-notice");
         let (accents, blocks, joined, side) = (is("--fake-accent"), is("--fake-blocks"), is("--fake-joined"), is("--fake-side"));
         Plays {
-            demo: is("--fake-lumbi") || alive || job || converses,
             fake: is("--fake-notes") || songs || flyouts || player || pill || resume || admin,
             made_up: joined || is("--fake-quick") || flyouts || accents || side || blocks || update,
             too_wide: side || is("--fake-overflow"),
             start: is("--fake-start") || is("--fake-start-options") || blocks,
             previews: is("--fake-previews"),
             panels: is("--fake-panels"),
-            alive, job, converses, songs, player, flyouts, messages, stacks, pill, resume, admin, update, accents, blocks, joined, side,
+            songs, player, flyouts, messages, stacks, pill, resume, admin, update, accents, blocks, joined, side,
         }
     }
 

@@ -60,7 +60,6 @@ impl Plan<'_> {
             Tab::Clock => self.clock_page(at, chosen),
             Tab::Widgets => self.widgets(x, y, inner, chosen),
             Tab::Accounts => self.accounts(x, y, inner, chosen),
-            Tab::Lumbi => self.lumbi(x, y, inner, chosen),
             Tab::Start => self.start_page(at, chosen),
             Tab::Switcher => self.switcher_page(at, chosen),
             Tab::System => self.system_page(at, chosen),

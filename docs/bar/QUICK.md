@@ -65,7 +65,7 @@ Another subview is:
 *A widget's panel there* is the widget's own: what tells its panel (`Bar::busy`, `plans`, `devices`) tells the subview too, by `in_subview`, which lends it the subview's lines
 as `in_block` does those of a block of the Start menu; so its options are the widget's, and so is the button at its end. Its reader is awake while the widget is on the bar or in
 sight in the menu or here (`Bar::widgets_seen`, in `blocks::look`), and it is asked at once as the subview comes (`subview_due`); at rest nothing is read for the tile, so it doesn't say how
-it is. The notifications have no tile (their panel is one already), nor Lumbi (it is talked to in its own), nor the calls (with no call there is nothing to tell).
+it is. The notifications have no tile (their panel is one already), nor the calls (with no call there is nothing to tell).
 
 *The calculator* (`app/src/bar/quick/subview/calc.rs`; what its keys make is `core::calc`, pure, with tests) has what is typed, big, and under it what that comes to so far. It counts in tens
 and not in halves (`Number`: 18 figures and a power of ten), so 0.1 + 0.2 is 0.3; an answer goes on with all its figures, not the 16 that are told, so 1 ÷ 3 × 3 is 1. A percentage is of what it

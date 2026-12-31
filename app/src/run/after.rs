@@ -75,7 +75,6 @@ impl App {
             self.bars.iter_mut().try_for_each(|bar| bar.begin(&self.painter, &app))?;
         }
         let now = self.card_read()?;
-        self.lumbi_does()?;
         settle(&mut self.bars, self.mind.free_mut(), &mut self.hiding)?;
         self.mind.over(&self.bars);
         // (One that was read over a full-screen app goes with the bar, or gives its place to the next.)
@@ -115,22 +114,6 @@ impl App {
             }
         }
         Ok(now)
-    }
-
-    fn lumbi_does(&mut self) -> Result<()> {
-        // (From its panel or its menu: the same option as in the settings, which show it.)
-        if self.lumbi.settles(&mut self.chosen) {
-            self.settings_turned()?;
-        }
-        self.lumbi.show(&mut self.bars, &self.painter, &self.chosen)?;
-        if self.lumbi.takes_back() {
-            self.take_keyboard();
-        }
-        if let Some(timer) = self.lumbi.run(&self.apps) {
-            self.mind.state.timer = Some(timer);
-            self.speak()?;
-        }
-        Ok(())
     }
 
     /// The waves move while they are there to be seen and something sounds. Asked here, as `settle`:

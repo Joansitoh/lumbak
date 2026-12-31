@@ -8,7 +8,7 @@ use crate::line_up::LineUp;
 use super::body::{self, Body, CAP};
 use super::header::{self, Decode};
 use super::{Change, Fail, Inbox, Message, wipe};
-use crate::lumbi::wire::base64;
+use crate::base64;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 

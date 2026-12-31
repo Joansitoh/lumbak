@@ -1,6 +1,3 @@
-# Russian. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ None yet.
 Its key is deleted from this PC too.
 Его ключ тоже удаляется с этого ПК.
 
-Its key is deleted from this PC, and Lumbi uses it.
-Его ключ удаляется с этого ПК, и Lumbi его использует.
-
 Move up
 Выше
 
 AI accounts
 Учётные записи ИИ
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-Подключите их один раз: ими пользуются виджет, быстрые настройки и Lumbi.
+Connect them once: the widget and the quick settings use them.
+Подключите их один раз: ими пользуются виджет и быстрые настройки.
 
 Connected
 Подключены
@@ -1043,8 +1037,8 @@ By its app's sign-in or with a key.
 Where they are seen
 Где они видны
 
-The quick settings and Lumbi can use them without the widget.
-Быстрые настройки и Lumbi могут использовать их без виджета.
+The quick settings can use them without the widget.
+Быстрые настройки могут использовать их без виджета.
 
 On the bar
 На панели
@@ -1822,9 +1816,6 @@ More power options
 Not connected
 Не подключено
 
-Sign in for Lumbi first
-Сначала войдите для Lumbi
-
 There are no networks connected
 Нет подключённых сетей
 
@@ -2543,9 +2534,6 @@ If off, it shows with the pointer on the pill.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discord показывает, что звук выключен. Остальных отключает Windows, и их значок не меняется.
 
-Microphone
-Микрофон
-
 Sound
 Звук
 
@@ -2658,800 +2646,25 @@ Go to notification settings
 Clear
 Очистить
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-Ждём «Hey Lumbi»
-
-Listening for “stop”
-Ждём «stop»
-
-Lumbi · Demo
-Lumbi · Демо
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-Скажите ПК, что делать: «volume 40», «open Paint».
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-Скажите «stop», чтобы остановить действие, и «goodbye», чтобы завершить разговор.
-
-Microphone key
-Клавиша микрофона
-
-Click it and talk: the conversation stays open until you end it.
-Нажмите и говорите: разговор остаётся открытым, пока вы его не завершите.
-
-Listen for “Hey Lumbi”
-Слушать «Hey Lumbi»
-
-Stop listening for “Hey Lumbi”
-Перестать слушать «Hey Lumbi»
-
-Closes the microphone
-Закрыть микрофон
-
-Keeps the microphone open
-Оставить микрофон открытым
-
-Send
-Отправить
-
-Talk with Lumbi
-Говорите с Lumbi
-
-Stop listening
-Перестать слушать
-
-Windows' default
-По умолчанию
-
-The one Lumbi hears you by.
-Тот, по которому Lumbi вас слышит.
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-Выбранный не подключён: Lumbi слушает микрофон по умолчанию в Windows.
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-Выбранный микрофон не подключён: я слышу вас через микрофон по умолчанию в Windows.
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-Микрофон открыт: пока вы не позовёте, ничего не уходит с ПК. Около 10 МБ.
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-Windows не понимает английский на этом ПК. Добавьте его распознавание речи в «Параметры» Windows › Время и язык › Язык.
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-Я не слышу вас: нет микрофона или Windows не даёт приложениям его использовать.
-
-I didn't hear anything.
-Ничего не слышно.
-
-I didn't get that. Say it again.
-Не получилось разобрать. Скажите ещё раз.
-
-Did you say this? Press Enter if so.
-Вы это сказали? Нажмите Enter, если да.
-
-Ready
-Готово
-
-Thinking…
-Думаю…
-
-Listening…
-Слушаю…
-
-Working…
-Выполняется…
-
-Waiting for your answer
-Ждём вашего ответа
-
-Stopped
-Остановлено
-
-Couldn't finish
-Не удалось завершить
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-Попробуйте «volume 40», «open Paint» или «timer 5 min».
-
-Type an order
-Введите команду
-
-Stop
-Остановить
-
-Allow once
-Разрешить один раз
-
-Enter to do it · Esc to close
-Enter, чтобы выполнить · Esc, чтобы закрыть
-
-I couldn't do that.
-Не получилось.
-
-I can't find that app.
-Не нахожу это приложение.
-
-I can't find one window of that app to close.
-Не нахожу окно этого приложения, которое можно закрыть.
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-Этого не умею. Попробуйте «volume 40» или «open Paint»; или выберите ИИ для остального в «Параметры» › Lumbi.
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-Своими силами открываю приложения, меняю громкость и запускаю таймеры: «open Paint», «volume 40», «timer 5 min».
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-С {name} я также отвечаю, пишу за вас и работаю с вашими окнами, если разрешите их видеть: «что на моём экране?», «напиши благодарственное сообщение».
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-Чтобы отвечать, писать за вас или видеть экран, нужен ИИ: выберите его в «Параметры» › Lumbi.
-
-Close {name}? Anything unsaved there may be lost.
-Закрыть {name}? Несохранённое там может пропасть.
-
-# (A conversation by voice.)
-
-How it hears you
-Как Lumbi вас слышит
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-Вы говорите напрямую с {name}: сказанное уходит туда и списывается с вашего ключа.
-
-{name} has no key: Lumbi can't hear you by it.
-У {name} нет ключа: Lumbi через него вас не услышит.
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name} записывает сказанное: оно уходит туда и списывается с вашего ключа.
-
-Download
-Скачать
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-Этот ПК записывает сказанное: это бесплатно, и ваш голос не покидает его.
-
-Only short orders until you download this, once: {MB} MB, free.
-Только короткие команды, пока вы один раз не скачаете: {MB} МБ, бесплатно.
-
-Downloading… {part} %
-Скачиваем… {part} %
-
-It didn't arrive whole. Check the connection and try again.
-Загрузилось не полностью. Проверьте подключение и попробуйте снова.
-
-It uses 70 MB of memory and a little processor, only while you talk.
-Занимает около 70 МБ памяти и немного процессора, только пока вы говорите.
-
-What writes down what you say didn't start. Try again.
-Распознавание речи не запустилось. Попробуйте снова.
-
-On its free plan, Google may use what you say to improve its products.
-На бесплатном тарифе Google может использовать сказанное для улучшения своих продуктов.
-
-Read its answers aloud
-Читать ответы вслух
-
-In a conversation by voice, with one of Windows' voices.
-В разговоре голосом, одним из голосов Windows.
-
-End the conversation
-Завершить разговор
-
-Turn the microphone on
-Включить микрофон
-
-Listening for you
-Слушаю вас
-
-Microphone off
-Микрофон выключен
-
-Talking…
-Говорю…
-
-Say it, or type it
-Скажите или напечатайте
-
-End ← Terminar
-Завершить
-
-Unmute
-Включить
-
-Allow
-Разрешить
-
-Until next time.
-До встречи.
-
-Done.
-Готово.
-
-I can't hear you any more.
-Вас больше не слышно.
-
-Nobody has said anything for a while, so I've closed the microphone.
-Давно никто ничего не говорил, поэтому микрофон закрыт.
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-Так я понимаю только короткие команды, например «volume 40» или «open Paint». Чтобы говорить свободно, см. «Как Lumbi вас слышит» в «Параметры» › Lumbi.
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-Чтобы слышать вас, я отправляю сказанное в {name}, что может списаться с вашего ключа. Только пока разговор открыт, и ничего не сохраняю. Вас устраивает?
-
-On its free plan, Google may use it to improve its products.
-На бесплатном тарифе Google может использовать это для улучшения своих продуктов.
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-Работает на этом ПК: ничего из того, что вы спрашиваете, не уходит с него.
-
-What you ask goes to {name} by its own program, and uses up your plan.
-Ваш запрос идёт в {name} через его программу и расходует ваш тариф.
-
-What you ask goes to {name}, which charges it to your key.
-Ваш запрос идёт в {name} и списывается с вашего ключа.
-
-the model it is set to
-модель, которая выбрана
-
-choose a model below
-выберите модель ниже
-
-Its model
-Модель
-
-Effort
-Усилие
-
-Higher is slower.
-Выше — дольше.
-
-None ← Nada
-Нет
+# ---- Said in several places
 
 Minimal
 Минимум
 
-Low
-Низкий
-
-High ← Alto
-Высокий
-
-Very high
-Экстра
-
-Maximum
-Максимум
-
-Asking which it has…
-Узнаём, какие есть…
-
-Use “{typed}”
-Использовать «{typed}»
-
-The one it is set to
-Выбранная
-
-And {more} more: type to find them.
-И ещё {more}: введите, чтобы найти.
-
-Choose an AI
-Выберите ИИ
-
-For what Lumbi can't do by itself.
-Для того, что Lumbi сам не умеет.
-
-An early version: it can get things wrong, above all by voice.
-Ранняя версия: может ошибаться, особенно в голосе.
-
-Alpha
-Альфа
-
-Voice
-Голос
-
-Talk with Lumbi, and cut in when you like.
-Говорите с Lumbi и перебивайте, когда захотите.
-
 Artificial intelligence
 Искусственный интеллект
-
-With your plan, by its own program
-По вашему тарифу, через его программу
-
-With a key, paid by use
-С ключом, оплата за использование
-
-Looking which are connected…
-Смотрим, какие подключены…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbi нужен собственный вход в {name}, один раз.
-
-Begin it in Settings › Lumbi.
-Начните в «Параметры» › Lumbi.
-
-The one your PC already has is only looked at, to tell you its limits.
-Тот, что уже есть на ПК, только просматривается — чтобы показать лимиты.
-
-{name} for Lumbi
-{name} для Lumbi
 
 the one on this PC
 тот, что на этом ПК
 
-Open now
-Открыть сейчас
-
 Go to {to}
 Перейти к {to}
-
-On this PC
-На этом ПК
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-Lumbi остановит его, если он начнёт действовать сам. Речь может остаться в истории.
-
-There is a key already: use that one, or paste another.
-Ключ уже есть: используйте его или вставьте другой.
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-Вставьте обычный ключ. Windows хранит его в Диспетчере учётных данных.
-
-{name} thinks for Lumbi
-{name} думает за Lumbi
 
 Use it
 Использовать
 
-Type your answer
-Введите ответ
-
-Search the web for “{words}”? Google will see it.
-Искать в сети «{words}»? Google это увидит.
-
-Lock this PC?
-Заблокировать этот ПК?
-
-Turn {what} on?
-Включить {what}?
-
-Turn {what} off?
-Выключить {what}?
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-Выберите, какая модель {name} думает за меня, в «Параметры» › Lumbi.
-
-I'll look it up for you.
-Сейчас найду.
-
-For which day?
-На какой день?
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-Шагов слишком много, поэтому остановлено. Попросите по частям.
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-Это заняло слишком много времени, поэтому остановлено. Попробуйте снова или попросите по частям.
-
-Try again, or choose another AI or model in Settings › Lumbi.
-Попробуйте снова или выберите другой ИИ или модель в «Параметры» › Lumbi.
-
-Choose another in Settings › Lumbi.
-Выберите другой в «Параметры» › Lumbi.
-
-{name} has no key.
-У {name} нет ключа.
-
-Give it one in Settings › Lumbi.
-Добавьте его в «Параметры» › Lumbi.
-
-{name} doesn't accept its key, or that model isn't for it.
-{name} не принимает ключ, или эта модель ему не подходит.
-
-Change either in Settings › Lumbi.
-Измените что-то одно в «Параметры» › Lumbi.
-
-There is no credit left at {name}.
-В {name} не осталось средств.
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-Пополните на его сайте или выберите другой ИИ в «Параметры» › Lumbi.
-
-{name} doesn't have that model.
-У {name} нет этой модели.
-
-{name} is too busy, or your limit was reached.
-{name} перегружен или вы достигли лимита.
-
-Try later, or choose another AI in Settings › Lumbi.
-Попробуйте позже или выберите другой ИИ в «Параметры» › Lumbi.
-
-{name} isn't running on this PC.
-{name} не запущен на этом ПК.
-
-Open it and try again.
-Откройте и попробуйте снова.
-
-I can't reach {name}.
-Нет связи с {name}.
-
-Check the connection and try again.
-Проверьте подключение и попробуйте снова.
-
-The command line of {name} isn't on this PC.
-Командной строки {name} на этом ПК нет.
-
-Install it and sign in to it once.
-Установите и войдите в неё один раз.
-
-{name} isn't signed in on this PC.
-На этом ПК вход в {name} не выполнен.
-
-Open it, sign in and try again.
-Откройте, войдите и попробуйте снова.
-
-{name} went for its own tools and not mine, so I stopped it.
-{name} использовал свои инструменты, а не мои, поэтому остановлено.
-
-{name} didn't answer as it should.
-{name} ответил не так, как нужно.
-
 Continue
 Продолжить
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-Найденное не совпало с ожидаемым, поэтому остановлено. Выведите то окно на передний план и попробуйте снова.
-
-Flights
-Рейсы
-
-Where to?
-Куда?
-
-There are three on Friday: the first leaves at 9:15.
-В пятницу их три: первый отправляется в 9:15.
-
-your AI
-ваш ИИ
-
-Press Enter in {app}, with this written: “{holds}”?
-Нажать Enter в {app}, с таким текстом: «{holds}»?
-
-Press Enter in {app}?
-Нажать Enter в {app}?
-
-Press a key on “{name}” in {app}?
-Нажать клавишу на «{name}» в {app}?
-
-Type this in {app}: “{text}”?
-Ввести в {app}: «{text}»?
-
-Click there in {app}? I can't tell what it does.
-Нажать там в {app}? Не понимаю, что это делает.
-
-Press “{name}” in {app}?
-Нажать «{name}» в {app}?
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-Их картинка или названия уходят в {name}. Иначе спрашивает каждый раз.
-
-See your windows without asking
-Видеть ваши окна без вопроса
-
-Let it work without asking at each step
-Работать без вопросов на каждом шаге
-
-It always asks before sending, buying, deleting, installing or signing in.
-Всегда спрашивает перед отправкой, покупкой, удалением, установкой или входом.
-
-1 step
-1 шаг
-
-{many} steps
-Шагов: {many}
-
-New chat
-Новый чат
-
-Chats
-Чаты
-
-Esc to stop
-Esc, чтобы остановить
-
-Delete?
-Удалить?
-
-Delete chat
-Удалить чат
-
-Wait until Lumbi finishes
-Дождитесь, пока Lumbi закончит
-
-There are no chats yet
-Чатов пока нет
-
-Delete all chats
-Удалить все чаты
-
-Press again to delete them all
-Нажмите ещё раз, чтобы удалить все
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-Ваши чаты хранятся на этом ПК. Их можно удалить на панели Lumbi.
-
-{before} steps before
-Шагов до этого: {before}
-
-Add to it, or change it
-Добавьте или измените
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-Повторялось одно и то же, поэтому остановлено. Скажите другой способ.
-
-you said something else
-вы сказали другое
-
-You add: “{words}”
-Вы добавляете: «{words}»
-
-you took over
-вы взяли управление
-
-there is none
-такого нет
-
-the window
-окно
-
-Waiting a moment
-Жду немного
-
-Asking you
-Спрашиваю вас
-
-Seeing which windows are open
-Смотрю, какие окна открыты
-
-Opening {name} on monitor {n}
-Открываю {name} на мониторе {n}
-
-Bringing {app} to the front
-Вывожу {app} на передний план
-
-Taking {app} to monitor {n}
-Перевожу {app} на монитор {n}
-
-Putting {app} on the left half
-Ставлю {app} на левую половину
-
-Putting {app} on the right half
-Ставлю {app} на правую половину
-
-Putting {app} on the top half
-Ставлю {app} на верхнюю половину
-
-Putting {app} on the bottom half
-Ставлю {app} на нижнюю половину
-
-Maximizing {app}
-Развёртываю {app}
-
-Restoring {app}
-Восстанавливаю {app}
-
-Minimizing {app}
-Сворачиваю {app}
-
-{place}, monitor {n}
-{place}, монитор {n}
-
-Looking at {app}
-Смотрю {app}
-
-Looking for “{words}”
-Ищу «{words}»
-
-Waiting for “{words}”
-Жду «{words}»
-
-Clicking in {app}
-Нажимаю в {app}
-
-Opening the menu of “{what}”
-Открываю меню «{what}»
-
-Pointing at “{what}”
-Указываю на «{what}»
-
-Going to “{what}”
-Перехожу к «{what}»
-
-Pressing “{what}” in {app}
-Нажимаю «{what}» в {app}
-
-Dragging “{name}” to “{to}”
-Перетаскиваю «{name}» в «{to}»
-
-Dragging in {app}
-Перетаскиваю в {app}
-
-Writing “{text}”
-Пишу «{text}»
-
-Pressing Enter
-Нажимаю Enter
-
-Pressing a key
-Нажимаю клавишу
-
-Opening the search in {app}
-Открываю поиск в {app}
-
-Selecting it all
-Выделяю всё
-
-Copying it
-Копирую
-
-Cutting it
-Вырезаю
-
-Pasting it
-Вставляю
-
-Undoing it
-Отменяю
-
-Going to the address bar
-Перехожу в адресную строку
-
-Opening a tab
-Открываю вкладку
-
-Changing tabs
-Переключаю вкладку
-
-Going back
-Возвращаюсь назад
-
-Going forward
-Иду вперёд
-
-Changing the zoom
-Меняю масштаб
-
-Scrolling in {app}
-Прокручиваю в {app}
-
-Sending it to {to}
-Отправляю {to}
-
-Going to {name}
-Перехожу к {name}
-
-Closing {name}
-Закрываю {name}
-
-Searching the web for “{words}”
-Ищу в сети «{words}»
-
-Setting the volume
-Меняю громкость
-
-Setting the brightness
-Меняю яркость
-
-Muting the sound
-Выключаю звук
-
-Unmuting the sound
-Включаю звук
-
-Turning Do not disturb on
-Включаю «Не беспокоить»
-
-Turning Do not disturb off
-Выключаю «Не беспокоить»
-
-Turning {what} on
-Включаю {what}
-
-Turning {what} off
-Выключаю {what}
-
-Playing
-Воспроизвожу
-
-Pausing
-Ставлю на паузу
-
-Changing songs
-Переключаю песню
-
-Taking a screenshot
-Делаю снимок экрана
-
-Locking the PC
-Блокирую ПК
-
-Showing the desktop
-Показываю рабочий стол
-
-Starting a timer
-Запускаю таймер
-
-Opening Windows' settings
-Открываю параметры Windows
-
-it didn't come
-не появилось
-
-not found
-не найдено
-
-it couldn't be done
-не получилось
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-Можно посмотреть {app}? Картинка этого окна или имена в нём уйдут в {mind} на время задачи. Если да, нажмите «Разрешить один раз».
-
-Send this to {to} in {app}: “{holds}”?
-Отправить это {to} в {app}: «{holds}»?
-
-Press “{name}” in {app}, with this written: “{holds}”?
-Нажать «{name}» в {app}, с таким текстом: «{holds}»?
-
-Use a shortcut in {app}?
-Использовать сочетание в {app}?
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-Крутить колёсико над «{name}» в {app}? Это может изменить его значение.
-
-Drag “{name}” to “{to}” in {app}?
-Перетащить «{name}» в «{to}» в {app}?
-
-Drag that in {app}? It says it is for this: {what}.
-Перетащить это в {app}? Там сказано, что это для: {what}.
-
-Click there in {app}? It says it is this: {what}.
-Нажать там в {app}? Там сказано, что это: {what}.
-
-I'll be there in 5 minutes
-Буду через 5 минут
-
-Message @Ana
-Сообщение @Ana
-
-Friends
-Друзья
-
-open Discord on monitor 2, find Ana and tell her: {message}
-откройте Discord на мониторе 2, найдите Ana и передайте: {message}
-
-Open Discord
-Открыть Discord
-
-Take it to monitor 2
-Перенести на монитор 2
-
-Find Ana
-Найти Аню
-
-Write the message
-Написать сообщение
-
-Discord is on monitor 2, and I've told Ana.
-Discord на мониторе 2, сообщение для Ana передано.
-
-You took over, so I've paused.
-Вы взяли управление, поэтому остановлено.
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Videos
 This PC
 Этот компьютер
 
-Goes on from the bar
-Продолжается с панели
-
-improve
-улучшить
-
-What time
-Во сколько
-
-What time does the first train leave?
-Во сколько отходит первый поезд?
-
-The first one leaves at 7:15,
-Первый отходит в 7:15,
-
- and there is another at 8.
- и есть ещё один в 8.
-
-Turn the volume down and close Paint
-Убавьте громкость и закройте Paint
-
-Yes, go ahead
-Да, давайте
-
-Done: it is closed.
-Готово: закрыто.
-
-Goodbye
-goodbye
-
-look for flights to Rome
-найдите рейсы в Рим
-
-timer 5 min
-timer 5 min
-
-what can you do?
-что вы умеете?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 Переключение между окнами
 
@@ -5007,9 +4175,6 @@ Click on a colour
 
 Del
 Del
-
-None
-Нет
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 Компания не пустила lumbak. Закройте страницу и вернитесь в lumbak.
@@ -5077,59 +4242,26 @@ Widgets
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 Панель из чёрного стекла с круглой кнопкой «Пуск», кнопка с заголовком для каждого окна и меню «Пуск» из Vista.
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-Скажите своими словами: он откроет приложение, найдёт нужное и напишет. Перед отправкой он покажет текст и кому он.
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 Измените запись и сохраните её в Bitwarden, добавляйте новые, раскладывайте по папкам и избранному. Можно войти и с аккаунтом компании.
 
 Edit your passwords where you see them
 Меняйте пароли там, где их видите
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi, что у меня днём?
-
-I'm ten minutes late
-Опоздаю на 10 минут
-
 Languages
 Языки
-
-Lumbi does whole jobs on your PC
-Lumbi выполняет на вашем ПК целые задачи
 
 One player for everything that sounds
 Один плеер для всего, что звучит
 
-Open the chat
-Открыть чат
-
 Player
 Плеер
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-Скажите «Hey Lumbi», и разговор останется открытым. Он может слышать вас через ваш ПК, бесплатно и без аккаунта. Отвечает текстом, а если хотите, и вслух.
-
-Send it to Ana?
-Отправить Ане?
-
-Talk
-Разговор
-
-Tell Ana I'm ten minutes late
-Напиши Ане, что опоздаю на 10 минут
-
-Thanks. Put some music on.
-Спасибо. Включи музыку.
 
 The Windows Vista look
 Вид Windows Vista
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 Четырнадцать новых — это первый перевод: напишите нам на GitHub, что звучит странно.
-
-Two meetings, and free from five.
-Две встречи, с пяти свободно.
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 Если звучат несколько приложений, крутите над ним колесо или нажмите точку, чтобы сменить. Карточка берёт свет обложки.

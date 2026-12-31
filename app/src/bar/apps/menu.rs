@@ -77,8 +77,6 @@ pub enum Act {
     Unhook(Part),
     /// What is hooked at the edge that faces the bar's is on a bar too, or no longer.
     Far(bool),
-    /// Lumbi listens for its name, or no longer.
-    Wake,
     /// The bar's parts can't be dragged, or can again.
     Lock,
     Settings,
@@ -276,12 +274,6 @@ fn docked(b: &Button, pinned: bool, end: bool) -> Vec<Vec<Item<'_>>> {
     all
 }
 
-/// Of Lumbi: what turns its listening the other way.
-fn wake(on: bool) -> Item<'static> {
-    let (sign, name) = if on { ("\u{EC54}", crate::say("Stop listening for “Hey Lumbi”", "Dejar de escuchar «Oye Lumbi»")) } else { ("\u{E720}", crate::lumbi::wakes()) };
-    Item { act: Act::Wake, sign, name: name.into(), able: true }
-}
-
 /// What an item is called, and its keys if it says them.
 fn parted(name: &str) -> (&str, &str) {
     name.split_once('\t').unwrap_or((name, ""))
@@ -389,7 +381,6 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let mut groups = groups(about.map(|a| a.of), self.chosen.lock_bar, self.chosen.end_task, self.is_dock());
-        if about.is_some_and(|a| matches!(a.of, Of::Widget(Widget::Lumbi))) { groups.insert(0, vec![wake(self.chosen.lumbi_wake)]); }
         if let Some((edge, whole)) = self.tab_edge() {
             let part = self.part_at(x, y).filter(|_| about.is_some());
             let back = part.map(|part| Item { act: Act::Unhook(part), sign: "\u{E72B}", name: crate::say("Back to the taskbar", "Volver a la barra de tareas").into(), able: true });
@@ -636,11 +627,6 @@ mod tests {
         assert_eq!(bar, [vec![Act::Lock, Act::Settings], vec![Act::Tasks], vec![Act::Quit]]);
         let groups: Vec<Vec<Act>> = groups(Some(Of::Widget(Widget::Load)), false, true, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         assert_eq!(groups, [[Act::Configure(Widget::Load)], [Act::Hide(Widget::Load)]]);
-    }
-
-    #[test]
-    fn lumbi_is_told_to_listen_or_to_stop_by_what_it_does_now() {
-        assert!(wake(false).name == crate::lumbi::wakes() && wake(true).name != wake(false).name && [true, false].iter().all(|on| wake(*on).act == Act::Wake));
     }
 
     #[test]

@@ -77,8 +77,8 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
   account as `lumbak:<id>:<n>`.
 - *Claude is asked by its own program* (`platform::claude`), since Anthropic's terms don't let an app use a subscriber's sign-in: lumbak has none, never looks at
   what Claude Code keeps, and asks Anthropic nothing. The official program, as it is installed, is run and asked for its version, for who is signed in
-  (`auth status`) and for its own `/usage`, which costs nothing; one of before 2.1.169 can't be asked, and is told apart (`Fail::Old`). It is found as Lumbi's are
-  (`brain::find`), and run with no window, below normal priority, in an empty folder, without the user's settings, hooks or servers and without what another
+  (`auth status`) and for its own `/usage`, which costs nothing; one of before 2.1.169 can't be asked, and is told apart (`Fail::Old`). It is found by
+  `child::find`, and run with no window, below normal priority, in an empty folder, without the user's settings, hooks or servers and without what another
   Claude Code left in the environment, in a job that ends with all it started; for 10 s, or 60 for the usage, and up to 1 MB of answer. One at a time.
 - *Claude's first account is Claude Code's own*, never signed in nor out from here. The others, 2 to 9, are signed in from lumbak by the program's `auth login`
   (`crate::ai::sign_in`, `signing`, `cancel`, `over`: one at a time, five minutes), each with a folder of its own, `<data>\claude\<n>` (`CLAUDE_CONFIG_DIR`). What ends a

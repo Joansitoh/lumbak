@@ -3,7 +3,7 @@
 use super::tests::{SHA1_KEY, hex};
 use super::*;
 use lumbak_core::json::Json;
-use lumbak_core::lumbi::wire::base64;
+use lumbak_core::base64;
 use lumbak_core::vault::bitwarden::{Kdf, Key, Lock, Master};
 use lumbak_core::vault::item::Opened;
 use lumbak_core::vault::{Fail, Field, Held, Kind, Secret};

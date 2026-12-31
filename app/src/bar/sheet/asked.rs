@@ -1,4 +1,4 @@
-//! What is asked for on the cards that unfold (the widgets', the AI accounts', Lumbi's), and what is typed in them.
+//! What is asked for on the cards that unfold (the widgets' and the AI accounts'), and what is typed in them.
 use super::*;
 
 /// Whose line is typed in, by the account's id, and whether it is its name (`Doing::adding`).
@@ -7,9 +7,8 @@ pub(super) type Line = Option<(String, bool)>;
 static PASTED: Mutex<Option<(Line, String)>> = Mutex::new(None);
 
 impl Sheet {
-    /// The Widgets page, with that one's card unfolded and in sight; or Lumbi's own.
+    /// The Widgets page, with that one's card unfolded and in sight.
     pub fn widget(&mut self, painter: &Painter, chosen: &Settings, widget: Widget) -> Result<()> {
-        if widget == Widget::Lumbi { return self.turn(painter, chosen, Self::LUMBI) }
         self.unfold(painter, chosen, Of::Widget(widget))
     }
 
@@ -67,7 +66,7 @@ impl Sheet {
     }
 
     /// The page shown is one where something is typed.
-    pub(super) fn typing(&self) -> bool { matches!(self.tab, Self::ACCOUNTS | Self::LUMBI) }
+    pub(super) fn typing(&self) -> bool { self.tab == Self::ACCOUNTS }
 
     /// That is typed, as the keyboard would.
     pub fn write(&mut self, painter: &Painter, chosen: &Settings, text: &str) -> Result<()> {
@@ -102,46 +101,12 @@ impl Sheet {
         if adding == self.doing.adding() && self.doing.line(chosen).is_some_and(|line| line.paste(text.text())) { self.tell(painter, chosen) } else { Ok(()) }
     }
 
-    /// What a click on who thinks for Lumbi asked for.
-    pub(super) fn mind(&mut self, painter: &Painter, chosen: &Settings, ask: widgets::Mind) -> Result<Said> {
-        use widgets::Mind;
-        match ask {
-            Mind::Open(id) => {
-                self.doing.consider(id);
-                // (What it lacked may be there by now.)
-                if id.is_some() { crate::thinks::look_around(chosen, || crate::post(crate::lumbi::MODELS)); }
-                self.shows_box(painter, chosen)?;
-            }
-            Mind::Use => match self.doing.mind(chosen) {
-                Some(to) => {
-                    crate::lumbi::models(&to);
-                    return Ok(Said::Chosen(to, true));
-                }
-                None => self.tell(painter, chosen)?,
-            },
-            Mind::Off => return Ok(Said::Chosen(self.doing.unmind(chosen), true)),
-            Mind::Bring(yes) => {
-                if yes { crate::thinks::bring_here(); } else { crate::thinks::forget_here(); }
-                self.tell(painter, chosen)?;
-            }
-        }
-        Ok(Said::Nothing)
-    }
-
     /// What a click among the AI accounts, or on the way to them, asked for.
     pub(super) fn ai(&mut self, painter: &Painter, chosen: &Settings, ask: widgets::Ask) -> Result<Said> {
         use widgets::Ask;
         match ask {
             Ask::Accounts => self.look(painter, chosen, Self::ACCOUNTS)?,
             Ask::Offer(ai) => self.offer(painter, chosen, ai)?,
-            Ask::Connect(ai) => {
-                self.look(painter, chosen, Self::ACCOUNTS)?;
-                if let Some(ai) = widgets::to_connect(ai, chosen) {
-                    self.offer(painter, chosen, Some(ai))?;
-                    // (Antigravity's begins at once: they have just asked for it.)
-                    if self.doing.sign_in_for_lumbi() { self.shows_box(painter, chosen)?; }
-                }
-            }
             Ask::Page(page) => return Ok(Said::Page(page)),
             Ask::Add => match self.doing.add(chosen) {
                 Some(to) => return Ok(Said::Chosen(to, true)),

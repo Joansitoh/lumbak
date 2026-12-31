@@ -324,9 +324,17 @@ pub(super) mod nowhere {
 fn ordered(t: &Table) -> (Order, Option<Cuts>) {
     let end = |key| t.int(key).and_then(|n| usize::try_from(n).ok());
     let mut cuts = end("order_left").zip(end("order_right"));
+    // (One that was at that place, and is no longer in lumbak: whoever was beside it stays at its end.)
+    if let (Some((left, right)), Some(list)) = (&mut cuts, t.list("order")) && let Some(at) = list.iter().position(|part| part == "lumbi") {
+        if at < *left {
+            *left -= 1;
+        } else if list.len() - at <= *right {
+            *right -= 1;
+        }
+    }
     let order = t.list("order").and_then(|list| {
         let mut parts = known(list);
-        for (new, other, after) in [(Part::Ai, Part::Load, 1), (Part::Devices, Part::Ai, 1), (Part::Talk, Part::Devices, 1), (Part::Lumbi, Part::Talk, 1), (Part::Notes, Part::Status, 0)] {
+        for (new, other, after) in [(Part::Ai, Part::Load, 1), (Part::Devices, Part::Ai, 1), (Part::Talk, Part::Devices, 1), (Part::Notes, Part::Status, 0)] {
             if !parts.contains(&new) {
                 let at = parts.iter().position(|p| *p == other)?;
                 match &mut cuts {

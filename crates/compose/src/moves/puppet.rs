@@ -1,10 +1,10 @@
 //! lumbak's little character (`assets/brand`): a bar with two eyes and a line under it, five shapes of the compositor's that
 //! its gestures move. No picture of it is painted nor kept: it is as sharp at any size, and nothing of ours runs while it
 //! moves. (Its eyes are cut out in the drawings; here they are of the colour of what is behind.)
-use crate::{Halo, Painter, Plate, Shape, Surface, Swing, Tint};
+use crate::{Painter, Plate, Shape, Surface, Swing};
 use lumbak_core::gesture::{Gesture, Key};
 use lumbak_core::spring::Spring;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
@@ -23,11 +23,8 @@ pub struct Puppet {
     /// Since when, as far as the compositor was told; and until when the eyes are on their way to something far from the last.
     since: Cell<Option<Instant>>,
     goes: Cell<Option<Instant>>,
-    /// It dozes off when it is left alone, by itself. Else whoever has it says when ([`Puppet::tended`]).
+    /// It has a life of its own, and dozes off when it is left alone.
     alone: bool,
-    /// Where its eyes were told to be, then, and what goes on for ever in what it plays.
-    gaze: Cell<[f32; 3]>,
-    loops: RefCell<Vec<ContainerVisual>>,
 }
 
 /// Where it stands: the middle of its foot, and how many px across its drawing is there.
@@ -45,11 +42,6 @@ impl Foothold {
         [self.mid - 12.0 * k, self.foot - (FOOT - 10.0) * k, self.mid + 12.0 * k, self.foot]
     }
 }
-
-/// It by itself, still, as an outline for [`logo`](crate::logo): `static.svg`'s five shapes, in the middle of 24 by 24.
-pub const HEAD: &str = "M2.7 5.55H21.3A2.7 2.7 0 0 1 24 8.25V12.85A2.7 2.7 0 0 1 21.3 15.55H2.7A2.7 2.7 0 0 1 0 12.85V8.25A2.7 2.7 0 0 1 2.7 5.55Z\
-    M12.5 9.45A1 1 0 0 1 14.5 9.45V11.65A1 1 0 0 1 12.5 11.65ZM17.5 9.45A1 1 0 0 1 19.5 9.45V11.65A1 1 0 0 1 17.5 11.65Z\
-    M12.75 16.95H19.25A0.75 0.75 0 0 1 19.25 18.45H12.75A0.75 0.75 0 0 1 12.75 16.95Z";
 
 /// Where the line under it ends, in the drawing's units.
 const FOOT: f32 = 22.9;
@@ -70,22 +62,10 @@ impl Puppet {
     /// The origin stays at its foot, even as the character changes size. `life`: how it is left to itself, and how it sleeps.
     /// Without it, it is still.
     pub fn new(painter: &Painter, side: f32, ground: Color, at: Foothold, life: Option<(&Gesture, &Gesture)>) -> Result<Puppet> {
-        Self::made(painter, side, ground, at, life, life.is_some())
-    }
-
-    /// One that whoever has it looks after: it is still until it is told to [look](Puppet::look), to [doze](Puppet::doze) or to
-    /// do something, and between two of those nothing is drawn.
-    pub fn tended(painter: &Painter, side: f32, ground: Color, at: Foothold, sleep: &Gesture) -> Result<Puppet> {
-        const STILL: &[Key] = &[Key::new(0.0, (0.0, 0.0), 0.0, (1.0, 1.0))];
-        let still = Gesture::made(1000, true, &["face", "eyes", "lids", "line"].map(|part| (part, STILL)));
-        Self::made(painter, side, ground, at, Some((&still, sleep)), false)
-    }
-
-    fn made(painter: &Painter, side: f32, ground: Color, at: Foothold, life: Option<(&Gesture, &Gesture)>, alone: bool) -> Result<Puppet> {
         let comp = &painter.comp;
         let (bearer, aim) = (comp.CreateContainerVisual()?, comp.CreateContainerVisual()?);
         bearer.Children()?.InsertAtBottom(&aim)?;
-        let figure = Figure::new(painter, side, ground, life, alone, &aim, &bearer)?;
+        let figure = Figure::new(painter, side, ground, life, &aim, &bearer)?;
         let foot = Vector3 { X: side / 2.0, Y: FOOT / 32.0 * side, Z: 0.0 };
         figure.stage.visual().SetCenterPoint(foot)?;
         figure.stage.visual().SetOffset(Vector3 { X: -foot.X, Y: -foot.Y, Z: 0.0 })?;
@@ -93,7 +73,7 @@ impl Puppet {
         let k = at.side / side;
         bearer.SetOffset(Vector3 { X: at.mid, Y: at.foot, Z: 0.0 })?;
         bearer.SetScale(Vector3 { X: k, Y: k, Z: 1.0 })?;
-        let puppet = Puppet { bearer, side, figure, aim, last: Cell::new(None), since: Cell::new(None), goes: Cell::new(None), alone, gaze: Cell::default(), loops: RefCell::default() };
+        let puppet = Puppet { bearer, side, figure, aim, last: Cell::new(None), since: Cell::new(None), goes: Cell::new(None), alone: life.is_some() };
         puppet.stir()?;
         Ok(puppet)
     }
@@ -166,51 +146,6 @@ impl Puppet {
         self.aim.StartAnimation(h!("Offset.Z"), &way)
     }
 
-    /// The eyes of a [tended](Puppet::tended) one go there and stay, whatever it stands on does: -1 to 1 of their way, to the
-    /// right and down. None: it looks ahead.
-    pub fn look(&self, to: Option<(f32, f32)>) -> Result<()> {
-        let was = self.gaze.get();
-        let goes = to.map_or([was[0], was[1], 0.0], |(x, y)| [x, y, 1.0]);
-        self.gaze.set(goes);
-        for (n, name) in [h!("Offset.X"), h!("Offset.Y"), h!("Offset.Z")].into_iter().enumerate().filter(|(n, _)| goes[*n] != was[*n]) {
-            let spring = crate::sprung(&self.bearer.Compositor()?, None, goes[n], (0.95, 0.06))?;
-            self.aim.StartAnimation(name, &spring)?;
-        }
-        Ok(())
-    }
-
-    /// A tended one goes to sleep, or wakes.
-    pub fn doze(&self, asleep: bool) -> Result<()> {
-        let way = self.bearer.Compositor()?.CreateScalarKeyFrameAnimation()?;
-        way.InsertKeyFrame(1.0, if asleep { 0.0 } else { 1.0 })?;
-        way.SetDuration(TimeSpan { Duration: if asleep { 11_000_000 } else { 2_600_000 } })?;
-        self.aim.StartAnimation(h!("Opacity"), &way)
-    }
-
-    /// A light at the corner of its face, that many px across, which goes with it. Not to be seen until it is told.
-    pub fn lamp(&self, painter: &Painter, px: f32, tint: Tint) -> Result<Halo> {
-        let k = self.side / 32.0;
-        let lamp = Halo::new(painter, (27.0 * k, 11.0 * k), (px, px, px / 2.0), px / 2.0, tint)?;
-        self.figure.stage.visual().Children()?.InsertAtTop(lamp.visual())?;
-        Ok(lamp)
-    }
-
-    /// An edge of that many px around its face and its line, each of its own shape, so that it is seen over anything: not to be
-    /// seen until each is faded in.
-    pub fn rim(&self, painter: &Painter, px: f32, tint: Color) -> Result<Vec<Plate>> {
-        let k = self.side / 32.0;
-        [("line", (8.0, 1.5), 0.75), ("face", (24.0, 10.0), 2.7)]
-            .into_iter()
-            .filter_map(|(name, size, r)| Some((&self.figure.parts.iter().find(|part| part.0 == name)?.1, size, r)))
-            .map(|(on, (w, h), r)| {
-                let (w, h) = (w * k + 2.0 * px, h * k + 2.0 * px);
-                let plate = Plate::new(painter, Shape { x: -w / 2.0, y: -h / 2.0, w, h, r: r * k + px }, tint)?.hidden()?;
-                on.Children()?.InsertAtBottom(plate.visual())?;
-                Ok(plate)
-            })
-            .collect()
-    }
-
     /// Play once on top of the breathing and the gaze, without replacing any shape.
     pub fn react(&self, gesture: &Gesture, wait: u32) -> Result<()> {
         self.stir()?;
@@ -220,68 +155,6 @@ impl Puppet {
             if let Some(keys) = gesture.part(name) {
                 mover.go(part, gesture, keys, wait)?;
             }
-        }
-        Ok(())
-    }
-
-    /// That from now on, in place of the last one, which may have been going on for ever; none, and it is left to itself.
-    pub fn play(&self, gesture: Option<&Gesture>) -> Result<()> {
-        let comp = self.bearer.Compositor()?;
-        for (name, part) in &self.figure.parts {
-            let size = if *name == "happy" { 0.01 } else { 1.0 };
-            for (what, to) in [(h!("Offset"), Vector3::default()), (h!("Scale"), Vector3 { X: size, Y: size, Z: 1.0 })] {
-                let way = comp.CreateVector3KeyFrameAnimation()?;
-                way.InsertKeyFrame(1.0, to)?;
-                way.SetDuration(TimeSpan { Duration: 1_800_000 })?;
-                part.StartAnimation(what, &way)?;
-            }
-            let way = comp.CreateScalarKeyFrameAnimation()?;
-            way.InsertKeyFrame(1.0, 0.0)?;
-            way.SetDuration(TimeSpan { Duration: 1_800_000 })?;
-            part.StartAnimation(h!("RotationAngleInDegrees"), &way)?;
-        }
-        let all = self.aim.Children()?;
-        for old in self.loops.take() {
-            for what in [h!("Offset"), h!("Scale"), h!("RotationAngleInDegrees")] {
-                _ = old.StopAnimation(what);
-            }
-            all.Remove(&old)?;
-        }
-        // (What it moves takes over from that, from wherever it was.)
-        match gesture {
-            Some(gesture) if gesture.loops => self.go_on(gesture),
-            Some(gesture) => self.react(gesture, 0),
-            None => Ok(()),
-        }
-    }
-
-    /// What goes on for ever starts at its own first pose: it goes on out of sight, and each part comes to it from where it is.
-    fn go_on(&self, gesture: &Gesture) -> Result<()> {
-        self.stir()?;
-        let comp = self.bearer.Compositor()?;
-        let mover = Mover::new(&comp, self.side / 32.0)?;
-        let way = comp.CreateScalarKeyFrameAnimation()?;
-        way.InsertKeyFrame(1.0, 1.0)?;
-        way.SetDuration(TimeSpan { Duration: 2_600_000 })?;
-        for (name, part) in &self.figure.parts {
-            let Some(keys) = gesture.part(name) else { continue };
-            let goes = comp.CreateContainerVisual()?;
-            self.aim.Children()?.InsertAtTop(&goes)?;
-            goes.Properties()?.InsertScalar(h!("mix"), 0.0)?;
-            goes.Properties()?.StartAnimation(h!("mix"), &way)?;
-            mover.go(&goes, gesture, keys, 0)?;
-            for (what, says, does) in [
-                (h!("Offset"), h!("Lerp(this.StartingValue, goes.Offset, goes.mix)"), keys.iter().any(|key| key.by != (0.0, 0.0))),
-                (h!("Scale"), h!("Lerp(this.StartingValue, goes.Scale, goes.mix)"), keys.iter().any(|key| key.size != (1.0, 1.0))),
-                (h!("RotationAngleInDegrees"), h!("Lerp(this.StartingValue, goes.RotationAngleInDegrees, goes.mix)"), keys.iter().any(|key| key.turn != 0.0)),
-            ] {
-                if does {
-                    let e = comp.CreateExpressionAnimationWithExpression(says)?;
-                    e.SetReferenceParameter(h!("goes"), &goes)?;
-                    part.StartAnimation(what, &e)?;
-                }
-            }
-            self.loops.borrow_mut().push(goes);
         }
         Ok(())
     }
@@ -416,7 +289,7 @@ struct Figure {
 }
 
 impl Figure {
-    fn new(painter: &Painter, side: f32, ground: Color, life: Option<(&Gesture, &Gesture)>, alone: bool, aim: &ContainerVisual, bearer: &ContainerVisual) -> Result<Figure> {
+    fn new(painter: &Painter, side: f32, ground: Color, life: Option<(&Gesture, &Gesture)>, aim: &ContainerVisual, bearer: &ContainerVisual) -> Result<Figure> {
         let stage = Surface::new(painter, 1, 1)?;
         let k = side / 32.0;
         let mover = Mover::new(&painter.comp, k)?;
@@ -432,9 +305,6 @@ impl Figure {
                 base.Children()?.InsertAtBottom(&rest)?;
                 // (There is room left for a gesture's own eye movements on top of the gaze.)
                 let awake = match name {
-                    // (A tended one is told the place itself.)
-                    "eyes" if !alone => "Lerp(rest.Offset, Vector3(aim.Offset.X*5-4, aim.Offset.Y*1.7, 0)*k, aim.Offset.Z)",
-                    "line" if !alone => "Lerp(rest.Offset, Vector3(aim.Offset.X*4-4, 0, 0)*k, aim.Offset.Z)",
                     "eyes" => "Lerp(rest.Offset, Vector3(Clamp((aim.CenterPoint.X-body.Offset.X)*0.035,-3,5)-4, Clamp((aim.CenterPoint.Y-body.Offset.Y+8*k*body.Scale.Y)*0.018,-1.7,1.7), 0)*k, aim.Offset.Z)",
                     "line" => "Lerp(rest.Offset, Vector3(Clamp((aim.CenterPoint.X-body.Offset.X)*0.021,-4,4)-4,0,0)*k, aim.Offset.Z)",
                     _ => "rest.Offset",
@@ -606,66 +476,6 @@ mod tests {
         seen(&all, 400, 180, 260)?.keep("leap").map_err(windows::core::Error::from)?;
         let gone = seen(&all, 400, 180, 1000)?;
         assert!(gone.px.iter().all(|px| px[2] < 40));
-        Ok(())
-    }
-
-    /// The head by itself is the brand's own: the same boxes, at the same places.
-    #[test]
-    fn the_sign_is_the_drawing_of_the_brand() {
-        let svg = include_str!("../../../../assets/brand/transparent/static.svg");
-        for what in ["translate(16 15)", r#"x="-12" y="-5" width="24" height="10" rx="2.7""#, "translate(4 0)", "translate(-2.5 0)", "translate(2.5 0)", r#"x="-1" y="-2.1" width="2" height="4.2" rx="1""#, "translate(20 22.15)", r#"x="-4" y="-.75" width="8" height="1.5" rx=".75""#] {
-            assert!(svg.contains(what), "{what}: HEAD and Figure are of another drawing");
-        }
-        assert_eq!(lumbak_core::svg::path(HEAD).unwrap().iter().filter(|step| matches!(step, lumbak_core::svg::Step::Close)).count(), 4);
-    }
-
-    /// A tended one looks where it is told, plays what goes on for ever from the pose it is in, and dozes when it is told. Its
-    /// head can go, but not what it stands on.
-    #[test]
-    fn a_tended_one_does_as_it_is_told() -> Result<()> {
-        let engine = Engine::new()?;
-        let painter = Painter::new(&engine)?;
-        let all = engine.comp.CreateContainerVisual()?;
-        all.SetSize(Vector2 { X: 400.0, Y: 180.0 })?;
-        let at = Foothold { mid: 200.0, foot: 140.0, side: 192.0 };
-        let (sleep, loading) = (lumbak_core::gesture::read(include_str!("../../../../assets/brand/transparent/sleep.svg")).unwrap(), lumbak_core::gesture::read(include_str!("../../../../assets/brand/transparent/loading.svg")).unwrap());
-        let puppet = Puppet::tended(&painter, at.side, Color { A: 255, R: 0, G: 0, B: 0 }, at, &sleep)?;
-        all.Children()?.InsertAtTop(puppet.visual())?;
-        let shot = |name: &str, ms| -> Result<crate::Shot> {
-            let frame = seen(&all, 400, 180, ms)?;
-            frame.keep(name).map_err(windows::core::Error::from)?;
-            Ok(frame)
-        };
-        let eyes = |frame: &crate::Shot| {
-            let dark = (138..262).filter(|x| frame.at(*x, 92)[2] < 64).collect::<Vec<_>>();
-            dark.iter().sum::<i32>() / dark.len().max(1) as i32
-        };
-        let ahead = shot("tended-ahead", 400)?;
-        puppet.look(Some((-1.0, 0.0)))?;
-        let left = shot("tended-left", 500)?;
-        assert!(eyes(&ahead) > 215 && eyes(&left) < 185, "{} {}", eyes(&ahead), eyes(&left));
-        // (Loading starts at the far left: from ahead, it isn't there at once.)
-        // (On a busy PC the picture may be taken late, with them on their way: three times at the most.)
-        let mut first = 0;
-        for _ in 0..3 {
-            puppet.play(None)?;
-            puppet.look(None)?;
-            shot("tended-back", 500)?;
-            puppet.play(Some(&loading))?;
-            first = eyes(&shot("tended-loading", 1)?);
-            if first > 195 {
-                break;
-            }
-        }
-        assert!(first > 195, "it jumped: {first}");
-        let went = (0..7).map(|_| Ok(eyes(&shot("tended-goes-on", 230)?))).collect::<Result<Vec<_>>>()?;
-        assert!(went.iter().max().unwrap() - went.iter().min().unwrap() > 30, "it doesn't go on: {went:?}");
-        puppet.play(None)?;
-        puppet.doze(true)?;
-        let asleep = shot("tended-asleep", 1300)?;
-        let high = |frame: &crate::Shot| (140..260).map(|x| (72..120).filter(|y| frame.at(x, *y)[2] < 64).count()).max().unwrap_or(0);
-        assert!(high(&asleep) < 14 && high(&ahead) > 18, "{} {}", high(&asleep), high(&ahead));
-        puppet.doze(false)?;
         Ok(())
     }
 

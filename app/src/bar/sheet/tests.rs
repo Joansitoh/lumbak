@@ -39,8 +39,6 @@ fn no_choice_has_the_whole_page_blink() -> Result<()> {
             };
             for (_, act) in &plan(&chosen)?.spots {
                 let Act::Become(to) = act else { continue };
-                // (Off, all that is Lumbi's goes to sleep: each part through what it was, in its place.)
-                if entry.tab == Tab::Lumbi && to.widgets != chosen.widgets { continue }
                 // (And with another look what is on the small card under them, which is the only one that does.)
                 if entry.tab == Tab::Style && to.look != chosen.look { continue }
                 let mut first = plan(&chosen)?;

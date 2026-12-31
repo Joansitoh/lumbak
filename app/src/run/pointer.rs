@@ -51,11 +51,10 @@ impl App {
             Some(at @ (Hit::Quick(..) | Hit::Found(_) | Hit::Home(Spot::Plan(_) | Spot::Daily))) => self.bars[i].tells(at).then_some((at, false)),
             // (The Start menu is where they would be; or an open folder, whose own apps have them.)
             _ if self.bars[i].opened() == Some(Panel::Start) => None,
-            Some(at @ Hit::Lumbi(key)) => self.bars[i].lumbi_tip(key, &self.lumbi).map(|_| (at, false)),
             Some(Hit::Peek(_)) => self.bars[i].peeked().map(|p| (p.0, true)),
             _ if self.bars[i].opened() == Some(Panel::Folder) && !matches!(hit, Some(Hit::Inside(_))) => None,
             Some(at @ (Hit::App(_) | Hit::Inside(_))) => self.apps.under(&self.bars[i], i, at).map(|b| (at, !b.windows.is_empty() && !folders::is(&b.app))),
-            Some(at @ (Hit::Tray(_) | Hit::Choice(_) | Hit::Choose(_) | Hit::Arrow | Hit::System | Hit::Seek | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_) | Hit::Widget(Widget::Lumbi))) if self.bars[i].tells(at) => Some((at, false)),
+            Some(at @ (Hit::Tray(_) | Hit::Choice(_) | Hit::Choose(_) | Hit::Arrow | Hit::System | Hit::Seek | Hit::Clock | Hit::Start | Hit::Sign(_) | Hit::Notes | Hit::Desktop | Hit::Tasks | Hit::Again | Hit::Bluetooth | Hit::Talk(_) | Hit::Home(_))) if self.bars[i].tells(at) => Some((at, false)),
             _ => None,
         };
         self.ask(shown(&self.bars), h, on);

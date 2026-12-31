@@ -1,5 +1,5 @@
 //! The page of the AI accounts: the ones the user has, the ones there are to connect, and where they are seen. Whoever uses
-//! them (the widget, the quick settings, Lumbi) only chooses among these, so nothing here sleeps, whatever is on.
+//! them (the widget, the quick settings) only chooses among these, so nothing here sleeps, whatever is on.
 use super::*;
 use crate::feeds::ai::Signing;
 use lumbak_platform::claude::{Ended, Program};
@@ -7,9 +7,6 @@ use lumbak_platform::claude::{Ended, Program};
 /// Where Claude Code is got from, and Antigravity's command line.
 const SETUP: &str = "https://code.claude.com/docs/en/setup";
 const AGY: &str = "https://antigravity.google/docs/cli/install";
-
-/// Where the program that signs in to that one is got from, if there is a page to lead to.
-pub(super) fn setup(ai: Ai) -> Option<&'static str> { ai.signs_in().then_some(if ai.is_claude() { SETUP } else { AGY }) }
 
 /// The provider's state, for its row and for its box: whose the sign-in is or how its key ends, or why it can't be asked.
 fn state(ai: Ai) -> String {
@@ -46,12 +43,6 @@ fn hint(ai: Ai) -> Option<&'static str> {
 fn next(ai: Ai, chosen: &Settings) -> Option<Ai> {
     let taken = &chosen.ai_providers;
     ai.free(if ai.signs_in() { 2 } else { 1 }, taken).or_else(|| ai.free(1, taken))
-}
-
-/// The box to open for who comes to connect that one for Lumbi. None: it is among the user's, and its row says what it lacks. (Of
-/// Antigravity's, Lumbi only goes by one that is signed in to from here.)
-pub(in crate::bar::sheet) fn to_connect(ai: Ai, chosen: &Settings) -> Option<Ai> {
-    if ai != Ai::ANTIGRAVITY && chosen.ai_providers.contains(&ai) { None } else { next(ai, chosen) }
 }
 
 /// Which accounts there are to connect go by what narrows the list: one of each provider. (Here, and nowhere else, is where that is
@@ -149,16 +140,6 @@ impl Doing {
             self.key.clear();
             crate::feeds::ai::sign_in(ai, self.name.text(), || crate::post(crate::WM_AI));
         }
-    }
-
-    /// The same, of who comes for Lumbi, where it goes only by an account of lumbak's: it begins at once, by Lumbi's name. False: it doesn't.
-    pub fn sign_in_for_lumbi(&mut self) -> bool {
-        let begins = self.adding.is_some_and(|ai| ai.first() == Ai::ANTIGRAVITY && crate::feeds::ai::sign_in(ai, "Lumbi", || crate::post(crate::WM_AI)));
-        if begins {
-            self.name.paste("Lumbi");
-            crate::feeds::ai::for_lumbi();
-        }
-        begins
     }
 
     /// The code that was pasted goes to the sign-in that waits for it, and stays nowhere.
@@ -294,7 +275,6 @@ impl Plan<'_> {
         let room = left - self.px(14.0) - x;
         let about = match leaves {
             true if ai.signs_in() => say("Its session on this PC is closed.", "Se cierra su sesión en este PC.").to_string(),
-            true if chosen.lumbi_ai == ai.id() => say("Its key is deleted from this PC, and Lumbi uses it.", "Su clave se borra de este PC, y Lumbi la usa.").to_string(),
             true => say("Its key is deleted from this PC too.", "Su clave también se borra de este PC.").to_string(),
             // (Another may be signed in to from here: it is seen which one was there already.)
             false if ai.signs_in() && !ai.ours() && crate::feeds::ai::known(ai).is_some_and(|k| k.fail.is_none()) => format!("{} · {}", state(ai), say("the one on this PC", "la de este PC")),
@@ -387,8 +367,7 @@ impl Plan<'_> {
     /// Claude's box, and Antigravity's: the account its program has on this PC, or another, signed in to in the browser by that program.
     fn offer_signed(&mut self, ai: Ai, w: f32, chosen: &Settings, doing: &Doing) -> Result<f32> {
         let (say, pad, program, claude, name) = (crate::say::<&'static str>, self.px(18.0), crate::feeds::ai::program(ai), ai.is_claude(), ai.source().name);
-        let lumbi = crate::feeds::ai::is_for_lumbi(ai);
-        let (x, inner, here, waits, mut y) = (2.0 * pad, w - 4.0 * pad, here(ai, chosen) && !lumbi, waits(ai), 0.0);
+        let (x, inner, here, waits, mut y) = (2.0 * pad, w - 4.0 * pad, here(ai, chosen), waits(ai), 0.0);
         let (own, own_name) = (state(ai.first()), if claude { "Claude Code" } else { name });
         if here {
             let (title, line) = match &program {
@@ -401,7 +380,7 @@ impl Plan<'_> {
         // (With all that there may be, only the first is left.)
         if ai.number() > 1 {
             if here { self.fill(Shape { x, y: y + self.px(4.0), w: inner, h: 1.0, r: 0.0 }, Color { A: 20, ..WHITE }); y += self.px(4.0); }
-            let title = if lumbi { crate::say(format!("{name} for Lumbi"), format!("{name} para Lumbi")) } else if here { say("Another account", "Otra cuenta").to_string() } else if another(ai, chosen) { crate::say(format!("Another {name} account"), format!("Otra cuenta de {name}")) } else { name.to_string() };
+            let title = if here { say("Another account", "Otra cuenta").to_string() } else if another(ai, chosen) { crate::say(format!("Another {name} account"), format!("Otra cuenta de {name}")) } else { name.to_string() };
             let sign_in = if claude { say("Sign in", "Iniciar sesión") } else { say("Sign in with Google", "Iniciar sesión con Google") };
             let (line, button) = match &program {
                 _ if waits && !claude => {

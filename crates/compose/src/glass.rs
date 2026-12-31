@@ -7,7 +7,6 @@ pub mod cloth;
 pub mod cloud;
 pub mod coat;
 pub mod ground;
-pub mod halo;
 pub mod lens;
 pub mod lit;
 pub mod plate;

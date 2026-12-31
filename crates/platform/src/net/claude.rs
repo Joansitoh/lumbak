@@ -12,7 +12,7 @@
 //! blocks: on a thread of its own. (How a sign-in is ended, a program heard and a folder deleted is `crate::antigravity`'s too.)
 use lumbak_core::held;
 use crate::ai::now;
-use crate::brain::{self, Halt};
+use crate::child::{self, Halt};
 use crate::install::linked;
 use lumbak_core::ai::{ACCOUNTS, Account, Fail, Got, Usage, claude_desktop, claude_status, claude_usage, claude_version};
 use lumbak_core::mail::Secret;
@@ -167,7 +167,7 @@ struct Code {
 
 impl Code {
     fn here() -> Option<Code> {
-        Some(Code { exe: brain::find("claude")?, ours: OURS.get()?.clone() })
+        Some(Code { exe: child::find("claude")?, ours: OURS.get()?.clone() })
     }
 
     /// The program for that account, to be told what to do. None: it has no folder to go by.
@@ -261,7 +261,7 @@ impl Code {
         let mut command = self.command(number).ok_or(Ended::Failed)?;
         // (It would take a code from its input, and it is held open so that it doesn't take its end for one. What it says isn't heard.)
         command.args(["auth", "login"]).stdin(Stdio::piped()).stdout(Stdio::null());
-        let child = brain::start(&mut command, halt);
+        let child = child::start(&mut command, halt);
         let ended = match child {
             None if halt.live() => Err(Ended::Failed),
             None => Err(Ended::Cancelled),
@@ -299,7 +299,7 @@ fn theirs(name: &OsStr, first: bool) -> bool {
 /// gone afterwards.
 pub(crate) fn said(command: &mut Command, within: Duration) -> Option<String> {
     let halt = Arc::new(Halt::new().ok()?);
-    let mut child = brain::start(command, &halt)?;
+    let mut child = child::start(command, &halt)?;
     let (from, too_much) = (child.stdout.take()?, halt.clone());
     let (send, all) = sync_channel(1);
     lumbak_core::aside::begin("", move || {

@@ -1,6 +1,6 @@
 //! With a server, a Windows Hello and people that nobody has: nothing here reaches the network, Windows' vault or the user's folders.
 use super::*;
-use lumbak_core::lumbi::wire::base64;
+use lumbak_core::base64;
 use lumbak_core::vault::ciphers::{Ciphers, Hash};
 use lumbak_core::vault::{Field, Server, bitwarden, door};
 use lumbak_platform::cng::{Cng, random};

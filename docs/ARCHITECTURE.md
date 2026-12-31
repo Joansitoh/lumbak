@@ -33,7 +33,6 @@ done in it (`hand`, `does`), its trial (`pretend`) and its tests (`tests`). Each
 | [The main pill](bar/PILL.md) | What it says, the panel it grows into, what is playing, and the notifications. |
 | [The quick settings](bar/QUICK.md) | The status pill's panel: its tiles, its subviews, the tray's drawer. |
 | [The widgets](bar/WIDGETS.md) | The load, the AI plans, the peripherals, the calls. |
-| [Lumbi](bar/LUMBI.md) | The mascot that does what it is told on this PC, and how it is kept safe. |
 | [The mailboxes and the passwords](bar/ACCOUNTS.md) | The engines behind both. [PASSWORDS.md](PASSWORDS.md) has the rules of the second. |
 | [The settings and the other windows](bar/SETTINGS.md) | The settings' pages, the welcome tour, what is new, and coming from the old lumbak. |
 | [The apps on the bar](bar/APPS.md) | Their windows, previews, menus, icons, folders and badges. |
@@ -78,7 +77,7 @@ A folder has a file of its name beside it, which says what the folder is about a
 | `acts` | What a press, a drag or the wheel does |
 | `feeds` | What the bar tells of: asked or heard on other threads |
 | `bar` | What is seen: `row`, `main_pill`, `quick` (the quick settings), `start`, `apps`, `widget`, `looks`, `flyout` and `sheet` (the settings' window) |
-| `switch`, `lumbi` | The window switcher, and Lumbi's tasks |
+| `switch` | The window switcher |
 | `program` | Installing, updating, and coming from the old lumbak |
 | `trial` | What is made up to try the program (`--fake-…`). It isn't in what ships |
 
@@ -186,10 +185,6 @@ the events change the one App and mark topics → the surfaces that care repaint
 | Waves | Only while music plays with its face in sight: hears what sounds, fifteen times a second |
 | Calls | Only while the calls' widget is on, or an app is still to be given back what was muted of it: the same service, which calls back; and in a call of Discord's, its two keys. It sleeps between |
 | Sessions | Only while the windows of an app are out as pictures, or the volume mixer or the big player is open: Windows' audio service takes its time, and calls back |
-| Ear | Only while Lumbi waits for its name or takes short orders: the recogniser and the microphone are its own, and go with it |
-| Live | Only in a conversation by voice: the microphone, the connection and what sounds, every 10 ms or so. Connecting, writing down and reading aloud are workers of its own |
-| Brain | Only while an AI thinks for Lumbi: it waits for the provider or for its program. Another has the pipe its tools go by |
-| Hands, and who watches the person's | Only in a task of an AI's that is about a window: another program may take its time to say what is in it, and a stop doesn't wait for it |
 | Workers, on demand | Icons, files, how hot the disks are, network, media, the AI programs' providers, the lyrics while they show: slow work answers with a message and ends |
 
 A **guard process** (the same exe, `--guard`, our child, so that Task Manager shows one program with another inside) waits for the main one to end for any reason and

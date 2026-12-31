@@ -21,8 +21,6 @@ pub(super) enum Act {
     Languages,
     /// Something among the AI accounts, which aren't all in the settings; or the way to them.
     Ai(widgets::Ask),
-    /// Who thinks for Lumbi, which isn't either.
-    Mind(widgets::Mind),
     /// The updater's button: what it does is what it says (`crate::update`).
     Update,
     /// What the version that waits changes, in the browser.
@@ -63,8 +61,6 @@ pub(super) enum Pen {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Emblem {
     Brand(lumbak_core::ai::Ai),
-    /// Its little head.
-    Lumbi,
     Glyph(&'static str),
 }
 
@@ -207,7 +203,6 @@ impl Plan<'_> {
         }
         self.logos.iter().try_for_each(|(what, at, wide, seen)| match what {
             Emblem::Brand(ai) => brand(dc, *ai, *at, *wide, *seen),
-            Emblem::Lumbi => lumbak_compose::logo(dc, lumbak_compose::HEAD, *at, *wide, Color { A: (seen * 255.0) as u8, ..WHITE }),
             Emblem::Glyph(sign) => {
                 let pen = self.texts[Pen::Glyph as usize].tinted(Color { A: (seen * 255.0) as u8, ..WHITE });
                 let (w, h) = pen.measure(sign)?;

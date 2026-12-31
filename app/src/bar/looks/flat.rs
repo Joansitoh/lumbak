@@ -101,7 +101,7 @@ pub(in crate::bar) struct Flat {
 }
 
 /// The panels that have a glass of their own on one bar.
-pub(in crate::bar) const BOARDS: [Panel; 8] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices), Panel::Widget(Widget::Notes), Panel::Widget(Widget::Lumbi)];
+pub(in crate::bar) const BOARDS: [Panel; 7] = [Panel::Home, Panel::Quick, Panel::Month, Panel::Widget(Widget::Load), Panel::Widget(Widget::Ai), Panel::Widget(Widget::Devices), Panel::Widget(Widget::Notes)];
 
 /// Start's mark, white and as it is under the pointer.
 enum Logo {
@@ -272,8 +272,8 @@ impl Bar {
         let (row, h) = (self.row(f), self.px(self.high()));
         let y = self.screen.deep() - self.px(self.lift) + self.sunk() - h;
         let at = |x: f32, end: f32| Shape { x, y, w: end - x, h, r: 0.0 };
-        let [load, ai, devices, talk, notes, lumbi] = row.widgets.map(|s| at(s.x, s.end()));
-        [load, at(0.0, 0.0), at(0.0, row.apps.end()), at(row.tray.x, row.signs.end()), at(row.clock.x, row.clock.end()), ai, devices, talk, notes, lumbi].map(|s| self.screen.turn(s))
+        let [load, ai, devices, talk, notes] = row.widgets.map(|s| at(s.x, s.end()));
+        [load, at(0.0, 0.0), at(0.0, row.apps.end()), at(row.tray.x, row.signs.end()), at(row.clock.x, row.clock.end()), ai, devices, talk, notes].map(|s| self.screen.turn(s))
     }
 
     /// The stretch of the flat bar that is `on`'s. (An app's is the same with its row in sight or not.)

@@ -58,7 +58,6 @@ impl Bar {
         if let Some(hit) = self.hit_ten(x, y).or_else(|| self.hit_eight(x, y)).or_else(|| self.hit_seven(x, y)).or_else(|| self.hit_pad(x, y)).or_else(|| self.hit_drawer(x, y)).or_else(|| self.hit_folder(x, y)) {
             return Some(hit);
         }
-        if let Some(key) = self.lumbi_at(x, y) { return Some(Hit::Lumbi(key)) }
         if let Some(key) = self.talk_at(x, y) {
             return Some(Hit::Talk(key));
         }
@@ -172,7 +171,6 @@ impl Bar {
         self.point_folder(hit)?;
         self.point_button(hit)?;
         self.point_talk(hit)?;
-        self.point_lumbi(if let Some(Hit::Lumbi(key)) = hit { Some(key) } else { None })?;
         self.point_page(match hit {
             Some(Hit::Page(next)) => Some(next),
             _ => None,

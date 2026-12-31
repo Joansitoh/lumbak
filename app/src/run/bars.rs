@@ -202,7 +202,6 @@ impl App {
         self.ais.show(&self.chosen, &mut self.bars, &self.painter)?;
         self.devices.came(0, &mut self.chosen, &mut self.bars, &self.painter)?;
         self.talks.show(&self.chosen, &mut room!(self), &mut self.pins, self.keep.as_deref())?;
-        self.lumbi.show(&mut self.bars, &self.painter, &self.chosen)?;
         self.sign()?;
         self.speak()?;
         hooks::come(&mut self.bars)?;

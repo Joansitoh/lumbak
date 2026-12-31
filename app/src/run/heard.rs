@@ -18,10 +18,6 @@ impl App {
         if self.news && (self.sheet.is_some() || ours && matches!(m.message, WM_FULL | WM_TIMER)) {
             self.news_due(self.free_screen().or_else(|| main_screen(&self.bars).filter(|_| self.sheet.is_some())))?;
         }
-        // (With the pointer still it comes once a second, and there is nothing in it for anybody else.)
-        if self.lumbi.beat(m, &mut self.bars)? {
-            return Ok(Left::Nothing);
-        }
         // (What another key of the bar's opens takes the task view's place, and the keyboard is back where it was.)
         if self.view.shows() && ours && matches!(m.message, WM_START | WM_KEY | WM_NOTES_KEY | WM_SWITCH | WM_CHARMS) {
             self.view.close(&mut room!(self))?;
@@ -29,7 +25,6 @@ impl App {
         if self.charms.shows() && ours && matches!(m.message, WM_START | WM_KEY | WM_NOTES_KEY | WM_SWITCH | WM_VIEW) {
             self.charms.close(&mut room!(self))?;
         }
-        self.lumbi.message(m, &self.apps);
         if ours && m.message == WM_TIMER && m.wParam.0 == self.quit && self.quit != 0 {
             return Ok(Left::TheEnd);
         }
@@ -68,7 +63,6 @@ impl App {
             WM_AI => if self.ais.came(w, &mut self.chosen, &mut self.bars, self.sheet.as_mut(), &self.painter)? { self.keep_mails()? },
             WM_MAIL => self.mail_came(w)?,
             WM_VAULT => self.vaults_came()?,
-            lumbi::MODELS => if lumbi::thinks::came() { self.tell_sheet()? },
             WM_DEVICES => if self.devices.came(w, &mut self.chosen, &mut self.bars, &self.painter)? { self.tell_sheet()? },
             WM_TALK => self.talks_show()?,
             WM_PLAY_TALK if w > 0 => self.talks.play(w, &self.chosen, &mut room!(self), &mut self.pins)?,

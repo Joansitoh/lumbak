@@ -96,7 +96,7 @@ fn everything_there_is_an_equal_of_goes_over() {
         clock_seconds: true,
         icon_look: IconLook { tint: Tint::Accent, strength: 40, scale: 80, ..IconLook::NONE },
         update_channel: Channel::Nightly,
-        order: [Part::Lumbi, Part::Talk, Part::Ai, Part::Notes, Part::Status, Part::Clock, Part::Pill, Part::Apps, Part::Devices, Part::Load],
+        order: [Part::Talk, Part::Ai, Part::Notes, Part::Status, Part::Clock, Part::Pill, Part::Apps, Part::Devices, Part::Load],
         language: Language::PtBr,
         ..Settings::default()
     };

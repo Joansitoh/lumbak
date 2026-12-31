@@ -4,7 +4,7 @@
 //!
 //! A file that comes in is somebody else's word. What it says is read as `settings.toml` is, wrong lines and all, and a path
 //! into the network is left out of it: only looking for its icon would tell another computer who the user is.
-use crate::settings::{Settings, Widget};
+use crate::settings::Settings;
 use crate::state::State;
 use crate::store::{self, Table, Value};
 
@@ -22,7 +22,7 @@ const MANY: usize = 500;
 
 /// Whether that setting is this PC's own, or of an account: it isn't written, and one that comes is not looked at.
 fn stays(key: &str) -> bool {
-    ["mail_", "vault_", "lumbi_"].iter().any(|start| key.starts_with(start)) || ["start_with_windows", "update_channel", "notices_on"].contains(&key)
+    ["mail_", "vault_"].iter().any(|start| key.starts_with(start)) || ["start_with_windows", "update_channel", "notices_on"].contains(&key)
 }
 
 /// Whether that part of the state is what the user arranged, and not what lumbak remembers of this PC.
@@ -56,10 +56,6 @@ pub fn read(text: &str, chosen: &Settings, state: &State, home: &str) -> Option<
         }
     }
     let (mut settings, mut state) = (Settings::from_table(&Table::of(settings)), State::from_table(&Table::of(arrangement)));
-    // (Who has it, has given it a key and a microphone.)
-    if settings.has(Widget::Lumbi) != chosen.has(Widget::Lumbi) {
-        settings.turn(Widget::Lumbi);
-    }
     for path in [&mut settings.start_image, &mut settings.icon_pack] {
         if !on_a_drive(path) {
             path.clear();
@@ -134,7 +130,6 @@ mod tests {
     fn hers() -> (Settings, State) {
         let mut chosen = Settings { look: Look::Windows10, start_pins: false, start_image: r"C:\Users\Ana\a.png".into(), bar_blur: 20, start_with_windows: false, ..Settings::default() };
         chosen.search.folders = list(&[r"D:\", ANA]);
-        chosen.lumbi_model = "hers".into();
         let state = State {
             pins: list(&[r"shell:AppsFolder\Some.App_x!App", r"C:\Users\Ana\AppData\a.exe", r"C:\b.exe"]),
             start: Some(list(&["Acme.A", r"{6D809377-6AF0}\b.exe"])),
@@ -155,10 +150,10 @@ mod tests {
         let text = out(&chosen, &state, ANA);
         assert!(read(&text, &chosen, &state, ANA) == Some((chosen.clone(), state.clone())));
         // On another PC, with another name, and with what that one has of its own.
-        let there = (Settings { lumbi_model: "theirs".into(), ..Settings::default() }, State { update_tried: "1.0.0".into(), pins: list(&["x"]), ..State::default() });
+        let there = (Settings::default(), State { update_tried: "1.0.0".into(), pins: list(&["x"]), ..State::default() });
         let (now, arranged) = read(&text, &there.0, &there.1, r"D:\Homes\Bo").unwrap();
         assert_eq!((now.look, now.start_pins, now.bar_blur, &now.start_image[..]), (Look::Windows10, false, 20, r"D:\Homes\Bo\a.png"));
-        assert_eq!((&now.lumbi_model[..], now.start_with_windows), ("theirs", true));
+        assert!(now.start_with_windows);
         assert_eq!(arranged.pins[1], r"D:\Homes\Bo\AppData\a.exe");
         assert_eq!((arranged.folders[0].apps.len(), arranged.start_folders[0].apps.len(), arranged.icons[0].1.as_str()), (2, 2, r"D:\Homes\Bo\b.png"));
         assert_eq!((&arranged.update_tried[..], arranged.welcomed, arranged.calendar_folded), ("1.0.0", false, true));
@@ -171,7 +166,7 @@ mod tests {
         chosen.mail_boxes = crate::mail::Mailbox::of("ana@example.com", "mail.example.com").into_iter().collect();
         assert_eq!(chosen.mail_boxes.len(), 1);
         let text = out(&chosen, &state, ANA).to_lowercase();
-        assert!(["ana", "hers", "example.com", "mail_", "lumbi_", "vault_", "9.9.9"].iter().all(|word| !text.contains(word)), "{text}");
+        assert!(["ana", "example.com", "mail_", "vault_", "9.9.9"].iter().all(|word| !text.contains(word)), "{text}");
     }
 
     /// Which accounts of the AI's there are goes, with what they are called; whose they are and their keys aren't in the settings.

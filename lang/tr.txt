@@ -1,6 +1,3 @@
-# Turkish. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ Henüz yok.
 Its key is deleted from this PC too.
 Anahtarı bu bilgisayardan da silinir.
 
-Its key is deleted from this PC, and Lumbi uses it.
-Anahtarı bu bilgisayardan silinir; Lumbi onu kullanır.
-
 Move up
 Yukarı taşı
 
 AI accounts
 YZ hesapları
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-Bir kez bağlayın: pencere öğesi, hızlı ayarlar ve Lumbi bunları kullanır.
+Connect them once: the widget and the quick settings use them.
+Bir kez bağlayın: pencere öğesi ve hızlı ayarlar bunları kullanır.
 
 Connected
 Bağlı
@@ -1043,8 +1037,8 @@ Uygulamasının oturumuyla ya da bir anahtarla.
 Where they are seen
 Nerelerde görünür
 
-The quick settings and Lumbi can use them without the widget.
-Hızlı ayarlar ve Lumbi, bunları pencere öğesi olmadan da kullanabilir.
+The quick settings can use them without the widget.
+Hızlı ayarlar, bunları pencere öğesi olmadan da kullanabilir.
 
 On the bar
 Çubukta
@@ -1822,9 +1816,6 @@ Diğer güç seçenekleri
 Not connected
 Bağlı değil
 
-Sign in for Lumbi first
-Önce Lumbi için oturum açın
-
 There are no networks connected
 Bağlı ağ yok
 
@@ -2543,9 +2534,6 @@ Kapalıysa imleç hapın üzerindeyken görünür.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discord sessize alındığını gösterir. Diğerlerini Windows sessize alır ve simgeleri değişmez.
 
-Microphone
-Mikrofon
-
 Sound
 Ses
 
@@ -2658,800 +2646,25 @@ Bildirim ayarlarına git
 Clear
 Temizle
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-“Hey Lumbi” dinleniyor
-
-Listening for “stop”
-“stop” dinleniyor
-
-Lumbi · Demo
-Lumbi · Demo
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-Bilgisayarınıza ne yapacağını söyleyin: “volume 40”, “open Paint”.
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-Yaptığını bitirmek için “stop”, konuşmayı bitirmek için “goodbye” deyin.
-
-Microphone key
-Mikrofon tuşu
-
-Click it and talk: the conversation stays open until you end it.
-Tıklayın ve konuşun: siz bitirene kadar konuşma açık kalır.
-
-Listen for “Hey Lumbi”
-“Hey Lumbi” dinle
-
-Stop listening for “Hey Lumbi”
-“Hey Lumbi” dinlemeyi bırak
-
-Closes the microphone
-Mikrofonu kapatır
-
-Keeps the microphone open
-Mikrofonu açık tutar
-
-Send
-Gönder
-
-Talk with Lumbi
-Lumbi ile konuş
-
-Stop listening
-Dinlemeyi bırak
-
-Windows' default
-Windows'unki
-
-The one Lumbi hears you by.
-Lumbi'nin sizi duyduğu.
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-Seçtiğiniz bağlı değil: Lumbi, Windows'un varsayılanını dinler.
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-Seçtiğiniz mikrofon bağlı değil: sizi Windows'un varsayılan mikrofonuyla duyuyorum.
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-Mikrofonu açık tutar: siz çağırana dek PC'den bir şey çıkmaz. Yaklaşık 10 MB.
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-Windows bu bilgisayarda İngilizceyi duyamaz. Windows Ayarları › Saat ve dil › Dil bölümünden konuşma tanımayı ekleyin.
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-Sizi duyamıyorum: mikrofon yok ya da Windows uygulamaların kullanmasına izin vermiyor.
-
-I didn't hear anything.
-Hiçbir şey duymadım.
-
-I didn't get that. Say it again.
-Anlamadım. Bir daha söyleyin.
-
-Did you say this? Press Enter if so.
-Bunu mu söylediniz? Öyleyse Enter'a basın.
-
-Ready
-Hazır
-
-Thinking…
-Düşünüyor…
-
-Listening…
-Dinliyor…
-
-Working…
-Çalışıyor…
-
-Waiting for your answer
-Yanıtınızı bekliyor
-
-Stopped
-Durduruldu
-
-Couldn't finish
-Bitirilemedi
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-Deneyin: “volume 40”, “open Paint” ya da “timer 5 min”.
-
-Type an order
-Bir komut yazın
-
-Stop
-Durdur
-
-Allow once
-Bir kez izin ver
-
-Enter to do it · Esc to close
-Yapmak için Enter · Kapatmak için Esc
-
-I couldn't do that.
-Bunu yapamadım.
-
-I can't find that app.
-Bu uygulamayı bulamıyorum.
-
-I can't find one window of that app to close.
-Kapatılacak tek bir pencere bulamıyorum o uygulamanın.
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-Bunu bilmiyorum. “volume 40” ya da “open Paint” deneyin; ya da geri kalanı için Ayarlar › Lumbi'den bir YZ seçin.
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-Kendi başıma uygulama açarım, ses ayarlarım ve zamanlayıcı başlatırım: “open Paint”, “volume 40”, “timer 5 min”.
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-{name} ile ayrıca yanıt veririm, sizin yerinize yazarım ve pencerelerinizi kullanırım, eğer görmeme izin verirseniz: “what's on my screen?”, “write a thank-you message”.
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-Yanıt vermek, sizin yerinize yazmak ya da ekranınızı görmek için bir YZ gerekir: Ayarlar › Lumbi'den seçin.
-
-Close {name}? Anything unsaved there may be lost.
-{name} kapatılsın mı? Orada kaydedilmemiş her şey kaybolabilir.
-
-# (A conversation by voice.)
-
-How it hears you
-Sizi nasıl duyar
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-Doğrudan {name} ile konuşursunuz: söylediğiniz oraya gider ve anahtarınızdan ücretlendirilir.
-
-{name} has no key: Lumbi can't hear you by it.
-{name} anahtarı yok: Lumbi bununla sizi duyamaz.
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name} söylediklerinizi yazar: oraya gider ve anahtarınızdan ücretlendirilir.
-
-Download
-İndir
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-Bu bilgisayar söylediklerinizi yazar: ücretsizdir ve sesiniz bilgisayardan çıkmaz.
-
-Only short orders until you download this, once: {MB} MB, free.
-Bunu bir kez indirene kadar yalnızca kısa komutlar: {MB} MB, ücretsiz.
-
-Downloading… {part} %
-İndiriliyor… {part} %
-
-It didn't arrive whole. Check the connection and try again.
-Tam olarak gelmedi. Bağlantıyı denetleyin ve yeniden deneyin.
-
-It uses 70 MB of memory and a little processor, only while you talk.
-Yalnızca konuştuğunuz sürece 70 MB bellek ve biraz işlemci kullanır.
-
-What writes down what you say didn't start. Try again.
-Söylediklerinizi yazan şey başlamadı. Yeniden deneyin.
-
-On its free plan, Google may use what you say to improve its products.
-Ücretsiz planında Google, ürünlerini geliştirmek için söylediklerinizi kullanabilir.
-
-Read its answers aloud
-Yanıtlarını sesli oku
-
-In a conversation by voice, with one of Windows' voices.
-Sesle yapılan bir konuşmada, Windows seslerinden biriyle.
-
-End the conversation
-Konuşmayı bitir
-
-Turn the microphone on
-Mikrofonu aç
-
-Listening for you
-Sizi dinliyor
-
-Microphone off
-Mikrofon kapalı
-
-Talking…
-Konuşuyor…
-
-Say it, or type it
-Söyleyin ya da yazın
-
-End ← Terminar
-Bitir
-
-Unmute
-Sesi aç
-
-Allow
-İzin ver
-
-Until next time.
-Bir dahaki sefere görüşmek üzere.
-
-Done.
-Tamam.
-
-I can't hear you any more.
-Artık sizi duyamıyorum.
-
-Nobody has said anything for a while, so I've closed the microphone.
-Bir süredir kimse bir şey söylemedi, bu yüzden mikrofonu kapattım.
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-Bu şekilde yalnızca kısa komutları anlarım, “volume 40” ya da “open Paint” gibi. Serbestçe konuşmak için Ayarlar › Lumbi'de “Sizi nasıl duyar” bölümüne bakın.
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-Sizi duymak için söylediklerinizi {name} hizmetine gönderirim; bunun için anahtarınız ücretlendirilebilir. Yalnızca konuşma açıkken ve hiçbirini saklamam. Uygun mu?
-
-On its free plan, Google may use it to improve its products.
-Ücretsiz planında Google, ürünlerini geliştirmek için bunu kullanabilir.
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-Bu bilgisayarda çalışır: istediğiniz hiçbir şey dışarı çıkmaz.
-
-What you ask goes to {name} by its own program, and uses up your plan.
-İstediğiniz şey, {name} kendi programıyla gider ve planınızdan harcanır.
-
-What you ask goes to {name}, which charges it to your key.
-İstediğiniz şey {name} hizmetine gider ve anahtarınızdan ücretlendirilir.
-
-the model it is set to
-ayarlı olduğu model
-
-choose a model below
-aşağıdan bir model seçin
-
-Its model
-Modeli
-
-Effort
-Çaba
-
-Higher is slower.
-Yüksek = yavaş.
-
-None ← Nada
-Yok
+# ---- Said in several places
 
 Minimal
 En az
 
-Low
-Düşük
-
-High ← Alto
-Yüksek
-
-Very high
-Çok yüksek
-
-Maximum
-En yüksek
-
-Asking which it has…
-Hangilerinin olduğu soruluyor…
-
-Use “{typed}”
-“{typed}” kullan
-
-The one it is set to
-Ayarlı olan
-
-And {more} more: type to find them.
-Ve {more} daha: bulmak için yazın.
-
-Choose an AI
-Bir YZ seçin
-
-For what Lumbi can't do by itself.
-Lumbi'nin kendi başına yapamadıkları için.
-
-An early version: it can get things wrong, above all by voice.
-Erken bir sürüm: özellikle sesle yanlışlar yapabilir.
-
-Alpha
-Alfa
-
-Voice
-Ses
-
-Talk with Lumbi, and cut in when you like.
-Lumbi ile konuşun, istediğiniz zaman sözünü kesin.
-
 Artificial intelligence
 Yapay zeka
-
-With your plan, by its own program
-Planınızla, kendi programıyla
-
-With a key, paid by use
-Anahtarla, kullanıma göre ödenir
-
-Looking which are connected…
-Hangilerinin bağlı olduğu aranıyor…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbi bir kez {name} için kendi oturumunu ister.
-
-Begin it in Settings › Lumbi.
-Ayarlar › Lumbi'de başlatın.
-
-The one your PC already has is only looked at, to tell you its limits.
-Bilgisayarınızda zaten olan yalnızca sınırlarını size söylemek için bakılır.
-
-{name} for Lumbi
-Lumbi için {name}
 
 the one on this PC
 bu bilgisayardaki
 
-Open now
-Şimdi açık
-
 Go to {to}
 {to} konumuna git
-
-On this PC
-Bu bilgisayarda
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-Kendi başına bir şey yapmaya kalkarsa Lumbi'yi durdurur. Söylenenler kendi geçmişinde kalabilir.
-
-There is a key already: use that one, or paste another.
-Zaten bir anahtar var: onu kullanın ya da başka birini yapıştırın.
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-Sıradan bir anahtar yapıştırın. Windows bunu Kimlik Bilgileri Yöneticisinde saklar.
-
-{name} thinks for Lumbi
-{name} Lumbi için düşünür
 
 Use it
 Kullan
 
-Type your answer
-Yanıtınızı yazın
-
-Search the web for “{words}”? Google will see it.
-“{words}” için web'de arama yapılsın mı? Google bunu görecek.
-
-Lock this PC?
-Bu bilgisayar kilitlensin mi?
-
-Turn {what} on?
-{what} açılsın mı?
-
-Turn {what} off?
-{what} kapatılsın mı?
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-Ayarlar › Lumbi'de {name} modellerinden hangisinin benim yerime düşüneceğini seçin.
-
-I'll look it up for you.
-Sizin için bakacağım.
-
-For which day?
-Hangi gün için?
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-Çok fazla adım sürüyordu, durdum. Bunu parça parça isteyin.
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-Çok uzun sürüyordu, durdum. Yeniden deneyin ya da parça parça isteyin.
-
-Try again, or choose another AI or model in Settings › Lumbi.
-Yeniden deneyin ya da Ayarlar › Lumbi'de başka bir YZ ya da model seçin.
-
-Choose another in Settings › Lumbi.
-Ayarlar › Lumbi'de başka birini seçin.
-
-{name} has no key.
-{name} anahtarı yok.
-
-Give it one in Settings › Lumbi.
-Ayarlar › Lumbi'den bir tane verin.
-
-{name} doesn't accept its key, or that model isn't for it.
-{name} anahtarını kabul etmiyor ya da o model onunla kullanılamaz.
-
-Change either in Settings › Lumbi.
-Ayarlar › Lumbi'de birini değiştirin.
-
-There is no credit left at {name}.
-{name} üzerinde kalan kredi yok.
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-Web sitesinden ekleyin ya da Ayarlar › Lumbi'de başka bir YZ seçin.
-
-{name} doesn't have that model.
-{name} bu modele sahip değil.
-
-{name} is too busy, or your limit was reached.
-{name} çok meşgul ya da sınırınıza ulaşıldı.
-
-Try later, or choose another AI in Settings › Lumbi.
-Daha sonra deneyin ya da Ayarlar › Lumbi'de başka bir YZ seçin.
-
-{name} isn't running on this PC.
-{name} bu bilgisayarda açık değil.
-
-Open it and try again.
-Açın ve yeniden deneyin.
-
-I can't reach {name}.
-{name} ile bağlantı kuramıyorum.
-
-Check the connection and try again.
-Bağlantıyı kontrol edip yeniden deneyin.
-
-The command line of {name} isn't on this PC.
-{name} komut satırı bu bilgisayarda yok.
-
-Install it and sign in to it once.
-Yükleyin ve bir kez oturum açın.
-
-{name} isn't signed in on this PC.
-{name} bu bilgisayarda oturum açmamış.
-
-Open it, sign in and try again.
-Açın, oturum açın ve yeniden deneyin.
-
-{name} went for its own tools and not mine, so I stopped it.
-{name} kendi araçlarına yöneldi, benimkilere değil, bu yüzden durdurdum.
-
-{name} didn't answer as it should.
-{name} beklendiği gibi yanıt vermedi.
-
 Continue
 Devam et
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-Orada bulduğum şey beklediğim gibi değildi, bu yüzden durdum. O pencereyi öne getirin ve yeniden deneyin.
-
-Flights
-Uçuşlar
-
-Where to?
-Nereye?
-
-There are three on Friday: the first leaves at 9:15.
-Cuma günü üç tane var: ilki 9:15'te kalkıyor.
-
-your AI
-YZ'niz
-
-Press Enter in {app}, with this written: “{holds}”?
-{app} içinde şu yazılıyken Enter'a basılsın mı: “{holds}”?
-
-Press Enter in {app}?
-{app} içinde Enter'a basılsın mı?
-
-Press a key on “{name}” in {app}?
-{app} içinde “{name}” tuşuna basılsın mı?
-
-Type this in {app}: “{text}”?
-{app} içine “{text}” yazılsın mı?
-
-Click there in {app}? I can't tell what it does.
-{app} içinde oraya tıklansın mı? Ne yaptığını söyleyemem.
-
-Press “{name}” in {app}?
-{app} içinde “{name}” basılsın mı?
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-Resimleri ya da içindeki adlar {name} hizmetine gider. Kapalıysa her görevde sorar.
-
-See your windows without asking
-Pencerelerinizi sormadan görün
-
-Let it work without asking at each step
-Her adımda sormadan çalışmasına izin verin
-
-It always asks before sending, buying, deleting, installing or signing in.
-Göndermeden, almadan, silmeden, yüklemeden ya da oturum açmadan önce hep sorar.
-
-1 step
-1 adım
-
-{many} steps
-{many} adım
-
-New chat
-Yeni sohbet
-
-Chats
-Sohbetler
-
-Esc to stop
-Durdurmak için Esc
-
-Delete?
-Silinsin mi?
-
-Delete chat
-Sohbeti sil
-
-Wait until Lumbi finishes
-Lumbi bitene kadar bekleyin
-
-There are no chats yet
-Henüz sohbet yok
-
-Delete all chats
-Tüm sohbetleri sil
-
-Press again to delete them all
-Hepsini silmek için yeniden basın
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-Sohbetleriniz bu bilgisayarda saklanır. Lumbi'nin panelinden silebilirsiniz.
-
-{before} steps before
-Önceki {before} adım
-
-Add to it, or change it
-Ekleyin ya da değiştirin
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-Aynı şeyi tekrar tekrar yapıyordum, bu yüzden durdum. Bana başka bir yol söyleyin.
-
-you said something else
-başka bir şey söylediniz
-
-You add: “{words}”
-Eklediğiniz: “{words}”
-
-you took over
-kontrolü siz aldınız
-
-there is none
-yok
-
-the window
-pencere
-
-Waiting a moment
-Bir an bekliyorum
-
-Asking you
-Size soruyorum
-
-Seeing which windows are open
-Hangi pencerelerin açık olduğuna bakıyorum
-
-Opening {name} on monitor {n}
-{name} monitör {n} üzerinde açılıyor
-
-Bringing {app} to the front
-{app} öne getiriliyor
-
-Taking {app} to monitor {n}
-{app} monitör {n} üzerine taşınıyor
-
-Putting {app} on the left half
-{app} sol yarıya yerleştiriliyor
-
-Putting {app} on the right half
-{app} sağ yarıya yerleştiriliyor
-
-Putting {app} on the top half
-{app} üst yarıya yerleştiriliyor
-
-Putting {app} on the bottom half
-{app} alt yarıya yerleştiriliyor
-
-Maximizing {app}
-{app} büyütülüyor
-
-Restoring {app}
-{app} geri yükleniyor
-
-Minimizing {app}
-{app} küçültülüyor
-
-{place}, monitor {n}
-{place}, monitör {n}
-
-Looking at {app}
-{app} inceleniyor
-
-Looking for “{words}”
-“{words}” aranıyor
-
-Waiting for “{words}”
-“{words}” bekleniyor
-
-Clicking in {app}
-{app} içinde tıklanıyor
-
-Opening the menu of “{what}”
-“{what}” menüsü açılıyor
-
-Pointing at “{what}”
-“{what}” gösteriliyor
-
-Going to “{what}”
-“{what}” konumuna gidiliyor
-
-Pressing “{what}” in {app}
-{app} içinde “{what}” tuşuna basılıyor
-
-Dragging “{name}” to “{to}”
-“{name}” “{to}” konumuna sürükleniyor
-
-Dragging in {app}
-{app} içinde sürükleniyor
-
-Writing “{text}”
-“{text}” yazılıyor
-
-Pressing Enter
-Enter'a basılıyor
-
-Pressing a key
-Bir tuşa basılıyor
-
-Opening the search in {app}
-{app} içinde arama açılıyor
-
-Selecting it all
-Hepsi seçiliyor
-
-Copying it
-Kopyalanıyor
-
-Cutting it
-Kesiliyor
-
-Pasting it
-Yapıştırılıyor
-
-Undoing it
-Geri alınıyor
-
-Going to the address bar
-Adres çubuğuna gidiliyor
-
-Opening a tab
-Sekme açılıyor
-
-Changing tabs
-Sekme değiştiriliyor
-
-Going back
-Geri gidiliyor
-
-Going forward
-İleri gidiliyor
-
-Changing the zoom
-Yakınlaştırma değiştiriliyor
-
-Scrolling in {app}
-{app} içinde kaydırılıyor
-
-Sending it to {to}
-{to} kişisine gönderiliyor
-
-Going to {name}
-{name} konumuna gidiliyor
-
-Closing {name}
-{name} kapatılıyor
-
-Searching the web for “{words}”
-“{words}” web'de aranıyor
-
-Setting the volume
-Ses ayarlanıyor
-
-Setting the brightness
-Parlaklık ayarlanıyor
-
-Muting the sound
-Ses kapatılıyor
-
-Unmuting the sound
-Ses açılıyor
-
-Turning Do not disturb on
-Rahatsız Etmeyin açılıyor
-
-Turning Do not disturb off
-Rahatsız Etmeyin kapatılıyor
-
-Turning {what} on
-{what} açılıyor
-
-Turning {what} off
-{what} kapatılıyor
-
-Playing
-Oynatılıyor
-
-Pausing
-Duraklatılıyor
-
-Changing songs
-Şarkı değiştiriliyor
-
-Taking a screenshot
-Ekran görüntüsü alınıyor
-
-Locking the PC
-Bilgisayar kilitleniyor
-
-Showing the desktop
-Masaüstü gösteriliyor
-
-Starting a timer
-Zamanlayıcı başlatılıyor
-
-Opening Windows' settings
-Windows ayarları açılıyor
-
-it didn't come
-gelmedi
-
-not found
-bulunamadı
-
-it couldn't be done
-yapılamadı
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-{app} görmeme izin verir misiniz? Bu pencerenin bir resmi ya da içindeki adlar, bu görev sırasında {mind} hizmetine gider. Uygunsa “Bir kez izin ver” düğmesine basın.
-
-Send this to {to} in {app}: “{holds}”?
-{app} içinde {to} kişisine “{holds}” gönderilsin mi?
-
-Press “{name}” in {app}, with this written: “{holds}”?
-{app} içinde şu yazılıyken “{name}” tuşuna basılsın mı: “{holds}”?
-
-Use a shortcut in {app}?
-{app} içinde bir kısayol kullanılsın mı?
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-{app} içinde “{name}” üzerinde tekerlek çevrilsin mi? Ayarlı olanı değiştirebilir.
-
-Drag “{name}” to “{to}” in {app}?
-{app} içinde “{name}” “{to}” konumuna sürüklensin mi?
-
-Drag that in {app}? It says it is for this: {what}.
-{app} içinde bunu sürükleyelim mi? Bunun için olduğunu söylüyor: {what}.
-
-Click there in {app}? It says it is this: {what}.
-{app} içinde oraya tıklansın mı? Bunun olduğunu söylüyor: {what}.
-
-I'll be there in 5 minutes
-5 dakikaya orada olacağım
-
-Message @Ana
-@Ana'ya mesaj
-
-Friends
-Arkadaşlar
-
-open Discord on monitor 2, find Ana and tell her: {message}
-open Discord on monitor 2, find Ana and tell her: {message}
-
-Open Discord
-Discord'u aç
-
-Take it to monitor 2
-Monitör 2'ye taşı
-
-Find Ana
-Ana'yı bul
-
-Write the message
-Mesajı yaz
-
-Discord is on monitor 2, and I've told Ana.
-Discord monitör 2'de ve Ana'ya söyledim.
-
-You took over, so I've paused.
-Kontrolü siz aldınız, bu yüzden duraklattım.
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Videolar
 This PC
 Bu bilgisayar
 
-Goes on from the bar
-Çubuktan devam eder
-
-improve
-geliştir
-
-What time
-What time
-
-What time does the first train leave?
-What time does the first train leave?
-
-The first one leaves at 7:15,
-İlki 7:15'te kalkıyor,
-
- and there is another at 8.
- ve 8'de bir tane daha var.
-
-Turn the volume down and close Paint
-Turn the volume down and close Paint
-
-Yes, go ahead
-Yes, go ahead
-
-Done: it is closed.
-Tamam: kapatıldı.
-
-Goodbye
-Goodbye
-
-look for flights to Rome
-look for flights to Rome
-
-timer 5 min
-timer 5 min
-
-what can you do?
-what can you do?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 Pencereler arasında geçiş
 
@@ -5007,9 +4175,6 @@ Bir renge tıklayın
 
 Del
 Del
-
-None
-Yok
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 Şirketiniz lumbak'ı içeri almadı. Bu sayfayı kapatın ve lumbak'a dönün.
@@ -5077,59 +4242,26 @@ Pencere öğeleri
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 Yuvarlak Başlat düğmesiyle siyah camdan bir çubuk, her pencereye başlıklı bir düğme ve Vista'nın Başlat menüsü.
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-Kendi sözlerinle iste: uygulamayı açar, gerekeni bulur ve yazar. Bir şey göndermeden önce metni ve kime gideceğini gösterir.
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 Bir kaydı değiştirip Bitwarden'ına kaydet, yenilerini ekle, klasörler ve sık kullanılanlarla düzenle. Şirket hesabınla da girebilirsin.
 
 Edit your passwords where you see them
 Parolalarını gördüğün yerde düzenle
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi, öğleden sonram nasıl?
-
-I'm ten minutes late
-On dakika gecikeceğim
-
 Languages
 Diller
-
-Lumbi does whole jobs on your PC
-Lumbi bilgisayarında işleri baştan sona yapar
 
 One player for everything that sounds
 Çalan her şey için tek oynatıcı
 
-Open the chat
-Sohbeti aç
-
 Player
 Oynatıcı
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-“Hey Lumbi” de, konuşma açık kalsın. Seni kendi bilgisayarınla duyabilir, ücretsiz ve hesapsız. Yazıyla, istersen sesli de yanıtlar.
-
-Send it to Ana?
-Ana'ya gönderilsin mi?
-
-Talk
-Konuş
-
-Tell Ana I'm ten minutes late
-Ana'ya on dakika gecikeceğimi yaz
-
-Thanks. Put some music on.
-Sağ ol. Biraz müzik aç.
 
 The Windows Vista look
 Windows Vista görünümü
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 Yeni on dört dil ilk çeviri: kulağa tuhaf geleni GitHub'da bize yaz.
-
-Two meetings, and free from five.
-İki toplantı var, beşten sonra boş.
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 Birkaç uygulama çalarken üzerinde tekerleği çevir ya da bir noktaya tıkla, başkasına geç. Kartı kapağın ışığını alır.

@@ -179,16 +179,15 @@ fn front(h: HWND) {
 
 impl Sheet {
     /// How many pages there are.
-    pub const PAGES: usize = 13;
-    /// Where among them the icons' is, the clock's with the tray, the widgets', the AI accounts', and Lumbi's.
+    pub const PAGES: usize = 12;
+    /// Where among them the icons' is, the clock's with the tray, the widgets', and the AI accounts'.
     pub const ICONS: usize = 2;
     pub const NOTICES: usize = 4;
     pub const CLOCK: usize = 5;
     pub const WIDGETS: usize = 6;
     pub const ACCOUNTS: usize = 9;
-    pub const LUMBI: usize = 10;
     /// And the one with the language.
-    pub const SYSTEM: usize = 11;
+    pub const SYSTEM: usize = 10;
     /// After all of them, what the search found.
     const FOUND: usize = Self::PAGES;
 

@@ -11,13 +11,13 @@ fn a_joined_clock_keeps_the_month_it_had_until_it_is_said_otherwise() {
 #[test]
 fn the_look_says_what_is_at_the_ends_until_the_user_does() {
     let cuts = |look, text: &str| Settings { look, ..Settings::from_table(&store::parse(text)) }.cuts();
-    assert_eq!([cuts(Look::Islands, ""), cuts(Look::Base, "")], [(0, 0), (6, 3)]);
+    assert_eq!([cuts(Look::Islands, ""), cuts(Look::Base, "")], [(0, 0), (5, 3)]);
     assert_eq!([cuts(Look::Islands, "order_left = 1\norder_right = 2"), cuts(Look::Base, "order_left = 1\norder_right = 2")], [(1, 2); 2]);
     assert_eq!([cuts(Look::Islands, "order_left = 7\norder_right = 4"), cuts(Look::Islands, "order_left = 9223372036854775807\norder_right = 1")], [(0, 0); 2]);
     let mut s = Settings { look: Look::Base, ..Settings::default() };
     s.set_order(Part::FIRST, (0, 9));
     assert_eq!(s.order_cuts, Some((0, 9)));
-    s.set_order(Part::FIRST, (6, 3));
+    s.set_order(Part::FIRST, (5, 3));
     assert_eq!(s.order_cuts, None);
 }
 
@@ -119,17 +119,6 @@ fn away() -> Settings {
         devices_low: 10,
         devices_only_low: true,
         talk_time: true,
-        lumbi_mic: false,
-        lumbi_wake: true,
-        lumbi_ai: "antigravity".into(),
-        lumbi_model: "gemini-x".into(),
-        lumbi_effort: "xhigh".into(),
-        lumbi_microphone: "{0.0.1.00000000}.{a-b}".into(),
-        lumbi_sees: true,
-        lumbi_free: true,
-        lumbi_hears: "venice".into(),
-        lumbi_aloud: true,
-        lumbi_lent: "google openai".into(),
         window_marks: false,
         end_task: false,
         lock_bar: true,
@@ -164,7 +153,7 @@ fn away() -> Settings {
         look_icons: true,
         icon_look: IconLook { tint: Tint::Fixed([0x5F, 0xD6, 0xA8]), strength: 35, plate: Tint::Fixed([0x12, 0x34, 0x56]), round: 20, border: Tint::Accent, thick: 9, glow: 55, scale: 85 },
         update_channel: Channel::Nightly,
-        order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Lumbi, Part::Status, Part::Load],
+        order: [Part::Clock, Part::Apps, Part::Ai, Part::Pill, Part::Devices, Part::Notes, Part::Talk, Part::Status, Part::Load],
         order_cuts: Some((1, 3)),
         language: Language::En,
         dock_grows: false,
@@ -297,8 +286,8 @@ fn a_load_that_was_off_before_there_were_widgets_stays_off() {
 fn an_order_of_before_a_widget_is_kept_with_it_after_the_others() {
     use Part::*;
     let order = |list: &str| Settings::from_table(&store::parse(&format!("order = [{list}]"))).order;
-    assert_eq!(order(r#""clock", "load", "pill", "status", "apps""#), [Clock, Load, Ai, Devices, Talk, Lumbi, Pill, Notes, Status, Apps]);
-    assert_eq!(order(r#""ai", "clock", "load", "pill", "status", "apps""#), [Ai, Devices, Talk, Lumbi, Clock, Load, Pill, Notes, Status, Apps]);
+    assert_eq!(order(r#""clock", "load", "pill", "status", "apps""#), [Clock, Load, Ai, Devices, Talk, Pill, Notes, Status, Apps]);
+    assert_eq!(order(r#""ai", "clock", "load", "pill", "status", "apps""#), [Ai, Devices, Talk, Clock, Load, Pill, Notes, Status, Apps]);
     assert_eq!(order(r#""load", "ai", "devices", "talk", "pill", "apps", "status", "clock""#), Part::FIRST);
     assert_eq!([order(r#""clock", "load""#), order(r#""clock", "pill", "status", "apps", "ai""#)], [Part::FIRST; 2]);
 }
@@ -308,8 +297,16 @@ fn an_order_of_before_a_widget_is_kept_with_it_after_the_others() {
 fn a_new_widget_goes_to_the_end_where_the_one_before_it_is() {
     let cuts = |left: u8, right: u8, list: &str| Settings::from_table(&store::parse(&format!("order = [{list}]\norder_left = {left}\norder_right = {right}"))).order_cuts;
     let was = r#""load", "ai", "devices", "pill", "apps", "status", "clock""#;
-    assert_eq!([cuts(3, 2, was), cuts(2, 2, was), cuts(4, 1, was)], [Some((5, 3)), Some((2, 3)), Some((6, 1))]);
-    assert_eq!(cuts(1, 2, r#""pill", "load", "ai", "apps", "status", "clock", "devices""#), Some((1, 4)));
+    assert_eq!([cuts(3, 2, was), cuts(2, 2, was), cuts(4, 1, was)], [Some((4, 3)), Some((2, 3)), Some((5, 1))]);
+    assert_eq!(cuts(1, 2, r#""pill", "load", "ai", "apps", "status", "clock", "devices""#), Some((1, 3)));
+}
+
+/// A file of a version that had an assistant in the bar: without it, everybody else is where the user had them.
+#[test]
+fn a_part_there_is_no_longer_leaves_the_others_at_their_ends() {
+    let read = |left: u8, right: u8, list: &str| { let s = Settings::from_table(&store::parse(&format!("order = [{list}]\norder_left = {left}\norder_right = {right}"))); (s.order, s.order_cuts) };
+    let was = r#""load", "ai", "devices", "talk", "lumbi", "pill", "apps", "notes", "status", "clock""#;
+    assert_eq!([read(5, 3, was), read(2, 3, was), read(2, 6, was)], [(4, 3), (2, 3), (2, 5)].map(|cuts| (Part::FIRST, Some(cuts))));
 }
 
 /// The notifications' pill goes with the status one, wherever the user has that: at the left, in the middle, or first of the
@@ -321,7 +318,7 @@ fn the_notifications_come_beside_the_status() {
     let s = [read(1, 1, was), read(0, 1, was)];
     assert!(s.iter().all(|s| s.order[..2] == [Part::Notes, Part::Status]));
     assert_eq!(s.map(|s| s.order_cuts), [Some((2, 1)), Some((0, 1))]);
-    assert_eq!(read(5, 2, r#""load", "ai", "devices", "talk", "pill", "apps", "status", "clock""#).order_cuts, Some((6, 3)));
+    assert_eq!(read(5, 2, r#""load", "ai", "devices", "talk", "pill", "apps", "status", "clock""#).order_cuts, Some((5, 3)));
 }
 
 #[test]

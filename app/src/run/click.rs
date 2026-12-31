@@ -338,7 +338,6 @@ impl App {
                     Widget::Load => self.bars[i].history(&self.painter, &self.loads.history)?,
                     Widget::Ai => self.ais.opens(&mut self.bars[i], &self.painter)?,
                     Widget::Devices => self.devices.opens(&mut self.bars[i], &self.painter)?,
-                    Widget::Lumbi => self.lumbi.open(&mut self.bars[i], &self.painter)?,
                     Widget::Talk | Widget::Notes => {} // (the one has none, and the other's is one of the flyouts, above)
                 }
                 self.bars[i].open(Some(Panel::Widget(widget)))?;
@@ -363,7 +362,7 @@ impl App {
             Some(Hit::Switch) => post(WM_VIEW),
             Some(Hit::Desktop) if self.args.trial => eprintln!("would open: the desktop"),
             Some(Hit::Desktop) => flyouts::desktop(),
-            Some(Hit::Lumbi(_) | Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout | Hit::Far) => {}
+            Some(Hit::Notes | Hit::Sign(_) | Hit::Peek(_) | Hit::Home(_) | Hit::Again | Hit::Page(_) | Hit::Found(_) | Hit::Arrow | Hit::Drawer | Hit::Choose(_) | Hit::Choice(_) | Hit::Inside(_) | Hit::Head | Hit::Folder | Hit::Flyout | Hit::Far) => {}
             // Windows 10's arrows, to another row of apps.
             Some(Hit::Turn(next)) => {
                 self.bars[i].travel(if next { 1.0 } else { -1.0 })?;

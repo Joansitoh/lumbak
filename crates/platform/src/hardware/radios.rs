@@ -57,10 +57,6 @@ pub fn now() -> Radios {
 ///
 /// Blocks until Windows answers, and the first time it may be asking the user.
 pub fn set(kind: Kind, on: bool) -> bool {
-    set_while(kind, on, || true)
-}
-
-pub(crate) fn set_while(kind: Kind, on: bool, live: impl Fn() -> bool) -> bool {
     com();
     let allowed = |s: Result<RadioAccessStatus>| s.is_ok_and(|s| s == RadioAccessStatus::Allowed);
     if !allowed(Radio::RequestAccessAsync().and_then(|a| a.join())) {
@@ -69,7 +65,7 @@ pub(crate) fn set_while(kind: Kind, on: bool, live: impl Fn() -> bool) -> bool {
     let to = if on { RadioState::On } else { RadioState::Off };
     let radios = list().into_iter().filter(|r| r.Kind().is_ok_and(|k| k == raw(kind)));
     // Not `any`: one that takes it must not leave the next one out.
-    radios.fold(false, |ok, r| (live() && allowed(r.SetStateAsync(to).and_then(|a| a.join()))) | ok)
+    radios.fold(false, |ok, r| allowed(r.SetStateAsync(to).and_then(|a| a.join())) | ok)
 }
 
 fn list() -> Vec<Radio> {

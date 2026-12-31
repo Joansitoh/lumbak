@@ -660,7 +660,7 @@ fn order(bubbles: &[String], widgets: &[Had]) -> Option<Order> {
     for part in [Part::Status, Part::Clock].into_iter().filter(|p| !parts.contains(p)).collect::<Vec<_>>() {
         parts.push(part);
     }
-    for (new, before) in [(Part::Lumbi, Part::Talk), (Part::Notes, Part::Status), (Part::Pill, Part::Apps)] {
+    for (new, before) in [(Part::Notes, Part::Status), (Part::Pill, Part::Apps)] {
         let at = parts.iter().position(|p| *p == before)?;
         parts.insert(at, new);
     }

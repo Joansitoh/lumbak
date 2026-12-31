@@ -6,13 +6,13 @@ use shell::open;
 mod hardware;
 pub use hardware::{awake, brightness, devices, heat, load, memory, outputs, pc, power, quick, radios, status};
 mod audio;
-use audio::{dictate, discord, sound};
-pub use audio::{ear, here, levels, live, media, sessions, talk};
+use audio::discord;
+pub use audio::{levels, media, sessions, talk};
 mod input;
-pub use input::{clipboard, dialog, drops, eyedrop, hands, keys, pick, typing};
+pub use input::{clipboard, dialog, drops, eyedrop, keys, pick, typing};
 mod net;
-pub use net::{ai, back, brain, claude, cng, hello, http, lumbi, mail, stream, vault, vault_file, vaults};
-use net::{antigravity, socket, sqlite, vscdb};
+pub use net::{ai, back, claude, cng, hello, http, mail, vault, vault_file, vaults};
+use net::{antigravity, child, sqlite, vscdb};
 mod program;
 pub use program::{admin, autostart, install, keeper, migrate, old, own, resume, seek, update};
 

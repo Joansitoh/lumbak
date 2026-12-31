@@ -110,7 +110,6 @@ pub unsafe extern "system" fn input(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
             vaults::hears(Sign::SessionEnds);
             resume::ending(l, true);
             desk::end();
-            lumbi::chat::flush();
             if let Some(dir) = TAKEN.get() {
                 taskbar::within(Duration::from_secs(1), || _ = banners::restore(dir));
                 taskbar::within(Duration::from_secs(1), || taskbar::session_end(dir));

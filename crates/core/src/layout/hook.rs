@@ -16,7 +16,7 @@ pub struct Hook {
 /// All of an edge.
 pub const WHOLE: u16 = 10_000;
 /// Those that can be taken off the bar: all but the apps, which are what it is there for.
-pub const PARTS: [Part; 9] = [Part::Load, Part::Pill, Part::Status, Part::Clock, Part::Ai, Part::Devices, Part::Talk, Part::Notes, Part::Lumbi];
+pub const PARTS: [Part; 8] = [Part::Load, Part::Pill, Part::Status, Part::Clock, Part::Ai, Part::Devices, Part::Talk, Part::Notes];
 /// How many sections an edge may have.
 pub const SECTIONS: [u8; 4] = [3, 5, 7, 9];
 

@@ -30,7 +30,7 @@ pub enum Tile {
     Sharing,
     Settings,
     // With a widget's panel as their subview, whether it is on the bar or not. (Not the notifications', which are a
-    // panel already, nor Lumbi's, who is written to in his; and with no call there is nothing to tell of one.)
+    // panel already; and with no call there is nothing to tell of one.)
     Load,
     Ai,
     Devices,

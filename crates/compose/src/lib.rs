@@ -1,7 +1,12 @@
+//! The compositor: the windows of each monitor and an app's own, glass, surfaces, text, icons, animations.
+//! Knows nothing about taskbars.
+//!
+//! Nothing here runs per frame. A [`Glass`] is told where to be and Windows' compositor takes it
+//! there, on its own thread, at the screen's refresh rate.
 mod glass;
-use glass::{behind, bend, cloth, cloud, coat, ground, halo, lens, lit, plate, stem, tint, under, veil, water};
+use glass::{behind, bend, cloth, cloud, coat, ground, lens, lit, plate, stem, tint, under, veil, water};
 mod moves;
-use moves::{beat, deck, flight, mote, pointer, puppet, rail, rise, roll, sash, slide, stand, swell};
+use moves::{beat, deck, flight, mote, puppet, rail, rise, roll, sash, slide, stand, swell};
 mod paint;
 use paint::{chart, flag, unpack, waves, words};
 mod screens;
@@ -17,14 +22,12 @@ pub use flight::{Flight, Wall};
 pub use ground::Ground;
 pub(crate) use glass::sprung;
 pub use glass::{Glass, Look, PACKS, Shape, Swing};
-pub use halo::Halo;
 pub use lit::Lit;
 pub use mini::Mini;
 pub use mote::{Berth, Mote};
 pub use paint::{Context, Digits, PAINTS, Painter, Surface, Text, arrive, arrive_still, ball, cover, dashed, fill, fill_but, leave, leave_in, logo, mark, drawing, marked, picture, rgb, ring, shaded, stay, washed};
 pub use plate::Plate;
-pub use pointer::{Pointer, scale_at};
-pub use puppet::{Foothold, HEAD, Puppet};
+pub use puppet::{Foothold, Puppet};
 pub use rail::Rail;
 pub use rise::{Rise, rise};
 pub use roll::{Roll, View};

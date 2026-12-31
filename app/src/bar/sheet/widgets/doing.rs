@@ -19,13 +19,11 @@ pub(in crate::bar) struct Doing {
     pub(super) naming: Option<Ai>,
     /// The one that leaves if the user says so again: its key goes with it.
     pub(super) leaving: Option<Ai>,
-    /// Who may think for Lumbi, whose box is open.
-    pub(super) mind: Option<&'static lumbak_core::lumbi::Maker>,
 }
 
 impl Doing {
     pub fn new() -> Doing {
-        Doing { unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::secret(told_of::KEY), lost: false, name: Field::long(told_of::CALLED), on_name: false, naming: None, leaving: None, mind: None }
+        Doing { unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::secret(told_of::KEY), lost: false, name: Field::long(told_of::CALLED), on_name: false, naming: None, leaving: None }
     }
 
     /// That card is unfolded from now on, or none, with nothing begun in it.
@@ -37,18 +35,7 @@ impl Doing {
 
     /// That page is the one shown from now on.
     pub fn begin(&mut self, tab: usize, chosen: &Settings) {
-        match tab {
-            Sheet::LUMBI => self.lumbi(chosen),
-            Sheet::ACCOUNTS => self.accounts(chosen),
-            _ => {}
-        }
-    }
-
-    pub(super) fn lumbi(&mut self, chosen: &Settings) {
-        self.unfold(Some(Of::Mind));
-        // (With Lumbi off too: it is turned on in this very page.)
-        crate::thinks::look_around(chosen, || crate::post(crate::lumbi::MODELS));
-        if chosen.has(Widget::Lumbi) { crate::lumbi::models(chosen); }
+        if tab == Sheet::ACCOUNTS { self.accounts(chosen); }
     }
 
     /// The box of that one opens, or the one that was open shuts.
@@ -64,24 +51,13 @@ impl Doing {
             crate::feeds::ai::cancel();
             return true;
         }
-        let begun = self.adding.is_some() || self.naming.is_some() || self.leaving.is_some() || self.mind.is_some();
+        let begun = self.adding.is_some() || self.naming.is_some() || self.leaving.is_some();
         self.offer(None);
         begun || self.filter.clear()
     }
 
     /// Where what is typed goes, if anything takes it: a line of the box, a name that is being changed, or else what narrows the list.
     pub fn line(&mut self, chosen: &Settings) -> Option<&mut Field> {
-        if self.unfolded == Some(Of::Mind) && chosen.has(Widget::Lumbi) {
-            return match self.mind {
-                // (With one that isn't connected there is no list of its models to narrow.)
-                None => (!thinks::lacking(chosen)).then_some(&mut self.filter),
-                Some(maker) if maker.page().is_some() => {
-                    self.lost = false;
-                    Some(&mut self.key)
-                }
-                Some(_) => None,
-            };
-        }
         match self.adding {
             _ if self.unfolded != Some(Of::Connect) => None,
             None if self.naming.is_some() => Some(&mut self.name),
@@ -104,18 +80,16 @@ impl Doing {
 
     /// Whose box is open, or whose name is being changed; and whether it is a name that is typed.
     pub(in crate::bar::sheet) fn adding(&self) -> Line {
-        let of = self.adding.or(self.naming).map(|ai| (ai.id(), self.on_name || self.naming.is_some()));
-        of.or(self.mind.map(|maker| (maker.id.to_string(), false)))
+        self.adding.or(self.naming).map(|ai| (ai.id(), self.on_name || self.naming.is_some()))
     }
 
     /// What Enter does with it.
-    pub(in crate::bar::sheet) fn enter(&self, chosen: &Settings) -> Act {
+    pub(in crate::bar::sheet) fn enter(&self, chosen: &Settings) -> Ask {
         match self.adding {
-            _ if self.mind.is_some() => Act::Mind(Mind::Use),
-            _ if self.naming.is_some() => Act::Ai(Ask::Call),
-            Some(ai) if accounts::codes(ai) => Act::Ai(Ask::Give),
-            Some(ai) if self.names(ai, chosen) && ai.signs_in() => Act::Ai(Ask::SignIn),
-            _ => Act::Ai(Ask::Add),
+            _ if self.naming.is_some() => Ask::Call,
+            Some(ai) if accounts::codes(ai) => Ask::Give,
+            Some(ai) if self.names(ai, chosen) && ai.signs_in() => Ask::SignIn,
+            _ => Ask::Add,
         }
     }
 

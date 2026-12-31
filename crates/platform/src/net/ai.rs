@@ -119,11 +119,6 @@ pub fn sign_out(ai: Ai) -> bool {
     if ai.is_claude() { claude::sign_out(ai.number()) } else { antigravity::sign_out(ai.number()) }
 }
 
-/// Which of the user's accounts Lumbi goes by, where it can only be one of lumbak's.
-pub fn lumbis(chosen: &[Ai]) {
-    antigravity::lumbis(chosen.iter().find(|ai| ai.ours() && !ai.is_claude()).map(|ai| ai.number()));
-}
-
 /// Whose the sign-in on this PC is, or why there is none to ask with. Nobody is asked.
 pub fn signed(ai: Ai) -> (Account, Option<Fail>) {
     if ai.is_claude() {

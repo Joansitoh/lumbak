@@ -18,6 +18,5 @@ is the one that is "Todas" in Spanish, and `All` by itself is the others; there 
 limits are pairs in `crates/core/src/ai/readers.rs`, and are lines of the file too. Amounts of money are as in English ($1,234.50).
 Say at its top whether a native speaker reviewed it.
 
-- Leave the examples of what to type or say to Lumbi in English: it understands English and Spanish.
 - A language written from right to left (Arabic, Hebrew) needs more than a file: everything is laid out from the left.
 - A line that changes in English changes in all the files. That is why a new text should be short, and say something.

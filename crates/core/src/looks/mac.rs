@@ -185,9 +185,9 @@ mod tests {
         let [menu, dock] = STRIPS.map(|strip| dress(&chosen, strip));
         assert_eq!((menu.position, dock.position, menu.strip, dock.strip), (Edge::Top, Edge::Bottom, Some(Strip::Menu), Some(Strip::Dock)));
         assert!(menu.has(Widget::Load) && dock.widgets.is_empty());
-        assert_eq!(menu.cuts(), (1, 9));
+        assert_eq!(menu.cuts(), (1, 8));
         assert_eq!(menu.order[..2], [Part::Apps, Part::Pill]);
-        assert_eq!(menu.order[2..], [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Lumbi, Part::Notes, Part::Status, Part::Clock]);
+        assert_eq!(menu.order[2..], [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Notes, Part::Status, Part::Clock]);
         assert_eq!(dress(&Settings { position: Edge::Left, ..chosen }, Strip::Dock).position, Edge::Left);
     }
 
@@ -205,7 +205,7 @@ mod tests {
         let mut now = dress(&Settings::default(), Strip::Menu).order;
         now[2..].rotate_right(1); // the clock, before all the rest
         let order = ordered(&Part::FIRST, &now);
-        assert_eq!(order, [Part::Clock, Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Pill, Part::Apps, Part::Lumbi, Part::Notes, Part::Status]);
+        assert_eq!(order, [Part::Clock, Part::Load, Part::Ai, Part::Devices, Part::Pill, Part::Apps, Part::Talk, Part::Notes, Part::Status]);
         assert_eq!(in_menu(&order), now);
     }
 

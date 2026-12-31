@@ -108,8 +108,8 @@ impl Bar {
         // (In the status pill it takes no place of its own: it is at the end of that one.)
         let clock = if self.joined() { (0.0, h) } else if open == Some(Panel::Month) { self.dates_size() } else { (self.clock_long(), h) };
         // With nothing to tell yet, a widget's pill takes no place: it waits under the edge of the screen.
-        let [load, ai, devices, talk, notes, lumbi] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
-        let mut sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices, talk, notes, lumbi];
+        let [load, ai, devices, talk, notes] = Widget::ALL.map(|(widget, _)| self.widget_size(widget));
+        let mut sizes = [load, (pill_w, pill_h), (apps_w, h), (status_w, status_h), clock, ai, devices, talk, notes];
         for (part, _) in Part::ALL.into_iter().filter(|(part, _)| self.is_gone(*part)) {
             sizes[part as usize] = (0.0, h);
         }
@@ -152,7 +152,7 @@ impl Bar {
 
     /// What takes the pointer, with the pills there.
     pub(super) fn take_pointer(&self, row: &Row) {
-        let [load, pill, apps, status, clock, ai, devices, talk, notes, lumbi] = *row;
+        let [load, pill, apps, status, clock, ai, devices, talk, notes] = *row;
         let [line, ground] = self.edge(row);
         let reach = |s: Shape| RECT { left: s.x as i32, top: s.y as i32, right: (s.x + s.w) as i32, bottom: (s.y + s.h) as i32 };
         let peek = self.peek.as_ref().filter(|p| !p.windows.is_empty()).map_or(pill, |p| p.at);
@@ -163,7 +163,7 @@ impl Bar {
         let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
         let line = if self.lent || self.gripped() { reach(whole) } else { line };
         let flat = if self.apart() { self.flat_reach() } else { [pill; 3] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(lumbi), reach(pill), reach(if self.is_dock() { self.dock_box(self.above()) } else { apps }), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), reach(self.offer_reach().unwrap_or(pill)), line, ground]);
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(pill), reach(if self.is_dock() { self.dock_box(self.above()) } else { apps }), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), reach(self.offer_reach().unwrap_or(pill)), line, ground]);
     }
 
     /// Send the pills where they belong, and take the pointer there.
@@ -261,7 +261,6 @@ impl Bar {
             Hit::Home(spot) => half(self.block_spot(spot).or_else(|| self.home_spot(spot)).unwrap_or(pill)),
             Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => half(self.sign_at(on).unwrap_or(pill)),
             Hit::Choice(_) => half(self.drawer_box(on).unwrap_or(status)),
-            Hit::Lumbi(key) => half(self.lumbi_key(key).unwrap_or(pill)),
             _ => half(pill),
         }
     }

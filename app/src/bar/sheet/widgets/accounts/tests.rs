@@ -82,9 +82,7 @@ fn a_key_is_shown_as_dots_and_kept_when_it_is_added() -> Result<()> {
     assert!(doing.remove(ai, &to).is_none());
     for (language, ..) in crate::lang::measured() {
         crate::lang::choose(language);
-        for lumbi_ai in ["", "venice"] {
-            assert!(page(&Settings { lumbi_ai: lumbi_ai.into(), ..to.clone() }, &doing)?.1.contains(&Act::Ai(Ask::Stay)));
-        }
+        assert!(page(&to, &doing)?.1.contains(&Act::Ai(Ask::Stay)));
     }
     assert_eq!(doing.remove(ai, &to).unwrap(), chosen);
     assert!(crate::feeds::ai::known(ai).is_none());
@@ -136,10 +134,10 @@ fn claude_codes_own_is_the_first_way() {
     suppose(Some(Program::Ready("2.1.355".into())), None, &[Ai::CLAUDE]);
     let (none, own) = (off(&[]), off(&["claude_cli"]));
     let mut doing = doing(|d| d.offer(next(Ai::CLAUDE, &off(&[]))));
-    assert!(doing.enter(&none) == Act::Ai(Ask::Add) && doing.line(&none).is_none());
-    assert!(doing.enter(&own) == Act::Ai(Ask::SignIn) && doing.line(&own).is_some());
+    assert!(doing.enter(&none) == Ask::Add && doing.line(&none).is_none());
+    assert!(doing.enter(&own) == Ask::SignIn && doing.line(&own).is_some());
     assert!(doing.next_line(false, &none) && !doing.next_line(false, &none));
-    assert!(doing.enter(&none) == Act::Ai(Ask::SignIn) && doing.line(&none).is_some());
+    assert!(doing.enter(&none) == Ask::SignIn && doing.line(&none).is_some());
     // Nothing of the second is of the first.
     doing.line(&none).unwrap().paste("Work");
     let to = doing.add(&none).unwrap();
@@ -176,7 +174,7 @@ fn antigravitys_box_signs_in_with_google() -> Result<()> {
         goes.line(&none).unwrap().paste("4/made-up-code\r\n");
         let (_, acts, words) = page(&none, &goes)?;
         assert!(asks(&acts, Ask::Give) && asks(&acts, Ask::Cancel) && words.contains(&"•".repeat(14)) && !words.iter().any(|w| w.contains("made-up")));
-        assert!(goes.enter(&none) == Act::Ai(Ask::Give));
+        assert!(goes.enter(&none) == Ask::Give);
         goes.give();
         assert!(goes.key.text().is_empty() && crate::feeds::ai::signing() == Some((two, Signing::Checks)));
         let (_, acts, _) = page(&none, &goes)?;
@@ -187,17 +185,6 @@ fn antigravitys_box_signs_in_with_google() -> Result<()> {
             assert!(asks(&acts, Ask::SignIn) && words.contains(&ended(two).unwrap()), "{how:?}");
         }
     }
-    // For Lumbi it begins at once, says so, and is what thinks for it once somebody is in: its first, and off the pill if the PC's own is there.
-    suppose(ready, None, &[]);
-    let mut mine = Settings { lumbi_ai: "codex_local".into(), ..off(&["antigravity"]) };
-    let mut goes = doing(|d| d.offer(Some(two)));
-    assert!(goes.sign_in_for_lumbi() && !goes.sign_in_for_lumbi() && page(&mine, &goes)?.2.iter().any(|w| w.contains("Antigravity") && w.contains("Lumbi")));
-    while crate::feeds::ai::signing() != Some((two, Signing::Code)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
-    crate::feeds::ai::give("made-up");
-    while crate::feeds::ai::signing() != Some((two, Signing::In)) { std::thread::sleep(std::time::Duration::from_millis(5)); }
-    assert!(crate::feeds::ai::signed_in(&mut mine) && mine.lumbi_ai == "antigravity" && mine.ai_providers == [Ai::ANTIGRAVITY, two] && mine.ai_pill() == [Ai::ANTIGRAVITY] && mine.ai_told(two) == "Antigravity Lumbi");
-    // Who comes for Lumbi is led to the one it goes by, whether or not the program's own is among theirs.
-    assert_eq!([&[][..], &["antigravity"], &["codex_local"]].map(|ids| [Ai::ANTIGRAVITY, Ai::CODEX].map(|ai| to_connect(ai, &off(ids)))), [[Some(two), Some(Ai::CODEX)], [Some(two), Some(Ai::CODEX)], [Some(two), None]]);
     Ok(())
 }
 
@@ -275,7 +262,7 @@ fn another_account_of_a_provider_is_added_and_called() -> Result<()> {
         let (parts, acts, words) = page(&to, &doing)?;
         assert!(parts[..2] == ["zai", "zai:2"] && asks(&acts, Ask::Rename(two)) && words.contains(&to.ai_told(two)));
         doing.rename(two, &to);
-        assert!(doing.name.text() == "Work" && doing.enter(&to) == Act::Ai(Ask::Call));
+        assert!(doing.name.text() == "Work" && doing.enter(&to) == Ask::Call);
         assert!(asks(&page(&to, &doing)?.1, Ask::Call) && doing.undo() && doing.naming.is_none());
         doing.rename(two, &to);
         doing.line(&to).unwrap().clear();

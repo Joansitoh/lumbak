@@ -19,14 +19,6 @@ pub(in crate::bar) struct Row {
 
 /// What a line has besides what was painted when it was made.
 pub(in crate::bar) enum Has {
-    Command(Box<lumbi::Entry>),
-    Mascot(Box<lumbi::Mascot>),
-    Turns(Box<lumbi::rows::Turns>),
-    Step(Box<lumbi::steps::Step>),
-    Talk(Box<lumbi::chat::Talk>),
-    Said(Box<lumbi::chat::Said>),
-    Folds(Box<lumbi::chat::Folds>),
-    Tools(Box<lumbi::chat::Tools>),
     Nothing,
     /// A value of 100: its number, and beside it a bar as full as that with words under it, as they were painted.
     Full(Digits, Surface, Option<Filled>),
@@ -56,7 +48,7 @@ pub(in crate::bar) fn button_of(widget: Widget) -> (Hit, &'static str) {
         Widget::Load => (Hit::Tasks, "\u{E9D9}"),
         Widget::Ai => (Hit::Again, "\u{E72C}"),
         Widget::Devices => (Hit::Bluetooth, "\u{E713}"),
-        Widget::Talk | Widget::Lumbi | Widget::Notes => (Hit::Widget(widget), ""), // (its panel has none, or it has no panel: `head_button`)
+        Widget::Talk | Widget::Notes => (Hit::Widget(widget), ""), // (its panel has none, or it has no panel: `head_button`)
     }
 }
 

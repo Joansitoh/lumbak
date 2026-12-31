@@ -12,7 +12,7 @@ behind, blurred (always blurred: the liquid look belongs to a monitor's window).
 control drags it. Its cross, Esc or Alt+F4 close it, and then nothing of it is left. (Windows' own loops for moving a window and for its
 menu drop what is posted to our thread, so the window never enters them: the drag is ours.)
 
-Down its left side the pages in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Notifications, Clock and tray, Widgets), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts, Lumbi), and System and
+Down its left side the pages in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Notifications, Clock and tray, Widgets), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts), and System and
 Performance (`--settings <n>` opens one by its place there, from 0). An option goes where one would look for it by what it changes, not by what part of the program does it: where the bar is, with the bar and
 not with its colors; all that is of notifications on one page. A page of more than one matter has a name over each.
 Over them there is a box to search all of it (`app/src/bar/sheet/seek.rs`): any letter typed on a page that takes none goes there, and so does Ctrl + F. What can be found is what the pages say of themselves as they are
@@ -93,7 +93,7 @@ Another widget is another value of `settings::Widget`: the compiler then asks fo
 ## The AI accounts
 
 **The AI accounts** (`app/src/bar/sheet/widgets/accounts.rs`, `Sheet::ACCOUNTS`) are set up in a page of their own, made of the same cards, always open and never
-asleep: the bar's widget, the quick settings' tile and Lumbi use the same ones (`ai_providers`), and none has to be on. A row for each the user has: whose the sign-in
+asleep: the bar's widget and the quick settings' tile use the same ones (`ai_providers`), and neither has to be on. A row for each the user has: whose the sign-in
 is or how its key ends, or why it can't be asked (`crate::ai::known`, looked at off the loop when the page comes: nobody is asked), an arrow that takes it one place
 up, a cross, and, where there may be several of a provider (`Ai::several`), a pencil that turns its words into a line for the user's own name (Enter keeps it, Esc
 leaves it). From the right: the cross, the pencil, the arrow, so that the first row, which has no arrow, has no hole. One with a key, or one signed in to from here, asks before it goes. Then those there are to connect, as tiles in two groups (`offered` is the one
@@ -188,7 +188,7 @@ things to know, and goodbye. What is chosen goes the settings' way (`Said::Chose
   Position, size, jump height and squash run separately. A new jump takes over the values on screen. At the three tips
   it hops along the bar while the matching cards spring forward, all in one commit.
 - *Eyes and gestures.* The pointer or the keys' light give the eyes a destination. An expression uses the moving foot and
-  scale. (Lumbi's, `Puppet::tended`, is told where to look and when to sleep instead, and nothing of it moves between two of those.) A pointer that stays still is looked at for 2.6 s. The face, eyelids and line have separate layers for breathing and
+  scale. A pointer that stays still is looked at for 2.6 s. The face, eyelids and line have separate layers for breathing and
   for waking, nodding, jumping or smiling when clicked. `core::gesture` reads six of the brand's SVGs. Out of the window
   nothing tells of the pointer, so `tour::Lookout` asks where it is 20 times a second: only while a tour is open, not
   minimised, and the pointer is elsewhere. There is no hook, and no picture of the character.
@@ -268,5 +268,5 @@ hand for whoever needs them, and they are back in a moment.
 
 *A configuration in a file* (Settings > System; `crates/core/src/program/carry.rs`, `app/src/program/carry.rs`) is brought the same way. The file is the settings and what the user
 arranged of the state (its keys begin with `state_`), with the user's folder written as `%USERPROFILE%`. What belongs to an account or to one PC (`mail_`, `vault_`,
-`lumbi_`, the updates) neither goes out nor comes in: a new setting of that sort takes one of those beginnings, or a place in `stays`. A new key of the state that
+the updates) neither goes out nor comes in: a new setting of that sort takes one of those beginnings, or a place in `stays`. A new key of the state that
 is the user's work goes in `arranged`. A file that comes is not trusted: paths into the network, control characters and lists without end are left out. The last import can be undone until lumbak ends.

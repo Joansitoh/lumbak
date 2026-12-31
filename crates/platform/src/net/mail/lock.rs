@@ -9,7 +9,7 @@
 use super::{Mailbox, Secret, microsoft, name};
 use crate::hello::{self, Click, Refused};
 use crate::{cng, vault};
-use lumbak_core::lumbi::wire::base64;
+use lumbak_core::base64;
 use lumbak_core::mail::header;
 use lumbak_core::vault::ciphers::Raw;
 use lumbak_core::vault::lock::Real;

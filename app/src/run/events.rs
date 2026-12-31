@@ -2,7 +2,7 @@
 use crate::*;
 
 impl App {
-    pub fn event(&mut self, e: Event, m: &MSG) -> Result<()> {
+    pub fn event(&mut self, e: Event) -> Result<()> {
         // The window switcher, while it shows, has the pointer on its monitor; and the task view on all of them.
         if self.charms.point(&e, &mut room!(self))? || self.view.point(&e, &mut room!(self))? || self.switcher.point(&e, &mut room!(self))? {
             return Ok(());
@@ -31,17 +31,6 @@ impl App {
         let Some(i) = self.bars.iter().position(|b| b.screen.input() == h) else { return Ok(()) };
         let Some(e) = self.over_bar(e, i)? else { return Ok(()) };
         if self.word_hears(i, &e)? || self.menu_hears(i, &e)? {
-            return Ok(());
-        }
-        if self.lumbi.takes_keys(&e, &self.bars[i]) {
-            self.opened = Some((h, in_front()));
-            post(WM_KEYBOARD);
-        }
-        if self.lumbi.event(&e, &self.bars[i], m, &self.apps) {
-            if matches!(e, Event::Click(..)) {
-                self.bars[i].press(None)?;
-                unsafe { _ = ReleaseCapture() };
-            }
             return Ok(());
         }
         // A folder's name that was being written is kept by a press anywhere else, and by the keyboard's going.

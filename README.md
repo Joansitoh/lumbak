@@ -154,7 +154,6 @@ split its colors and glow with them.
 - **Task view**: Win + Tab shows every window and all your desktops, and finds a window by its name.
 - **Any edge** (*nightly*): take the clock, the tray or a widget to another edge of the screen, or make a second bar there.
 - **Performance mode** (*nightly*): short and simple animations, and memory given back at rest.
-- **Lumbi** (alpha): tell your PC what to do, in writing or out loud. Off until you turn it on.
 - **Languages**: seventeen. English, Spanish, Catalan, French, German, Italian, Portuguese, Dutch, Polish, Czech,
   Russian, Ukrainian, Turkish, Japanese, Korean and Chinese, simplified and traditional. Most are a first
   translation: [tell us what sounds wrong](https://github.com/Joansitoh/lumbak/issues), or [add yours](docs/LANGUAGES.md).
@@ -231,11 +230,10 @@ you return, unless you tick the box to delete them.
 
 | | When, and what for |
 | --- | --- |
-| **GitHub** | Updates. And, if you ask for it in the settings, the file that lets Lumbi hear you on your own PC |
+| **GitHub** | Updates |
 | **Your AI providers** | The AI usage widget, with the sign-ins their apps keep on your PC, or keys kept in Windows' Credential Manager. Claude's usage is asked of Claude Code itself: lumbak never reads its sign-in |
 | **Your mail server** | If you add a mailbox. It reads, and marks, archives or bins only the message you say; and the password stays in the Credential Manager |
 | **Your Bitwarden server** | If you connect your vault. It is opened on your PC, and changed only when you press Save or move something yourself; your master password is kept nowhere |
-| **The AI you choose for Lumbi** | If you choose one |
 | **[jsDelivr](https://www.jsdelivr.com)**, or GitHub | Only when you choose an icon pack in the settings, once for each. It is asked for the pictures and sent nothing |
 | **[LRCLIB](https://lrclib.net)** | Only while you look at a song's lyrics. It is sent the song's title, artist and length |
 

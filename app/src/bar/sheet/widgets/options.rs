@@ -47,13 +47,7 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Ai) => self.ai_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
-            Of::Widget(Widget::Lumbi) => {
-                let kept = crate::say("Your chats are kept on this PC. You can delete them from Lumbi's panel.", "Tus chats se guardan en este PC. Puedes eliminarlos desde el panel de Lumbi.");
-                self.hint(&mut parts, "kept", w, kept, true)?;
-            }
             Of::Widget(Widget::Notes) => {} // (its option is with the clock's, and it has no card)
-            Of::Voice => self.voice_parts(&mut parts, w, chosen)?,
-            Of::Mind => self.mind_parts(&mut parts, w, chosen)?,
             Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
             Of::Connected => self.connected_parts(&mut parts, w, chosen)?,
             Of::Connect => self.connect_parts(&mut parts, w, chosen)?,
@@ -140,52 +134,6 @@ impl<'a> Plan<'a> {
             plan.rule(w);
             let pen = if chosen.has(Widget::Talk) { Pen::Dim } else { Pen::FaintDim };
             plan.word(pen, crate::say("Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.", "Discord muestra que está silenciado. A las demás las silencia Windows, y su icono no cambia."), plan.px(18.0), plan.row / 2.0, w - plan.px(36.0))?;
-            Ok(plan.row)
-        })
-    }
-
-    /// How Lumbi can be called, besides typing; and what one may wonder at.
-    pub(super) fn voice_parts(&self, parts: &mut Vec<Part<'a>>, w: f32, chosen: &Settings) -> Result<()> {
-        let (say, on) = (crate::say::<&'static str>, chosen.has(Widget::Lumbi));
-        let rows = [
-            switch(chosen, |s| &mut s.lumbi_mic, say("Microphone key", "Tecla de micrófono"),
-                say("Click it and talk: the conversation stays open until you end it.", "Haz clic y habla: la conversación sigue abierta hasta que la termines."), on),
-            switch(chosen, |s| &mut s.lumbi_wake, crate::lumbi::wakes(),
-                say("Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.", "Deja el micrófono abierto: hasta que lo llamas no sale nada del PC. Gasta unos 10 MB."), on),
-        ];
-        self.under(parts, "called", |plan| plan.lines(0.0, 0.0, w, &rows, true))?;
-        if chosen.lumbi_mic || chosen.lumbi_wake { self.hears_parts(parts, w, chosen)?; }
-        if (chosen.lumbi_mic || chosen.lumbi_wake) && let Some(all) = crate::thinks::microphones() {
-            let gone = !chosen.lumbi_microphone.is_empty() && !all.iter().any(|m| m.0 == chosen.lumbi_microphone);
-            let about = if gone { say("The one you chose isn't connected: Lumbi hears Windows' default one.", "El que elegiste no está conectado: Lumbi oye por el predeterminado de Windows.") }
-                else { say("The one Lumbi hears you by.", "Por el que te oye Lumbi.") };
-            self.under(parts, "microphone", |plan| {
-                plan.rule(w);
-                let pens = if on { (Pen::Face, Pen::Dim) } else { (Pen::Faint, Pen::FaintDim) };
-                for (pen, words, y) in [(pens.0, say("Microphone", "Micrófono"), 22.0), (pens.1, about, 41.0)] { plan.word(pen, words, plan.px(18.0), plan.px(y), w - plan.px(36.0))?; }
-                Ok(plan.row)
-            })?;
-            let first = (String::new(), say("Windows' default", "Predeterminado").to_string());
-            let all: Vec<(String, String)> = std::iter::once(first).chain(all).collect();
-            for (n, row) in all.chunks(ACROSS).enumerate() {
-                let tiles = row.iter().map(|(id, name)| Tile {
-                    emblem: Emblem::Glyph("\u{E720}"), name: name.clone().into(), lit: *id == chosen.lumbi_microphone || gone && id.is_empty(), quiet: false,
-                    act: Act::Become(Settings { lumbi_microphone: id.clone(), ..chosen.clone() }), bar: None,
-                });
-                self.under(parts, format!("microphone {n}"), |plan| plan.tiles(tiles, w, on))?;
-            }
-        }
-        // (The tests aren't of what this PC has.)
-        let deaf = on && (chosen.lumbi_mic || chosen.lumbi_wake) && !cfg!(test) && !lumbak_platform::ear::knows(crate::lang::spanish());
-        let hint = if deaf { crate::lumbi::no_speech() } else { say("Say “stop” to end what it is doing, and “goodbye” to end the conversation.", "Di «para» para cortar lo que esté haciendo, y «adiós» para terminar la conversación.") };
-        self.hint(parts, if deaf { "deaf" } else { "hint" }, w, hint, on)
-    }
-
-    /// A line of a card that only says something.
-    pub(super) fn hint(&self, parts: &mut Vec<Part<'a>>, key: &str, w: f32, says: &'static str, on: bool) -> Result<()> {
-        self.under(parts, key, |plan| {
-            plan.rule(w);
-            plan.word(if on { Pen::Dim } else { Pen::FaintDim }, says, plan.px(18.0), plan.row / 2.0, w - plan.px(36.0))?;
             Ok(plan.row)
         })
     }

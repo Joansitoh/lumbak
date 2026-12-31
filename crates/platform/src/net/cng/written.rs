@@ -191,7 +191,7 @@ fn an_address_and_a_field_keep_what_is_not_shown_of_them() {
     // (What the clients look at an address by: its SHA-256, sealed as a text.)
     for (one, address) in [(&new[0], "https://new.example.com"), (&new[2], "https://three.example.com")] {
         let one = Json::of(one).unwrap();
-        assert!(vault.text(one.get("uri")) == address && vault.text(one.get("uriChecksum")) == lumbak_core::lumbi::wire::base64(&sha256(address.as_bytes()).unwrap()));
+        assert!(vault.text(one.get("uri")) == address && vault.text(one.get("uriChecksum")) == lumbak_core::base64(&sha256(address.as_bytes()).unwrap()));
     }
     let (old, new) = (all(was, &["fields"]), all(is, &["fields"]));
     assert_eq!((&new[1], &new[3], &new[4], new.len()), (&old[0], &old[3], &old[1], 5));

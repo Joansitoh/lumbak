@@ -188,8 +188,8 @@ impl Bar {
 
     /// The pills, in the order of [`Part`].
     pub(in crate::bar) fn glasses(&self) -> [&Glass; Part::ALL.len()] {
-        let [load, ai, devices, talk, notes, lumbi] = &self.widgets;
-        [&load.glass, &self.pill, &self.apps, &self.status, &self.clock, &ai.glass, &devices.glass, &talk.glass, &notes.glass, &lumbi.glass]
+        let [load, ai, devices, talk, notes] = &self.widgets;
+        [&load.glass, &self.pill, &self.apps, &self.status, &self.clock, &ai.glass, &devices.glass, &talk.glass, &notes.glass]
     }
 
     /// The parts from the left: as chosen, or as they would be with the one in the hand let go now.

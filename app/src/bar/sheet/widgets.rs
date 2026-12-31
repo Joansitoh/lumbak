@@ -10,9 +10,8 @@
 //! there goes to its new place, and only the ones that come or leave are painted or fade. So the AI's providers, which the
 //! user adds, takes away and puts in another order, move by themselves.
 //!
-//! The status pill's panel has a card as these, in the page of the clock and the tray (`tiles`). And Lumbi, which is more than a widget, has a page
-//! of its own made of them: its switch, how it is called and who thinks for it, always open. So have the AI accounts (`accounts`),
-//! which the widget, the quick settings and Lumbi use: none of them has to be on to set one up.
+//! The status pill's panel has a card as these, in the page of the clock and the tray (`tiles`). The AI accounts have a page of
+//! their own made of them (`accounts`), always open: the widget and the quick settings use them, and neither has to be on to set one up.
 //!
 //! Another widget is another of `settings::Widget`, what it is called (`told`) and its rows (`options`).
 use super::*;
@@ -26,12 +25,8 @@ use std::borrow::Cow;
 mod accounts;
 mod card;
 mod doing;
-mod hears;
 mod options;
 mod pieces;
-mod thinks;
-pub(super) use accounts::to_connect;
-pub(super) use thinks::Mind;
 pub(in crate::bar) use doing::Doing;
 pub(in crate::bar::sheet) use card::{Card, Laid, Part};
 use pieces::{BAR, Tile};
@@ -55,14 +50,12 @@ pub(super) const GAP: f32 = 8.0;
 const PASTED: f32 = 34.0;
 const DOTS: usize = 40;
 
-/// Whose a card is: a widget's, or the status pill's panel's; or how Lumbi is called, or who thinks for it; or of the AI accounts,
+/// Whose a card is: a widget's, or the status pill's panel's; or of the AI accounts,
 /// the ones there are, the ones to connect, and where they are seen.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::bar) enum Of {
     Widget(Widget),
     Quick,
-    Voice,
-    Mind,
     Connected,
     Connect,
     Seen,
@@ -70,7 +63,7 @@ pub(in crate::bar) enum Of {
 
 impl Of {
     /// What is under its head is always there.
-    fn open(self) -> bool { matches!(self, Of::Widget(Widget::Lumbi) | Of::Voice | Of::Mind | Of::Connected | Of::Connect | Of::Seen) }
+    fn open(self) -> bool { matches!(self, Of::Connected | Of::Connect | Of::Seen) }
 
     /// It is of a page where nothing folds.
     pub(super) fn fixed(self) -> bool { self.open() }
@@ -84,8 +77,6 @@ pub(super) enum Ask {
     /// The box to add that one; or none.
     Offer(Option<Ai>),
     Add,
-    /// The same, for who comes from Lumbi's page to connect that one.
-    Connect(Ai),
     /// In the box of one that is signed in to from here: the user does it in their browser; gives the code its page gave; or no longer.
     SignIn,
     Give,
@@ -110,8 +101,6 @@ pub(in crate::bar) fn told(widget: Widget) -> (&'static str, &'static str, &'sta
         Widget::Ai => ("\u{E99A}", say("AI usage", "Uso de IA"), say("How much you have used of your AI plans.", "Cuánto has gastado de tus planes de IA.")),
         Widget::Devices => ("\u{E962}", say("Peripherals", "Periféricos"), say("The battery of your mouse, keyboard, headphones and controller.", "La batería de tu ratón, teclado, auriculares y mando.")),
         Widget::Talk => ("\u{E717}", say("Calls", "Llamadas"), say("Only there during a call: mute yourself or answer from the bar.", "Solo sale durante una llamada: silénciate o responde desde la barra.")),
-        // (Its sign is its own head: `title`.)
-        Widget::Lumbi => ("", "Lumbi", say("Tell your PC what to do: “volume 40”, “open Paint”.", "Dile al PC lo que quieres: «volumen 40», «abre Paint».")),
         Widget::Notes => ("\u{EA8F}", say("Notifications", "Notificaciones"), ""), // (it has no card)
     }
 }
@@ -125,7 +114,7 @@ pub(in crate::bar) fn lacks(widget: Widget, chosen: &Settings, out: impl Fn(Ai) 
         Widget::Ai => chosen.ai_providers.iter().all(|ai| out(*ai)).then(|| crate::say("Nothing to show: none of them is signed in.", "Nada que mostrar: ninguno tiene sesión.")),
         Widget::Devices if chosen.devices_kinds.is_empty() => Some(crate::say("Nothing to show: turn on one of its kinds.", "Nada que mostrar: activa alguno de sus tipos.")),
         // (It says of itself that it is only there during a call.)
-        Widget::Talk | Widget::Notes | Widget::Lumbi => None,
+        Widget::Talk | Widget::Notes => None,
         Widget::Devices => crate::feeds::devices::none().then(|| crate::say("Nothing to show: no device was found.", "Nada que mostrar: no se ha encontrado ninguno.")),
     }
 }
@@ -148,11 +137,9 @@ fn head(of: Of) -> (&'static str, &'static str, &'static str) {
     match of {
         Of::Widget(widget) => told(widget),
         Of::Quick => tiles::told(),
-        Of::Voice => ("\u{E720}", crate::say("Voice", "Voz"), crate::say("Talk with Lumbi, and cut in when you like.", "Habla con Lumbi, e interrúmpelo cuando quieras.")),
-        Of::Mind => ("\u{E99A}", crate::say("Artificial intelligence", "Inteligencia artificial"), crate::say("For what Lumbi can't do by itself.", "Para lo que Lumbi no sepa hacer.")),
         Of::Connected => ("\u{E77B}", crate::say("Connected", "Conectadas"), crate::say("In the order they are shown.", "En el orden en que salen.")),
         Of::Connect => ("\u{E710}", crate::say("Connect another", "Conectar otra"), crate::say("By its app's sign-in or with a key.", "Con la sesión de su app o con una clave.")),
-        Of::Seen => ("\u{E7B3}", crate::say("Where they are seen", "Dónde se ven"), crate::say("The quick settings and Lumbi can use them without the widget.", "Los ajustes rápidos y Lumbi pueden usarlas sin el widget.")),
+        Of::Seen => ("\u{E7B3}", crate::say("Where they are seen", "Dónde se ven"), crate::say("The quick settings can use them without the widget.", "Los ajustes rápidos pueden usarlas sin el widget.")),
     }
 }
 

@@ -17,7 +17,6 @@ pub(super) enum Tab {
     Widgets,
     /// The AIs the user has connected, for whoever uses them.
     Accounts,
-    Lumbi,
     Start,
     Switcher,
     System,
@@ -49,8 +48,7 @@ pub(super) fn entries() -> [Entry; Sheet::PAGES] {
         entry(Tab::Widgets, None, "\u{E74C}", say("Widgets", "Widgets"), say("Extra information on the bar.", "Información extra en la barra.")),
         entry(Tab::Start, Some(say("Menus", "Menús")), "\u{E80A}", say("Start menu", "Menú Inicio"), say("Choose the Start menu and what it shows.", "Elige el menú Inicio y qué muestra.")),
         entry(Tab::Switcher, None, "\u{E765}", say("Keyboard shortcuts", "Atajos de teclado"), say("What Alt + Tab, Win + Tab and Win + C open.", "Qué abren Alt + Tab, Win + Tab y Win + C.")),
-        entry(Tab::Accounts, Some(say("Artificial intelligence", "Inteligencia artificial")), "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("Connect them once: the widget, the quick settings and Lumbi use them.", "Conéctalas una vez: las usan el widget, los ajustes rápidos y Lumbi.")),
-        entry(Tab::Lumbi, None, "", "Lumbi", say("An early version: it can get things wrong, above all by voice.", "Una versión muy temprana: puede equivocarse, sobre todo por voz.")),
+        entry(Tab::Accounts, Some(say("Artificial intelligence", "Inteligencia artificial")), "\u{E99A}", say("AI accounts", "Cuentas de IA"), say("Connect them once: the widget and the quick settings use them.", "Conéctalas una vez: las usan el widget y los ajustes rápidos.")),
         entry(Tab::System, Some(""), "\u{E713}", say("System", "Sistema"), say("Updates, startup and language.", "Actualizaciones, inicio e idioma.")),
         entry(Tab::Performance, None, "\u{EC4A}", say("Performance", "Rendimiento"), say("How much memory and processor lumbak uses.", "Cuánta memoria y procesador usa lumbak.")),
     ]
@@ -105,8 +103,6 @@ pub(super) fn names(painter: &Painter, texts: &[Text; 7], (scale, mac): (f32, bo
         if let Some(group) = entry.group {
             down.word(Pen::Small, group, px(26.0), at.y - px(11.0), f32::MAX)?;
         }
-        // (Lumbi's sign is its own head, a bit wider than a glyph for as much of it to be seen.)
-        if entry.tab == Tab::Lumbi { down.logos.push((Emblem::Lumbi, (at.x + px(13.0), mid - px(9.0)), px(18.0), 1.0)); }
         down.word(Pen::Glyph, entry.sign, at.x + px(14.0), mid, f32::MAX)?;
         down.word(Pen::Face, entry.name, at.x + px(44.0), mid, at.w - px(48.0))?;
     }
@@ -116,11 +112,7 @@ pub(super) fn names(painter: &Painter, texts: &[Text; 7], (scale, mac): (f32, bo
         if mac {
             entries().iter().enumerate().try_for_each(|(n, entry)| macos::badge(dc, &small, entry, macos::badge_at(item(n, scale, mac), scale)))?;
         }
-        down.paint_words(dc)?;
-        entries().iter().enumerate().filter(|(_, entry)| entry.tab == Tab::Lumbi).try_for_each(|(n, entry)| {
-            let at = item(n, scale, mac);
-            super::widget::lumbi::alpha(dc, &texts[Pen::Small as usize], (at.x + px(if mac { 36.0 } else { 44.0 }) + down.wide(Pen::Face, entry.name)?, at.y + at.h / 2.0), scale)
-        })
+        down.paint_words(dc)
     })?;
     side.visual().Children()?.InsertAtTop(names.visual())?;
     Ok(names)

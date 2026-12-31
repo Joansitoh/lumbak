@@ -11,7 +11,7 @@ const HOME: &str = "%USERPROFILE%";
 
 /// Whether that option's text is the user's own word, or names something of theirs. Only how much there is of it is said.
 fn own(key: &str) -> bool {
-    ["mail_", "vault_", "lumbi_", "search_"].iter().any(|start| key.starts_with(start)) || ["ai_names", "notices_on", "start_image", "icon_pack"].contains(&key)
+    ["mail_", "vault_", "search_"].iter().any(|start| key.starts_with(start)) || ["ai_names", "notices_on", "start_image", "icon_pack"].contains(&key)
 }
 
 /// The text: `about` is a line for each thing to say of the program and the PC, `logs` each log by its name, and `home` the
@@ -86,7 +86,6 @@ mod tests {
     #[test]
     fn it_says_nothing_of_who_it_is() {
         let mut chosen = Settings { corners: 7, notices_on: "Vera-1".into(), start_image: r"D:\Vera-2.png".into(), icon_pack: r"D:\Vera-3".into(), ..Settings::default() };
-        (chosen.lumbi_model, chosen.lumbi_microphone, chosen.lumbi_lent) = ("Vera-4".into(), "Vera-5".into(), "Vera-6".into());
         chosen.search.folders = vec![r"D:\Vera-7".into()];
         chosen.search.leave_out = vec!["Vera-8".into()];
         chosen.ai_names = vec![(crate::ai::Ai::of("openrouter").unwrap(), "Vera-9".into())];

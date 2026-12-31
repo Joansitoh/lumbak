@@ -1,6 +1,3 @@
-# Traditional Chinese, as in Taiwan. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ None yet.
 Its key is deleted from this PC too.
 其金鑰也會從此電腦刪除。
 
-Its key is deleted from this PC, and Lumbi uses it.
-其金鑰會從此電腦刪除，Lumbi 會使用它。
-
 Move up
 上移
 
 AI accounts
 AI 帳戶
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-連線一次即可：小工具、快速設定和 Lumbi 都會使用。
+Connect them once: the widget and the quick settings use them.
+連線一次即可：小工具和快速設定都會使用。
 
 Connected
 已連線
@@ -1043,8 +1037,8 @@ By its app's sign-in or with a key.
 Where they are seen
 顯示位置
 
-The quick settings and Lumbi can use them without the widget.
-快速設定和 Lumbi 不需要小工具也能使用它們。
+The quick settings can use them without the widget.
+快速設定不需要小工具也能使用它們。
 
 On the bar
 在工作列上
@@ -1822,9 +1816,6 @@ More power options
 Not connected
 未連線
 
-Sign in for Lumbi first
-請先為 Lumbi 登入
-
 There are no networks connected
 未連線任何網路
 
@@ -2543,9 +2534,6 @@ If off, it shows with the pointer on the pill.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discord 會顯示已靜音。Windows 會靜音其他程式，但其圖示不會改變。
 
-Microphone
-麥克風
-
 Sound
 聲音
 
@@ -2658,800 +2646,25 @@ Go to notification settings
 Clear
 清除
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-正在聽「Hey Lumbi」
-
-Listening for “stop”
-正在聽「stop」
-
-Lumbi · Demo
-Lumbi · 示範
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-告訴電腦要做什麼：「volume 40」、「open Paint」。
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-說「stop」可停止它正在做的事，說「goodbye」可結束對話。
-
-Microphone key
-麥克風鍵
-
-Click it and talk: the conversation stays open until you end it.
-按一下後開始說話：對話會一直保持開啟，直到你結束為止。
-
-Listen for “Hey Lumbi”
-聆聽「Hey Lumbi」
-
-Stop listening for “Hey Lumbi”
-停止聆聽「Hey Lumbi」
-
-Closes the microphone
-關閉麥克風
-
-Keeps the microphone open
-保持麥克風開啟
-
-Send
-傳送
-
-Talk with Lumbi
-和 Lumbi 對話
-
-Stop listening
-停止聆聽
-
-Windows' default
-預設
-
-The one Lumbi hears you by.
-Lumbi 用來聽你的麥克風。
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-你選擇的麥克風未連線：Lumbi 會改用 Windows 的預設麥克風。
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-你選擇的麥克風未連線：我會改用 Windows 的預設麥克風聽你。
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-保持麥克風開啟：在你呼叫之前，不會有任何內容離開電腦。約占用 10 MB。
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-Windows 無法辨識此電腦上的英文語音。請在「Windows 設定 › 時間與語言 › 語言」中新增其語音辨識。
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-我聽不到你：沒有麥克風，或 Windows 不允許應用程式使用它。
-
-I didn't hear anything.
-我沒有聽到任何內容。
-
-I didn't get that. Say it again.
-我沒聽懂。請再說一次。
-
-Did you say this? Press Enter if so.
-你是說這個嗎？如果是，請按 Enter。
-
-Ready
-就緒
-
-Thinking…
-思考中…
-
-Listening…
-聆聽中…
-
-Working…
-處理中…
-
-Waiting for your answer
-等待你的回覆
-
-Stopped
-已停止
-
-Couldn't finish
-未能完成
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-試試「volume 40」、「open Paint」或「timer 5 min」。
-
-Type an order
-輸入指令
-
-Stop
-停止
-
-Allow once
-允許一次
-
-Enter to do it · Esc to close
-按 Enter 執行 · 按 Esc 關閉
-
-I couldn't do that.
-我無法做到。
-
-I can't find that app.
-找不到該應用程式。
-
-I can't find one window of that app to close.
-找不到該應用程式可關閉的視窗。
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-我不會做這個。試試「volume 40」或「open Paint」；其他的請在「設定 › Lumbi」中選擇 AI。
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-我自己能開啟應用程式、調整音量和設定計時器：「open Paint」、「volume 40」、「timer 5 min」。
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-使用 {name} 時，我還能回答、替你寫東西，並在你允許查看時操作你的視窗：「what's on my screen?」、「write a thank-you message」。
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-要回答、替你寫東西或查看你的螢幕，我需要 AI：請在「設定 › Lumbi」中選擇一個。
-
-Close {name}? Anything unsaved there may be lost.
-要關閉 {name} 嗎？那裡未儲存的內容可能會遺失。
-
-# (A conversation by voice.)
-
-How it hears you
-它如何聽你
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-你直接與 {name} 對話：你說的內容會傳給它，並使用你的金鑰計費。
-
-{name} has no key: Lumbi can't hear you by it.
-{name} 沒有金鑰：Lumbi 無法透過它聽你。
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name} 會記錄你說的話：內容會傳到那裡，並使用你的金鑰計費。
-
-Download
-下載
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-由此電腦記錄你說的話：免費，且你的語音不會離開此電腦。
-
-Only short orders until you download this, once: {MB} MB, free.
-在下載此項之前只支援簡短指令。只需下載一次：{MB} MB，免費。
-
-Downloading… {part} %
-正在下載… {part} %
-
-It didn't arrive whole. Check the connection and try again.
-下載不完整。請檢查連線後再試一次。
-
-It uses 70 MB of memory and a little processor, only while you talk.
-僅在你說話時，約占用 70 MB 記憶體和少量處理器。
-
-What writes down what you say didn't start. Try again.
-記錄語音的程式未能啟動。請再試一次。
-
-On its free plan, Google may use what you say to improve its products.
-在其免費方案中，Google 可能會使用你說的內容來改進其產品。
-
-Read its answers aloud
-朗讀其回覆
-
-In a conversation by voice, with one of Windows' voices.
-語音對話時，使用 Windows 的其中一種語音。
-
-End the conversation
-結束對話
-
-Turn the microphone on
-開啟麥克風
-
-Listening for you
-聆聽中
-
-Microphone off
-麥克風已關閉
-
-Talking…
-說話中…
-
-Say it, or type it
-說出來，或直接輸入
-
-End ← Terminar
-結束
-
-Unmute
-取消靜音
-
-Allow
-允許
-
-Until next time.
-下次見。
-
-Done.
-完成。
-
-I can't hear you any more.
-我聽不到你了。
-
-Nobody has said anything for a while, so I've closed the microphone.
-一段時間沒有人說話，所以我已關閉麥克風。
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-這樣我只能接收簡短指令，例如「volume 40」或「open Paint」。若要自由對話，請參閱「設定 › Lumbi」中的「它如何聽你」。
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-為了聽你說話，我會將你說的內容傳送給 {name}，這可能會使用你的金鑰計費。只在對話開啟期間進行，我不會保存任何內容。這樣可以嗎？
-
-On its free plan, Google may use it to improve its products.
-在其免費方案中，Google 可能會使用它來改進其產品。
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-在此電腦上執行：你的任何要求都不會離開此電腦。
-
-What you ask goes to {name} by its own program, and uses up your plan.
-你的要求會透過 {name} 自己的程式送出，並耗用你的方案額度。
-
-What you ask goes to {name}, which charges it to your key.
-你的要求會送往 {name}，並使用你的金鑰計費。
-
-the model it is set to
-目前設定的模型
-
-choose a model below
-請在下方選擇模型
-
-Its model
-其模型
-
-Effort
-推理強度
-
-Higher is slower.
-數字越高，速度越慢。
-
-None ← Nada
-無
+# ---- Said in several places
 
 Minimal
 最低
 
-Low
-低
-
-High ← Alto
-高
-
-Very high
-很高
-
-Maximum
-最高
-
-Asking which it has…
-正在詢問可用的選項…
-
-Use “{typed}”
-使用「{typed}」
-
-The one it is set to
-目前設定的那個
-
-And {more} more: type to find them.
-另有 {more} 個：輸入以搜尋。
-
-Choose an AI
-選擇 AI
-
-For what Lumbi can't do by itself.
-用於 Lumbi 無法自行完成的工作。
-
-An early version: it can get things wrong, above all by voice.
-早期版本：可能會出錯，尤其是語音方面。
-
-Alpha
-Alpha
-
-Voice
-語音
-
-Talk with Lumbi, and cut in when you like.
-與 Lumbi 對話，想打斷時隨時可以。
-
 Artificial intelligence
 人工智慧
-
-With your plan, by its own program
-使用你的方案，透過其自己的程式
-
-With a key, paid by use
-使用金鑰，依用量付費
-
-Looking which are connected…
-正在確認哪些已連線…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbi 需要一次自己的 {name} 登入。
-
-Begin it in Settings › Lumbi.
-請在「設定 › Lumbi」中開始。
-
-The one your PC already has is only looked at, to tell you its limits.
-電腦上已有的登入只會被查看，以告訴你其上限。
-
-{name} for Lumbi
-供 Lumbi 使用的 {name}
 
 the one on this PC
 此電腦上的
 
-Open now
-立即開啟
-
 Go to {to}
 前往 {to}
-
-On this PC
-在此電腦上
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-若它想自行執行操作，Lumbi 會將其停止。所說的內容可能會留在其自己的記錄中。
-
-There is a key already: use that one, or paste another.
-已有金鑰：請使用該金鑰，或貼上另一個。
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-貼上一般金鑰。Windows 會將其保存在認證管理員中。
-
-{name} thinks for Lumbi
-{name} 為 Lumbi 思考
 
 Use it
 使用
 
-Type your answer
-輸入你的回覆
-
-Search the web for “{words}”? Google will see it.
-要在網路上搜尋「{words}」嗎？Google 會看到。
-
-Lock this PC?
-要鎖定此電腦嗎？
-
-Turn {what} on?
-要開啟{what}嗎？
-
-Turn {what} off?
-要關閉{what}嗎？
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-請在「設定 › Lumbi」中選擇由 {name} 的哪個模型為我思考。
-
-I'll look it up for you.
-我來幫你查。
-
-For which day?
-要哪一天？
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-步驟太多，我已停止。請分段告訴我。
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-花費時間太長，我已停止。請再試一次，或分段告訴我。
-
-Try again, or choose another AI or model in Settings › Lumbi.
-請再試一次，或在「設定 › Lumbi」中選擇其他 AI 或模型。
-
-Choose another in Settings › Lumbi.
-請在「設定 › Lumbi」中選擇其他。
-
-{name} has no key.
-{name} 沒有金鑰。
-
-Give it one in Settings › Lumbi.
-請在「設定 › Lumbi」中為它設定一個。
-
-{name} doesn't accept its key, or that model isn't for it.
-{name} 不接受其金鑰，或該模型不適用於此金鑰。
-
-Change either in Settings › Lumbi.
-請在「設定 › Lumbi」中變更其中之一。
-
-There is no credit left at {name}.
-{name} 的點數已用完。
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-請到其網站加值，或在「設定 › Lumbi」中選擇其他 AI。
-
-{name} doesn't have that model.
-{name} 沒有該模型。
-
-{name} is too busy, or your limit was reached.
-{name} 忙碌中，或你已達上限。
-
-Try later, or choose another AI in Settings › Lumbi.
-請稍後再試，或在「設定 › Lumbi」中選擇其他 AI。
-
-{name} isn't running on this PC.
-{name} 未在此電腦上執行。
-
-Open it and try again.
-請開啟它後再試一次。
-
-I can't reach {name}.
-無法連線到 {name}。
-
-Check the connection and try again.
-請檢查連線後再試一次。
-
-The command line of {name} isn't on this PC.
-此電腦上沒有 {name} 的命令列。
-
-Install it and sign in to it once.
-請安裝並登入一次。
-
-{name} isn't signed in on this PC.
-{name} 在此電腦上未登入。
-
-Open it, sign in and try again.
-請開啟它、登入後再試一次。
-
-{name} went for its own tools and not mine, so I stopped it.
-{name} 使用了它自己的工具而非我的，所以我已將其停止。
-
-{name} didn't answer as it should.
-{name} 的回覆不正確。
-
 Continue
 繼續
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-我在那裡找到的內容與預期不符，所以已停止。請將該視窗移到前面後再試一次。
-
-Flights
-航班
-
-Where to?
-要去哪裡？
-
-There are three on Friday: the first leaves at 9:15.
-星期五有三班：第一班 9:15 出發。
-
-your AI
-你的 AI
-
-Press Enter in {app}, with this written: “{holds}”?
-在 {app} 中按 Enter，並寫入：「{holds}」？
-
-Press Enter in {app}?
-在 {app} 中按 Enter？
-
-Press a key on “{name}” in {app}?
-在 {app} 中按下「{name}」上的按鍵？
-
-Type this in {app}: “{text}”?
-在 {app} 中輸入：「{text}」？
-
-Click there in {app}? I can't tell what it does.
-在 {app} 中點那裡？我不確定它會做什麼。
-
-Press “{name}” in {app}?
-在 {app} 中按「{name}」？
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-它們的圖片或名稱會傳給 {name}。關閉時，每個任務都會詢問。
-
-See your windows without asking
-不經詢問即可查看你的視窗
-
-Let it work without asking at each step
-讓它每一步都不用詢問即可執行
-
-It always asks before sending, buying, deleting, installing or signing in.
-傳送、購買、刪除、安裝或登入前，一律會先詢問。
-
-1 step
-1 個步驟
-
-{many} steps
-{many} 個步驟
-
-New chat
-新增對話
-
-Chats
-對話
-
-Esc to stop
-按 Esc 停止
-
-Delete?
-刪除？
-
-Delete chat
-刪除對話
-
-Wait until Lumbi finishes
-等待 Lumbi 完成
-
-There are no chats yet
-尚無對話
-
-Delete all chats
-刪除所有對話
-
-Press again to delete them all
-再按一次即可全部刪除
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-你的對話保存在此電腦上。可從 Lumbi 的面板刪除。
-
-{before} steps before
-之前 {before} 個步驟
-
-Add to it, or change it
-新增內容或加以變更
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-我一直重複做同一件事，所以已停止。請告訴我另一種做法。
-
-you said something else
-你說了別的
-
-You add: “{words}”
-你要新增：「{words}」
-
-you took over
-你接手了
-
-there is none
-沒有
-
-the window
-視窗
-
-Waiting a moment
-稍等一下
-
-Asking you
-詢問你
-
-Seeing which windows are open
-查看開啟了哪些視窗
-
-Opening {name} on monitor {n}
-在螢幕 {n} 開啟 {name}
-
-Bringing {app} to the front
-將 {app} 移到前方
-
-Taking {app} to monitor {n}
-將 {app} 移到螢幕 {n}
-
-Putting {app} on the left half
-將 {app} 放到左半邊
-
-Putting {app} on the right half
-將 {app} 放到右半邊
-
-Putting {app} on the top half
-將 {app} 放到上半部
-
-Putting {app} on the bottom half
-將 {app} 放到下半部
-
-Maximizing {app}
-最大化 {app}
-
-Restoring {app}
-還原 {app}
-
-Minimizing {app}
-最小化 {app}
-
-{place}, monitor {n}
-{place}，螢幕 {n}
-
-Looking at {app}
-查看 {app}
-
-Looking for “{words}”
-尋找「{words}」
-
-Waiting for “{words}”
-等待「{words}」
-
-Clicking in {app}
-在 {app} 中點選
-
-Opening the menu of “{what}”
-開啟「{what}」的功能表
-
-Pointing at “{what}”
-指向「{what}」
-
-Going to “{what}”
-前往「{what}」
-
-Pressing “{what}” in {app}
-在 {app} 中按下「{what}」
-
-Dragging “{name}” to “{to}”
-將「{name}」拖曳到「{to}」
-
-Dragging in {app}
-在 {app} 中拖曳
-
-Writing “{text}”
-輸入「{text}」
-
-Pressing Enter
-按下 Enter
-
-Pressing a key
-按下按鍵
-
-Opening the search in {app}
-開啟 {app} 的搜尋
-
-Selecting it all
-全選
-
-Copying it
-複製
-
-Cutting it
-剪下
-
-Pasting it
-貼上
-
-Undoing it
-復原
-
-Going to the address bar
-前往網址列
-
-Opening a tab
-開啟分頁
-
-Changing tabs
-切換分頁
-
-Going back
-返回
-
-Going forward
-前進
-
-Changing the zoom
-變更縮放
-
-Scrolling in {app}
-在 {app} 中捲動
-
-Sending it to {to}
-傳送給 {to}
-
-Going to {name}
-前往 {name}
-
-Closing {name}
-關閉 {name}
-
-Searching the web for “{words}”
-在網路上搜尋「{words}」
-
-Setting the volume
-調整音量
-
-Setting the brightness
-調整亮度
-
-Muting the sound
-將聲音靜音
-
-Unmuting the sound
-取消聲音靜音
-
-Turning Do not disturb on
-開啟勿擾模式
-
-Turning Do not disturb off
-關閉勿擾模式
-
-Turning {what} on
-開啟 {what}
-
-Turning {what} off
-關閉 {what}
-
-Playing
-播放
-
-Pausing
-暫停
-
-Changing songs
-切換歌曲
-
-Taking a screenshot
-擷取螢幕畫面
-
-Locking the PC
-鎖定電腦
-
-Showing the desktop
-顯示桌面
-
-Starting a timer
-啟動計時器
-
-Opening Windows' settings
-開啟 Windows 設定
-
-it didn't come
-沒有出現
-
-not found
-找不到
-
-it couldn't be done
-無法完成
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-可以查看 {app} 嗎？該視窗的圖片或其中的名稱，在此任務期間會傳送至 {mind}。若同意，請按「允許一次」。
-
-Send this to {to} in {app}: “{holds}”?
-要在 {app} 中將「{holds}」傳送給 {to} 嗎？
-
-Press “{name}” in {app}, with this written: “{holds}”?
-要在 {app} 中按下「{name}」，並寫入「{holds}」嗎？
-
-Use a shortcut in {app}?
-要在 {app} 中使用快速鍵嗎？
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-要在 {app} 中對「{name}」滾動滾輪嗎？這可能會改變其設定。
-
-Drag “{name}” to “{to}” in {app}?
-要在 {app} 中將「{name}」拖曳到「{to}」嗎？
-
-Drag that in {app}? It says it is for this: {what}.
-要在 {app} 中拖曳那個嗎？它表示是用於：{what}。
-
-Click there in {app}? It says it is this: {what}.
-要在 {app} 中點選那裡嗎？它表示是：{what}。
-
-I'll be there in 5 minutes
-我 5 分鐘後到
-
-Message @Ana
-傳訊息給 @Ana
-
-Friends
-朋友
-
-open Discord on monitor 2, find Ana and tell her: {message}
-open Discord on monitor 2, find Ana and tell her: {message}
-
-Open Discord
-開啟 Discord
-
-Take it to monitor 2
-移到螢幕 2
-
-Find Ana
-找到安娜
-
-Write the message
-撰寫訊息
-
-Discord is on monitor 2, and I've told Ana.
-Discord 在螢幕 2，我已告訴 Ana。
-
-You took over, so I've paused.
-你已接手，所以我已暫停。
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Videos
 This PC
 此電腦
 
-Goes on from the bar
-從工作列繼續
-
-improve
-改進
-
-What time
-What time
-
-What time does the first train leave?
-What time does the first train leave?
-
-The first one leaves at 7:15,
-第一班 7:15 出發，
-
- and there is another at 8.
- 另一班 8 點。
-
-Turn the volume down and close Paint
-Turn the volume down and close Paint
-
-Yes, go ahead
-Yes, go ahead
-
-Done: it is closed.
-完成：已關閉。
-
-Goodbye
-Goodbye
-
-look for flights to Rome
-look for flights to Rome
-
-timer 5 min
-timer 5 min
-
-what can you do?
-what can you do?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 在視窗之間切換
 
@@ -5007,9 +4175,6 @@ Click on a colour
 
 Del
 Del
-
-None
-無
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 公司未允許 lumbak 登入。請關閉此頁面並回到 lumbak。
@@ -5077,59 +4242,26 @@ Widgets
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 黑色玻璃工作列配圓形開始按鈕，每個視窗一個帶標題的按鈕，還有 Vista 的開始功能表。
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-用你自己的話說：它會開啟應用程式，找到所需內容並寫好。傳送之前，會先讓你看內容和收件人。
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 修改項目並儲存到你的 Bitwarden，新增項目，用資料夾和我的最愛整理。也可以用公司帳戶登入。
 
 Edit your passwords where you see them
 在看到密碼的地方直接編輯
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi，我下午有什麼安排？
-
-I'm ten minutes late
-我晚到十分鐘
-
 Languages
 語言
-
-Lumbi does whole jobs on your PC
-Lumbi 在電腦上替你完成整件事
 
 One player for everything that sounds
 一個播放器，管所有聲音
 
-Open the chat
-開啟聊天
-
 Player
 播放器
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-說「Hey Lumbi」，對話就會一直開著。它可以只用你的電腦來聽，免費且不需帳戶。它用文字回答，也可以出聲。
-
-Send it to Ana?
-傳送給安娜？
-
-Talk
-對話
-
-Tell Ana I'm ten minutes late
-告訴安娜我晚到十分鐘
-
-Thanks. Put some music on.
-謝謝。放點音樂吧。
 
 The Windows Vista look
 Windows Vista 外觀
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 新增的十四種是初版翻譯：哪裡讀起來彆扭，請在 GitHub 告訴我們。
-
-Two meetings, and free from five.
-兩個會議，五點後有空。
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 多個應用程式在播放時，在上面捲動滾輪或點擊圓點即可切換。卡片會染上封面的光。

@@ -37,28 +37,8 @@ fn off() -> Settings {
 
 #[test]
 fn the_page_is_where_the_window_looks_for_it() {
-    assert!(entries()[Sheet::WIDGETS].tab == Tab::Widgets && entries()[Sheet::LUMBI].tab == Tab::Lumbi);
+    assert!(entries()[Sheet::WIDGETS].tab == Tab::Widgets);
     assert!(entries()[Sheet::SYSTEM].tab == Tab::System);
-}
-
-/// Nothing folds there, and off only its switch takes a click.
-#[test]
-fn lumbi_has_a_page_of_its_own_always_open() -> Result<()> {
-    let engine = Engine::new()?;
-    let painter = Painter::new(&engine)?;
-    let texts = letters(&painter);
-    for (language, ..) in crate::lang::measured() {
-        crate::lang::choose(language);
-        for on in [false, true] {
-            let chosen = Settings { widgets: if on { vec![Widget::Lumbi] } else { Vec::new() }, ..Settings::default() };
-            let mut plan = Plan::new(&texts, 1.0);
-            plan.page(Tab::Lumbi, &chosen, SIZE.0 - SIDE)?;
-            assert!(plan.widgets.iter().map(|card| (card.of, card.rows.is_some())).eq([(Of::Widget(Widget::Lumbi), true), (Of::Voice, true), (Of::Mind, true)]));
-            assert!(!plan.spots.iter().any(|(_, act)| matches!(act, Act::Fold(_))) && (plan.spots.len() > 1) == on);
-            for (pen, what, _, _, room) in parts(&plan).flat_map(|part| &part.words) { assert!(crate::lang::fits(what, plan.wide(*pen, what)?, *room), "{what}"); }
-        }
-    }
-    Ok(())
 }
 
 #[test]

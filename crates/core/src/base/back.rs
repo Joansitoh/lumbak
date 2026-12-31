@@ -2,7 +2,7 @@
 //! (RFC 8252). Who listens there is `lumbak_platform::back`.
 //!
 //! **Anybody in this PC can say something to that port**, so all of it is somebody else's until it has the state that only the answer has.
-use crate::lumbi::wire::base64;
+use crate::base64;
 use crate::mail::Secret;
 use crate::vault::ciphers::Raw;
 

@@ -1,6 +1,3 @@
-# Catalan. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ Encara no n’hi ha cap.
 Its key is deleted from this PC too.
 La seva clau també s’esborra d’aquest PC.
 
-Its key is deleted from this PC, and Lumbi uses it.
-La seva clau s’esborra d’aquest PC, i Lumbi l’usa.
-
 Move up
 Puja
 
 AI accounts
 Comptes d’IA
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-Connecta-les una vegada: les fan servir el giny, la configuració ràpida i Lumbi.
+Connect them once: the widget and the quick settings use them.
+Connecta-les una vegada: les fan servir el giny i la configuració ràpida.
 
 Connected
 Connectats
@@ -1043,8 +1037,8 @@ Amb la sessió de la seva aplicació o amb una clau.
 Where they are seen
 On es veuen
 
-The quick settings and Lumbi can use them without the widget.
-La configuració ràpida i Lumbi poden fer-les servir sense el giny.
+The quick settings can use them without the widget.
+La configuració ràpida pot fer-les servir sense el giny.
 
 On the bar
 A la barra
@@ -1822,9 +1816,6 @@ Més opcions d’energia
 Not connected
 Desconnectat
 
-Sign in for Lumbi first
-Cal iniciar la sessió per a Lumbi primer
-
 There are no networks connected
 No hi ha cap xarxa connectada
 
@@ -2543,9 +2534,6 @@ Si ho desactives, surt en posar el punter a la pastilla.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discord mostra que està silenciat. A les altres les silencia Windows, i la seva icona no canvia.
 
-Microphone
-Micròfon
-
 Sound
 So
 
@@ -2658,800 +2646,25 @@ Vés a la configuració de notificacions
 Clear
 Esborra
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-Escoltant «Hey Lumbi»
-
-Listening for “stop”
-Escoltant «stop»
-
-Lumbi · Demo
-Lumbi · Prova
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-Digues al PC què ha de fer: “volume 40”, “open Paint”.
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-Di «stop» per aturar el que estigui fent, i «goodbye» per acabar la conversa.
-
-Microphone key
-Tecla del micròfon
-
-Click it and talk: the conversation stays open until you end it.
-Fes-hi clic i parla: la conversa segueix oberta fins que la termines.
-
-Listen for “Hey Lumbi”
-Escolta «Hey Lumbi»
-
-Stop listening for “Hey Lumbi”
-Deixa d’escoltar «Hey Lumbi»
-
-Closes the microphone
-Tanca el micròfon
-
-Keeps the microphone open
-Deixa el micròfon obert
-
-Send
-Envia
-
-Talk with Lumbi
-Parla amb en Lumbi
-
-Stop listening
-Deixa d’escoltar
-
-Windows' default
-Predeterminat
-
-The one Lumbi hears you by.
-Amb el qual t’escolta Lumbi.
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-El que has triat no està connectat: Lumbi t’escolta amb el predeterminat de Windows.
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-El micròfon que has triat no està connectat: t’escolto amb el predeterminat de Windows.
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-Deixa el micròfon obert: fins que el crides, no surt res del PC. Gasta uns 10 MB.
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-Windows no sap entendre l’anglès en aquest PC. Afegeix-hi el seu reconeixement de veu a Configuració de Windows › Hora i idioma › Idioma.
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-No t’escolto: no hi ha micròfon, o Windows no deixa que les aplicacions el facin servir.
-
-I didn't hear anything.
-No he sentit res.
-
-I didn't get that. Say it again.
-No t’he entès. Torna-ho a dir.
-
-Did you say this? Press Enter if so.
-Has dit això? Prem Intro si és així.
-
-Ready
-Llest
-
-Thinking…
-Pensant…
-
-Listening…
-Escoltant…
-
-Working…
-Treballant-hi…
-
-Waiting for your answer
-Esperant la teva resposta
-
-Stopped
-Aturat
-
-Couldn't finish
-No ha sortit bé
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-Prova «volume 40», «open Paint» o «timer 5 min».
-
-Type an order
-Escriu una ordre
-
-Stop
-Para
-
-Allow once
-Permet una vegada
-
-Enter to do it · Esc to close
-Intro per fer-ho · Esc per tancar
-
-I couldn't do that.
-No he pogut fer-ho.
-
-I can't find that app.
-No trobo aquesta aplicació.
-
-I can't find one window of that app to close.
-No trobo una única finestra d’aquesta aplicació per tancar.
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-Això no ho sé fer. Prova «volume 40» o «open Paint»; o tria una IA per a la resta a Configuració › Lumbi.
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-Pel meu compte obro aplicacions, ajusto el volum i poso temporitzadors: «open Paint», «volume 40», «timer 5 min».
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-Amb {name} també respon, escric per tu i faig servir les teves finestres, si em deixes veure-les: «what's on my screen?», «write a thank-you message».
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-Per respondre, escriure per tu o veure la teva pantalla necessito una IA: tria-la a Configuració › Lumbi.
-
-Close {name}? Anything unsaved there may be lost.
-Tanco {name}? Pot perdre’s el que no hagis desat allà.
-
-# (A conversation by voice.)
-
-How it hears you
-Com t’escolta
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-Parles directament amb {name}: el que dius hi va, i es cobra de la teva clau.
-
-{name} has no key: Lumbi can't hear you by it.
-{name} no té clau: Lumbi no pot escoltar-te així.
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name} escriu el que dius: hi va, i es cobra de la teva clau.
-
-Download
-Descarrega
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-Aquest PC escriu el que dius: és gratuït, i la teva veu no en surt.
-
-Only short orders until you download this, once: {MB} MB, free.
-Només ordres curtes fins que descarregues això, una vegada: {MB} MB, gratuït.
-
-Downloading… {part} %
-Descarregant… {part} %
-
-It didn't arrive whole. Check the connection and try again.
-No ha arribat sencer. Mira la connexió i torna-ho a provar.
-
-It uses 70 MB of memory and a little processor, only while you talk.
-Gasta uns 70 MB de memòria i una mica de processador, només mentre parles.
-
-What writes down what you say didn't start. Try again.
-No ha arrencat el que escriu el que dius. Torna-ho a provar.
-
-On its free plan, Google may use what you say to improve its products.
-En el seu pla gratuït, Google pot usar el que diguis per millorar els seus productes.
-
-Read its answers aloud
-Llegeix les seves respostes en veu alta
-
-In a conversation by voice, with one of Windows' voices.
-En una conversa per veu, amb una de les veus de Windows.
-
-End the conversation
-Acaba la conversa
-
-Turn the microphone on
-Activa el micròfon
-
-Listening for you
-T’escolta
-
-Microphone off
-Micròfon apagat
-
-Talking…
-Parlant…
-
-Say it, or type it
-Digues-ho, o escriu-ho
-
-End ← Terminar
-Acaba
-
-Unmute
-Reactiva
-
-Allow
-Permet
-
-Until next time.
-Fins a la propera.
-
-Done.
-Fet.
-
-I can't hear you any more.
-Ja no t’escolto.
-
-Nobody has said anything for a while, so I've closed the microphone.
-Fa estona que ningú no diu res, així que he tancat el micròfon.
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-Així només entenc ordres curtes, com «volume 40» o «open Paint». Per parlar amb llibertat, mira «Com t’escolta» a Configuració › Lumbi.
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-Per escoltar-te, envio el que diguis a {name}, que pot cobrar-ho de la teva clau. Només mentre la conversa és oberta, i no en guardo res. Et sembla bé?
-
-On its free plan, Google may use it to improve its products.
-En el seu pla gratuït, Google pot usar-ho per millorar els seus productes.
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-Funciona en aquest PC: res del que demanes en surt.
-
-What you ask goes to {name} by its own program, and uses up your plan.
-El que demanes va a {name} pel seu propi programa, i gasta del teu pla.
-
-What you ask goes to {name}, which charges it to your key.
-El que demanes va a {name}, que ho cobra a la teva clau.
-
-the model it is set to
-el model que tingui posat
-
-choose a model below
-tria un model a sota
-
-Its model
-El seu model
-
-Effort
-Esforç
-
-Higher is slower.
-Més alt, més lent.
-
-None ← Nada
-Cap
+# ---- Said in several places
 
 Minimal
 Mínim
 
-Low
-Baix
-
-High ← Alto
-Alt
-
-Very high
-Molt alt
-
-Maximum
-Màxim
-
-Asking which it has…
-Preguntant quins té…
-
-Use “{typed}”
-Usa «{typed}»
-
-The one it is set to
-El que tingui posat
-
-And {more} more: type to find them.
-I {more} més: escriu per trobar-los.
-
-Choose an AI
-Tria una IA
-
-For what Lumbi can't do by itself.
-Per a allò que Lumbi no sàpiga fer per si sol.
-
-An early version: it can get things wrong, above all by voice.
-Una versió inicial: pot equivocar-se, sobretot per veu.
-
-Alpha
-Alfa
-
-Voice
-Veu
-
-Talk with Lumbi, and cut in when you like.
-Parla amb Lumbi, i interromp-lo quan vulguis.
-
 Artificial intelligence
 Intel·ligència artificial
-
-With your plan, by its own program
-Amb el teu pla, pel seu propi programa
-
-With a key, paid by use
-Amb una clau, es paga per ús
-
-Looking which are connected…
-Mirant quines estan connectades…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbi necessita la seva pròpia sessió de {name}, una sola vegada.
-
-Begin it in Settings › Lumbi.
-Inicia-la a Configuració › Lumbi.
-
-The one your PC already has is only looked at, to tell you its limits.
-La que ja té el teu PC només es mira, per dir-te’n els límits.
-
-{name} for Lumbi
-{name} per a Lumbi
 
 the one on this PC
 la d’aquest PC
 
-Open now
-Obert ara
-
 Go to {to}
 Vés a {to}
-
-On this PC
-En aquest PC
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-Lumbi l’atura si vol fer res pel seu compte. El que es digui pot quedar al seu historial.
-
-There is a key already: use that one, or paste another.
-Ja hi ha una clau: fes servir aquesta, o enganxa’n una altra.
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-Enganxa una clau normal. La guarda Windows al seu Gestor de credencials.
-
-{name} thinks for Lumbi
-{name} pensa per a Lumbi
 
 Use it
 Usa-la
 
-Type your answer
-Escriu la teva resposta
-
-Search the web for “{words}”? Google will see it.
-Vols cercar «{words}» a la web? Google ho veurà.
-
-Lock this PC?
-Vols bloquejar aquest PC?
-
-Turn {what} on?
-Vols encendre el {what}?
-
-Turn {what} off?
-Vols apagar el {what}?
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-Tria quin model de {name} pensa per mi, a Configuració › Lumbi.
-
-I'll look it up for you.
-Ho cercaré per tu.
-
-For which day?
-Per a quin dia?
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-Eren massa passos i ho he deixat. Demana-m’ho per parts.
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-Trigava massa i ho he deixat. Torna a provar, o demana-m’ho per parts.
-
-Try again, or choose another AI or model in Settings › Lumbi.
-Torna-ho a provar, o tria una altra IA o un altre model a Configuració › Lumbi.
-
-Choose another in Settings › Lumbi.
-Tria’n un altre a Configuració › Lumbi.
-
-{name} has no key.
-{name} no té clau.
-
-Give it one in Settings › Lumbi.
-Dona-li’n una a Configuració › Lumbi.
-
-{name} doesn't accept its key, or that model isn't for it.
-{name} no accepta la seva clau, o aquell model no hi entra.
-
-Change either in Settings › Lumbi.
-Canvia-ne una d’elles a Configuració › Lumbi.
-
-There is no credit left at {name}.
-No queda saldo a {name}.
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-Recarrega’n a la seva web, o tria una altra IA a Configuració › Lumbi.
-
-{name} doesn't have that model.
-{name} no té aquell model.
-
-{name} is too busy, or your limit was reached.
-{name} està saturat, o has arribat al teu límit.
-
-Try later, or choose another AI in Settings › Lumbi.
-Prova-ho més tard, o tria una altra IA a Configuració › Lumbi.
-
-{name} isn't running on this PC.
-{name} no està obert en aquest PC.
-
-Open it and try again.
-Obre’l i torna a provar.
-
-I can't reach {name}.
-No puc arribar a {name}.
-
-Check the connection and try again.
-Mira si hi ha connexió i torna a provar.
-
-The command line of {name} isn't on this PC.
-La línia d’ordres de {name} no és en aquest PC.
-
-Install it and sign in to it once.
-Instal·la-la i inicia-hi la sessió una vegada.
-
-{name} isn't signed in on this PC.
-{name} no té la sessió iniciada en aquest PC.
-
-Open it, sign in and try again.
-Obre’l, inicia la sessió i torna a provar.
-
-{name} went for its own tools and not mine, so I stopped it.
-{name} ha tirat de les seves pròpies eines i no de les meves, així que l’he aturat.
-
-{name} didn't answer as it should.
-{name} no ha respost com havia de fer.
-
 Continue
 Continua
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-El que he trobat no era el que esperava, així que ho he deixat. Porta aquesta finestra al davant i torna a provar.
-
-Flights
-Vols
-
-Where to?
-Cap a on?
-
-There are three on Friday: the first leaves at 9:15.
-El divendres n’hi ha tres: el primer surt a les 9:15.
-
-your AI
-la teva IA
-
-Press Enter in {app}, with this written: “{holds}”?
-Prems Intro a {app}, amb això escrit: «{holds}»?
-
-Press Enter in {app}?
-Prems Intro a {app}?
-
-Press a key on “{name}” in {app}?
-Prems una tecla a «{name}» de {app}?
-
-Type this in {app}: “{text}”?
-Escrius això a {app}: «{text}»?
-
-Click there in {app}? I can't tell what it does.
-Hi faig clic a {app}? No sé què fa.
-
-Press “{name}” in {app}?
-Prems «{name}» a {app}?
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-La seva imatge, o els seus noms, van a {name}. Si no, ho demana cada cop.
-
-See your windows without asking
-Veure les teves finestres sense preguntar
-
-Let it work without asking at each step
-Deixar que treballi sense preguntar a cada pas
-
-It always asks before sending, buying, deleting, installing or signing in.
-Sempre pregunta abans d’enviar, comprar, esborrar, instal·lar o iniciar la sessió.
-
-1 step
-1 pas
-
-{many} steps
-{many} passos
-
-New chat
-Xat nou
-
-Chats
-Xats
-
-Esc to stop
-Esc per aturar
-
-Delete?
-Suprimir?
-
-Delete chat
-Suprimeix el xat
-
-Wait until Lumbi finishes
-Espera que Lumbi acabi
-
-There are no chats yet
-Encara no hi ha cap xat
-
-Delete all chats
-Suprimeix tots els xats
-
-Press again to delete them all
-Torna a prémer per suprimir-los tots
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-Els teus xats es guarden en aquest PC. Els pots suprimir des del panell de Lumbi.
-
-{before} steps before
-{before} passos abans
-
-Add to it, or change it
-Afegeix-hi alguna cosa, o canvia-la
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-Feia el mateix una i altra vegada, així que ho he deixat. Digues-me una altra manera de fer-ho.
-
-you said something else
-has dit una altra cosa
-
-You add: “{words}”
-Afegeixes: «{words}»
-
-you took over
-has pres el control
-
-there is none
-no n’hi ha cap
-
-the window
-la finestra
-
-Waiting a moment
-Espero un moment
-
-Asking you
-Et pregunto
-
-Seeing which windows are open
-Miro quines finestres hi ha obertes
-
-Opening {name} on monitor {n}
-Obro {name} al monitor {n}
-
-Bringing {app} to the front
-Porto {app} al davant
-
-Taking {app} to monitor {n}
-Porto {app} al monitor {n}
-
-Putting {app} on the left half
-Poso {app} a la meitat esquerra
-
-Putting {app} on the right half
-Poso {app} a la meitat dreta
-
-Putting {app} on the top half
-Poso {app} a la meitat de dalt
-
-Putting {app} on the bottom half
-Poso {app} a la meitat de baix
-
-Maximizing {app}
-Maximitzo {app}
-
-Restoring {app}
-Restauro {app}
-
-Minimizing {app}
-Minimitzo {app}
-
-{place}, monitor {n}
-{place}, monitor {n}
-
-Looking at {app}
-Miro {app}
-
-Looking for “{words}”
-Busco «{words}»
-
-Waiting for “{words}”
-Espero «{words}»
-
-Clicking in {app}
-Faig clic a {app}
-
-Opening the menu of “{what}”
-Obro el menú de «{what}»
-
-Pointing at “{what}”
-Assenyalo «{what}»
-
-Going to “{what}”
-Vaig a «{what}»
-
-Pressing “{what}” in {app}
-Premo «{what}» a {app}
-
-Dragging “{name}” to “{to}”
-Arrossego «{name}» a «{to}»
-
-Dragging in {app}
-Arrossego a {app}
-
-Writing “{text}”
-Escric «{text}»
-
-Pressing Enter
-Premo Intro
-
-Pressing a key
-Premo una tecla
-
-Opening the search in {app}
-Obro el cercador de {app}
-
-Selecting it all
-Ho selecciono tot
-
-Copying it
-Ho copio
-
-Cutting it
-Ho retallo
-
-Pasting it
-Ho enganxo
-
-Undoing it
-Ho desfaig
-
-Going to the address bar
-Vaig a la barra d’adreces
-
-Opening a tab
-Obro una pestanya
-
-Changing tabs
-Canvio de pestanya
-
-Going back
-Torno enrere
-
-Going forward
-Avanço
-
-Changing the zoom
-Canvio el zoom
-
-Scrolling in {app}
-Em moc per {app}
-
-Sending it to {to}
-Ho envio a {to}
-
-Going to {name}
-Vaig a {name}
-
-Closing {name}
-Tanco {name}
-
-Searching the web for “{words}”
-Busco «{words}» a la web
-
-Setting the volume
-Ajusto el volum
-
-Setting the brightness
-Ajusto la brillantor
-
-Muting the sound
-Silencio el so
-
-Unmuting the sound
-Torno a posar el so
-
-Turning Do not disturb on
-Activo No molestis
-
-Turning Do not disturb off
-Desactivo No molestis
-
-Turning {what} on
-Encenc el {what}
-
-Turning {what} off
-Apago el {what}
-
-Playing
-Reprodueixo
-
-Pausing
-Pauso
-
-Changing songs
-Canvio de cançó
-
-Taking a screenshot
-Faig una captura
-
-Locking the PC
-Bloquejo el PC
-
-Showing the desktop
-Mostro l’escriptori
-
-Starting a timer
-Poso un temporitzador
-
-Opening Windows' settings
-Obro la configuració de Windows
-
-it didn't come
-no ha aparegut
-
-not found
-no hi és
-
-it couldn't be done
-no s’ha pogut fer
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-Puc veure {app}? Una imatge d’aquesta finestra, o els noms que hi ha, aniran a {mind} durant aquesta tasca. Si t’hi està bé, prem «Permet una vegada».
-
-Send this to {to} in {app}: “{holds}”?
-Envio això a {to} a {app}: «{holds}»?
-
-Press “{name}” in {app}, with this written: “{holds}”?
-Prems «{name}» a {app}, amb això escrit: «{holds}»?
-
-Use a shortcut in {app}?
-Vols usar un accés directe a {app}?
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-Vols girar la roda sobre «{name}» a {app}? Pot canviar el que tingui posat.
-
-Drag “{name}” to “{to}” in {app}?
-Vols arrossegar «{name}» a «{to}» a {app}?
-
-Drag that in {app}? It says it is for this: {what}.
-Vols arrossegar això a {app}? Diu que és per a això: {what}.
-
-Click there in {app}? It says it is this: {what}.
-Vols fer clic aquí a {app}? Diu que és això: {what}.
-
-I'll be there in 5 minutes
-Arribo d’aquí a 5 minuts
-
-Message @Ana
-Missatge a @Ana
-
-Friends
-Amics
-
-open Discord on monitor 2, find Ana and tell her: {message}
-obre Discord al monitor 2, busca l’Ana i digues-li: {message}
-
-Open Discord
-Obre Discord
-
-Take it to monitor 2
-Porta’l al monitor 2
-
-Find Ana
-Buscar l'Ana
-
-Write the message
-Escriure el missatge
-
-Discord is on monitor 2, and I've told Ana.
-Discord és al monitor 2, i ja li he dit a l’Ana.
-
-You took over, so I've paused.
-Has pres el control, així que m’he aturat.
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Vídeos
 This PC
 Aquest equip
 
-Goes on from the bar
-Continua des de la barra
-
-improve
-millorar
-
-What time
-What time
-
-What time does the first train leave?
-What time does the first train leave?
-
-The first one leaves at 7:15,
-El primer surt a les 7:15,
-
- and there is another at 8.
- i n’hi ha un altre a les 8.
-
-Turn the volume down and close Paint
-Turn the volume down and close Paint
-
-Yes, go ahead
-Yes, go ahead
-
-Done: it is closed.
-Fet: ja està tancat.
-
-Goodbye
-Goodbye
-
-look for flights to Rome
-look for flights to Rome
-
-timer 5 min
-timer 5 min
-
-what can you do?
-what can you do?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 Canvia de finestra
 
@@ -5007,9 +4175,6 @@ Fes clic en un color
 
 Del
 Supr
-
-None
-Cap
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 La teva empresa no ha deixat entrar lumbak. Tanca aquesta pàgina i torna a lumbak.
@@ -5077,59 +4242,26 @@ Ginys
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 Una barra de vidre negre amb el botó d'Inici rodó, un botó amb el títol per a cada finestra i el menú Inici del Vista.
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-Demana-ho amb les teves paraules: obre l'app, troba el que necessites i ho escriu. Abans d'enviar res, t'ensenya el text i per a qui és.
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 Canvia una entrada i desa-la al teu Bitwarden, afegeix-ne de noves i ordena-les amb carpetes i preferits. També pots entrar amb el compte de l'empresa.
 
 Edit your passwords where you see them
 Edita les contrasenyes allà on les veus
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi, com tinc la tarda?
-
-I'm ten minutes late
-Faig tard deu minuts
-
 Languages
 Idiomes
-
-Lumbi does whole jobs on your PC
-En Lumbi fa feines senceres al teu PC
 
 One player for everything that sounds
 Un reproductor per a tot el que sona
 
-Open the chat
-Obrir el xat
-
 Player
 Reproductor
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-Digues «Hey Lumbi» i la conversa queda oberta. Et pot sentir amb el teu PC, gratis i sense compte. Respon per escrit i, si vols, en veu alta.
-
-Send it to Ana?
-L'envio a l'Ana?
-
-Talk
-Parlar
-
-Tell Ana I'm ten minutes late
-Digues a l'Ana que faig tard deu minuts
-
-Thanks. Put some music on.
-Gràcies. Posa una mica de música.
 
 The Windows Vista look
 L'aspecte del Windows Vista
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 Els catorze nous són una primera traducció: explica'ns a GitHub què et sona estrany.
-
-Two meetings, and free from five.
-Dues reunions, i lliure des de les cinc.
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 Amb diverses apps sonant, gira la roda a sobre o fes clic en un punt per passar a una altra. La targeta pren la llum de la portada.

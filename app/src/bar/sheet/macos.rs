@@ -47,15 +47,10 @@ pub(super) fn badge(dc: &Context, pen: &Text, entry: &Entry, at: Shape) -> Resul
         Tab::Start => (10, 122, 240),
         Tab::Switcher => (160, 85, 220),
         Tab::Accounts => (30, 160, 165),
-        Tab::Lumbi => (44, 46, 58),
         Tab::Performance => (45, 175, 95),
         Tab::System | Tab::Found => (128, 130, 138),
     };
     fill(dc, at, Color { A: 255, R: r, G: g, B: b })?;
-    if entry.tab == Tab::Lumbi {
-        let in_by = (at.w * 0.12).round();
-        return lumbak_compose::logo(dc, lumbak_compose::HEAD, (at.x + in_by, at.y + in_by), at.w - 2.0 * in_by, WHITE);
-    }
     let (w, h) = pen.measure(entry.sign)?;
     pen.draw(dc, entry.sign, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
 }

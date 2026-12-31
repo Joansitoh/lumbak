@@ -233,7 +233,6 @@ words! {
         Talk = "talk",
         /// The notifications, there only while there are any: it is `News` that puts it on the bar, and not the user's list.
         Notes = "notes",
-        Lumbi = "lumbi",
     }
 
     /// The parts of the bar, which the user can put in another order.
@@ -247,7 +246,6 @@ words! {
         Devices = "devices",
         Talk = "talk",
         Notes = "notes",
-        Lumbi = "lumbi",
     }
 }
 
@@ -273,7 +271,7 @@ impl Channel {
 }
 
 impl Widget {
-    /// Those the user adds by themselves, in the Widgets page. (Lumbi has its own.)
+    /// Those the user adds by themselves, in the Widgets page.
     pub const OFFERED: [Widget; 4] = [Widget::Load, Widget::Ai, Widget::Devices, Widget::Talk];
 
     /// Its place on the bar.
@@ -284,7 +282,6 @@ impl Widget {
             Widget::Devices => Part::Devices,
             Widget::Talk => Part::Talk,
             Widget::Notes => Part::Notes,
-            Widget::Lumbi => Part::Lumbi,
         }
     }
 }
@@ -294,7 +291,7 @@ pub type Order = [Part; Part::ALL.len()];
 
 /// (`Part::ALL` is in the order of the enum, which is not the one they start in: that is `FIRST`.)
 impl Part {
-    pub const FIRST: Order = [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Lumbi, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
+    pub const FIRST: Order = [Part::Load, Part::Ai, Part::Devices, Part::Talk, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
 }
 
 /// Of `notices_on`: the main monitor, whichever that is; and every one.

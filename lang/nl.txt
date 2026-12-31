@@ -1,6 +1,3 @@
-# Dutch. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ Nog geen
 Its key is deleted from this PC too.
 De sleutel wordt ook van deze pc verwijderd.
 
-Its key is deleted from this PC, and Lumbi uses it.
-De sleutel wordt gewist, en Lumbi gebruikt hem.
-
 Move up
 Omhoog
 
 AI accounts
 AI-accounts
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-Verbind ze één keer: de widget, de snelle instellingen en Lumbi gebruiken ze.
+Connect them once: the widget and the quick settings use them.
+Verbind ze één keer: de widget en de snelle instellingen gebruiken ze.
 
 Connected
 Verbonden
@@ -1043,8 +1037,8 @@ Met de aanmelding van de app of met een sleutel.
 Where they are seen
 Waar ze zichtbaar zijn
 
-The quick settings and Lumbi can use them without the widget.
-De snelle instellingen en Lumbi kunnen ze gebruiken zonder de widget.
+The quick settings can use them without the widget.
+De snelle instellingen kunnen ze gebruiken zonder de widget.
 
 On the bar
 Op de balk
@@ -1822,9 +1816,6 @@ Meer energieopties
 Not connected
 Niet verbonden
 
-Sign in for Lumbi first
-Meld je eerst aan voor Lumbi
-
 There are no networks connected
 Er zijn geen netwerken verbonden
 
@@ -2543,9 +2534,6 @@ Staat het uit, dan verschijnt hij als de aanwijzer op de pil staat.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discord toont dat het gedempt is. Windows dempt de rest, en hun pictogram verandert niet.
 
-Microphone
-Microfoon
-
 Sound
 Geluid
 
@@ -2658,800 +2646,25 @@ Naar meldingsinstellingen
 Clear
 Wissen
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-Luisteren naar „Hey Lumbi”
-
-Listening for “stop”
-Luisteren naar „stop”
-
-Lumbi · Demo
-Lumbi · Proef
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-Zeg tegen je pc wat het moet doen: „volume 40”, „open Paint”.
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-Zeg „stop” om te stoppen wat het doet, en „goodbye” om het gesprek te beëindigen.
-
-Microphone key
-Microfoontoets
-
-Click it and talk: the conversation stays open until you end it.
-Klik erop en praat: het gesprek blijft open tot je het beëindigt.
-
-Listen for “Hey Lumbi”
-Luisteren naar „Hey Lumbi”
-
-Stop listening for “Hey Lumbi”
-Stoppen met luisteren naar „Hey Lumbi”
-
-Closes the microphone
-Sluit de microfoon
-
-Keeps the microphone open
-Houdt de microfoon open
-
-Send
-Verzenden
-
-Talk with Lumbi
-Praat met Lumbi
-
-Stop listening
-Stoppen met luisteren
-
-Windows' default
-Die van Windows
-
-The one Lumbi hears you by.
-Die waarmee Lumbi je hoort.
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-Die je koos is niet verbonden: Lumbi hoort je via de standaard van Windows.
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-De microfoon die je koos is niet verbonden: ik hoor je via de standaard van Windows.
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-Houdt de microfoon open: niets verlaat de pc tot je roept. Zo'n 10 MB.
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-Windows kan geen Engels verstaan op deze pc. Voeg de spraakherkenning ervan toe in Instellingen van Windows › Tijd en taal › Taal.
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-Ik hoor je niet: er is geen microfoon, of Windows laat apps hem niet gebruiken.
-
-I didn't hear anything.
-Ik heb niets gehoord.
-
-I didn't get that. Say it again.
-Ik begrijp het niet. Zeg het nog eens.
-
-Did you say this? Press Enter if so.
-Heb je dit gezegd? Druk op Enter als dat zo is.
-
-Ready
-Klaar
-
-Thinking…
-Denken…
-
-Listening…
-Luisteren…
-
-Working…
-Bezig…
-
-Waiting for your answer
-Wacht op je antwoord
-
-Stopped
-Gestopt
-
-Couldn't finish
-Niet afgerond
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-Probeer „volume 40”, „open Paint” of „timer 5 min”.
-
-Type an order
-Typ een opdracht
-
-Stop
-Stoppen
-
-Allow once
-Eén keer toestaan
-
-Enter to do it · Esc to close
-Enter om het te doen · Esc om te sluiten
-
-I couldn't do that.
-Dat kon ik niet doen.
-
-I can't find that app.
-Ik kan die app niet vinden.
-
-I can't find one window of that app to close.
-Ik kan geen enkel venster van die app vinden om te sluiten.
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-Dat weet ik niet. Probeer „volume 40” of „open Paint”; of kies een AI voor de rest in Instellingen › Lumbi.
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-Zelf open ik apps, stel ik het volume in en start ik timers: „open Paint”, „volume 40”, „timer 5 min”.
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-Met {name} antwoord ik ook, schrijf ik voor je en gebruik ik je vensters, als je me ze laat zien: „wat staat er op mijn scherm?”, „schrijf een bedankbericht”.
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-Om te antwoorden, voor je te schrijven of je scherm te zien heb ik een AI nodig: kies er een in Instellingen › Lumbi.
-
-Close {name}? Anything unsaved there may be lost.
-{name} sluiten? Wat daar niet is opgeslagen, kan verloren gaan.
-
-# (A conversation by voice.)
-
-How it hears you
-Hoe Lumbi je hoort
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-Je praat rechtstreeks met {name}: wat je zegt gaat daarheen en wordt afgerekend op je sleutel.
-
-{name} has no key: Lumbi can't hear you by it.
-{name} heeft geen sleutel: Lumbi kan je er niet mee horen.
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name} schrijft op wat je zegt: het gaat daarheen en wordt afgerekend op je sleutel.
-
-Download
-Downloaden
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-Deze pc schrijft op wat je zegt: het is gratis, en je stem verlaat de pc niet.
-
-Only short orders until you download this, once: {MB} MB, free.
-Alleen korte opdrachten tot je dit één keer downloadt: {MB} MB, gratis.
-
-Downloading… {part} %
-Downloaden… {part} %
-
-It didn't arrive whole. Check the connection and try again.
-Niet helemaal aangekomen. Controleer de verbinding en probeer opnieuw.
-
-It uses 70 MB of memory and a little processor, only while you talk.
-Het gebruikt 70 MB geheugen en een beetje processor, alleen terwijl je praat.
-
-What writes down what you say didn't start. Try again.
-Het deel dat opschrijft wat je zegt, is niet gestart. Probeer het opnieuw.
-
-On its free plan, Google may use what you say to improve its products.
-In het gratis abonnement mag Google wat je zegt gebruiken om zijn producten te verbeteren.
-
-Read its answers aloud
-Antwoorden hardop voorlezen
-
-In a conversation by voice, with one of Windows' voices.
-In een spraakgesprek, met een van de stemmen van Windows.
-
-End the conversation
-Het gesprek beëindigen
-
-Turn the microphone on
-Microfoon aanzetten
-
-Listening for you
-Luistert naar je
-
-Microphone off
-Microfoon uit
-
-Talking…
-Praten…
-
-Say it, or type it
-Zeg het, of typ het
-
-End ← Terminar
-Beëindigen
-
-Unmute
-Dempen opheffen
-
-Allow
-Toestaan
-
-Until next time.
-Tot de volgende keer.
-
-Done.
-Klaar.
-
-I can't hear you any more.
-Ik hoor je niet meer.
-
-Nobody has said anything for a while, so I've closed the microphone.
-Al een tijd zegt niemand iets, dus heb ik de microfoon gesloten.
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-Zo begrijp ik alleen korte opdrachten, zoals „volume 40” of „open Paint”. Om vrij te praten, zie „Hoe Lumbi je hoort” in Instellingen › Lumbi.
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-Om je te horen stuur ik wat je zegt naar {name}, wat het van je sleutel kan afrekenen. Alleen zolang het gesprek open is, en ik bewaar er niets van. Is dat goed?
-
-On its free plan, Google may use it to improve its products.
-In het gratis abonnement mag Google het gebruiken om zijn producten te verbeteren.
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-Het draait op deze pc: niets van wat je vraagt verlaat hem.
-
-What you ask goes to {name} by its own program, and uses up your plan.
-Je vragen gaan via het eigen programma naar {name}, op je abonnement.
-
-What you ask goes to {name}, which charges it to your key.
-Wat je vraagt gaat naar {name}, dat het op je sleutel afrekent.
-
-the model it is set to
-het model dat is ingesteld
-
-choose a model below
-kies hieronder een model
-
-Its model
-Model
-
-Effort
-Inspanning
-
-Higher is slower.
-Hoger is trager.
-
-None ← Nada
-Geen
+# ---- Said in several places
 
 Minimal
 Minimaal
 
-Low
-Laag
-
-High ← Alto
-Hoog
-
-Very high
-Zeer hoog
-
-Maximum
-Maximaal
-
-Asking which it has…
-Vragen welke het heeft…
-
-Use “{typed}”
-Gebruik „{typed}”
-
-The one it is set to
-Die ingesteld is
-
-And {more} more: type to find them.
-En nog {more}: typ om ze te vinden.
-
-Choose an AI
-Kies een AI
-
-For what Lumbi can't do by itself.
-Voor wat Lumbi zelf niet kan.
-
-An early version: it can get things wrong, above all by voice.
-Een vroege versie: er kunnen fouten zitten, vooral bij spraak.
-
-Alpha
-Alpha
-
-Voice
-Spraak
-
-Talk with Lumbi, and cut in when you like.
-Praat met Lumbi, en onderbreek wanneer je wilt.
-
 Artificial intelligence
 Kunstmatige intelligentie
-
-With your plan, by its own program
-Met je abonnement, via het eigen programma
-
-With a key, paid by use
-Met een sleutel, betaald per gebruik
-
-Looking which are connected…
-Kijken welke verbonden zijn…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbi heeft eenmalig een eigen aanmelding bij {name} nodig.
-
-Begin it in Settings › Lumbi.
-Begin ermee in Instellingen › Lumbi.
-
-The one your PC already has is only looked at, to tell you its limits.
-Die die je pc al heeft, wordt alleen bekeken om je de limieten te tonen.
-
-{name} for Lumbi
-{name} voor Lumbi
 
 the one on this PC
 die op deze pc
 
-Open now
-Nu openen
-
 Go to {to}
 Naar {to}
-
-On this PC
-Op deze pc
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-Lumbi stopt het als het zelf iets wil doen. Wat je zegt kan in zijn geschiedenis blijven.
-
-There is a key already: use that one, or paste another.
-Er is al een sleutel: gebruik die, of plak een andere.
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-Plak een gewone sleutel. Windows bewaart hem in Referentiebeheer.
-
-{name} thinks for Lumbi
-{name} denkt voor Lumbi
 
 Use it
 Gebruiken
 
-Type your answer
-Typ je antwoord
-
-Search the web for “{words}”? Google will see it.
-„{words}” op internet zoeken? Google ziet het.
-
-Lock this PC?
-Deze pc vergrendelen?
-
-Turn {what} on?
-{what} aanzetten?
-
-Turn {what} off?
-{what} uitzetten?
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-Kies welk model van {name} voor mij denkt, in Instellingen › Lumbi.
-
-I'll look it up for you.
-Ik zoek het voor je op.
-
-For which day?
-Voor welke dag?
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-Het kostte te veel stappen, dus ben ik gestopt. Vraag het me in delen.
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-Het duurde te lang, dus ben ik gestopt. Probeer het opnieuw, of vraag het me in delen.
-
-Try again, or choose another AI or model in Settings › Lumbi.
-Probeer het opnieuw, of kies een andere AI of ander model in Instellingen › Lumbi.
-
-Choose another in Settings › Lumbi.
-Kies een andere in Instellingen › Lumbi.
-
-{name} has no key.
-{name} heeft geen sleutel.
-
-Give it one in Settings › Lumbi.
-Geef er een in Instellingen › Lumbi.
-
-{name} doesn't accept its key, or that model isn't for it.
-{name} accepteert de sleutel niet, of dat model hoort daar niet bij.
-
-Change either in Settings › Lumbi.
-Wijzig een van beide in Instellingen › Lumbi.
-
-There is no credit left at {name}.
-Er is geen saldo meer bij {name}.
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-Laad het op via de website, of kies een andere AI in Instellingen › Lumbi.
-
-{name} doesn't have that model.
-{name} heeft dat model niet.
-
-{name} is too busy, or your limit was reached.
-{name} is overbelast, of je limiet is bereikt.
-
-Try later, or choose another AI in Settings › Lumbi.
-Probeer het later, of kies een andere AI in Instellingen › Lumbi.
-
-{name} isn't running on this PC.
-{name} draait niet op deze pc.
-
-Open it and try again.
-Open het en probeer het opnieuw.
-
-I can't reach {name}.
-Ik kan {name} niet bereiken.
-
-Check the connection and try again.
-Controleer de verbinding en probeer het opnieuw.
-
-The command line of {name} isn't on this PC.
-De opdrachtregel van {name} staat niet op deze pc.
-
-Install it and sign in to it once.
-Installeer hem en meld je er eenmaal aan.
-
-{name} isn't signed in on this PC.
-{name} is op deze pc niet aangemeld.
-
-Open it, sign in and try again.
-Open het, meld je aan en probeer het opnieuw.
-
-{name} went for its own tools and not mine, so I stopped it.
-{name} heeft zijn eigen hulpmiddelen gebruikt en niet de mijne, dus heb ik het gestopt.
-
-{name} didn't answer as it should.
-{name} heeft niet zoals het hoort geantwoord.
-
 Continue
 Doorgaan
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-Wat ik daar vond was niet wat ik verwachtte, dus ik ben gestopt. Breng dat venster naar voren en probeer het opnieuw.
-
-Flights
-Vluchten
-
-Where to?
-Waarheen?
-
-There are three on Friday: the first leaves at 9:15.
-Er zijn er drie op vrijdag: de eerste vertrekt om 9:15.
-
-your AI
-je AI
-
-Press Enter in {app}, with this written: “{holds}”?
-Enter indrukken in {app}, met dit erin geschreven: „{holds}”?
-
-Press Enter in {app}?
-Enter indrukken in {app}?
-
-Press a key on “{name}” in {app}?
-Een toets indrukken op „{name}” in {app}?
-
-Type this in {app}: “{text}”?
-Dit typen in {app}: „{text}”?
-
-Click there in {app}? I can't tell what it does.
-Daar klikken in {app}? Ik weet niet wat het doet.
-
-Press “{name}” in {app}?
-„{name}” indrukken in {app}?
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-Hun beeld, of de namen, gaan naar {name}. Uit: het vraagt elke keer.
-
-See your windows without asking
-Je vensters zien zonder te vragen
-
-Let it work without asking at each step
-Laten werken zonder bij elke stap te vragen
-
-It always asks before sending, buying, deleting, installing or signing in.
-Er wordt altijd gevraagd vóór het verzenden, kopen, verwijderen, installeren of aanmelden.
-
-1 step
-1 stap
-
-{many} steps
-{many} stappen
-
-New chat
-Nieuwe chat
-
-Chats
-Chats
-
-Esc to stop
-Esc om te stoppen
-
-Delete?
-Verwijderen?
-
-Delete chat
-Chat verwijderen
-
-Wait until Lumbi finishes
-Wacht tot Lumbi klaar is
-
-There are no chats yet
-Er zijn nog geen chats
-
-Delete all chats
-Alle chats verwijderen
-
-Press again to delete them all
-Druk nog eens om ze allemaal te verwijderen
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-Je chats worden op deze pc bewaard. Je kunt ze verwijderen vanuit het paneel van Lumbi.
-
-{before} steps before
-{before} stappen eerder
-
-Add to it, or change it
-Voeg iets toe, of wijzig het
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-Ik deed steeds hetzelfde, dus ben ik gestopt. Vertel me een andere manier om het te doen.
-
-you said something else
-je zei iets anders
-
-You add: “{words}”
-Je voegt toe: „{words}”
-
-you took over
-je hebt het overgenomen
-
-there is none
-er is er geen
-
-the window
-het venster
-
-Waiting a moment
-Even wachten
-
-Asking you
-Ik vraag het je
-
-Seeing which windows are open
-Kijken welke vensters open zijn
-
-Opening {name} on monitor {n}
-{name} openen op monitor {n}
-
-Bringing {app} to the front
-{app} naar voren halen
-
-Taking {app} to monitor {n}
-{app} naar monitor {n} brengen
-
-Putting {app} on the left half
-{app} op de linkerhelft zetten
-
-Putting {app} on the right half
-{app} op de rechterhelft zetten
-
-Putting {app} on the top half
-{app} op de bovenhelft zetten
-
-Putting {app} on the bottom half
-{app} op de onderhelft zetten
-
-Maximizing {app}
-{app} maximaliseren
-
-Restoring {app}
-{app} herstellen
-
-Minimizing {app}
-{app} minimaliseren
-
-{place}, monitor {n}
-{place}, monitor {n}
-
-Looking at {app}
-{app} bekijken
-
-Looking for “{words}”
-Zoeken naar „{words}”
-
-Waiting for “{words}”
-Wachten op „{words}”
-
-Clicking in {app}
-Klikken in {app}
-
-Opening the menu of “{what}”
-Het menu van „{what}” openen
-
-Pointing at “{what}”
-Wijzen naar „{what}”
-
-Going to “{what}”
-Naar „{what}” gaan
-
-Pressing “{what}” in {app}
-„{what}” indrukken in {app}
-
-Dragging “{name}” to “{to}”
-„{name}” naar „{to}” slepen
-
-Dragging in {app}
-Slepen in {app}
-
-Writing “{text}”
-„{text}” schrijven
-
-Pressing Enter
-Enter indrukken
-
-Pressing a key
-Een toets indrukken
-
-Opening the search in {app}
-Het zoeken in {app} openen
-
-Selecting it all
-Alles selecteren
-
-Copying it
-Kopiëren
-
-Cutting it
-Knippen
-
-Pasting it
-Plakken
-
-Undoing it
-Ongedaan maken
-
-Going to the address bar
-Naar de adresbalk gaan
-
-Opening a tab
-Een tabblad openen
-
-Changing tabs
-Van tabblad wisselen
-
-Going back
-Teruggaan
-
-Going forward
-Vooruitgaan
-
-Changing the zoom
-Het zoomniveau wijzigen
-
-Scrolling in {app}
-Scrollen in {app}
-
-Sending it to {to}
-Het naar {to} sturen
-
-Going to {name}
-Naar {name} gaan
-
-Closing {name}
-{name} sluiten
-
-Searching the web for “{words}”
-Op internet zoeken naar „{words}”
-
-Setting the volume
-Het volume instellen
-
-Setting the brightness
-De helderheid instellen
-
-Muting the sound
-Het geluid dempen
-
-Unmuting the sound
-Het geluid weer aanzetten
-
-Turning Do not disturb on
-Niet storen aanzetten
-
-Turning Do not disturb off
-Niet storen uitzetten
-
-Turning {what} on
-{what} aanzetten
-
-Turning {what} off
-{what} uitzetten
-
-Playing
-Afspelen
-
-Pausing
-Pauzeren
-
-Changing songs
-Van nummer wisselen
-
-Taking a screenshot
-Een schermafbeelding maken
-
-Locking the PC
-De pc vergrendelen
-
-Showing the desktop
-Het bureaublad tonen
-
-Starting a timer
-Een timer starten
-
-Opening Windows' settings
-De instellingen van Windows openen
-
-it didn't come
-het is niet verschenen
-
-not found
-niet gevonden
-
-it couldn't be done
-het kon niet worden gedaan
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-Mag ik {app} zien? Een beeld van dat venster, of de namen erin, gaan tijdens deze taak naar {mind}. Zo ja, druk op „Eén keer toestaan”.
-
-Send this to {to} in {app}: “{holds}”?
-Dit naar {to} sturen in {app}: „{holds}”?
-
-Press “{name}” in {app}, with this written: “{holds}”?
-„{name}” indrukken in {app}, met dit erin geschreven: „{holds}”?
-
-Use a shortcut in {app}?
-Een sneltoets gebruiken in {app}?
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-Het wiel draaien op „{name}” in {app}? Dat kan de instelling veranderen.
-
-Drag “{name}” to “{to}” in {app}?
-„{name}” naar „{to}” slepen in {app}?
-
-Drag that in {app}? It says it is for this: {what}.
-Dat slepen in {app}? Er staat dat het hiervoor is: {what}.
-
-Click there in {app}? It says it is this: {what}.
-Daar klikken in {app}? Er staat dat het dit is: {what}.
-
-I'll be there in 5 minutes
-Ik ben er over 5 minuten
-
-Message @Ana
-Bericht aan @Ana
-
-Friends
-Vrienden
-
-open Discord on monitor 2, find Ana and tell her: {message}
-open Discord op monitor 2, zoek Ana en laat weten: {message}
-
-Open Discord
-Discord openen
-
-Take it to monitor 2
-Naar monitor 2 brengen
-
-Find Ana
-Ana zoeken
-
-Write the message
-Het bericht schrijven
-
-Discord is on monitor 2, and I've told Ana.
-Discord staat op monitor 2, en Ana heb ik het al gezegd.
-
-You took over, so I've paused.
-Je hebt het overgenomen, dus ik ben gepauzeerd.
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Video's
 This PC
 Deze pc
 
-Goes on from the bar
-Gaat verder vanaf de balk
-
-improve
-verbeteren
-
-What time
-Hoe laat
-
-What time does the first train leave?
-Hoe laat vertrekt de eerste trein?
-
-The first one leaves at 7:15,
-De eerste vertrekt om 7:15,
-
- and there is another at 8.
- en er is nog een om 8 uur.
-
-Turn the volume down and close Paint
-Turn the volume down and close Paint
-
-Yes, go ahead
-Ja, ga door
-
-Done: it is closed.
-Klaar: het is gesloten.
-
-Goodbye
-Goodbye
-
-look for flights to Rome
-look for flights to Rome
-
-timer 5 min
-timer 5 min
-
-what can you do?
-what can you do?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 Wisselen tussen vensters
 
@@ -5007,9 +4175,6 @@ Klik op een kleur
 
 Del
 Delete
-
-None
-Geen
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 Je bedrijf heeft lumbak niet toegelaten. Sluit deze pagina en ga terug naar lumbak.
@@ -5077,59 +4242,26 @@ Widgets
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 Een balk van zwart glas met zijn ronde startknop, een knop met titel per venster en het startmenu van Vista.
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-Vraag het in je eigen woorden: hij opent de app, vindt wat je nodig hebt en schrijft het. Voor het verzenden zie je de tekst en voor wie die is.
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 Wijzig een item en bewaar het in je Bitwarden, voeg nieuwe toe en orden ze met mappen en favorieten. Inloggen met je bedrijfsaccount kan ook.
 
 Edit your passwords where you see them
 Bewerk je wachtwoorden waar je ze ziet
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi, hoe is mijn middag?
-
-I'm ten minutes late
-Ik ben tien minuten later
-
 Languages
 Talen
-
-Lumbi does whole jobs on your PC
-Lumbi doet hele klussen op je pc
 
 One player for everything that sounds
 Eén speler voor alles wat speelt
 
-Open the chat
-De chat openen
-
 Player
 Speler
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-Zeg “Hey Lumbi” en het gesprek blijft open. Hij kan je met je eigen pc horen, gratis en zonder account. Hij antwoordt met tekst en, als je wilt, hardop.
-
-Send it to Ana?
-Naar Ana sturen?
-
-Talk
-Praten
-
-Tell Ana I'm ten minutes late
-Zeg Ana dat ik tien minuten later ben
-
-Thanks. Put some music on.
-Dank je. Zet wat muziek op.
 
 The Windows Vista look
 Het uiterlijk van Windows Vista
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 De veertien nieuwe zijn een eerste vertaling: vertel ons op GitHub wat vreemd klinkt.
-
-Two meetings, and free from five.
-Twee vergaderingen, en vrij vanaf vijf.
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 Spelen er meer apps, draai dan het wiel erboven of klik op een punt voor een andere. De kaart krijgt het licht van de hoes.

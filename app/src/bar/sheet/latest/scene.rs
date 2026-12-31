@@ -110,13 +110,6 @@ impl Art<'_> {
         lumbak_compose::logo(self.dc, path, ((x * self.k).round(), (y * self.k).round()), wide * self.k, tint)
     }
 
-    /// What somebody says, in its bubble: at the left, or against the right edge.
-    fn says(&self, pen: &Text, what: &str, wide: f32, high: f32, mine: bool) -> Result<()> {
-        let long = pen.measure(what)?.0 / self.k + 28.0;
-        let x = if mine { wide - long } else { 0.0 };
-        self.block([x, 0.0, long, high], high / 2.0, if mine { accent::now() } else { pale(44) })?;
-        self.left(pen, what, x + 14.0, high / 2.0, if mine { accent::ink(accent::now(), accent::WORDS) } else { WHITE })
-    }
 }
 
 type Paint = Box<dyn Fn(&Art) -> Result<()>>;
@@ -163,11 +156,9 @@ impl From<Painted> for Thing {
     }
 }
 
-/// Where Lumbi stands in it.
+/// Where the character stands in it.
 pub(super) fn stands(hot: Hot, scale: f32) -> Foothold {
     let (mid, foot, side) = match hot {
-        Hot::Lumbi => (640.0, 74.0, 72.0),
-        Hot::Talk => (408.0, 116.0, 92.0),
         Hot::Passwords => (560.0, 86.0, 76.0),
         Hot::Vista => (727.0, 264.0, 60.0),
         Hot::Player => (408.0, 84.0, 76.0),
@@ -176,7 +167,7 @@ pub(super) fn stands(hot: Hot, scale: f32) -> Foothold {
     Foothold { mid: mid * scale, foot: foot * scale, side: side * scale }
 }
 
-/// How big Lumbi is where it is the biggest.
+/// How big it is where it is the biggest.
 pub(super) fn biggest(scale: f32) -> f32 {
     HOT.iter().map(|hot| stands(*hot, scale).side).fold(0.0, f32::max)
 }
@@ -184,8 +175,6 @@ pub(super) fn biggest(scale: f32) -> f32 {
 /// The ground's colours, at its top and its foot, and the light on it: where its middle is, and its colour.
 fn ground(hot: Hot) -> (u32, u32, (f32, f32), u32) {
     match hot {
-        Hot::Lumbi => (0x2F306E, 0x181A3C, (408.0, 160.0), 0x6E7BFF),
-        Hot::Talk => (0x55284A, 0x1B1230, (408.0, 160.0), 0xFF7AA8),
         Hot::Passwords => (0x17405A, 0x101A2C, (408.0, 165.0), 0x4FB3D9),
         Hot::Vista => (0x0F5A5E, 0x07202C, (470.0, 160.0), 0x7FE0B8),
         Hot::Player => (0x33284F, 0x15122A, (408.0, 175.0), 0xA98BFF),
@@ -275,8 +264,6 @@ impl Slide {
 /// What a scene is made of, from the back to the front.
 fn things(hot: Hot) -> Vec<Thing> {
     match hot {
-        Hot::Lumbi => lumbi(),
-        Hot::Talk => talk(),
         Hot::Passwords => passwords(),
         Hot::Vista => vista(),
         Hot::Player => player(),
@@ -286,7 +273,6 @@ fn things(hot: Hot) -> Vec<Thing> {
 
 const PENCIL: &str = "\u{E70F}";
 const PLUS: &str = "\u{E710}";
-const CROSS: &str = "\u{E711}";
 /// What is well, and what is written on it.
 const GOOD: Color = rgb(0x18864B);
 /// Some apps, each with its colour and its sign.
@@ -295,7 +281,6 @@ const FILES: App = (0xE9A23B, "\u{E8B7}");
 const MUSIC: App = (0xF0566F, "\u{E8D6}");
 const NOTES: App = (0x8C6BF2, "\u{E70B}");
 const PHOTOS: App = (0xE26BB8, "\u{E91B}");
-const CHAT: App = (0x2FAE7C, "\u{E8BD}");
 const WORLD: App = (0x4F8DFF, "\u{E774}");
 const GAMES: App = (0x5F7391, "\u{E7FC}");
 const SUMS: App = (0x3D9A62, "\u{E8EF}");
@@ -309,115 +294,6 @@ fn pointer(from: (f32, f32), to: (f32, f32), (wait, goes, until): (u32, u32, u32
         art.path(ARROW, (0.0, 0.0), 22.0, Color { A: 230, R: 12, G: 14, B: 22 })?;
         art.path(ARROW, (1.8, 2.6), 17.5, WHITE)
     }).flies((from.0, from.1, 1.0), goes, 520).until(until).into()
-}
-
-/// Lumbi is told something, and does it a step at a time in the app's own window; it asks before the message goes.
-fn lumbi() -> Vec<Thing> {
-    const SAID: Box4 = [66.0, 48.0, 292.0, 230.0];
-    const WINDOW: Box4 = [388.0, 74.0, 362.0, 228.0];
-    /// When each step begins, and the last one ends.
-    const STEPS: [u32; 4] = [900, 1700, 2500, 3400];
-    const SENDS: u32 = 4900;
-    let say = crate::say::<&'static str>;
-    let of = |[x, y, w, h]: Box4| [WINDOW[0] + x, WINDOW[1] + y, w, h];
-    let message = say("I'm ten minutes late", "Llego diez minutos tarde");
-    let mut all: Vec<Thing> = vec![
-        painted(SAID, (0.0, 30.0), 60, |art| {
-            art.card([0.0, 0.0, SAID[2], SAID[3]], 24.0)?;
-            art.left(&art.ink.bold, "Lumbi", 20.0, 27.0, WHITE)?;
-            art.mid(&art.ink.sign, "\u{E720}", 264.0, 27.0, DIM)
-        }).into(),
-        painted([SAID[0] + 12.0, SAID[1] + 52.0, 268.0, 30.0], (0.0, 14.0), 360, move |art| art.says(&art.ink.fine, say("Tell Ana I'm ten minutes late", "Dile a Ana que llego diez minutos tarde"), 268.0, 30.0, true)).into(),
-        painted(WINDOW, (0.0, 34.0), STEPS[0], |art| {
-            art.card([0.0, 0.0, WINDOW[2], WINDOW[3]], 14.0)?;
-            art.app(CHAT, (22.0, 19.0), 20.0)?;
-            art.left(&art.ink.small, "Chat", 40.0, 19.0, WHITE)?;
-            art.mid(&art.ink.little, CROSS, 342.0, 19.0, DIM)?;
-            art.block([1.0, 38.0, 112.0, 176.0], 0.0, pale(10))?;
-            for (n, (letter, tint, long)) in [("B", 0x7E54D0, 40.0), ("A", 0xC05028, 28.0), ("M", 0x0A7C88, 48.0)].into_iter().enumerate() {
-                let mid = 62.0 + 42.0 * n as f32;
-                art.round(&art.ink.small, letter, (26.0, mid, 26.0), tint)?;
-                if n != 1 { art.block([46.0, mid - 3.0, long, 6.0], 3.0, pale(110))? } else { art.left(&art.ink.small, "Ana", 46.0, mid, WHITE)? }
-            }
-            Ok(())
-        }).into(),
-        // Ana's own chat, once it is found.
-        painted(of([6.0, 84.0, 102.0, 40.0]), (0.0, 0.0), STEPS[1] + 520, |art| art.block([0.0, 0.0, 102.0, 40.0], 11.0, pale(34))).into(),
-        painted(of([114.0, 40.0, 246.0, 134.0]), (0.0, 12.0), STEPS[1] + 560, |art| {
-            for ([x, y, w], tint) in [([14.0, 14.0, 128.0], pale(34)), ([126.0, 44.0, 106.0], pale(64)), ([14.0, 74.0, 92.0], pale(34))] {
-                art.block([x, y, w, 24.0], 12.0, tint)?;
-                art.block([x + 12.0, y + 10.0, w - 24.0, 4.0], 2.0, pale(130))?;
-            }
-            Ok(())
-        }).into(),
-        painted(of([124.0, 184.0, 226.0, 32.0]), (0.0, 0.0), STEPS[1] + 560, |art| art.block([0.0, 0.0, 226.0, 32.0], 16.0, pale(24))).into(),
-        painted(of([124.0, 184.0, 226.0, 32.0]), (-10.0, 0.0), STEPS[2] + 520, move |art| {
-            art.left(&art.ink.fine, message, 14.0, 16.0, WHITE)?;
-            art.block([17.0 + art.ink.fine.measure(message)?.0 / art.k, 8.0, 1.5, 16.0], 0.0, accent::now())
-        }).until(SENDS).into(),
-        painted(of([118.0, 142.0, 232.0, 30.0]), (0.0, 26.0), SENDS + 60, move |art| art.says(&art.ink.fine, message, 232.0, 30.0, true)).into(),
-        pointer((700.0, 270.0), (WINDOW[0] + 60.0, WINDOW[1] + 100.0), (STEPS[0] + 260, STEPS[1], STEPS[2])),
-        pointer((WINDOW[0] + 60.0, WINDOW[1] + 100.0), (WINDOW[0] + 220.0, WINDOW[1] + 198.0), (STEPS[2] - 80, STEPS[2], STEPS[3])),
-    ];
-    let steps = [say("Open the chat", "Abrir el chat"), say("Find Ana", "Buscar a Ana"), say("Write the message", "Escribir el mensaje")];
-    for (n, step) in steps.into_iter().enumerate() {
-        let y = SAID[1] + 96.0 + 40.0 * n as f32;
-        all.push(painted([SAID[0] + 12.0, y, 268.0, 34.0], (0.0, 14.0), 620 + 80 * n as u32, move |art| {
-            art.block([0.0, 0.0, 268.0, 34.0], 12.0, pale(17))?;
-            art.block([12.0, 8.0, 18.0, 18.0], 9.0, pale(40))?;
-            art.left(&art.ink.fine, step, 42.0, 17.0, WHITE)
-        }).into());
-        all.push(painted([SAID[0] + 24.0, y + 8.0, 18.0, 18.0], (0.0, 0.0), STEPS[n + 1], |art| {
-            art.block([0.0, 0.0, 18.0, 18.0], 9.0, GOOD)?;
-            art.mid(&art.ink.little, "\u{E73E}", 9.0, 9.0, WHITE)
-        }).into());
-    }
-    // (With no animations it has been sent.)
-    all.push(painted([WINDOW[0] + 72.0, WINDOW[1] + 62.0, 256.0, 88.0], (0.0, 18.0), STEPS[3] + 100, move |art| {
-        art.card([0.0, 0.0, 256.0, 88.0], 18.0)?;
-        art.mid(&art.ink.bold, say("Send it to Ana?", "¿Se lo envío a Ana?"), 128.0, 25.0, WHITE)?;
-        for (x, ground, ink, what) in [(14.0, pale(30), WHITE, say("Not now", "Ahora no")), (132.0, accent::now(), accent::ink(accent::now(), accent::WORDS), say("Send", "Enviar"))] {
-            art.block([x, 44.0, 110.0, 32.0], 11.0, ground)?;
-            art.mid(&art.ink.small, what, x + 55.0, 60.0, ink)?;
-        }
-        Ok(())
-    }).until(SENDS).into());
-    all
-}
-
-/// A conversation, over the bar that hears it.
-fn talk() -> Vec<Thing> {
-    const PILL: Box4 = [258.0, 260.0, 300.0, 44.0];
-    /// How often the waves are others, and how many there are.
-    const BEAT: u32 = 230;
-    const BEATS: u32 = 26;
-    let say = crate::say::<&'static str>;
-    let mut all: Vec<Thing> = vec![painted(PILL, (0.0, 24.0), 60, |art| {
-        art.card([0.0, 0.0, PILL[2], PILL[3]], 22.0)?;
-        art.block([6.0, 6.0, 32.0, 32.0], 16.0, accent::now())?;
-        art.mid(&art.ink.sign, "\u{E720}", 22.0, 22.0, accent::ink(accent::now(), accent::WORDS))?;
-        art.mid(&art.ink.little, CROSS, 278.0, 22.0, DIM)
-    }).into()];
-    let told = [
-        (true, 134.0, 700, say("Hey Lumbi, how is my afternoon?", "Oye Lumbi, ¿cómo tengo la tarde?")),
-        (false, 174.0, 2500, say("Two meetings, and free from five.", "Dos reuniones, y libre desde las cinco.")),
-        (true, 214.0, 4000, say("Thanks. Put some music on.", "Gracias. Pon algo de música.")),
-    ];
-    all.extend(told.into_iter().map(|(mine, y, wait, what)| {
-        painted([if mine { 316.0 } else { 90.0 }, y, 410.0, 34.0], (if mine { 24.0 } else { -24.0 }, 0.0), wait, move |art| art.says(&art.ink.line, what, 410.0, 34.0, mine)).into()
-    }));
-    all.extend((0..BEATS).map(|beat| {
-        let waves = painted([PILL[0] + 52.0, PILL[1] + 6.0, 206.0, 32.0], (0.0, 0.0), 300 + BEAT * beat, move |art| {
-            (0..23).try_for_each(|n| {
-                // (Higher in the middle, and none like the one beside it.)
-                let (n, beat) = (n as f32, beat as f32);
-                let high = 4.0 + 25.0 * (n * 0.137).sin().max(0.0) * (0.35 + 0.65 * (n * 1.9 + beat * 2.3).sin().abs());
-                art.block([2.0 + 9.0 * n, 16.0 - high / 2.0, 4.0, high], 2.0, pale(210))
-            })
-        });
-        if beat + 1 < BEATS { waves.until(300 + BEAT * (beat + 1)) } else { waves }.into()
-    }));
-    all
 }
 
 /// The folders at the left, and an entry that is changed where it is seen, and saved.

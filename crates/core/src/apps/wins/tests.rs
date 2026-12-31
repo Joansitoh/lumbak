@@ -1,22 +1,6 @@
 use super::*;
 
 #[test]
-fn a_window_goes_to_a_monitor_or_a_half_of_it() {
-    let area = |left, top, right, bottom| Area { left, top, right, bottom };
-    let main = Monitor { all: area(0, 0, 2000, 1000), work: area(0, 0, 2000, 960), dpi: 96 };
-    let left = Monitor { all: area(-3000, 0, 0, 2000), work: area(-3000, 0, 0, 1940), dpi: 192 };
-    let seen = area(1200, 160, 2000, 760);
-    assert_eq!(placed(&main, &left, seen, Spot::Left, true), area(-3000, 0, -1500, 1940));
-    assert_eq!(placed(&main, &left, seen, Spot::Bottom, true), area(-3000, 970, 0, 1940));
-    // As big to the eye, against the same side.
-    assert_eq!(placed(&main, &left, seen, Spot::Move, true), area(-1600, 329, 0, 1529));
-    let back = placed(&left, &main, area(-3000, 0, 0, 1940), Spot::Move, true);
-    assert!(back.left >= 0 && back.right <= 2000 && back.bottom <= 970, "{back:?}");
-    assert_eq!(placed(&main, &main, seen, Spot::Left, false), area(100, 180, 900, 780), "in the middle of its half");
-    assert_eq!((beside(main.all, left.all), beside(main.all, area(2000, 0, 3000, 900)), beside(main.all, area(300, -900, 1900, 0))), ("left of the main one", "right of the main one", "above the main one"));
-}
-
-#[test]
 fn a_mark_for_each_window_up_to_three() {
     let count = |n: isize| marks(&(1..=n).collect::<Vec<_>>(), 0, true).count;
     assert_eq!([0, 1, 2, 3, 7].map(count), [0, 1, 2, 3, 3]);

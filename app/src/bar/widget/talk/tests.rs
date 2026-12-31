@@ -78,7 +78,7 @@ fn it_is_there_only_during_a_call_and_its_keys_answer() -> Result<()> {
 fn the_time_comes_between_the_icon_and_the_keys() -> Result<()> {
     for (look, position) in LOOKS {
         for cuts in [None, Some((10, 0)), Some((0, 10))] {
-            let first = [Part::Talk, Part::Lumbi, Part::Load, Part::Ai, Part::Devices, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
+            let first = [Part::Talk, Part::Load, Part::Ai, Part::Devices, Part::Pill, Part::Apps, Part::Notes, Part::Status, Part::Clock];
             let mut t = Seen::with(Settings { look, position, widgets: vec![OF], order: if cuts.is_some() { first } else { Settings::default().order }, order_cuts: cuts, ..Settings::default() }, 1.0)?;
             t.bar.talk(&t.painter, &mut t.icons, Some(&call(Seen::app(0), 754)), None)?;
             let (keys, wide, row) = (t.bar.talk_keys(), t.bar.widget_wide(OF), t.bar.in_row());

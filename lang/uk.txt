@@ -1,6 +1,3 @@
-# Ukrainian. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ None yet.
 Its key is deleted from this PC too.
 Його ключ також видаляється з цього ПК.
 
-Its key is deleted from this PC, and Lumbi uses it.
-Ключ видаляється, а Lumbi ним користується.
-
 Move up
 Підняти
 
 AI accounts
 Облікові записи ШІ
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-Підключіть їх один раз: ними користуються віджет, швидкі налаштування і Lumbi.
+Connect them once: the widget and the quick settings use them.
+Підключіть їх один раз: ними користуються віджет і швидкі налаштування.
 
 Connected
 Підключено
@@ -1043,8 +1037,8 @@ By its app's sign-in or with a key.
 Where they are seen
 Де їх видно
 
-The quick settings and Lumbi can use them without the widget.
-Швидкі налаштування і Lumbi можуть користуватися ними без віджета.
+The quick settings can use them without the widget.
+Швидкі налаштування можуть користуватися ними без віджета.
 
 On the bar
 На панелі
@@ -1822,9 +1816,6 @@ More power options
 Not connected
 Не підключено
 
-Sign in for Lumbi first
-Спершу увійдіть для Lumbi
-
 There are no networks connected
 Жодної мережі не підключено
 
@@ -2543,9 +2534,6 @@ If off, it shows with the pointer on the pill.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discord показує, що він вимкнений. Інших вимикає Windows, і їхня піктограма не змінюється.
 
-Microphone
-Мікрофон
-
 Sound
 Звук
 
@@ -2658,800 +2646,25 @@ Go to notification settings
 Clear
 Очистити
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-Чекаємо на «Hey Lumbi»
-
-Listening for “stop”
-Чекаємо на «stop»
-
-Lumbi · Demo
-Lumbi · Демо
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-Скажіть ПК, що робити: «volume 40», «open Paint».
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-Скажіть «stop», щоб зупинити те, що робить, і «goodbye», щоб завершити розмову.
-
-Microphone key
-Клавіша мікрофона
-
-Click it and talk: the conversation stays open until you end it.
-Клацніть і говоріть: розмова триває, доки ви її не завершите.
-
-Listen for “Hey Lumbi”
-Слухати «Hey Lumbi»
-
-Stop listening for “Hey Lumbi”
-Перестати слухати «Hey Lumbi»
-
-Closes the microphone
-Вимикає мікрофон
-
-Keeps the microphone open
-Тримає мікрофон увімкненим
-
-Send
-Надіслати
-
-Talk with Lumbi
-Говоріть із Lumbi
-
-Stop listening
-Перестати слухати
-
-Windows' default
-Типовий
-
-The one Lumbi hears you by.
-Той, за яким вас чує Lumbi.
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-Обраний вами не підключено: Lumbi слухає через типовий пристрій Windows.
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-Обраний мікрофон не підключено: вас чую через типовий мікрофон Windows.
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-Мікрофон увімкнено: поки не покличете, з ПК нічого не йде. Близько 10 МБ.
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-Windows не вміє розпізнавати англійську на цьому ПК. Додайте її розпізнавання мовлення в Параметри Windows › Час і мова › Мова.
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-Я вас не чую: немає мікрофона, або Windows не дозволяє програмам його використовувати.
-
-I didn't hear anything.
-Нічого не почув.
-
-I didn't get that. Say it again.
-Не зрозумів. Скажіть ще раз.
-
-Did you say this? Press Enter if so.
-Ви це сказали? Натисніть Enter, якщо так.
-
-Ready
-Готово
-
-Thinking…
-Думаю…
-
-Listening…
-Слухаю…
-
-Working…
-Працюю…
-
-Waiting for your answer
-Чекаю на вашу відповідь
-
-Stopped
-Зупинено
-
-Couldn't finish
-Не вдалося завершити
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-Спробуйте «volume 40», «open Paint» або «timer 5 min».
-
-Type an order
-Введіть команду
-
-Stop
-Зупинити
-
-Allow once
-Дозволити один раз
-
-Enter to do it · Esc to close
-Enter — виконати · Esc — закрити
-
-I couldn't do that.
-Я не зміг цього зробити.
-
-I can't find that app.
-Не можу знайти цю програму.
-
-I can't find one window of that app to close.
-Не можу знайти єдине вікно цієї програми для закриття.
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-Цього я не вмію. Спробуйте «volume 40» або «open Paint»; або оберіть ШІ для решти в Параметрах › Lumbi.
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-Самостійно я відкриваю програми, встановлюю гучність і запускаю таймери: «open Paint», «volume 40», «timer 5 min».
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-З {name} я також відповідаю, пишу за вас і користуюся вашими вікнами, якщо дозволите їх бачити: «what's on my screen?», «write a thank-you message».
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-Щоб відповідати, писати за вас або бачити ваш екран, потрібен ШІ: оберіть його в Параметрах › Lumbi.
-
-Close {name}? Anything unsaved there may be lost.
-Закрити {name}? Незбережене там може бути втрачено.
-
-# (A conversation by voice.)
-
-How it hears you
-Як він вас чує
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-Ви говорите з {name} напряму: сказане йде туди, і це списується з вашого ключа.
-
-{name} has no key: Lumbi can't hear you by it.
-У {name} немає ключа: через нього Lumbi не може вас чути.
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name} записує сказане: воно йде туди, і це списується з вашого ключа.
-
-Download
-Завантажити
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-Цей ПК записує сказане: це безкоштовно, і ваш голос не виходить із нього.
-
-Only short orders until you download this, once: {MB} MB, free.
-Лише короткі команди, доки не завантажите це: {MB} МБ, безкоштовно.
-
-Downloading… {part} %
-Завантаження… {part} %
-
-It didn't arrive whole. Check the connection and try again.
-Файл не прийшов повністю. Перевірте з’єднання і спробуйте знову.
-
-It uses 70 MB of memory and a little processor, only while you talk.
-Займає близько 70 МБ пам’яті та трохи процесора, лише поки ви говорите.
-
-What writes down what you say didn't start. Try again.
-Те, що записує сказане, не запустилося. Спробуйте ще раз.
-
-On its free plan, Google may use what you say to improve its products.
-У безкоштовному плані Google може використовувати сказане для покращення своїх продуктів.
-
-Read its answers aloud
-Читати їхні відповіді вголос
-
-In a conversation by voice, with one of Windows' voices.
-У розмові голосом, одним із голосів Windows.
-
-End the conversation
-Завершити розмову
-
-Turn the microphone on
-Увімкнути мікрофон
-
-Listening for you
-Вас чую
-
-Microphone off
-Мікрофон вимкнено
-
-Talking…
-Говорю…
-
-Say it, or type it
-Скажіть або напишіть
-
-End ← Terminar
-Завершити
-
-Unmute
-Увімкнути знову
-
-Allow
-Дозволити
-
-Until next time.
-До наступного разу.
-
-Done.
-Готово.
-
-I can't hear you any more.
-Я вас більше не чую.
-
-Nobody has said anything for a while, so I've closed the microphone.
-Давно ніхто нічого не казав, тож я вимкнув мікрофон.
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-Так я розумію лише короткі команди, як «volume 40» або «open Paint». Щоб говорити вільно, див. «Як він вас чує» в Параметрах › Lumbi.
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-Щоб вас чути, я надсилаю сказане до {name}, що може списати це з вашого ключа. Лише поки розмова відкрита, і я нічого не зберігаю. Вас це влаштовує?
-
-On its free plan, Google may use it to improve its products.
-У безкоштовному плані Google може використовувати це для покращення своїх продуктів.
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-Працює на цьому ПК: нічого з того, що ви просите, не виходить із нього.
-
-What you ask goes to {name} by its own program, and uses up your plan.
-Ваш запит іде до {name} його власною програмою і витрачає ваш план.
-
-What you ask goes to {name}, which charges it to your key.
-Ваш запит іде до {name}, який списує це з вашого ключа.
-
-the model it is set to
-модель, яку він має встановлену
-
-choose a model below
-оберіть модель нижче
-
-Its model
-Його модель
-
-Effort
-Зусилля
-
-Higher is slower.
-Повільніше.
-
-None ← Nada
-Немає
+# ---- Said in several places
 
 Minimal
 Мінімум
 
-Low
-Низький
-
-High ← Alto
-Високий
-
-Very high
-Екстра
-
-Maximum
-Максимальне
-
-Asking which it has…
-Питаємо, які є…
-
-Use “{typed}”
-Використати «{typed}»
-
-The one it is set to
-Установлене
-
-And {more} more: type to find them.
-І ще {more}: вводьте, щоб знайти їх.
-
-Choose an AI
-Оберіть ШІ
-
-For what Lumbi can't do by itself.
-Для того, з чим Lumbi сам не впорається.
-
-An early version: it can get things wrong, above all by voice.
-Ранній варіант: може помилятися, особливо з голосом.
-
-Alpha
-Альфа
-
-Voice
-Голос
-
-Talk with Lumbi, and cut in when you like.
-Розмовляйте з Lumbi, і перебивайте, коли захочете.
-
 Artificial intelligence
 Штучний інтелект
-
-With your plan, by its own program
-З вашим планом, його власною програмою
-
-With a key, paid by use
-З ключем, оплата за використання
-
-Looking which are connected…
-Дивимося, які підключено…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbi потрібен власний вхід до {name}, один раз.
-
-Begin it in Settings › Lumbi.
-Почніть його в Параметрах › Lumbi.
-
-The one your PC already has is only looked at, to tell you its limits.
-Той, що вже є на вашому ПК, лише переглядається, щоб показати його ліміти.
-
-{name} for Lumbi
-{name} для Lumbi
 
 the one on this PC
 той, що на цьому ПК
 
-Open now
-Відкрито зараз
-
 Go to {to}
 Перейти до {to}
-
-On this PC
-На цьому ПК
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-Lumbi зупинить його, якщо він діятиме сам. Сказане може лишитися в історії.
-
-There is a key already: use that one, or paste another.
-Ключ уже є: використайте його або вставте інший.
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-Вставте звичайний ключ. Windows зберігає його в Диспетчері облікових даних.
-
-{name} thinks for Lumbi
-{name} думає за Lumbi
 
 Use it
 Використати
 
-Type your answer
-Напишіть відповідь
-
-Search the web for “{words}”? Google will see it.
-Шукати «{words}» у вебі? Google це побачить.
-
-Lock this PC?
-Заблокувати цей ПК?
-
-Turn {what} on?
-Увімкнути {what}?
-
-Turn {what} off?
-Вимкнути {what}?
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-Оберіть, яка модель {name} думатиме за мене, у Параметрах › Lumbi.
-
-I'll look it up for you.
-Пошукаю для вас.
-
-For which day?
-На який день?
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-Було забагато кроків, і я зупинився. Попросіть по частинах.
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-Це тривало надто довго, і я зупинився. Спробуйте ще раз або попросіть по частинах.
-
-Try again, or choose another AI or model in Settings › Lumbi.
-Спробуйте ще раз або оберіть іншу ШІ чи модель у Параметрах › Lumbi.
-
-Choose another in Settings › Lumbi.
-Оберіть інший у Параметрах › Lumbi.
-
-{name} has no key.
-У {name} немає ключа.
-
-Give it one in Settings › Lumbi.
-Додайте його в Параметрах › Lumbi.
-
-{name} doesn't accept its key, or that model isn't for it.
-{name} не приймає свій ключ, або ця модель до нього не підходить.
-
-Change either in Settings › Lumbi.
-Змініть одне або інше в Параметрах › Lumbi.
-
-There is no credit left at {name}.
-На {name} не лишилося кредитів.
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-Поповніть на його сайті або оберіть інший ШІ в Параметрах › Lumbi.
-
-{name} doesn't have that model.
-У {name} немає цієї моделі.
-
-{name} is too busy, or your limit was reached.
-{name} перевантажено, або ви досягли свого ліміту.
-
-Try later, or choose another AI in Settings › Lumbi.
-Спробуйте пізніше або оберіть інший ШІ в Параметрах › Lumbi.
-
-{name} isn't running on this PC.
-{name} не запущено на цьому ПК.
-
-Open it and try again.
-Відкрийте його і спробуйте знову.
-
-I can't reach {name}.
-Не можу достукатися до {name}.
-
-Check the connection and try again.
-Перевірте з’єднання і спробуйте знову.
-
-The command line of {name} isn't on this PC.
-Командного рядка {name} немає на цьому ПК.
-
-Install it and sign in to it once.
-Установіть його і ввійдіть один раз.
-
-{name} isn't signed in on this PC.
-У {name} на цьому ПК не виконано вхід.
-
-Open it, sign in and try again.
-Відкрийте його, увійдіть і спробуйте знову.
-
-{name} went for its own tools and not mine, so I stopped it.
-{name} використав власні інструменти, а не мої, тож я його зупинив.
-
-{name} didn't answer as it should.
-{name} відповів не так, як мав би.
-
 Continue
 Продовжити
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-Знайдене там не було тим, чого я чекав, тож я зупинився. Виведіть те вікно на передній план і спробуйте знову.
-
-Flights
-Рейси
-
-Where to?
-Куди?
-
-There are three on Friday: the first leaves at 9:15.
-У п’ятницю є три: перший відправляється о 9:15.
-
-your AI
-ваш ШІ
-
-Press Enter in {app}, with this written: “{holds}”?
-Натиснути Enter у {app} з таким написаним: «{holds}»?
-
-Press Enter in {app}?
-Натиснути Enter у {app}?
-
-Press a key on “{name}” in {app}?
-Натиснути клавішу «{name}» у {app}?
-
-Type this in {app}: “{text}”?
-Написати це в {app}: «{text}»?
-
-Click there in {app}? I can't tell what it does.
-Клацнути там у {app}? Я не знаю, що це робить.
-
-Press “{name}” in {app}?
-Натиснути «{name}» у {app}?
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-Їхня картинка або назви йдуть до {name}. Інакше питає щоразу.
-
-See your windows without asking
-Бачити ваші вікна без запиту
-
-Let it work without asking at each step
-Дозволити працювати без запиту на кожному кроці
-
-It always asks before sending, buying, deleting, installing or signing in.
-Завжди питає перед надсиланням, купівлею, видаленням, установленням або входом.
-
-1 step
-1 крок
-
-{many} steps
-{many} кроків
-
-New chat
-Новий чат
-
-Chats
-Чати
-
-Esc to stop
-Esc — зупинити
-
-Delete?
-Видалити?
-
-Delete chat
-Видалити чат
-
-Wait until Lumbi finishes
-Зачекайте, поки Lumbi завершить
-
-There are no chats yet
-Чатів ще немає
-
-Delete all chats
-Видалити всі чати
-
-Press again to delete them all
-Натисніть ще раз, щоб видалити всі
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-Ваші чати зберігаються на цьому ПК. Їх можна видалити з панелі Lumbi.
-
-{before} steps before
-{before} кроків раніше
-
-Add to it, or change it
-Додайте або змініть
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-Я робив те саме знову й знову, тож зупинився. Скажіть інший спосіб.
-
-you said something else
-ви сказали щось інше
-
-You add: “{words}”
-Ви додаєте: «{words}»
-
-you took over
-ви перехопили керування
-
-there is none
-її немає
-
-the window
-вікно
-
-Waiting a moment
-Зачекаю мить
-
-Asking you
-Питаю вас
-
-Seeing which windows are open
-Дивлюся, які вікна відкриті
-
-Opening {name} on monitor {n}
-Відкриваю {name} на моніторі {n}
-
-Bringing {app} to the front
-Виводжу {app} на передній план
-
-Taking {app} to monitor {n}
-Переношу {app} на монітор {n}
-
-Putting {app} on the left half
-Розміщую {app} на лівій половині
-
-Putting {app} on the right half
-Розміщую {app} на правій половині
-
-Putting {app} on the top half
-Розміщую {app} на верхній половині
-
-Putting {app} on the bottom half
-Розміщую {app} на нижній половині
-
-Maximizing {app}
-Розгортаю {app}
-
-Restoring {app}
-Відновлюю {app}
-
-Minimizing {app}
-Згортаю {app}
-
-{place}, monitor {n}
-{place}, монітор {n}
-
-Looking at {app}
-Дивлюся на {app}
-
-Looking for “{words}”
-Шукаю «{words}»
-
-Waiting for “{words}”
-Чекаю на «{words}»
-
-Clicking in {app}
-Клацаю в {app}
-
-Opening the menu of “{what}”
-Відкриваю меню «{what}»
-
-Pointing at “{what}”
-Показую на «{what}»
-
-Going to “{what}”
-Переходжу до «{what}»
-
-Pressing “{what}” in {app}
-Натискаю «{what}» у {app}
-
-Dragging “{name}” to “{to}”
-Перетягую «{name}» на «{to}»
-
-Dragging in {app}
-Перетягую в {app}
-
-Writing “{text}”
-Пишу «{text}»
-
-Pressing Enter
-Натискаю Enter
-
-Pressing a key
-Натискаю клавішу
-
-Opening the search in {app}
-Відкриваю пошук у {app}
-
-Selecting it all
-Вибираю все
-
-Copying it
-Копіюю
-
-Cutting it
-Вирізаю
-
-Pasting it
-Вставляю
-
-Undoing it
-Скасовую
-
-Going to the address bar
-Переходжу до адресного рядка
-
-Opening a tab
-Відкриваю вкладку
-
-Changing tabs
-Перемикаю вкладки
-
-Going back
-Повертаюся назад
-
-Going forward
-Переходжу вперед
-
-Changing the zoom
-Змінюю масштаб
-
-Scrolling in {app}
-Гортаю {app}
-
-Sending it to {to}
-Надсилаю це до {to}
-
-Going to {name}
-Переходжу до {name}
-
-Closing {name}
-Закриваю {name}
-
-Searching the web for “{words}”
-Шукаю «{words}» у вебі
-
-Setting the volume
-Налаштовую гучність
-
-Setting the brightness
-Налаштовую яскравість
-
-Muting the sound
-Вимикаю звук
-
-Unmuting the sound
-Вмикаю звук
-
-Turning Do not disturb on
-Вмикаю «Не турбувати»
-
-Turning Do not disturb off
-Вимикаю «Не турбувати»
-
-Turning {what} on
-Вмикаю {what}
-
-Turning {what} off
-Вимикаю {what}
-
-Playing
-Відтворюю
-
-Pausing
-Призупиняю
-
-Changing songs
-Змінюю пісню
-
-Taking a screenshot
-Роблю знімок екрана
-
-Locking the PC
-Блокую ПК
-
-Showing the desktop
-Показую робочий стіл
-
-Starting a timer
-Запускаю таймер
-
-Opening Windows' settings
-Відкриваю параметри Windows
-
-it didn't come
-не з’явилося
-
-not found
-не знайдено
-
-it couldn't be done
-не вдалося
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-Можна мені бачити {app}? Зображення цього вікна або імена в ньому підуть до {mind} протягом цього завдання. Якщо так, натисніть «Дозволити один раз».
-
-Send this to {to} in {app}: “{holds}”?
-Надіслати це до {to} у {app}: «{holds}»?
-
-Press “{name}” in {app}, with this written: “{holds}”?
-Натиснути «{name}» у {app} з таким написаним: «{holds}»?
-
-Use a shortcut in {app}?
-Використати комбінацію клавіш у {app}?
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-Крутнути колесо над «{name}» у {app}? Може змінитися те, що там встановлено.
-
-Drag “{name}” to “{to}” in {app}?
-Перетягнути «{name}» на «{to}» у {app}?
-
-Drag that in {app}? It says it is for this: {what}.
-Перетягнути це в {app}? Там сказано, що це для цього: {what}.
-
-Click there in {app}? It says it is this: {what}.
-Клацнути там у {app}? Там сказано, що це: {what}.
-
-I'll be there in 5 minutes
-буду там за 5 хвилин
-
-Message @Ana
-Message @Ana
-
-Friends
-Друзі
-
-open Discord on monitor 2, find Ana and tell her: {message}
-відкрити Discord на моніторі 2, знайти Ану і сказати їй: {message}
-
-Open Discord
-Відкрити Discord
-
-Take it to monitor 2
-Перенести на монітор 2
-
-Find Ana
-Знайти Аню
-
-Write the message
-Написати повідомлення
-
-Discord is on monitor 2, and I've told Ana.
-Discord на моніторі 2, повідомлення для Ани надіслано.
-
-You took over, so I've paused.
-Ви перехопили керування, тож роботу призупинено.
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Videos
 This PC
 Цей ПК
 
-Goes on from the bar
-Продовжує з панелі
-
-improve
-покращити
-
-What time
-What time
-
-What time does the first train leave?
-What time does the first train leave?
-
-The first one leaves at 7:15,
-Перший відправляється о 7:15,
-
- and there is another at 8.
- і є ще один о 8.
-
-Turn the volume down and close Paint
-Turn the volume down and close Paint
-
-Yes, go ahead
-Yes, go ahead
-
-Done: it is closed.
-Готово: закрито.
-
-Goodbye
-Goodbye
-
-look for flights to Rome
-look for flights to Rome
-
-timer 5 min
-timer 5 min
-
-what can you do?
-what can you do?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 Перемикання між вікнами
 
@@ -5007,9 +4175,6 @@ Click on a colour
 
 Del
 Del
-
-None
-Немає
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 Ваша компанія не пустила lumbak. Закрийте цю сторінку і поверніться до lumbak.
@@ -5077,59 +4242,26 @@ Widgets
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 Панель із чорного скла з круглою кнопкою «Пуск», кнопка із заголовком для кожного вікна й меню «Пуск» із Vista.
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-Скажіть своїми словами: він відкриє застосунок, знайде потрібне й напише. Перед надсиланням покаже текст і кому він.
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 Змініть запис і збережіть його у Bitwarden, додавайте нові, впорядковуйте теками й обраним. Можна ввійти й обліковим записом компанії.
 
 Edit your passwords where you see them
 Змінюйте паролі там, де їх бачите
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi, що в мене вдень?
-
-I'm ten minutes late
-Спізнюся на 10 хвилин
-
 Languages
 Мови
-
-Lumbi does whole jobs on your PC
-Lumbi виконує на вашому ПК цілі завдання
 
 One player for everything that sounds
 Один програвач для всього, що звучить
 
-Open the chat
-Відкрити чат
-
 Player
 Програвач
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-Скажіть «Hey Lumbi», і розмова залишиться відкритою. Він може чути вас через ваш ПК, безкоштовно й без облікового запису. Відповідає текстом, а за бажання й уголос.
-
-Send it to Ana?
-Надіслати Ані?
-
-Talk
-Розмова
-
-Tell Ana I'm ten minutes late
-Напиши Ані, що спізнюся на 10 хвилин
-
-Thanks. Put some music on.
-Дякую. Увімкни музику.
 
 The Windows Vista look
 Вигляд Windows Vista
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 Чотирнадцять нових — це перший переклад: напишіть нам на GitHub, що звучить дивно.
-
-Two meetings, and free from five.
-Дві зустрічі, з п'ятої вільно.
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 Якщо грають кілька застосунків, крутіть над ним коліщатко або натисніть крапку, щоб змінити. Картка бере світло обкладинки.

@@ -1,5 +1,5 @@
-//! Antigravity's command line, `agy`, run for the accounts that are signed in to from here: the sign-in, how much is used, and
-//! Lumbi. The first account is the program's own, and is only read (`crate::ai`): for it nothing is ever run.
+//! Antigravity's command line, `agy`, run for the accounts that are signed in to from here: the sign-in, and how much
+//! is used. The first account is the program's own, and is only read (`crate::ai`): for it nothing is ever run.
 //!
 //! **Why it is run as it is.** By itself `agy` takes the sign-in there is in Windows' vault, and writes over it: once that changed the
 //! account of somebody who only wanted to see their numbers. So it is always told, with no way here to run it otherwise ([`dress`]):
@@ -14,7 +14,7 @@
 //! folder: the program isn't told, since nothing says that its own way out keeps to the file. What it says, the link and the code go
 //! nowhere: not to stderr, nor into a panic. All here blocks: on a thread of its own.
 use lumbak_core::held;
-use crate::brain;
+use crate::child;
 use crate::claude::{Ended, SIGN_IN, Stop, delete, folder, said};
 use crate::wins;
 use lumbak_core::ai::{Account, Fail, Usage, antigravity_page, antigravity_usage};
@@ -24,7 +24,6 @@ use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
@@ -44,8 +43,6 @@ const IN_A_FILE: &str = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE";
 /// `<lumbak's data>\antigravity`.
 static OURS: OnceLock<PathBuf> = OnceLock::new();
 static TURN: Mutex<()> = Mutex::new(());
-/// The account of lumbak's that Lumbi goes by; 0, none.
-static LUMBIS: AtomicU8 = AtomicU8::new(0);
 
 /// Where lumbak keeps what is its own: before anything else here, once.
 pub fn keeps_in(data: &Path) {
@@ -56,7 +53,7 @@ pub fn keeps_in(data: &Path) {
 
 /// It is on this PC.
 pub fn there() -> bool {
-    brain::find("agy").is_some()
+    child::find("agy").is_some()
 }
 
 /// Whether somebody is signed in to that account of lumbak's. (Who, only the program knows.)
@@ -86,16 +83,6 @@ pub fn sign_in(number: u8, stop: &Stop, opened: &dyn Fn()) -> Result<(), Ended> 
 pub fn sign_out(number: u8) -> bool {
     let _turn = held(&TURN);
     OURS.get().is_none_or(|ours| delete(ours, number))
-}
-
-/// Lumbi goes by that account from now on, or by none.
-pub fn lumbis(number: Option<u8>) {
-    LUMBIS.store(number.unwrap_or(0), Relaxed);
-}
-
-/// Its home, if somebody is signed in to it.
-pub(crate) fn for_lumbi() -> Option<PathBuf> {
-    kept(OURS.get()?, LUMBIS.load(Relaxed))
 }
 
 /// The home of that account of lumbak's, with a sign-in in it.
@@ -171,7 +158,7 @@ struct Own {
 
 impl Own {
     fn here() -> Option<Own> {
-        Some(Own { exe: brain::find("agy")?, ours: OURS.get()?.clone() })
+        Some(Own { exe: child::find("agy")?, ours: OURS.get()?.clone() })
     }
 
     fn command(&self, home: &Path) -> Option<Command> {
@@ -217,7 +204,7 @@ impl Own {
     fn signs_in(&self, home: &Path, stop: &Stop, within: Duration, open: &dyn Fn(&str)) -> Result<(), Ended> {
         let mut command = self.command(home).ok_or(Ended::Failed)?;
         command.args(["acp", "--login"]).stdin(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = brain::start(&mut command, stop.halt()).ok_or(Ended::Failed)?;
+        let mut child = child::start(&mut command, stop.halt()).ok_or(Ended::Failed)?;
         let heard = Arc::new(Mutex::new(Vec::new()));
         listen(child.stdout.take(), &heard);
         listen(child.stderr.take(), &heard);
@@ -326,18 +313,14 @@ echo x>"%USERPROFILE%\.gemini\antigravity-cli\antigravity-oauth-token""#;
         let home = temp.0.join("antigravity").join("3");
         let own = temp.agy("");
         let real: Vec<_> = ["USERPROFILE", "APPDATA", "LOCALAPPDATA"].iter().filter_map(std::env::var_os).collect();
-        // As it is run here, and as Lumbi's program is.
-        let mut lumbis = Command::new(&own.exe);
-        assert!(dress(&mut lumbis, &home));
-        for command in [&own.command(&home).unwrap(), &lumbis] {
-            let told = |name: &str| command.get_envs().find(|(n, _)| n.eq_ignore_ascii_case(name)).and_then(|(_, value)| value).map(|v| v.to_os_string());
-            for name in ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"] {
-                let at = told(name).unwrap();
-                assert!(Path::new(&at).starts_with(&home) && !real.contains(&at), "{name}");
-            }
-            assert_eq!(["AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "AGY_CLI_DISABLE_AUTO_UPDATE"].map(told), [Some("1".into()), Some("true".into())]);
-            assert!(told("SSH_CONNECTION").is_some());
+        let command = own.command(&home).unwrap();
+        let told = |name: &str| command.get_envs().find(|(n, _)| n.eq_ignore_ascii_case(name)).and_then(|(_, value)| value).map(|v| v.to_os_string());
+        for name in ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP"] {
+            let at = told(name).unwrap();
+            assert!(Path::new(&at).starts_with(&home) && !real.contains(&at), "{name}");
         }
+        assert_eq!(["AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "AGY_CLI_DISABLE_AUTO_UPDATE"].map(told), [Some("1".into()), Some("true".into())]);
+        assert!(told("SSH_CONNECTION").is_some());
         let out = |name: &str| theirs(OsStr::new(name));
         assert!(["HOMEPATH", "HomeDrive", "GEMINI_API_KEY", "google_application_credentials", "AGY_X", "XDG_CONFIG_HOME"].iter().all(|name| out(name)) && !["PATH", "SystemRoot", "MY_GEMINI_X"].iter().any(|name| out(name)));
         // The first account is nobody's to run anything for.

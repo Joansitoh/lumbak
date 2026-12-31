@@ -30,6 +30,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- Lumbi, which was an alpha, is out for now, to come back when it does its job well. Its chats stay on your PC.
 - lumbak is now under the GNU GPL v3, with credit required: you can use it, change it and share it, always with its source code and saying where it comes from. What was published before stays under MIT.
 - On Windows 10 (since version 2004) the previews of your windows are live pictures, as on Windows 11. They were an empty card, and an icon in Win+Tab and Alt+Tab.
 - The settings are better sorted: the corners and the font are with the style, Icons goes by parts, and Alt+Tab, Win+Tab and Win+C are together in Keyboard shortcuts.
@@ -47,7 +48,6 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - With no notifications, the panel says so on a card, with Do not disturb and the rest at hand over it.
 - The quick settings say that there are more tiles to add, as long as there are any.
 - Notifications no longer open or move as the pointer goes over them. One with more to show has an arrow that opens it and closes it, and an app's stack unfolds with the newest ready to be answered.
-- Lumbi has a pointer of its own, an arrow in your accent colour with Lumbi beside it. Yours stays where you have it: it is only borrowed for the instant of a click.
 - The small screens of the settings and of the welcome keep still, each with a soft light of your accent colour in another place.
 - In lumbak's Win+Tab view, drag a window to another desktop at the foot, or to “New desktop”. You stay on the one you are on.
 - Drop a program, a file or a folder on the Start button, or on the main pill if that opens Start, to pin it to the Start menu: also what isn't in the list of all programs. (#23)
@@ -56,7 +56,6 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
-- Talking to Lumbi in a live talk no longer opens the Win+C bar.
 - On Windows 10, lumbak closed and started again on opening the Style, Start menu, Bar and apps or Keyboard shortcuts page of the settings, and Win+Tab could do the same. (#26)
 - What you open from lumbak is no longer counted as part of it in Task Manager, which showed a game's memory as lumbak's.
 - As Alt+Tab closed over a maximized window, the switcher could blink for an instant on some graphics cards.

@@ -1,6 +1,3 @@
-# German. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ Noch keine.
 Its key is deleted from this PC too.
 Sein Schlüssel wird auch von diesem PC gelöscht.
 
-Its key is deleted from this PC, and Lumbi uses it.
-Der Schlüssel wird gelöscht, und Lumbi nutzt ihn.
-
 Move up
 Nach oben
 
 AI accounts
 KI-Konten
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-Einmal verbinden: Widget, Schnelleinstellungen und Lumbi nutzen sie.
+Connect them once: the widget and the quick settings use them.
+Einmal verbinden: Widget und Schnelleinstellungen nutzen sie.
 
 Connected
 Verbunden
@@ -1043,8 +1037,8 @@ By its app's sign-in or with a key.
 Where they are seen
 Wo sie zu sehen sind
 
-The quick settings and Lumbi can use them without the widget.
-Schnelleinstellungen und Lumbi können sie ohne Widget nutzen.
+The quick settings can use them without the widget.
+Die Schnelleinstellungen können sie ohne Widget nutzen.
 
 On the bar
 Auf der Leiste
@@ -1822,9 +1816,6 @@ Weitere Energieoptionen
 Not connected
 Nicht verbunden
 
-Sign in for Lumbi first
-Zuerst für Lumbi anmelden
-
 There are no networks connected
 Keine Netzwerke verbunden
 
@@ -2543,9 +2534,6 @@ Ist sie aus, erscheint sie mit dem Zeiger auf der Pille.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discord zeigt die Stummschaltung. Windows schaltet die anderen stumm, ohne dass sich ihr Symbol ändert.
 
-Microphone
-Mikrofon
-
 Sound
 Ton
 
@@ -2658,800 +2646,25 @@ Zu den Benachrichtigungseinstellungen
 Clear
 Leeren
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-Wartet auf „Hey Lumbi“
-
-Listening for “stop”
-Wartet auf „stop“
-
-Lumbi · Demo
-Lumbi · Test
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-Dem PC sagen, was zu tun ist: „volume 40“, „open Paint“.
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-„stop“ sagen, um abzubrechen, und „goodbye“, um das Gespräch zu beenden.
-
-Microphone key
-Mikrofontaste
-
-Click it and talk: the conversation stays open until you end it.
-Klicken und sprechen: Das Gespräch bleibt offen, bis es beendet wird.
-
-Listen for “Hey Lumbi”
-Auf „Hey Lumbi“ hören
-
-Stop listening for “Hey Lumbi”
-Nicht mehr auf „Hey Lumbi“ hören
-
-Closes the microphone
-Schließt das Mikrofon
-
-Keeps the microphone open
-Hält das Mikrofon offen
-
-Send
-Senden
-
-Talk with Lumbi
-Sprich mit Lumbi
-
-Stop listening
-Nicht mehr zuhören
-
-Windows' default
-Standard
-
-The one Lumbi hears you by.
-Das, über das Lumbi hört.
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-Das gewählte ist nicht verbunden: Lumbi hört über das Standardgerät von Windows.
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-Das gewählte Mikrofon ist nicht verbunden: Ich höre über das Standardgerät von Windows.
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-Hält das Mikrofon offen: Bis der Aufruf kommt, verlässt nichts den PC. Braucht rund 10 MB.
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-Windows kann auf diesem PC kein Englisch erkennen. Spracherkennung unter Windows-Einstellungen › Zeit & Sprache › Sprache & Region hinzufügen.
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-Nichts zu hören: Es gibt kein Mikrofon, oder Windows erlaubt Apps nicht, es zu nutzen.
-
-I didn't hear anything.
-Ich habe nichts gehört.
-
-I didn't get that. Say it again.
-Nicht verstanden. Noch einmal sagen.
-
-Did you say this? Press Enter if so.
-Gerade gesagt? Dann Eingabe drücken.
-
-Ready
-Bereit
-
-Thinking…
-Denkt nach…
-
-Listening…
-Hört zu…
-
-Working…
-Arbeitet…
-
-Waiting for your answer
-Wartet auf Antwort
-
-Stopped
-Angehalten
-
-Couldn't finish
-Nicht fertig geworden
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-Probiere „volume 40“, „open Paint“ oder „timer 5 min“.
-
-Type an order
-Befehl eingeben
-
-Stop
-Stopp
-
-Allow once
-Einmal erlauben
-
-Enter to do it · Esc to close
-Eingabe zum Ausführen · Esc zum Schließen
-
-I couldn't do that.
-Das konnte ich nicht.
-
-I can't find that app.
-Ich finde diese App nicht.
-
-I can't find one window of that app to close.
-Ich finde kein Fenster dieser App zum Schließen.
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-Das kann ich nicht. Probiere „volume 40“ oder „open Paint“, oder wähle für alles Weitere in den Einstellungen › Lumbi eine KI.
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-Allein öffne ich Apps, stelle die Lautstärke ein und starte Timer: „open Paint“, „volume 40“, „timer 5 min“.
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-Mit {name} antworte ich auch, schreibe Texte und nutze Fenster, wenn ich sie sehen darf: „what's on my screen?“, „write a thank-you message“.
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-Zum Antworten, Schreiben oder Sehen des Bildschirms brauche ich eine KI: in den Einstellungen › Lumbi eine wählen.
-
-Close {name}? Anything unsaved there may be lost.
-{name} schließen? Ungespeichertes geht dabei verloren.
-
-# (A conversation by voice.)
-
-How it hears you
-Wie Lumbi hört
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-Gesprochen wird direkt mit {name}: Alles geht dorthin und kostet über den Schlüssel.
-
-{name} has no key: Lumbi can't hear you by it.
-{name} hat keinen Schlüssel: Lumbi kann darüber nicht hören.
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name} schreibt Gesagtes mit: Es geht dorthin und wird über den Schlüssel abgerechnet.
-
-Download
-Herunterladen
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-Dieser PC schreibt Gesagtes mit: kostenlos, und die Stimme verlässt ihn nicht.
-
-Only short orders until you download this, once: {MB} MB, free.
-Bis zum einmaligen Download ({MB} MB, kostenlos) nur kurze Befehle.
-
-Downloading… {part} %
-Lädt herunter… {part} %
-
-It didn't arrive whole. Check the connection and try again.
-Nicht vollständig angekommen. Verbindung prüfen und erneut versuchen.
-
-It uses 70 MB of memory and a little processor, only while you talk.
-Braucht rund 70 MB Speicher und etwas Prozessor, nur während des Sprechens.
-
-What writes down what you say didn't start. Try again.
-Die Mitschrift startete nicht. Erneut versuchen.
-
-On its free plan, Google may use what you say to improve its products.
-Im kostenlosen Tarif darf Google Gesagtes zur Verbesserung seiner Produkte nutzen.
-
-Read its answers aloud
-Antworten vorlesen
-
-In a conversation by voice, with one of Windows' voices.
-Im Sprachgespräch, mit einer Stimme von Windows.
-
-End the conversation
-Gespräch beenden
-
-Turn the microphone on
-Mikrofon einschalten
-
-Listening for you
-Hört zu
-
-Microphone off
-Mikrofon aus
-
-Talking…
-Spricht…
-
-Say it, or type it
-Sagen oder tippen
-
-End ← Terminar
-Beenden
-
-Unmute
-Aktivieren
-
-Allow
-Erlauben
-
-Until next time.
-Bis zum nächsten Mal.
-
-Done.
-Erledigt.
-
-I can't hear you any more.
-Ich höre nichts mehr.
-
-Nobody has said anything for a while, so I've closed the microphone.
-Seit einer Weile hat niemand etwas gesagt, daher habe ich das Mikrofon geschlossen.
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-So verstehe ich nur kurze Befehle, etwa „volume 40“ oder „open Paint“. Für freies Sprechen: „Wie Lumbi hört“ in den Einstellungen › Lumbi.
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-Zum Hören sende ich Gesagtes an {name}, das dafür den Schlüssel belasten kann. Nur solange das Gespräch offen ist, und ich speichere nichts davon. Einverstanden?
-
-On its free plan, Google may use it to improve its products.
-Im kostenlosen Tarif darf Google das zur Verbesserung seiner Produkte nutzen.
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-Läuft auf diesem PC: Was gefragt wird, verlässt ihn nicht.
-
-What you ask goes to {name} by its own program, and uses up your plan.
-Fragen gehen über das eigene Programm an {name}, im Rahmen des Tarifs.
-
-What you ask goes to {name}, which charges it to your key.
-Fragen gehen an {name}, abgerechnet über den Schlüssel.
-
-the model it is set to
-das eingestellte Modell
-
-choose a model below
-unten ein Modell wählen
-
-Its model
-Sein Modell
-
-Effort
-Aufwand
-
-Higher is slower.
-Höher = langsamer.
-
-None ← Nada
-Aus
+# ---- Said in several places
 
 Minimal
 Minimal
-
-Low
-Niedrig
-
-High ← Alto
-Hoch
-
-Very high
-Sehr hoch
-
-Maximum
-Maximal
-
-Asking which it has…
-Frage ab, welche es hat…
-
-Use “{typed}”
-„{typed}“ nutzen
-
-The one it is set to
-Das eingestellte
-
-And {more} more: type to find them.
-Und {more} weitere: Zum Finden tippen.
-
-Choose an AI
-KI wählen
-
-For what Lumbi can't do by itself.
-Für alles, was Lumbi nicht allein kann.
-
-An early version: it can get things wrong, above all by voice.
-Frühe Version: Es kann Fehler machen, vor allem bei der Stimme.
-
-Alpha
-Alpha
-
-Voice
-Stimme
-
-Talk with Lumbi, and cut in when you like.
-Mit Lumbi sprechen und jederzeit unterbrechen.
 
 Artificial intelligence
 Künstliche Intelligenz
 
-With your plan, by its own program
-Mit dem Tarif, über das eigene Programm
-
-With a key, paid by use
-Mit Schlüssel, nach Nutzung bezahlt
-
-Looking which are connected…
-Suche verbundene…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbi braucht einmal eine eigene Anmeldung bei {name}.
-
-Begin it in Settings › Lumbi.
-Start in den Einstellungen › Lumbi.
-
-The one your PC already has is only looked at, to tell you its limits.
-Die auf dem PC wird nur angesehen, um die Limits anzuzeigen.
-
-{name} for Lumbi
-{name} für Lumbi
-
 the one on this PC
 die auf diesem PC
-
-Open now
-Jetzt öffnen
 
 Go to {to}
 Zu {to}
 
-On this PC
-Auf diesem PC
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-Lumbi stoppt es, wenn es von sich aus etwas tun will. Gesagtes kann im eigenen Verlauf bleiben.
-
-There is a key already: use that one, or paste another.
-Schlüssel schon da: diesen nutzen oder einen anderen einfügen.
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-Normalen Schlüssel einfügen. Windows bewahrt ihn in der Anmeldeinformationsverwaltung auf.
-
-{name} thinks for Lumbi
-{name} denkt für Lumbi
-
 Use it
 Nutzen
 
-Type your answer
-Antwort eingeben
-
-Search the web for “{words}”? Google will see it.
-„{words}“ im Web suchen? Google sieht es.
-
-Lock this PC?
-Diesen PC sperren?
-
-Turn {what} on?
-{what} einschalten?
-
-Turn {what} off?
-{what} ausschalten?
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-In den Einstellungen › Lumbi wählen, welches Modell von {name} für mich denkt.
-
-I'll look it up for you.
-Ich suche es nach.
-
-For which day?
-Für welchen Tag?
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-Zu viele Schritte, abgebrochen. In Teilen nachfragen.
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-Das dauerte zu lang, ich habe abgebrochen. Erneut versuchen oder in Teilen nachfragen.
-
-Try again, or choose another AI or model in Settings › Lumbi.
-Erneut versuchen oder in den Einstellungen › Lumbi eine andere KI oder ein anderes Modell wählen.
-
-Choose another in Settings › Lumbi.
-Anderes wählen in den Einstellungen › Lumbi.
-
-{name} has no key.
-{name} hat keinen Schlüssel.
-
-Give it one in Settings › Lumbi.
-In den Einstellungen › Lumbi hinterlegen.
-
-{name} doesn't accept its key, or that model isn't for it.
-{name} akzeptiert den Schlüssel nicht, oder das Modell passt nicht dazu.
-
-Change either in Settings › Lumbi.
-Eines davon in den Einstellungen › Lumbi ändern.
-
-There is no credit left at {name}.
-Bei {name} ist kein Guthaben mehr da.
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-Auf der Webseite aufladen oder in den Einstellungen › Lumbi eine andere KI wählen.
-
-{name} doesn't have that model.
-{name} hat dieses Modell nicht.
-
-{name} is too busy, or your limit was reached.
-{name} ist ausgelastet, oder das Limit ist erreicht.
-
-Try later, or choose another AI in Settings › Lumbi.
-Später erneut versuchen oder in den Einstellungen › Lumbi eine andere KI wählen.
-
-{name} isn't running on this PC.
-{name} läuft nicht auf diesem PC.
-
-Open it and try again.
-Öffnen und erneut versuchen.
-
-I can't reach {name}.
-Ich erreiche {name} nicht.
-
-Check the connection and try again.
-Verbindung prüfen und erneut versuchen.
-
-The command line of {name} isn't on this PC.
-Die Befehlszeile von {name} ist auf diesem PC nicht vorhanden.
-
-Install it and sign in to it once.
-Installieren und einmal anmelden.
-
-{name} isn't signed in on this PC.
-{name} ist auf diesem PC nicht angemeldet.
-
-Open it, sign in and try again.
-Öffnen, anmelden und erneut versuchen.
-
-{name} went for its own tools and not mine, so I stopped it.
-{name} hat seine eigenen Werkzeuge statt meiner genutzt, daher habe ich es gestoppt.
-
-{name} didn't answer as it should.
-{name} hat nicht wie vorgesehen geantwortet.
-
 Continue
 Weiter
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-Was ich dort fand, war nicht das Erwartete, daher habe ich abgebrochen. Das Fenster nach vorn holen und erneut versuchen.
-
-Flights
-Flüge
-
-Where to?
-Wohin?
-
-There are three on Friday: the first leaves at 9:15.
-Am Freitag gibt es drei: Die erste fährt um 9:15.
-
-your AI
-KI
-
-Press Enter in {app}, with this written: “{holds}”?
-Eingabe in {app} drücken, mit diesem Text: „{holds}“?
-
-Press Enter in {app}?
-Eingabe in {app} drücken?
-
-Press a key on “{name}” in {app}?
-Taste auf „{name}“ in {app} drücken?
-
-Type this in {app}: “{text}”?
-In {app} eintippen: „{text}“?
-
-Click there in {app}? I can't tell what it does.
-In {app} dort klicken? Ich weiß nicht, was das tut.
-
-Press “{name}” in {app}?
-„{name}“ in {app} drücken?
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-Ihr Bild oder ihre Namen gehen an {name}. Aus: Es fragt bei jeder Aufgabe.
-
-See your windows without asking
-Fenster ohne Nachfrage sehen
-
-Let it work without asking at each step
-Arbeiten ohne Nachfrage bei jedem Schritt
-
-It always asks before sending, buying, deleting, installing or signing in.
-Vor Senden, Kaufen, Löschen, Installieren oder Anmelden wird immer gefragt.
-
-1 step
-1 Schritt
-
-{many} steps
-{many} Schritte
-
-New chat
-Neuer Chat
-
-Chats
-Chats
-
-Esc to stop
-Esc zum Anhalten
-
-Delete?
-Löschen?
-
-Delete chat
-Chat löschen
-
-Wait until Lumbi finishes
-Warten, bis Lumbi fertig ist
-
-There are no chats yet
-Noch keine Chats
-
-Delete all chats
-Alle Chats löschen
-
-Press again to delete them all
-Nochmal drücken, um alle zu löschen
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-Chats werden auf diesem PC gespeichert. Löschen geht im Panel von Lumbi.
-
-{before} steps before
-{before} Schritte davor
-
-Add to it, or change it
-Ergänzen oder ändern
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-Ich habe immer wieder dasselbe getan und abgebrochen. Ein anderer Weg wäre nötig.
-
-you said something else
-etwas anderes gesagt
-
-You add: “{words}”
-Hinzufügen: „{words}“
-
-you took over
-Kontrolle übernommen
-
-there is none
-gibt es keine
-
-the window
-das Fenster
-
-Waiting a moment
-Warte kurz
-
-Asking you
-Frage nach
-
-Seeing which windows are open
-Sehe, welche Fenster offen sind
-
-Opening {name} on monitor {n}
-Öffne {name} auf Monitor {n}
-
-Bringing {app} to the front
-Bringe {app} nach vorn
-
-Taking {app} to monitor {n}
-Verschiebe {app} auf Monitor {n}
-
-Putting {app} on the left half
-Setze {app} auf die linke Hälfte
-
-Putting {app} on the right half
-Setze {app} auf die rechte Hälfte
-
-Putting {app} on the top half
-Setze {app} auf die obere Hälfte
-
-Putting {app} on the bottom half
-Setze {app} auf die untere Hälfte
-
-Maximizing {app}
-Maximiere {app}
-
-Restoring {app}
-Stelle {app} wieder her
-
-Minimizing {app}
-Minimiere {app}
-
-{place}, monitor {n}
-{place}, Monitor {n}
-
-Looking at {app}
-Schaue auf {app}
-
-Looking for “{words}”
-Suche „{words}“
-
-Waiting for “{words}”
-Warte auf „{words}“
-
-Clicking in {app}
-Klicke in {app}
-
-Opening the menu of “{what}”
-Öffne das Menü von „{what}“
-
-Pointing at “{what}”
-Zeige auf „{what}“
-
-Going to “{what}”
-Gehe zu „{what}“
-
-Pressing “{what}” in {app}
-Drücke „{what}“ in {app}
-
-Dragging “{name}” to “{to}”
-Ziehe „{name}“ nach „{to}“
-
-Dragging in {app}
-Ziehe in {app}
-
-Writing “{text}”
-Schreibe „{text}“
-
-Pressing Enter
-Drücke Eingabe
-
-Pressing a key
-Drücke eine Taste
-
-Opening the search in {app}
-Öffne die Suche in {app}
-
-Selecting it all
-Wähle alles aus
-
-Copying it
-Kopiere es
-
-Cutting it
-Schneide es aus
-
-Pasting it
-Füge es ein
-
-Undoing it
-Mache es rückgängig
-
-Going to the address bar
-Gehe zur Adressleiste
-
-Opening a tab
-Öffne einen Tab
-
-Changing tabs
-Wechsle den Tab
-
-Going back
-Gehe zurück
-
-Going forward
-Gehe vor
-
-Changing the zoom
-Ändere den Zoom
-
-Scrolling in {app}
-Scrolle in {app}
-
-Sending it to {to}
-Sende es an {to}
-
-Going to {name}
-Gehe zu {name}
-
-Closing {name}
-Schließe {name}
-
-Searching the web for “{words}”
-Suche im Web nach „{words}“
-
-Setting the volume
-Stelle die Lautstärke ein
-
-Setting the brightness
-Stelle die Helligkeit ein
-
-Muting the sound
-Schalte den Ton aus
-
-Unmuting the sound
-Schalte den Ton ein
-
-Turning Do not disturb on
-Schalte Nicht stören ein
-
-Turning Do not disturb off
-Schalte Nicht stören aus
-
-Turning {what} on
-Schalte {what} ein
-
-Turning {what} off
-Schalte {what} aus
-
-Playing
-Spiele ab
-
-Pausing
-Pausiere
-
-Changing songs
-Wechsle das Lied
-
-Taking a screenshot
-Mache einen Screenshot
-
-Locking the PC
-Sperre den PC
-
-Showing the desktop
-Zeige den Desktop
-
-Starting a timer
-Starte einen Timer
-
-Opening Windows' settings
-Öffne die Windows-Einstellungen
-
-it didn't come
-nicht erschienen
-
-not found
-nicht gefunden
-
-it couldn't be done
-konnte nicht gemacht werden
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-Darf ich {app} sehen? Ein Bild dieses Fensters oder die darin stehenden Namen gehen während dieser Aufgabe an {mind}. Wenn ja, „Einmal erlauben“ drücken.
-
-Send this to {to} in {app}: “{holds}”?
-Das an {to} in {app} senden: „{holds}“?
-
-Press “{name}” in {app}, with this written: “{holds}”?
-„{name}“ in {app} drücken, mit diesem Text: „{holds}“?
-
-Use a shortcut in {app}?
-Tastenkürzel in {app} verwenden?
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-Am Rad über „{name}“ in {app} drehen? Das kann den eingestellten Wert ändern.
-
-Drag “{name}” to “{to}” in {app}?
-„{name}“ nach „{to}“ in {app} ziehen?
-
-Drag that in {app}? It says it is for this: {what}.
-Das in {app} ziehen? Es heißt, es ist dafür da: {what}.
-
-Click there in {app}? It says it is this: {what}.
-Dort in {app} klicken? Es heißt, es ist: {what}.
-
-I'll be there in 5 minutes
-Bin in 5 Minuten da
-
-Message @Ana
-Nachricht an @Ana
-
-Friends
-Freunde
-
-open Discord on monitor 2, find Ana and tell her: {message}
-Discord auf Monitor 2 öffnen, Ana finden und ihr sagen: {message}
-
-Open Discord
-Discord öffnen
-
-Take it to monitor 2
-Auf Monitor 2 bringen
-
-Find Ana
-Ana suchen
-
-Write the message
-Nachricht schreiben
-
-Discord is on monitor 2, and I've told Ana.
-Discord läuft auf Monitor 2, und Ana wurde es gesagt.
-
-You took over, so I've paused.
-Kontrolle übernommen, daher habe ich pausiert.
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Videos
 This PC
 Dieser PC
 
-Goes on from the bar
-Geht von der Leiste aus weiter
-
-improve
-verbessern
-
-What time
-Um wie viel Uhr
-
-What time does the first train leave?
-Um wie viel Uhr fährt der erste Zug?
-
-The first one leaves at 7:15,
-Der erste fährt um 7:15,
-
- and there is another at 8.
- und um 8 Uhr gibt es noch einen.
-
-Turn the volume down and close Paint
-Lautstärke runterdrehen und Paint schließen
-
-Yes, go ahead
-Ja, los
-
-Done: it is closed.
-Erledigt: geschlossen.
-
-Goodbye
-Goodbye
-
-look for flights to Rome
-look for flights to Rome
-
-timer 5 min
-timer 5 min
-
-what can you do?
-what can you do?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 Zwischen Fenstern wechseln
 
@@ -5007,9 +4175,6 @@ Auf eine Farbe klicken
 
 Del
 Entf
-
-None
-Aus
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 Die Firma hat lumbak nicht eingelassen. Diese Seite schließen und zu lumbak zurückkehren.
@@ -5077,59 +4242,26 @@ Widgets
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 Eine Leiste aus schwarzem Glas mit runder Start-Schaltfläche, eine Schaltfläche mit Titel je Fenster und Vistas Startmenü.
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-Sag es mit deinen Worten: Er öffnet die App, findet, was du brauchst, und schreibt es. Vor dem Senden zeigt er dir Text und Empfänger.
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 Ändere einen Eintrag und speichere ihn in deinem Bitwarden, lege neue an und ordne sie mit Ordnern und Favoriten. Auch das Firmenkonto geht.
 
 Edit your passwords where you see them
 Bearbeite deine Passwörter, wo du sie siehst
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi, wie ist mein Nachmittag?
-
-I'm ten minutes late
-Ich komme zehn Minuten später
-
 Languages
 Sprachen
-
-Lumbi does whole jobs on your PC
-Lumbi erledigt ganze Aufgaben auf deinem PC
 
 One player for everything that sounds
 Ein Player für alles, was spielt
 
-Open the chat
-Chat öffnen
-
 Player
 Player
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-Sag „Hey Lumbi“ und das Gespräch bleibt offen. Er kann dich mit deinem PC hören, gratis und ohne Konto. Er antwortet schriftlich und auf Wunsch laut.
-
-Send it to Ana?
-An Ana senden?
-
-Talk
-Sprechen
-
-Tell Ana I'm ten minutes late
-Sag Ana, ich komme zehn Minuten später
-
-Thanks. Put some music on.
-Danke. Mach etwas Musik an.
 
 The Windows Vista look
 Das Aussehen von Windows Vista
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 Die vierzehn neuen sind eine erste Übersetzung: Sag uns auf GitHub, was seltsam klingt.
-
-Two meetings, and free from five.
-Zwei Termine, und ab fünf frei.
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 Spielen mehrere Apps, dreh das Rad darüber oder klick auf einen Punkt, um zu wechseln. Die Karte nimmt das Licht des Covers an.

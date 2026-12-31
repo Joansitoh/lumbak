@@ -8,7 +8,6 @@ use crate::edge::Edge;
 use crate::files::Search;
 use crate::hook::{self, Hook};
 use crate::icon_look::{IconLook, Rgb, Tint};
-use crate::lumbi::Maker;
 use crate::mac::{self, Card, Strip};
 use crate::mail::Mailbox;
 use crate::order::Cuts;
@@ -151,26 +150,6 @@ options! {
         devices_only_low: bool = false;
         /// How long a call has lasted is always on its pill, not only while the pointer is there.
         talk_time: bool = false;
-        /// Lumbi: its panel has a key to speak; and it answers when it is called, for which the microphone stays open.
-        lumbi_mic: bool = true;
-        lumbi_wake: bool = false;
-        /// Who thinks of what it can't do by itself (`lumbi::Maker`), and with which of its models. Empty: nobody; the one it is set to.
-        lumbi_ai: String => |id| Maker::of(&id).map_or(String::new(), |maker| maker.id.into());
-        lumbi_model: String => |id| only(id, crate::lumbi::wire::model);
-        /// How much that model is to think, in its provider's word. Empty: as is best for what is quick. It is about the model: with
-        /// another it is empty again.
-        lumbi_effort: String => |word| only(word, crate::lumbi::wire::effort);
-        /// The microphone Lumbi hears by, as Windows' audio devices have it. Empty: Windows' default one.
-        lumbi_microphone: String => |id| only(id, |id| id.len() <= 200 && id.bytes().all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\'));
-        /// It may see the window in front without asking in each task. It is about who thinks: with another it is off again.
-        lumbi_sees: bool = false;
-        /// It does what it doesn't know with no question: never what matters (`lumbi::judge`). As the one before, it is about who thinks.
-        lumbi_free: bool = false;
-        /// Who hears what is said to it (`lumbi::live::known`): empty, whoever is best of what there is; whether it reads its answers
-        /// aloud; and the makers the person let hear them, by their ids.
-        lumbi_hears: String => |who| only(who, crate::lumbi::live::known);
-        lumbi_aloud: bool = false;
-        lumbi_lent: String => |ids| ids.split(' ').filter_map(Maker::of).map(|maker| maker.id).collect::<Vec<_>>().join(" ");
         /// A mark under an app for each of its windows (up to three), not one. A click on the app in
         /// front goes to its next window, not out of the way.
         window_marks: bool = true;
@@ -242,11 +221,6 @@ options! {
         /// Never written down: these are the options of that strip of the look (`crate::mac::dress`), and not everybody's.
         strip: Option<Strip> as nowhere = None;
     }
-}
-
-/// What the file says, if it can be that; else nothing.
-fn only(said: String, can: impl FnOnce(&str) -> bool) -> String {
-    if can(&said) { said } else { String::new() }
 }
 
 impl Settings {

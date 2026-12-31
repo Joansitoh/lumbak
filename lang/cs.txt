@@ -1,6 +1,3 @@
-# Czech. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ Zatím žádné.
 Its key is deleted from this PC too.
 Jeho klíč se smaže i z tohoto PC.
 
-Its key is deleted from this PC, and Lumbi uses it.
-Jeho klíč se smaže z tohoto PC a Lumbi ho používá.
-
 Move up
 Posunout nahoru
 
 AI accounts
 Účty AI
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-Připojte je jednou: použijí je widget, rychlá nastavení i Lumbi.
+Connect them once: the widget and the quick settings use them.
+Připojte je jednou: použijí je widget i rychlá nastavení.
 
 Connected
 Připojeno
@@ -1043,8 +1037,8 @@ Přihlášením v aplikaci nebo klíčem.
 Where they are seen
 Kde se zobrazují
 
-The quick settings and Lumbi can use them without the widget.
-Rychlá nastavení a Lumbi je mohou použít i bez widgetu.
+The quick settings can use them without the widget.
+Rychlá nastavení je mohou použít i bez widgetu.
 
 On the bar
 Na hlavním panelu
@@ -1822,9 +1816,6 @@ Další možnosti napájení
 Not connected
 Nepřipojeno
 
-Sign in for Lumbi first
-Nejdřív se přihlaste pro Lumbi
-
 There are no networks connected
 Nejsou připojeny žádné sítě
 
@@ -2543,9 +2534,6 @@ Je-li vypnuto, zobrazí se po najetí na pilulku.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discord ukazuje, že je ztlumen. Windows ztlumí ostatní a jejich ikona se nezmění.
 
-Microphone
-Mikrofon
-
 Sound
 Zvuk
 
@@ -2658,800 +2646,25 @@ Přejít na nastavení oznámení
 Clear
 Vymazat
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-Čeká se na „Hey Lumbi“
-
-Listening for “stop”
-Čeká se na „stop“
-
-Lumbi · Demo
-Lumbi · Ukázka
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-Řekněte PC, co má dělat: „volume 40“, „open Paint“.
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-Řekněte „stop“, aby přestal dělat, co dělá, a „goodbye“, aby konverzace skončila.
-
-Microphone key
-Klávesa mikrofonu
-
-Click it and talk: the conversation stays open until you end it.
-Klikněte a mluvte: konverzace zůstane otevřená, dokud ji neukončíte.
-
-Listen for “Hey Lumbi”
-Poslouchat „Hey Lumbi“
-
-Stop listening for “Hey Lumbi”
-Přestat poslouchat „Hey Lumbi“
-
-Closes the microphone
-Zavře mikrofon
-
-Keeps the microphone open
-Nechá mikrofon otevřený
-
-Send
-Odeslat
-
-Talk with Lumbi
-Mluv s Lumbi
-
-Stop listening
-Přestat poslouchat
-
-Windows' default
-Výchozí Windows
-
-The one Lumbi hears you by.
-Ten, přes který vás Lumbi slyší.
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-Ten, který jste vybrali, není připojen: Lumbi slyší přes výchozí mikrofon Windows.
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-Vybraný mikrofon není připojen: slyším vás přes výchozí mikrofon Windows.
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-Nechá mikrofon otevřený: dokud nezavoláte, nic z PC neodejde. Spotřebuje asi 10 MB.
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-Windows na tomto PC neumí slyšet angličtinu. Přidejte její rozpoznávání řeči v Nastavení Windows › Čas a jazyk › Jazyk.
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-Neslyším vás: není mikrofon, nebo Windows nedovolí aplikacím ho používat.
-
-I didn't hear anything.
-Nic nebylo slyšet.
-
-I didn't get that. Say it again.
-Nerozumím. Řekněte to znovu.
-
-Did you say this? Press Enter if so.
-Řekli jste toto? Pokud ano, stiskněte Enter.
-
-Ready
-Připraveno
-
-Thinking…
-Přemýšlí…
-
-Listening…
-Poslouchá…
-
-Working…
-Pracuje…
-
-Waiting for your answer
-Čeká na vaši odpověď
-
-Stopped
-Zastaveno
-
-Couldn't finish
-Nepodařilo se dokončit
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-Zkuste „volume 40“, „open Paint“ nebo „timer 5 min“.
-
-Type an order
-Napište příkaz
-
-Stop
-Zastavit
-
-Allow once
-Povolit jednou
-
-Enter to do it · Esc to close
-Enter pro provedení · Esc pro zavření
-
-I couldn't do that.
-Tohle se nepodařilo.
-
-I can't find that app.
-Tu aplikaci nenacházím.
-
-I can't find one window of that app to close.
-Nenacházím žádné okno té aplikace k zavření.
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-Tohle neumím. Zkuste „volume 40“ nebo „open Paint“; nebo pro zbytek vyberte AI v Nastavení › Lumbi.
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-Umím sám otevírat aplikace, nastavit hlasitost a spustit časovače: „open Paint“, „volume 40“, „timer 5 min“.
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-S {name} umím také odpovídat, psát za vás a používat vaše okna, pokud je mi dovolíte vidět: „what's on my screen?“, „write a thank-you message“.
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-K odpovědím, psaní za vás a pohledu na obrazovku potřebuji AI: vyberte ji v Nastavení › Lumbi.
-
-Close {name}? Anything unsaved there may be lost.
-Zavřít {name}? Neuložená data se tam mohou ztratit.
-
-# (A conversation by voice.)
-
-How it hears you
-Jak vás slyší
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-Mluvíte přímo s {name}: co řeknete, jde k němu a účtuje se to z vašeho klíče.
-
-{name} has no key: Lumbi can't hear you by it.
-{name} nemá klíč: přes něj vás Lumbi neslyší.
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name} zapisuje, co řeknete: jde tam a účtuje se z vašeho klíče.
-
-Download
-Stáhnout
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-Co řeknete, zapisuje tento PC: je to zdarma a váš hlas z něj neodchází.
-
-Only short orders until you download this, once: {MB} MB, free.
-Dokud to nestáhnete, jen krátké příkazy. Jednorázově, {MB} MB, zdarma.
-
-Downloading… {part} %
-Stahování… {part} %
-
-It didn't arrive whole. Check the connection and try again.
-Nedorazilo celé. Zkontrolujte připojení a zkuste to znovu.
-
-It uses 70 MB of memory and a little processor, only while you talk.
-Spotřebuje 70 MB paměti a trochu procesoru, jen když mluvíte.
-
-What writes down what you say didn't start. Try again.
-Zapisovač řeči se nespustil. Zkuste to znovu.
-
-On its free plan, Google may use what you say to improve its products.
-V bezplatném plánu může Google použít, co řeknete, ke zlepšení svých produktů.
-
-Read its answers aloud
-Číst odpovědi nahlas
-
-In a conversation by voice, with one of Windows' voices.
-V hlasové konverzaci, jedním z hlasů Windows.
-
-End the conversation
-Ukončit konverzaci
-
-Turn the microphone on
-Zapnout mikrofon
-
-Listening for you
-Poslouchá vás
-
-Microphone off
-Mikrofon vypnutý
-
-Talking…
-Mluví…
-
-Say it, or type it
-Řekněte to, nebo napište
-
-End ← Terminar
-Ukončit
-
-Unmute
-Zapnout
-
-Allow
-Povolit
-
-Until next time.
-Na shledanou.
-
-Done.
-Hotovo.
-
-I can't hear you any more.
-Už vás neslyším.
-
-Nobody has said anything for a while, so I've closed the microphone.
-Chvíli nikdo nemluvil, mikrofon je proto zavřený.
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-Takhle rozumím jen krátkým příkazům, jako „volume 40“ nebo „open Paint“. Pro volné mluvení se podívejte na „Jak vás slyší“ v Nastavení › Lumbi.
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-Pro poslech posílám, co řeknete, do {name}, který to může účtovat z vašeho klíče. Jen dokud je konverzace otevřená a nic si nenechávám. Souhlasíte?
-
-On its free plan, Google may use it to improve its products.
-V bezplatném plánu to může Google použít ke zlepšování svých produktů.
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-Běží na tomto PC: nic, co požádáte, z něj neodchází.
-
-What you ask goes to {name} by its own program, and uses up your plan.
-Co požádáte, jde do {name} přes jeho vlastní program a spotřebuje váš tarif.
-
-What you ask goes to {name}, which charges it to your key.
-Co požádáte, jde do {name}, který to účtuje z vašeho klíče.
-
-the model it is set to
-model, který je nastavený
-
-choose a model below
-vyberte model níže
-
-Its model
-Jeho model
-
-Effort
-Úsilí
-
-Higher is slower.
-Vyšší je pomalejší.
-
-None ← Nada
-Žádné
+# ---- Said in several places
 
 Minimal
 Minimální
 
-Low
-Nízké
-
-High ← Alto
-Vysoké
-
-Very high
-Velmi vysoké
-
-Maximum
-Maximální
-
-Asking which it has…
-Zjišťují se dostupné…
-
-Use “{typed}”
-Použít „{typed}“
-
-The one it is set to
-Ten nastavený
-
-And {more} more: type to find them.
-A ještě {more}: napište pro hledání.
-
-Choose an AI
-Vyberte AI
-
-For what Lumbi can't do by itself.
-Pro to, co Lumbi sám neumí.
-
-An early version: it can get things wrong, above all by voice.
-Raná verze: může se splést, hlavně hlasem.
-
-Alpha
-Alfa
-
-Voice
-Hlas
-
-Talk with Lumbi, and cut in when you like.
-Mluvte s Lumbi a skočte mu do řeči, kdykoli chcete.
-
 Artificial intelligence
 Umělá inteligence
-
-With your plan, by its own program
-Přes váš tarif, jeho vlastním programem
-
-With a key, paid by use
-S klíčem, platí se podle použití
-
-Looking which are connected…
-Zjišťuje se, které jsou připojené…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbi potřebuje jednou vlastní přihlášení do {name}.
-
-Begin it in Settings › Lumbi.
-Začněte v Nastavení › Lumbi.
-
-The one your PC already has is only looked at, to tell you its limits.
-Ta, kterou už má váš PC, se jen prohlíží, aby se zjistily její limity.
-
-{name} for Lumbi
-{name} pro Lumbi
 
 the one on this PC
 ten na tomto PC
 
-Open now
-Otevřít teď
-
 Go to {to}
 Přejít na {to}
-
-On this PC
-Na tomto PC
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-Lumbi to zastaví, pokud se pokusí něco udělat sám. Co se řekne, může zůstat v jeho historii.
-
-There is a key already: use that one, or paste another.
-Klíč už je: použijte ho, nebo vložte jiný.
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-Vložte běžný klíč. Windows ho uchovává ve Správci pověření.
-
-{name} thinks for Lumbi
-{name} přemýšlí za Lumbi
 
 Use it
 Použít
 
-Type your answer
-Napište odpověď
-
-Search the web for “{words}”? Google will see it.
-Hledat na webu „{words}“? Google to uvidí.
-
-Lock this PC?
-Zamknout tento PC?
-
-Turn {what} on?
-Zapnout {what}?
-
-Turn {what} off?
-Vypnout {what}?
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-Vyberte, který model {name} za mě přemýšlí, v Nastavení › Lumbi.
-
-I'll look it up for you.
-Vyhledám to pro vás.
-
-For which day?
-Pro který den?
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-Bylo toho moc kroků, tak to zastavuji. Požádejte o to po částech.
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-Trvalo to moc dlouho, tak to zastavuji. Zkuste to znovu, nebo požádejte po částech.
-
-Try again, or choose another AI or model in Settings › Lumbi.
-Zkuste to znovu, nebo vyberte jinou AI nebo model v Nastavení › Lumbi.
-
-Choose another in Settings › Lumbi.
-Vyberte jinou v Nastavení › Lumbi.
-
-{name} has no key.
-{name} nemá klíč.
-
-Give it one in Settings › Lumbi.
-Zadejte ho v Nastavení › Lumbi.
-
-{name} doesn't accept its key, or that model isn't for it.
-{name} neakceptuje svůj klíč, nebo pro něj ten model není.
-
-Change either in Settings › Lumbi.
-Změňte kterékoli z nich v Nastavení › Lumbi.
-
-There is no credit left at {name}.
-U {name} už nezbývá žádný kredit.
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-Dobijte na jeho webu, nebo vyberte jinou AI v Nastavení › Lumbi.
-
-{name} doesn't have that model.
-{name} tento model nemá.
-
-{name} is too busy, or your limit was reached.
-{name} je přetížený, nebo jste dosáhli limitu.
-
-Try later, or choose another AI in Settings › Lumbi.
-Zkuste to později, nebo vyberte jinou AI v Nastavení › Lumbi.
-
-{name} isn't running on this PC.
-{name} na tomto PC neběží.
-
-Open it and try again.
-Otevřete ho a zkuste to znovu.
-
-I can't reach {name}.
-Nemohu se dostat k {name}.
-
-Check the connection and try again.
-Zkontrolujte připojení a zkuste to znovu.
-
-The command line of {name} isn't on this PC.
-Příkazový řádek {name} na tomto PC není.
-
-Install it and sign in to it once.
-Nainstalujte ho a jednou se přihlaste.
-
-{name} isn't signed in on this PC.
-Na tomto PC není přihlášení k {name}.
-
-Open it, sign in and try again.
-Otevřete ho, přihlaste se a zkuste to znovu.
-
-{name} went for its own tools and not mine, so I stopped it.
-{name} použil vlastní nástroje, ne moje, takže se to zastavilo.
-
-{name} didn't answer as it should.
-{name} neodpověděl, jak měl.
-
 Continue
 Pokračovat
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-Nalezený obsah neodpovídal očekávání, zastaveno. Přeneste to okno do popředí a zkuste to znovu.
-
-Flights
-Lety
-
-Where to?
-Kam?
-
-There are three on Friday: the first leaves at 9:15.
-V pátek jsou tři: první odjíždí v 9:15.
-
-your AI
-vaše AI
-
-Press Enter in {app}, with this written: “{holds}”?
-Stisknout Enter v {app} s tímto napsaným: „{holds}“?
-
-Press Enter in {app}?
-Stisknout Enter v {app}?
-
-Press a key on “{name}” in {app}?
-Stisknout klávesu na „{name}“ v {app}?
-
-Type this in {app}: “{text}”?
-Napsat do {app}: „{text}“?
-
-Click there in {app}? I can't tell what it does.
-Kliknout tam v {app}? Nevím, co to dělá.
-
-Press “{name}” in {app}?
-Stisknout „{name}“ v {app}?
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-Jejich obraz nebo názvy jdou do {name}. Když je vypnuto, ptá se pokaždé.
-
-See your windows without asking
-Vidět vaše okna bez dotazu
-
-Let it work without asking at each step
-Nechat pracovat bez dotazu u každého kroku
-
-It always asks before sending, buying, deleting, installing or signing in.
-Před odesláním, nákupem, smazáním, instalací nebo přihlášením se vždy ptá.
-
-1 step
-1 krok
-
-{many} steps
-{many} kroků
-
-New chat
-Nový chat
-
-Chats
-Chaty
-
-Esc to stop
-Esc pro zastavení
-
-Delete?
-Smazat?
-
-Delete chat
-Smazat chat
-
-Wait until Lumbi finishes
-Počkejte, až Lumbi skončí
-
-There are no chats yet
-Zatím tu nejsou žádné chaty
-
-Delete all chats
-Smazat všechny chaty
-
-Press again to delete them all
-Stiskněte znovu pro smazání všech
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-Vaše chaty se uchovávají v tomto PC. Smazat je můžete v panelu Lumbi.
-
-{before} steps before
-{before} kroků předtím
-
-Add to it, or change it
-Přidejte k tomu, nebo to změňte
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-Pořád se opakovalo totéž, zastaveno. Řekněte jiný způsob, jak to udělat.
-
-you said something else
-jste řekli něco jiného
-
-You add: “{words}”
-Přidáte: „{words}“
-
-you took over
-převzali jste řízení
-
-there is none
-žádná tam není
-
-the window
-okno
-
-Waiting a moment
-Chvilku počkám
-
-Asking you
-Ptám se vás
-
-Seeing which windows are open
-Zjišťuji, která okna jsou otevřená
-
-Opening {name} on monitor {n}
-Otevírám {name} na monitoru {n}
-
-Bringing {app} to the front
-Přenáším {app} do popředí
-
-Taking {app} to monitor {n}
-Přesouvám {app} na monitor {n}
-
-Putting {app} on the left half
-Dávám {app} na levou polovinu
-
-Putting {app} on the right half
-Dávám {app} na pravou polovinu
-
-Putting {app} on the top half
-Dávám {app} na horní polovinu
-
-Putting {app} on the bottom half
-Dávám {app} na dolní polovinu
-
-Maximizing {app}
-Maximalizuji {app}
-
-Restoring {app}
-Obnovuji {app}
-
-Minimizing {app}
-Minimalizuji {app}
-
-{place}, monitor {n}
-{place}, monitor {n}
-
-Looking at {app}
-Dívám se na {app}
-
-Looking for “{words}”
-Hledám „{words}“
-
-Waiting for “{words}”
-Čekám na „{words}“
-
-Clicking in {app}
-Klikám v {app}
-
-Opening the menu of “{what}”
-Otevírám nabídku „{what}“
-
-Pointing at “{what}”
-Ukazuji na „{what}“
-
-Going to “{what}”
-Jdu na „{what}“
-
-Pressing “{what}” in {app}
-Stiskám „{what}“ v {app}
-
-Dragging “{name}” to “{to}”
-Přetahuji „{name}“ na „{to}“
-
-Dragging in {app}
-Přetahuji v {app}
-
-Writing “{text}”
-Píšu „{text}“
-
-Pressing Enter
-Stiskám Enter
-
-Pressing a key
-Stiskám klávesu
-
-Opening the search in {app}
-Otevírám hledání v {app}
-
-Selecting it all
-Označuji vše
-
-Copying it
-Kopíruji to
-
-Cutting it
-Vyjímám to
-
-Pasting it
-Vkládám to
-
-Undoing it
-Vracím to
-
-Going to the address bar
-Jdu na adresní řádek
-
-Opening a tab
-Otevírám kartu
-
-Changing tabs
-Přepínám karty
-
-Going back
-Jdu zpět
-
-Going forward
-Jdu vpřed
-
-Changing the zoom
-Měním přiblížení
-
-Scrolling in {app}
-Posouvám se v {app}
-
-Sending it to {to}
-Posílám to {to}
-
-Going to {name}
-Jdu na {name}
-
-Closing {name}
-Zavírám {name}
-
-Searching the web for “{words}”
-Hledám „{words}“ na webu
-
-Setting the volume
-Nastavuji hlasitost
-
-Setting the brightness
-Nastavuji jas
-
-Muting the sound
-Ztlumuji zvuk
-
-Unmuting the sound
-Vracím zvuk
-
-Turning Do not disturb on
-Zapínám Nerušit
-
-Turning Do not disturb off
-Vypínám Nerušit
-
-Turning {what} on
-Zapínám {what}
-
-Turning {what} off
-Vypínám {what}
-
-Playing
-Přehrávám
-
-Pausing
-Pozastavuji
-
-Changing songs
-Měním skladbu
-
-Taking a screenshot
-Pořizuji snímek obrazovky
-
-Locking the PC
-Zamykám PC
-
-Showing the desktop
-Zobrazuji plochu
-
-Starting a timer
-Spouštím časovač
-
-Opening Windows' settings
-Otevírám nastavení Windows
-
-it didn't come
-neobjevilo se to
-
-not found
-nenalezeno
-
-it couldn't be done
-nepodařilo se to
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-Můžu vidět {app}? Obraz toho okna, nebo názvy v něm, půjdou do {mind} během tohoto úkolu. Pokud souhlasíte, stiskněte „Povolit jednou“.
-
-Send this to {to} in {app}: “{holds}”?
-Odeslat toto {to} v {app}: „{holds}“?
-
-Press “{name}” in {app}, with this written: “{holds}”?
-Stisknout „{name}“ v {app} s tímto napsaným: „{holds}“?
-
-Use a shortcut in {app}?
-Použít zkratku v {app}?
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-Otočit kolečkem nad „{name}“ v {app}? Může to změnit, co je nastaveno.
-
-Drag “{name}” to “{to}” in {app}?
-Přetáhnout „{name}“ na „{to}“ v {app}?
-
-Drag that in {app}? It says it is for this: {what}.
-Přetáhnout to v {app}? Říká se, že je to pro: {what}.
-
-Click there in {app}? It says it is this: {what}.
-Kliknout tam v {app}? Říká se, že je to: {what}.
-
-I'll be there in 5 minutes
-Budu tam za 5 minut
-
-Message @Ana
-Zpráva pro @Ana
-
-Friends
-Přátelé
-
-open Discord on monitor 2, find Ana and tell her: {message}
-open Discord on monitor 2, find Ana and tell her: {message}
-
-Open Discord
-Otevřít Discord
-
-Take it to monitor 2
-Přenést na monitor 2
-
-Find Ana
-Najít Anu
-
-Write the message
-Napsat zprávu
-
-Discord is on monitor 2, and I've told Ana.
-Discord je na monitoru 2 a Aně je to už řečeno.
-
-You took over, so I've paused.
-Převzali jste řízení, takže se pozastavuji.
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Videa
 This PC
 Tento počítač
 
-Goes on from the bar
-Pokračuje z hlavního panelu
-
-improve
-zlepšit
-
-What time
-What time
-
-What time does the first train leave?
-What time does the first train leave?
-
-The first one leaves at 7:15,
-První odjíždí v 7:15,
-
- and there is another at 8.
- a další je v 8.
-
-Turn the volume down and close Paint
-Turn the volume down and close Paint
-
-Yes, go ahead
-Yes, go ahead
-
-Done: it is closed.
-Hotovo: zavřeno.
-
-Goodbye
-Goodbye
-
-look for flights to Rome
-look for flights to Rome
-
-timer 5 min
-timer 5 min
-
-what can you do?
-what can you do?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 Přepínat mezi okny
 
@@ -5007,9 +4175,6 @@ Klikněte na barvu
 
 Del
 Del
-
-None
-Žádné
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 Vaše firma lumbak nepustila. Zavřete tuto stránku a vraťte se do lumbak.
@@ -5077,59 +4242,26 @@ Widgety
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 Lišta z černého skla s kulatým tlačítkem Start, tlačítko s názvem pro každé okno a nabídka Start z Visty.
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-Řekni to po svém: otevře aplikaci, najde, co potřebuješ, a napíše to. Před odesláním ti ukáže text i komu je určen.
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 Změň položku a ulož ji do svého Bitwardenu, přidávej nové a řaď je do složek a oblíbených. Přihlásit se můžeš i firemním účtem.
 
 Edit your passwords where you see them
 Upravuj hesla tam, kde je vidíš
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi, jaké mám odpoledne?
-
-I'm ten minutes late
-Přijdu o 10 minut později
-
 Languages
 Jazyky
-
-Lumbi does whole jobs on your PC
-Lumbi zvládne na tvém PC celé úkoly
 
 One player for everything that sounds
 Jeden přehrávač pro vše, co hraje
 
-Open the chat
-Otevřít chat
-
 Player
 Přehrávač
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-Řekni „Hey Lumbi“ a rozhovor zůstane otevřený. Může tě slyšet přes tvé PC, zdarma a bez účtu. Odpovídá písemně a na přání i nahlas.
-
-Send it to Ana?
-Poslat Aně?
-
-Talk
-Mluvit
-
-Tell Ana I'm ten minutes late
-Napiš Aně, že přijdu o 10 minut později
-
-Thanks. Put some music on.
-Díky. Pusť nějakou hudbu.
 
 The Windows Vista look
 Vzhled Windows Vista
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 Čtrnáct nových je první překlad: napiš nám na GitHub, co zní divně.
-
-Two meetings, and free from five.
-Dvě schůzky a od pěti volno.
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 Když hraje víc aplikací, otoč nad ním kolečkem nebo klikni na tečku a přejdeš na jinou. Karta přebírá světlo obalu.

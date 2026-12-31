@@ -46,14 +46,8 @@ impl Args {
             return None;
         }
         args.plays = Plays::of(&args);
-        let demo = args.plays().demo;
-        if demo && args.no_data() {
-            eprintln!("--fake-lumbi needs a --data folder");
-            return None;
-        }
-        args.quit_after = args.after("--quit-after").and_then(|s| s.parse::<f32>().ok()).or(demo.then_some(lumbi::TRIAL));
+        args.quit_after = args.after("--quit-after").and_then(|s| s.parse::<f32>().ok());
         args.data = args.after("--data").map(PathBuf::from).unwrap_or_else(lumbak_core::store::default_dir);
-        lumbak_platform::here::keep_in(&args.data);
         if args.has("--restore") {
             banners::restore(&args.data);
             taskbar::restore(&args.data);

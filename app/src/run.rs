@@ -62,7 +62,6 @@ pub struct App {
     /// What is dragged onto the bars from other programs; and the clicks on the tray's icons.
     pub dropped: drops::Drops,
     pub clicks: signs::Clicks,
-    pub lumbi: lumbi::Lumbi,
     /// The program's own windows, while they are open: what is new, the film for who comes from the old lumbak, the welcome tour and the
     /// settings.
     pub latest: Option<Latest>,
@@ -221,7 +220,7 @@ impl App {
             DispatchMessageW(m);
         }
         for e in EVENTS.take() {
-            self.event(e, m)?;
+            self.event(e)?;
         }
         self.turn_ends()
     }
@@ -233,10 +232,9 @@ impl App {
         if self.welcome.is_some() {
             welcomed(&mut self.pins, self.keep.as_deref());
         }
-        let App { dropped, clicks, lumbi, latest, scene, welcome, sheet, vaults, cards, talks, mut pins, keep, .. } = self;
-        drop((dropped, clicks, lumbi, latest, scene, welcome, sheet));
+        let App { dropped, clicks, latest, scene, welcome, sheet, vaults, cards, talks, mut pins, keep, .. } = self;
+        drop((dropped, clicks, latest, scene, welcome, sheet));
         desk::end();
-        lumbi::chat::flush();
         vaults::hears(Sign::ProgramEnds);
         drop(vaults);
         drop(cards); // (Space is everybody's before giving back the taskbar, which may take a while)

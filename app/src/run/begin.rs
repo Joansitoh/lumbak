@@ -73,9 +73,6 @@ impl App {
         let (mut chosen, undone) = keep.as_deref().map_or_else(|| (Settings::load(&args.data), None), |data| proof::begin(data, taskbar::falls()));
         painter.write_with(chosen.font == settings::Font::Inter);
         let proof = proof::Proof::new(keep.as_deref());
-        if args.plays().demo && !chosen.has(Widget::Lumbi) {
-            chosen.widgets.push(Widget::Lumbi);
-        }
         lang::choose(chosen.language);
         lang::count(chosen.hours);
         if let Some(undone) = undone {
@@ -179,7 +176,6 @@ impl App {
         let mut app = App {
             dropped: Default::default(),
             clicks: signs::Clicks::new(),
-            lumbi: lumbi::Lumbi::new(own_plans, plays.demo),
             latest: None,
             scene: None,
             opener: Default::default(),
@@ -343,21 +339,6 @@ impl App {
         // What is new in this version: now, on the first monitor with nothing full screen, or as soon as there is one.
         if self.news {
             self.news_due(self.free_screen())?;
-        }
-        self.lumbi.keeps_in(self.mind.todo_in.as_deref());
-        let plays = self.args.plays();
-        if plays.alive {
-            self.lumbi.pretend();
-        }
-        self.lumbi.works = plays.job;
-        if plays.converses {
-            self.lumbi.talked();
-        }
-        self.lumbi.show(&mut self.bars, &self.painter, &self.chosen)?;
-        if plays.demo && !plays.alive && let Some(bar) = self.bars.first_mut() {
-            self.lumbi.open(bar, &self.painter)?;
-            bar.open(Some(lumbi::PANEL))?;
-            self.opened = Some((bar.screen.input(), in_front()));
         }
         if let (true, Some(bar)) = (self.args.has("--settings") || made_up, self.bars.first()) {
             let started = Instant::now();

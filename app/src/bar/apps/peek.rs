@@ -220,7 +220,6 @@ impl Bar {
             Hit::Home(Spot::Own) => self.own_place().unwrap_or(apps),
             Hit::Home(spot) => self.block_spot(spot).or_else(|| self.home_spot(spot)).unwrap_or(apps),
             Hit::Quick(..) | Hit::Found(_) | Hit::Choose(_) => self.sign_at(on).unwrap_or(apps),
-            Hit::Lumbi(key) => self.lumbi_key(key).unwrap_or(apps),
             _ if self.is_dock() => self.dock_box(0.0),
             _ => apps,
         }

@@ -1,6 +1,6 @@
 //! What is new in this version: a window that comes by itself once, the first time each version runs, and again from the
 //! settings. On its first page, one after another, what stands out, each with a small scene made here of plates and paint
-//! ([`scene`]) that Lumbi hops along; on the other, all that changed, as in the release's notes: the newest section of
+//! ([`scene`]) that lumbak's little character hops along; on the other, all that changed, as in the release's notes: the newest section of
 //! `CHANGELOG.md`, which is inside the program. Nothing is asked of the network.
 //!
 //! For a new version: its section on top of `CHANGELOG.md`, and what stands out of it in [`HOT`] and [`scene`].
@@ -36,15 +36,13 @@ const STAYS: u32 = 7000;
 /// What stands out of this version, in the order it is told.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Hot {
-    Lumbi,
-    Talk,
     Passwords,
     Vista,
     Player,
     Languages,
 }
 
-const HOT: [Hot; 6] = [Hot::Lumbi, Hot::Talk, Hot::Passwords, Hot::Vista, Hot::Player, Hot::Languages];
+const HOT: [Hot; 4] = [Hot::Passwords, Hot::Vista, Hot::Player, Hot::Languages];
 
 /// What a button asks for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -67,14 +65,6 @@ impl Hot {
     fn told(self) -> [&'static str; 4] {
         let say = crate::say::<&'static str>;
         match self {
-            Hot::Lumbi => [
-                "\u{E99A}", "Lumbi", say("Lumbi does whole jobs on your PC", "Lumbi hace tareas enteras en tu PC"),
-                say("Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.", "Pídelo con tus palabras: abre la app, busca lo que necesitas y lo escribe. Antes de enviar nada te enseña el texto y para quién es."),
-            ],
-            Hot::Talk => [
-                "\u{E720}", say("Talk", "Hablar"), say("Talk with Lumbi", "Habla con Lumbi"),
-                say("Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.", "Di «Oye Lumbi» y la conversación queda abierta. Puede oírte con tu propio PC, gratis y sin cuenta. Responde por escrito y, si quieres, en voz alta."),
-            ],
             Hot::Passwords => [
                 "\u{E72E}", say("Passwords", "Contraseñas"), say("Edit your passwords where you see them", "Edita tus contraseñas donde las ves"),
                 say("Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.", "Cambia una entrada y guárdala en tu Bitwarden, añade otras y ordénalas con carpetas y favoritos. También puedes entrar con la cuenta de tu empresa."),
@@ -97,7 +87,6 @@ impl Hot {
     /// Where it is chosen in the settings.
     fn page(self) -> usize {
         let tab = match self {
-            Hot::Lumbi | Hot::Talk => Tab::Lumbi,
             Hot::Passwords => Tab::Clock,
             Hot::Vista => Tab::Style,
             Hot::Player => Tab::Content,
@@ -215,7 +204,7 @@ fn plan<'a>(n: usize, on: usize, all: bool, texts: &'a [Text; 7], scale: f32, si
     Ok(plan)
 }
 
-/// The first page: a scene, what it is about, and Lumbi, who goes along from one to the next.
+/// The first page: a scene, what it is about, and the character, which goes along from one to the next.
 struct Stage {
     /// At the scene's corner; it holds the rest.
     back: Surface,
@@ -340,7 +329,7 @@ impl Body {
         })
     }
 
-    /// A point of the window from the scene's corner, where Lumbi counts from.
+    /// A point of the window from the scene's corner, where the character counts from.
     fn local(&self, (x, y): (f32, f32)) -> (f32, f32) {
         (x - (EDGE * self.scale).round(), y - (STAGE.0 * self.scale).round())
     }
@@ -441,7 +430,7 @@ impl Latest {
         self.go(painter, (self.on + 1) % HOT.len())
     }
 
-    /// Lumbi looks at the pointer wherever it is. Asked at every turn of the loop.
+    /// The character looks at the pointer wherever it is. Asked at every turn of the loop.
     pub fn watch(&mut self) -> Result<()> {
         let there = moves() && self.body.puppet().is_some() && self.pointer.is_none();
         self.lookout.keep(there && !unsafe { IsIconic(self.window.hwnd()) }.as_bool());

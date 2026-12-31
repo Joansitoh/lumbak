@@ -1,6 +1,5 @@
 //! How the program is installed, replaced by hand and removed: what will be written and deleted, and in which order.
 //! `lumbak_platform::install` does it, and a trial only says it. Nothing here looks at the PC.
-use crate::lumbi::here;
 use crate::migrate::LINKS;
 use crate::names::{EXE, NAME, PUBLISHER};
 use crate::update::Version;
@@ -212,8 +211,9 @@ pub fn remove(roots: &Roots, found: &Found, data: Option<&[String]>) -> Vec<Step
     if let Some(names) = data {
         steps.extend(names.iter().filter(|name| ours(name)).map(|name| Step::Delete(roots.data.join(name))));
         steps.extend(["claude", "antigravity"].map(|of| Step::SignIns(roots.data.join(of))));
-        let hears = here::folder(&roots.data);
-        steps.extend(here::files().map(|name| Step::Delete(hears.join(name))));
+        // (What was downloaded by versions that heard what was said.)
+        let hears = roots.data.join("hears");
+        steps.extend(["voice.onnx", "voice.onnx.new", "words.tzf", "words.tzf.new"].map(|name| Step::Delete(hears.join(name))));
         steps.extend([Step::DeleteFolder(hears), Step::DeleteFolder(roots.data.join(LINKS)), Step::DeleteFolder(roots.data.clone())]);
     }
     steps.extend([Step::Delete(roots.new_exe()), Step::Delete(roots.old_exe())]);
@@ -232,7 +232,8 @@ fn ours(name: &str) -> bool {
     if let Some((folder, link)) = name.split_once('\\') {
         return folder == LINKS && link.ends_with(".lnk") && !link.contains('\\');
     }
-    const FILES: [&str; 9] = ["settings.toml", "state.toml", "started.toml", "banners.toml", "update.toml", "taskbar.txt", "tray.bin", "last.log", "before.log"];
+    // (`chats.toml` is of the versions that had an assistant.)
+    const FILES: [&str; 10] = ["settings.toml", "state.toml", "started.toml", "banners.toml", "update.toml", "taskbar.txt", "tray.bin", "last.log", "before.log", "chats.toml"];
     // (`store`'s: the copy of a damaged one, and one that was being written: `<name>.<process>.tmp`.)
     let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     let written = |name: &str| name.strip_suffix(".tmp").and_then(|n| n.rsplit_once('.')).filter(|(_, process)| number(process)).map(|(n, _)| n.to_string());

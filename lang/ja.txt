@@ -1,6 +1,3 @@
-# Japanese. Translated by an AI: to be reviewed by somebody who speaks it.
-# A line in English and, under it, ours. How it goes: docs/LANGUAGES.md.
-
 # ---- The bar, its panels and its menus
 
 Drop it here to keep it
@@ -1010,17 +1007,14 @@ None yet.
 Its key is deleted from this PC too.
 そのキーもこのPCから削除されます。
 
-Its key is deleted from this PC, and Lumbi uses it.
-そのキーはこのPCから削除されます。Lumbiが使っています。
-
 Move up
 上へ移動
 
 AI accounts
 AI アカウント
 
-Connect them once: the widget, the quick settings and Lumbi use them.
-一度接続すれば、ウィジェット、クイック設定、Lumbiで使えます。
+Connect them once: the widget and the quick settings use them.
+一度接続すれば、ウィジェットとクイック設定で使えます。
 
 Connected
 接続済み
@@ -1043,8 +1037,8 @@ By its app's sign-in or with a key.
 Where they are seen
 表示先
 
-The quick settings and Lumbi can use them without the widget.
-ウィジェットがなくても、クイック設定とLumbiで使えます。
+The quick settings can use them without the widget.
+ウィジェットがなくても、クイック設定で使えます。
 
 On the bar
 バーに表示
@@ -1822,9 +1816,6 @@ More power options
 Not connected
 未接続
 
-Sign in for Lumbi first
-Lumbiのサインインが必要です
-
 There are no networks connected
 接続中のネットワークはありません
 
@@ -2543,9 +2534,6 @@ If off, it shows with the pointer on the pill.
 Discord shows that it is muted. Windows mutes the others, and their icon doesn't change.
 Discordはミュート状態を表示します。ほかのアプリはWindowsがミュートし、アイコンは変わりません。
 
-Microphone
-マイク
-
 Sound
 サウンド
 
@@ -2658,800 +2646,25 @@ Go to notification settings
 Clear
 消去
 
-# ---- Lumbi
-
-Listening for “Hey Lumbi”
-「Hey Lumbi」を待機中
-
-Listening for “stop”
-「stop」を待機中
-
-Lumbi · Demo
-Lumbi · デモ
-
-Tell your PC what to do: “volume 40”, “open Paint”.
-PCへの指示：「volume 40」「open Paint」
-
-Say “stop” to end what it is doing, and “goodbye” to end the conversation.
-「stop」で実行中の処理を止め、「goodbye」で会話を終了します。
-
-Microphone key
-マイクのキー
-
-Click it and talk: the conversation stays open until you end it.
-クリックして話します。会話は終了するまで開いたままです。
-
-Listen for “Hey Lumbi”
-「Hey Lumbi」を聞き取る
-
-Stop listening for “Hey Lumbi”
-「Hey Lumbi」の聞き取りを停止
-
-Closes the microphone
-マイクを閉じる
-
-Keeps the microphone open
-マイクを開いたままにする
-
-Send
-送信
-
-Talk with Lumbi
-Lumbi と話す
-
-Stop listening
-聞き取りを停止
-
-Windows' default
-Windowsの既定
-
-The one Lumbi hears you by.
-Lumbiが聞き取るマイクです。
-
-The one you chose isn't connected: Lumbi hears Windows' default one.
-選んだマイクが接続されていないため、Lumbiは Windowsの既定のマイクを使います。
-
-The microphone you chose isn't connected: I hear you by Windows' default one.
-選んだマイクが接続されていないため、Windowsの既定のマイクで聞き取ります。
-
-Keeps the microphone open: nothing leaves the PC until you call. Uses some 10 MB.
-マイクを開いたままにします。呼び出すまでPCの外には何も送られません。約10 MB使用します。
-
-Windows can't hear English on this PC. Add its speech recognition in Windows' Settings › Time & language › Language.
-このPCのWindowsは英語を聞き取れません。Windowsの設定 › 時刻と言語 › 言語 で音声認識を追加してください。
-
-I can't hear you: there is no microphone, or Windows doesn't let apps use it.
-聞き取れません：マイクがないか、Windowsがアプリのマイク使用を許可していません。
-
-I didn't hear anything.
-何も聞き取れませんでした。
-
-I didn't get that. Say it again.
-聞き取れませんでした。もう一度言ってください。
-
-Did you say this? Press Enter if so.
-これを言いましたか？ そうであれば Enter を押してください。
-
-Ready
-準備完了
-
-Thinking…
-考え中…
-
-Listening…
-聞き取り中…
-
-Working…
-作業中…
-
-Waiting for your answer
-回答を待っています
-
-Stopped
-停止しました
-
-Couldn't finish
-完了できませんでした
-
-Try “volume 40”, “open Paint” or “timer 5 min”.
-「volume 40」「open Paint」「timer 5 min」を試してください。
-
-Type an order
-指示を入力
-
-Stop
-停止
-
-Allow once
-1回だけ許可
-
-Enter to do it · Esc to close
-Enterで実行 · Escで閉じる
-
-I couldn't do that.
-実行できませんでした。
-
-I can't find that app.
-そのアプリが見つかりません。
-
-I can't find one window of that app to close.
-そのアプリで閉じられるウィンドウが見つかりません。
-
-I don't know that one. Try “volume 40” or “open Paint”; or choose an AI for the rest in Settings › Lumbi.
-その指示はわかりません。「volume 40」や「open Paint」を試すか、設定 › Lumbiでそのほかの指示に使うAIを選んでください。
-
-On my own I open apps, set the volume and start timers: “open Paint”, “volume 40”, “timer 5 min”.
-単独でアプリを開く、音量を調整する、タイマーを始めることができます：「open Paint」「volume 40」「timer 5 min」
-
-With {name} I also answer, write for you and use your windows, if you let me see them: “what's on my screen?”, “write a thank-you message”.
-{name}を使うと、回答、文章作成、ウィンドウの操作もできます（画面を見せていただける場合）：「what's on my screen?」「write a thank-you message」
-
-To answer, write for you or see your screen I need an AI: choose one in Settings › Lumbi.
-回答、文章作成、画面の確認にはAIが必要です。設定 › Lumbiで選んでください。
-
-Close {name}? Anything unsaved there may be lost.
-{name}を閉じますか？ 保存していない内容は失われる可能性があります。
-
-# (A conversation by voice.)
-
-How it hears you
-聞き取り方法
-
-You talk with {name} itself: what you say goes to it, and it charges your key.
-{name}と直接話します。話した内容は{name}に送られ、キーに課金されます。
-
-{name} has no key: Lumbi can't hear you by it.
-{name}にはキーがないため、Lumbiはこれで聞き取れません。
-
-{name} writes down what you say: it goes there, and it charges your key.
-{name}が話した内容を書き起こします。内容は{name}に送られ、キーに課金されます。
-
-Download
-ダウンロード
-
-This PC writes down what you say: it is free, and your voice doesn't leave it.
-このPCが話した内容を書き起こします。無料で、音声がPCの外に出ることはありません。
-
-Only short orders until you download this, once: {MB} MB, free.
-ダウンロードするまでは短い指示のみ使えます（1回のみ）：{MB} MB、無料。
-
-Downloading… {part} %
-ダウンロード中… {part}%
-
-It didn't arrive whole. Check the connection and try again.
-完全にダウンロードできませんでした。接続を確認して、もう一度お試しください。
-
-It uses 70 MB of memory and a little processor, only while you talk.
-話している間だけ、約70 MBのメモリとわずかなプロセッサーを使用します。
-
-What writes down what you say didn't start. Try again.
-書き起こしを開始できませんでした。もう一度お試しください。
-
-On its free plan, Google may use what you say to improve its products.
-無料プランでは、Googleが製品改善のために話した内容を使用する場合があります。
-
-Read its answers aloud
-回答を読み上げる
-
-In a conversation by voice, with one of Windows' voices.
-音声での会話時に、Windowsの音声で読み上げます。
-
-End the conversation
-会話を終了
-
-Turn the microphone on
-マイクをオンにする
-
-Listening for you
-聞き取り中
-
-Microphone off
-マイクオフ
-
-Talking…
-話しています…
-
-Say it, or type it
-話すか、入力してください
-
-End ← Terminar
-終了
-
-Unmute
-ミュート解除
-
-Allow
-許可
-
-Until next time.
-また今度。
-
-Done.
-完了しました。
-
-I can't hear you any more.
-もう聞き取れません。
-
-Nobody has said anything for a while, so I've closed the microphone.
-しばらく話し声がなかったため、マイクを閉じました。
-
-I only get short orders this way, as “volume 40” or “open Paint”. To talk freely, see “How it hears you” in Settings › Lumbi.
-この方法では、「volume 40」「open Paint」のような短い指示しか理解できません。自由に話すには、設定 › Lumbiの「聞き取り方法」をご覧ください。
-
-To hear you, I send what you say to {name}, which may charge your key for it. Only while the conversation is open, and I keep none of it. Is that all right?
-聞き取るため、話した内容を{name}に送ります。その分はキーに課金される場合があります。会話が開いている間のみで、内容は保存しません。よろしいですか？
-
-On its free plan, Google may use it to improve its products.
-無料プランでは、Googleが製品改善のために使用する場合があります。
-
-# (Who thinks for it.)
-
-It runs on this PC: nothing you ask leaves it.
-このPCで動作します。依頼した内容がPCの外に出ることはありません。
-
-What you ask goes to {name} by its own program, and uses up your plan.
-依頼した内容は{name}の専用プログラムに送られ、プランの使用量を消費します。
-
-What you ask goes to {name}, which charges it to your key.
-依頼した内容は{name}に送られ、キーに課金されます。
-
-the model it is set to
-設定されているモデル
-
-choose a model below
-下のモデルを選んでください
-
-Its model
-モデル
-
-Effort
-思考の強さ
-
-Higher is slower.
-高いほど遅くなります。
-
-None ← Nada
-なし
+# ---- Said in several places
 
 Minimal
 最小
 
-Low
-低
-
-High ← Alto
-高
-
-Very high
-非常に高
-
-Maximum
-最大
-
-Asking which it has…
-対応しているものを確認しています…
-
-Use “{typed}”
-「{typed}」を使う
-
-The one it is set to
-設定されているもの
-
-And {more} more: type to find them.
-ほか{more}件：入力して探してください。
-
-Choose an AI
-AIを選ぶ
-
-For what Lumbi can't do by itself.
-Lumbiだけでは対応できないことに使います。
-
-An early version: it can get things wrong, above all by voice.
-初期バージョンのため、誤りがあるかもしれません。特に音声で誤ることがあります。
-
-Alpha
-アルファ
-
-Voice
-音声
-
-Talk with Lumbi, and cut in when you like.
-Lumbiと話し、好きなときに割り込めます。
-
 Artificial intelligence
 人工知能
-
-With your plan, by its own program
-プランを使い、専用プログラム経由で
-
-With a key, paid by use
-キーを使い、利用分を支払い
-
-Looking which are connected…
-接続されているものを確認しています…
-
-Lumbi needs its own sign-in to {name}, once.
-Lumbiには{name}の専用サインインが1回必要です。
-
-Begin it in Settings › Lumbi.
-設定 › Lumbiで開始してください。
-
-The one your PC already has is only looked at, to tell you its limits.
-このPCにあるものは、上限を表示するためだけに確認します。
-
-{name} for Lumbi
-Lumbi用の{name}
 
 the one on this PC
 このPCのもの
 
-Open now
-今すぐ開く
-
 Go to {to}
 {to}へ移動
-
-On this PC
-このPC
-
-Lumbi stops it if it goes to do anything by itself. What is said may stay in its own history.
-Lumbiが独自に何かを実行しようとした場合は停止します。話した内容は、そのAIの履歴に残る場合があります。
-
-There is a key already: use that one, or paste another.
-キーはすでにあります。そのキーを使うか、別のキーを貼り付けてください。
-
-Paste an ordinary key. Windows keeps it in its Credential Manager.
-通常のキーを貼り付けてください。Windowsの資格情報マネージャーに保存されます。
-
-{name} thinks for Lumbi
-{name}がLumbiの思考を担当
 
 Use it
 使う
 
-Type your answer
-回答を入力
-
-Search the web for “{words}”? Google will see it.
-「{words}」をWeb検索しますか？ Googleに送信されます。
-
-Lock this PC?
-このPCをロックしますか？
-
-Turn {what} on?
-{what}をオンにしますか？
-
-Turn {what} off?
-{what}をオフにしますか？
-
-Choose which model of {name} thinks for me, in Settings › Lumbi.
-設定 › Lumbiで、{name}のどのモデルに考えてもらうかを選んでください。
-
-I'll look it up for you.
-調べてみます。
-
-For which day?
-何日ですか？
-
-That was taking too many steps, and I've stopped. Ask me for it in parts.
-手順が多すぎたため停止しました。分けて依頼してください。
-
-That was taking too long, and I've stopped. Try again, or ask me for it in parts.
-時間がかかりすぎたため停止しました。もう一度お試しいただくか、分けて依頼してください。
-
-Try again, or choose another AI or model in Settings › Lumbi.
-もう一度お試しいただくか、設定 › Lumbiで別のAIまたはモデルを選んでください。
-
-Choose another in Settings › Lumbi.
-設定 › Lumbiで別のものを選んでください。
-
-{name} has no key.
-{name}にキーがありません。
-
-Give it one in Settings › Lumbi.
-設定 › Lumbiでキーを設定してください。
-
-{name} doesn't accept its key, or that model isn't for it.
-{name}がキーを受け付けない、またはそのモデルは対象外です。
-
-Change either in Settings › Lumbi.
-設定 › Lumbiでどちらかを変更してください。
-
-There is no credit left at {name}.
-{name}のクレジットがありません。
-
-Add some on its website, or choose another AI in Settings › Lumbi.
-公式サイトでチャージするか、設定 › Lumbiで別のAIを選んでください。
-
-{name} doesn't have that model.
-{name}にそのモデルはありません。
-
-{name} is too busy, or your limit was reached.
-{name}が混雑しているか、上限に達しました。
-
-Try later, or choose another AI in Settings › Lumbi.
-後でもう一度お試しいただくか、設定 › Lumbiで別のAIを選んでください。
-
-{name} isn't running on this PC.
-{name}はこのPCで実行されていません。
-
-Open it and try again.
-開いてから、もう一度お試しください。
-
-I can't reach {name}.
-{name}に接続できません。
-
-Check the connection and try again.
-接続を確認して、もう一度お試しください。
-
-The command line of {name} isn't on this PC.
-{name}のコマンド ラインがこのPCにありません。
-
-Install it and sign in to it once.
-インストールして、1回サインインしてください。
-
-{name} isn't signed in on this PC.
-{name}はこのPCでサインインしていません。
-
-Open it, sign in and try again.
-開いてサインインし、もう一度お試しください。
-
-{name} went for its own tools and not mine, so I stopped it.
-{name}が私のツールではなく独自のツールを使おうとしたため、停止しました。
-
-{name} didn't answer as it should.
-{name}が正しく応答しませんでした。
-
 Continue
 続行
-
-What I found there wasn't what I expected, so I've stopped. Bring that window to the front and try again.
-見つかったものが想定と違ったため、停止しました。そのウィンドウを前面に出して、もう一度お試しください。
-
-Flights
-フライト
-
-Where to?
-行き先は？
-
-There are three on Friday: the first leaves at 9:15.
-金曜日は3件：1件目は9:15発です。
-
-your AI
-お使いのAI
-
-Press Enter in {app}, with this written: “{holds}”?
-{app}で、次の内容が入力された状態でEnterを押しますか？「{holds}」
-
-Press Enter in {app}?
-{app}でEnterを押しますか？
-
-Press a key on “{name}” in {app}?
-{app}の「{name}」でキーを押しますか？
-
-Type this in {app}: “{text}”?
-{app}に次の内容を入力しますか？「{text}」
-
-Click there in {app}? I can't tell what it does.
-{app}のそこをクリックしますか？ 何をするものかわかりません。
-
-Press “{name}” in {app}?
-{app}で「{name}」を押しますか？
-
-Their picture, or the names in them, go to {name}. Off, it asks in each task.
-その画像や名前は{name}に送られます。オフの場合は、タスクごとに確認します。
-
-See your windows without asking
-確認せずにウィンドウを表示
-
-Let it work without asking at each step
-各手順で確認せずに実行
-
-It always asks before sending, buying, deleting, installing or signing in.
-送信、購入、削除、インストール、サインインの前には、必ず確認します。
-
-1 step
-1手順
-
-{many} steps
-{many}手順
-
-New chat
-新しいチャット
-
-Chats
-チャット
-
-Esc to stop
-Escで停止
-
-Delete?
-削除しますか？
-
-Delete chat
-チャットを削除
-
-Wait until Lumbi finishes
-Lumbiの完了を待ってください
-
-There are no chats yet
-まだチャットがありません
-
-Delete all chats
-すべてのチャットを削除
-
-Press again to delete them all
-もう一度押すと、すべて削除されます
-
-Your chats are kept on this PC. You can delete them from Lumbi's panel.
-チャットはこのPCに保存されます。Lumbiのパネルから削除できます。
-
-{before} steps before
-前の{before}手順
-
-Add to it, or change it
-追加または変更
-
-I was doing the same thing over and over, so I've stopped. Tell me another way to do it.
-同じことを繰り返していたため停止しました。別の方法を教えてください。
-
-you said something else
-別の指示がありました
-
-You add: “{words}”
-追加内容：「{words}」
-
-you took over
-操作を引き継がれました
-
-there is none
-ありません
-
-the window
-そのウィンドウ
-
-Waiting a moment
-少し待機しています
-
-Asking you
-確認しています
-
-Seeing which windows are open
-開いているウィンドウを確認しています
-
-Opening {name} on monitor {n}
-{name}をモニター{n}で開いています
-
-Bringing {app} to the front
-{app}を前面に表示しています
-
-Taking {app} to monitor {n}
-{app}をモニター{n}へ移動しています
-
-Putting {app} on the left half
-{app}を左半分に配置しています
-
-Putting {app} on the right half
-{app}を右半分に配置しています
-
-Putting {app} on the top half
-{app}を上半分に配置しています
-
-Putting {app} on the bottom half
-{app}を下半分に配置しています
-
-Maximizing {app}
-{app}を最大化しています
-
-Restoring {app}
-{app}を元に戻しています
-
-Minimizing {app}
-{app}を最小化しています
-
-{place}, monitor {n}
-{place}、モニター{n}
-
-Looking at {app}
-{app}を確認しています
-
-Looking for “{words}”
-「{words}」を検索しています
-
-Waiting for “{words}”
-「{words}」を待機しています
-
-Clicking in {app}
-{app}でクリックしています
-
-Opening the menu of “{what}”
-「{what}」のメニューを開いています
-
-Pointing at “{what}”
-「{what}」を指しています
-
-Going to “{what}”
-「{what}」へ移動しています
-
-Pressing “{what}” in {app}
-{app}で「{what}」を押しています
-
-Dragging “{name}” to “{to}”
-「{name}」を「{to}」へドラッグしています
-
-Dragging in {app}
-{app}でドラッグしています
-
-Writing “{text}”
-「{text}」を入力しています
-
-Pressing Enter
-Enterを押しています
-
-Pressing a key
-キーを押しています
-
-Opening the search in {app}
-{app}で検索を開いています
-
-Selecting it all
-すべて選択しています
-
-Copying it
-コピーしています
-
-Cutting it
-切り取っています
-
-Pasting it
-貼り付けています
-
-Undoing it
-元に戻しています
-
-Going to the address bar
-アドレスバーへ移動しています
-
-Opening a tab
-タブを開いています
-
-Changing tabs
-タブを切り替えています
-
-Going back
-戻っています
-
-Going forward
-進んでいます
-
-Changing the zoom
-ズームを変更しています
-
-Scrolling in {app}
-{app}をスクロールしています
-
-Sending it to {to}
-{to}に送信しています
-
-Going to {name}
-{name}へ移動しています
-
-Closing {name}
-{name}を閉じています
-
-Searching the web for “{words}”
-「{words}」をWeb検索しています
-
-Setting the volume
-音量を設定しています
-
-Setting the brightness
-明るさを設定しています
-
-Muting the sound
-サウンドをミュートしています
-
-Unmuting the sound
-サウンドのミュートを解除しています
-
-Turning Do not disturb on
-通知オフをオンにしています
-
-Turning Do not disturb off
-通知オフをオフにしています
-
-Turning {what} on
-{what}をオンにしています
-
-Turning {what} off
-{what}をオフにしています
-
-Playing
-再生しています
-
-Pausing
-一時停止しています
-
-Changing songs
-曲を切り替えています
-
-Taking a screenshot
-スクリーンショットを撮っています
-
-Locking the PC
-PCをロックしています
-
-Showing the desktop
-デスクトップを表示しています
-
-Starting a timer
-タイマーを開始しています
-
-Opening Windows' settings
-Windowsの設定を開いています
-
-it didn't come
-表示されませんでした
-
-not found
-見つかりません
-
-it couldn't be done
-実行できませんでした
-
-May I see {app}? A picture of that window, or the names in it, go to {mind} during this task. If so, press “Allow once”.
-{app}を見てもよろしいですか？ このタスク中、そのウィンドウの画像や内部の名前が{mind}に送られます。よければ「1回だけ許可」を押してください。
-
-Send this to {to} in {app}: “{holds}”?
-{app}で{to}に次の内容を送信しますか？「{holds}」
-
-Press “{name}” in {app}, with this written: “{holds}”?
-{app}で「{name}」を押しますか？ 入力内容：「{holds}」
-
-Use a shortcut in {app}?
-{app}でショートカットを使用しますか？
-
-Turn the wheel over “{name}” in {app}? It may change what it is set to.
-{app}の「{name}」でホイールを回しますか？ 設定内容が変わる可能性があります。
-
-Drag “{name}” to “{to}” in {app}?
-{app}で「{name}」を「{to}」へドラッグしますか？
-
-Drag that in {app}? It says it is for this: {what}.
-{app}でそれをドラッグしますか？ 用途：{what}
-
-Click there in {app}? It says it is this: {what}.
-{app}でそこをクリックしますか？ 用途：{what}
-
-I'll be there in 5 minutes
-5分で着きます
-
-Message @Ana
-@Anaへメッセージ
-
-Friends
-友達
-
-open Discord on monitor 2, find Ana and tell her: {message}
-モニター2でDiscordを開き、Anaを探して次を伝える：{message}
-
-Open Discord
-Discordを開く
-
-Take it to monitor 2
-モニター2へ移動
-
-Find Ana
-アナを探す
-
-Write the message
-メッセージを書く
-
-Discord is on monitor 2, and I've told Ana.
-Discordはモニター2にあり、Anaに伝えました。
-
-You took over, so I've paused.
-操作を引き継がれたため、一時停止しました。
 
 # ---- What is new in a version
 
@@ -4948,51 +4161,6 @@ Videos
 This PC
 このPC
 
-Goes on from the bar
-バーから続行
-
-improve
-改善
-
-What time
-What time
-
-What time does the first train leave?
-What time does the first train leave?
-
-The first one leaves at 7:15,
-1本目は7:15発で、
-
- and there is another at 8.
- 8時にもう1本あります。
-
-Turn the volume down and close Paint
-Turn the volume down and close Paint
-
-Yes, go ahead
-Yes, go ahead
-
-Done: it is closed.
-完了：閉じました。
-
-Goodbye
-Goodbye
-
-look for flights to Rome
-look for flights to Rome
-
-timer 5 min
-timer 5 min
-
-what can you do?
-what can you do?
-
-next song
-next song
-
-close Paint
-close Paint
-
 Switch between windows
 ウィンドウを切り替え
 
@@ -5007,9 +4175,6 @@ Click on a colour
 
 Del
 Del
-
-None
-なし
 
 Your company didn't let lumbak in. Close this page and go back to lumbak.
 会社のサインインがlumbakを許可しませんでした。このページを閉じて、lumbakに戻ってください。
@@ -5077,59 +4242,26 @@ Widgets
 A bar of black glass with its round Start button, a button with its title for each window, and Vista's own Start menu.
 丸いスタートボタンが付いた黒いガラスのバー、ウィンドウごとのタイトル付きボタン、Vista のスタートメニュー。
 
-Ask in your own words: it opens the app, finds what you need and writes it. Before it sends anything, it shows you the text and who it is for.
-自分の言葉で頼むだけ。アプリを開き、必要なものを見つけて書き込みます。送る前に、文面と宛先を見せて確認します。
-
 Change an entry and save it to your Bitwarden, add new ones, and order them with folders and favourites. You can sign in with your company's account too.
 項目を変更して Bitwarden に保存し、新しく追加し、フォルダーとお気に入りで整理できます。会社のアカウントでもサインインできます。
 
 Edit your passwords where you see them
 パスワードを見ているその場で編集
 
-Hey Lumbi, how is my afternoon?
-Hey Lumbi、午後の予定は？
-
-I'm ten minutes late
-10分遅れます
-
 Languages
 言語
-
-Lumbi does whole jobs on your PC
-Lumbi が PC の作業をまるごとこなします
 
 One player for everything that sounds
 鳴っているものすべてを1つのプレーヤーで
 
-Open the chat
-チャットを開く
-
 Player
 プレーヤー
-
-Say “Hey Lumbi” and the conversation stays open. It can hear you with your own PC, free and with no account. It answers in writing, and aloud if you like.
-「Hey Lumbi」と言えば会話が続きます。この PC だけで聞き取れて、無料でアカウントも不要。返事は文字で、お好みで音声でも。
-
-Send it to Ana?
-アナに送りますか？
-
-Talk
-会話
-
-Tell Ana I'm ten minutes late
-アナに10分遅れると伝えて
-
-Thanks. Put some music on.
-ありがとう。音楽をかけて。
 
 The Windows Vista look
 Windows Vista の外観
 
 The fourteen new ones are a first translation: tell us on GitHub what sounds odd to you.
 新しい14言語は最初の翻訳です。不自然なところは GitHub で教えてください。
-
-Two meetings, and free from five.
-会議が2件、5時から空きです。
 
 With several apps playing, turn the wheel over it or click a dot to go to another. Its card takes the light of the cover.
 複数のアプリで再生中は、上でホイールを回すか点をクリックして切り替えます。カードはジャケットの光に染まります。
@@ -5172,7 +4304,6 @@ Make a bar at the bottom
 
 Remove this bar
 このバーを削除
-
 
 Places at the other edges
 ほかの端の位置の数

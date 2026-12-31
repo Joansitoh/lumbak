@@ -124,14 +124,6 @@ fn work() {
     }
 }
 
-/// A single request can be cancelled while the monitor answers.
-pub(crate) fn adjust(id: &str, change: impl FnOnce(u8) -> Option<u8>) -> bool {
-    let Some((knob, range)) = knob(id) else { return false };
-    let Some(percent) = change(range.percent()) else { return false };
-    knob.set(range.raw(percent));
-    true
-}
-
 fn knob(id: &str) -> Option<(Knob, Range)> {
     let (h, _) = monitors().into_iter().find(|(_, i)| i == id)?;
     let knob = Knob::open(h, targets().iter().any(|t| t.gdi == id && t.internal))?;

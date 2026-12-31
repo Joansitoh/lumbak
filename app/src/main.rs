@@ -15,7 +15,6 @@ mod acts;
 mod bar;
 mod feeds;
 mod lang;
-mod lumbi;
 mod names;
 mod pad;
 mod program;
@@ -29,15 +28,11 @@ pub static ENTERED: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
 pub fn main() {
     _ = ENTERED.set(since_start());
-    // (Run by who thinks for Lumbi: it passes its tools on, and is nothing else.)
-    if let [_, what, pipe] = &std::env::args().collect::<Vec<_>>()[..] && what == lumbak_platform::brain::TOOLS {
-        return lumbak_platform::brain::relay(pipe);
-    }
-    // Before anything else: this process may have been started to be the guard, to put an update in place, to be the helper for administrators' windows, to write down what is said, or to install or remove it.
+    // Before anything else: this process may have been started to be the guard, to put an update in place, to be the helper for administrators' windows, or to install or remove it.
     if std::env::args().nth(1).is_some_and(|arg| arg == lumbak_platform::update::READY) {
         return;
     }
-    if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(lumbak_platform::admin::main).or_else(lumbak_platform::here::main).or_else(install::main) {
+    if let Some(code) = taskbar::guard_main().or_else(update::swap_main).or_else(lumbak_platform::admin::main).or_else(install::main) {
         std::process::exit(code);
     }
     if let Err(e) = run() {

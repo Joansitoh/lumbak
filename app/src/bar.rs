@@ -74,7 +74,6 @@ pub use sheet::{Said, Sheet, edges, looks};
 pub use sheet::latest::{self, Latest};
 pub use sheet::moved::{self, Old, Scene};
 pub use sheet::welcome::{Welcome, moves, pretend as welcome_pretend};
-pub(crate) use widget::lumbi::mascot;
 pub use widget::{go, talk};
 pub use reply::label;
 pub use start::{Ask, Pick, Start, Touch, asks as start_asks, file as start_file, keep as start_keeps, pretend as start_pretend, steps as start_steps, tell as start_tell, widens as start_widens};
@@ -160,7 +159,6 @@ pub enum Hit {
     Bluetooth,
     /// Of the call going on or the one that comes in: a key, or whose it is.
     Talk(talk::Key),
-    Lumbi(crate::lumbi::Button),
     /// In the AI's panel, the button to the next page of it, or to the one before.
     Page(bool),
     Pill,
@@ -265,7 +263,6 @@ pub struct Bar {
     /// What the user adds to the bar, each at its place in `Widget`: its pill, and what is on it and in its panel.
     widgets: [widget::Shown; Widget::ALL.len()],
     talk: talk::Talk,
-    lumbi: Option<widget::lumbi::Face>,
     news: widget::notes::Notes,
     /// What there is with the clock in the status pill (`bar/row/joined.rs`).
     joint: joined::Joint,

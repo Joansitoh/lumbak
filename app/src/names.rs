@@ -5,7 +5,6 @@ pub use crate::bar::talk::Key;
 pub use crate::bar::{mail_view, vault_view, reply, About, Act, Ask, Bar, Hit, Home, Icons, Latest, player, Moved, Of, Old, Panel, Quick, Said, Scene, Sheet, Spot, Start, TODO, Welcome};
 pub use crate::feeds::{ai, desk, devices, load, lyrics, mail, mixer, plan, resume, sources, talk, vaults};
 pub use crate::lang::say;
-pub use crate::lumbi::thinks;
 pub use crate::program::{admin, carry, install, migrate, own, proof, update};
 pub use crate::run::apps::Apps;
 pub use crate::run::args::Args;

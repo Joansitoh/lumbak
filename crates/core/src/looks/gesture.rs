@@ -33,11 +33,6 @@ impl<'a> Gesture<'a> {
         Gesture { ms, loops, parts: parts.iter().map(|(part, keys)| (*part, keys.to_vec())).collect() }
     }
 
-    /// Nothing, for that long: between two others.
-    pub fn rest(ms: u32) -> Self {
-        Gesture { ms, loops: false, parts: Vec::new() }
-    }
-
     /// How that part goes; nothing, if it stays as it is.
     pub fn part(&self, name: &str) -> Option<&[Key]> {
         self.parts.iter().find(|(part, _)| *part == name).map(|(_, keys)| &keys[..])

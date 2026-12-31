@@ -155,7 +155,6 @@ impl App {
                     open.widget(&self.painter, &self.chosen, widget)?;
                 }
             }
-            (Act::Wake, _) => self.lumbi.turn(),
             (Act::Unhook(part), _) => {
                 self.chosen.hook(part, None, None);
                 self.settings_turned()?;

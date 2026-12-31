@@ -214,9 +214,7 @@ impl Page {
         let big = Text::glyphs(painter, px(22.0), WHITE)?;
         head.paint(|dc| {
             badge.map_or(Ok(()), |at| macos::badge(dc, &big, &entry, at))?;
-            plan.paint_words(dc)?;
-            if entry.tab != Tab::Lumbi { return Ok(()) }
-            super::widget::lumbi::alpha(dc, &texts[Pen::Small as usize], (from + plan.wide(Pen::Title, entry.name)?, px(if mac { 41.0 } else { 38.0 })), scale)
+            plan.paint_words(dc)
         })?;
         head.place(px(SIDE), 0.0)?;
         window.hold(head.visual())?;

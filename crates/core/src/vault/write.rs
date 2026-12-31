@@ -12,7 +12,7 @@ use super::draft::{CODE, Draft, NAME, NOTES, Own, PASSWORD, Site, Sort, inside};
 use super::item::{CARD, IDENTITY};
 use super::{Fail, Id, Kind, Secret};
 use crate::json::Json;
-use crate::lumbi::wire;
+use crate::base64;
 use crate::month;
 use crate::store::quote;
 use std::borrow::Cow;
@@ -172,7 +172,7 @@ fn site(with: &dyn Ciphers, key: &Key, had: &[Json], was: &Draft, site: &Site) -
     if old.is_none_or(|(_, old)| old.address.text() != site.address.text()) {
         // (With the hash of the address, sealed too: without it the clients take an address for one the server put there, and leave it out.)
         let sum = with.sha256(site.address.text().as_bytes()).ok_or(Fail::Broken)?;
-        new.extend([("uri", quote(&key.seal(with, site.address.text())?)), ("uriChecksum", quote(&key.seal(with, &wire::base64(&sum))?))]);
+        new.extend([("uri", quote(&key.seal(with, site.address.text())?)), ("uriChecksum", quote(&key.seal(with, &base64(&sum))?))]);
     }
     if old.is_none_or(|(_, old)| old.how != site.how) {
         new.push(("match", site.how.number().map_or("null".into(), |n| n.to_string())));

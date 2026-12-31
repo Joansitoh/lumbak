@@ -57,15 +57,6 @@ impl Plan<'_> {
         Ok(said)
     }
 
-    /// The head of what there is to choose from, and at its right what narrows it.
-    pub(super) fn finder(&mut self, w: f32, head: &str, filter: &str, takes: bool, on: bool) -> Result<f32> {
-        let (pad, mid) = (self.px(18.0), self.px(30.0));
-        self.rule(w);
-        let left = self.filter(filter, takes, on, w - pad, mid)?;
-        self.word(if on { Pen::Face } else { Pen::Faint }, head, pad, mid, left - pad - self.px(14.0))?;
-        Ok(self.px(56.0))
-    }
-
     /// What narrows a list, ending at `right`: what is typed goes there, with no click. Where it starts.
     pub(super) fn filter(&mut self, filter: &str, takes: bool, on: bool, right: f32, mid: f32) -> Result<f32> {
         let (wide, h) = (self.px(210.0), self.px(30.0));
@@ -187,14 +178,6 @@ impl Plan<'_> {
         Ok(y)
     }
 
-    /// Lumbi's page: whether it is on, how it is called, and who thinks for it.
-    pub(in crate::bar::sheet) fn lumbi(&mut self, x: f32, mut y: f32, w: f32, chosen: &Settings) -> Result<f32> {
-        for of in [Of::Widget(Widget::Lumbi), Of::Voice, Of::Mind] {
-            y = self.card(of, x, y, w, chosen)? + self.px(14.0);
-        }
-        Ok(y - self.px(14.0))
-    }
-
     /// A card. Where it ends.
     pub(in crate::bar::sheet) fn card(&mut self, of: Of, x: f32, y: f32, w: f32, chosen: &Settings) -> Result<f32> {
         let title = self.px(TITLE);
@@ -230,12 +213,7 @@ impl Plan<'_> {
         let (pad, side, high) = (self.px(18.0), self.px(SQUARE), self.px(TITLE));
         let mid = high / 2.0;
         self.fill(Shape { x: pad, y: mid - side / 2.0, w: side, h: side, r: self.px(10.0) }, Color { A: 28, ..WHITE });
-        if of == Of::Widget(Widget::Lumbi) {
-            let wide = self.px(20.0);
-            self.logos.push((Emblem::Lumbi, (pad + ((side - wide) / 2.0).round(), (mid - wide / 2.0).round()), wide, 1.0));
-        } else {
-            self.word(Pen::Glyph, sign, pad + ((side - self.wide(Pen::Glyph, sign)?) / 2.0).round(), mid, f32::MAX)?;
-        }
+        self.word(Pen::Glyph, sign, pad + ((side - self.wide(Pen::Glyph, sign)?) / 2.0).round(), mid, f32::MAX)?;
         let mut left = w - pad - if of.fixed() { 0.0 } else { self.px(ARROW + 12.0) };
         if let Of::Widget(widget) = of {
             let mut to = chosen.clone();
