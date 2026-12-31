@@ -73,7 +73,7 @@ pub enum Drawn {
 
 impl Drawn {
     /// Not another picture, for it not to be painted again.
-    fn same(&self, other: &Drawn) -> bool {
+    pub fn same(&self, other: &Drawn) -> bool {
         match (self, other) {
             (Drawn::Icon(a), Drawn::Icon(b)) => Arc::ptr_eq(a, b),
             (Drawn::Glyph(a), Drawn::Glyph(b)) => a == b,
@@ -90,15 +90,20 @@ impl Sign {
 }
 
 /// With what they are painted.
-struct Pens<'a> {
+pub struct Pens<'a> {
     painter: &'a Painter,
     glyph: Text,
     scale: f32,
     flat: bool,
 }
 
-impl Pens<'_> {
-    fn draw(&self, dc: &Context, face: &Drawn, at: Shape) -> Result<()> {
+impl<'a> Pens<'a> {
+    /// For a window of ours, with that pen for the signs.
+    pub(in crate::bar) fn of(painter: &'a Painter, glyph: Text, scale: f32) -> Self {
+        Pens { painter, glyph, scale, flat: false }
+    }
+
+    pub(in crate::bar) fn draw(&self, dc: &Context, face: &Drawn, at: Shape) -> Result<()> {
         match face {
             Drawn::Icon(icon) => fitted(dc, icon, (SMALL * self.scale).round(), at),
             Drawn::Glyph(sign) => match crate::feeds::writing::letters(*sign) {
@@ -274,7 +279,7 @@ fn sync(landing: Option<&str>, cells: &mut Vec<Cell>, signs: &[Sign], (size, pen
 impl Bar {
     /// On a bar of ours the system's signs are among the tray's icons, each where the user puts it. (A menu bar has them at its end, and
     /// Windows' own looks as Windows does.)
-    pub(in crate::bar) fn mixed(&self) -> bool {
+    pub fn mixed(&self) -> bool {
         !self.flat() && !self.is_menu()
     }
 

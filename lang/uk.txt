@@ -823,9 +823,6 @@ Date
 The day and month, before the time.
 День і місяць перед часом.
 
-Keyboard language
-Мова клавіатури
-
 Language settings
 Параметри мови
 
@@ -4636,30 +4633,6 @@ The icons by the clock, and the status panel.
 Icons by the clock
 Значки біля годинника
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Клацніть, щоб змінити. Лише якщо їх дві або більше.
-
-Hidden icons
-Приховані значки
-
-Which are kept behind the arrow, and which you never see.
-Які сховано за стрілкою, а яких ніколи не видно.
-
-Order
-Порядок
-
-Drag them along the bar, also the network, the volume and the battery.
-Перетягуйте їх по панелі, також мережу, гучність і батарею.
-
-It opens from the network, the volume and the battery.
-Відкривається від мережі, гучності й батареї.
-
-Arrange its buttons
-Упорядкувати кнопки
-
-In the panel: drag them, make them wide or small, give them keys.
-У панелі: перетягніть, зробіть ширшими чи меншими, задайте клавіші.
-
 Above
 Угорі
 
@@ -4672,8 +4645,29 @@ Volume and brightness
 Their sliders, among the buttons.
 Їхні повзунки серед кнопок.
 
-Buttons of the panel
-Кнопки панелі
+Behind the arrow
+За стрілкою
 
-Click one to add it or take it off.
-Клацніть кнопку, щоб додати або прибрати її.
+Drag one here.
+Перетягніть сюди.
+
+It opens the panel: one of them has to stay.
+Відкриває панель: один має залишитися.
+
+Not added
+Не додано
+
+The keyboard's: ESP, ENG… Click it to change.
+Мова клавіатури: ESP, ENG… Клацніть, щоб змінити.
+
+Click one to add it.
+Клацніть, щоб додати.
+
+Drag to sort, click to remove.
+Тягніть — порядок, клацання — прибрати.
+
+Seen when you click it.
+Видно, якщо клацнути її.
+
+Its buttons
+Його кнопки

@@ -66,6 +66,11 @@ pub fn knows(s: &State, id: &str) -> bool {
     place(s, id).is_some()
 }
 
+/// The user took it off, and it is seen nowhere.
+pub fn hides(s: &State, id: &str) -> bool {
+    place(s, id).is_some_and(|place| place.group == Group::Hidden)
+}
+
 /// An icon never seen before goes last on the bar if Windows shows it on its own taskbar (`promoted`: the
 /// user asked for that there), and last in the drawer if not: what Windows does with a new one, and v1 did.
 pub fn meet(s: &mut State, id: &str, promoted: bool) {

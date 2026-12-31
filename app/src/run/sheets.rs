@@ -180,24 +180,25 @@ impl App {
             // (The film's answer was seen to already.)
             Said::Nothing | Said::Scene(_) | Said::Look(_) => {}
             // (On the bar of the window's monitor, and with the keyboard, as a click on its pill.)
-            Said::Themes | Said::Arrange => if let Some(n) = (!self.bars.is_empty()).then(|| self.bars.iter().position(|bar| Some(bar.screen.rect) == main_screen(&self.bars)).unwrap_or(0)) {
+            Said::Themes => if let Some(n) = (!self.bars.is_empty()).then(|| self.bars.iter().position(|bar| Some(bar.screen.rect) == main_screen(&self.bars)).unwrap_or(0)) {
                 self.dismiss()?;
                 let n = hooks::of(&self.bars, n, Part::Status);
                 self.open_quick(n)?;
-                if matches!(said, Said::Themes) { self.bars[n].quick_view(lumbak_core::quick::Tile::Theme) } else { self.bars[n].quick_edit(true) }
+                self.bars[n].quick_view(lumbak_core::quick::Tile::Theme);
                 self.tune()?;
                 self.opened = Some((self.bars[n].screen.input(), in_front()));
                 post(WM_KEYBOARD);
             },
-            Said::Stow => if let Some(n) = self.bars.iter().position(|bar| Some(bar.screen.rect) == main_screen(&self.bars)) {
-                self.dismiss()?;
-                let n = hooks::of(&self.bars, n, Part::Status);
-                if self.bars[n].opened() != Some(Panel::Drawer) {
-                    signs::open(&mut self.bars, n, &self.engine, &self.painter, &mut self.opened)?;
+            Said::Tray(id, to, last) => {
+                signs::goes(&mut self.pins, &id, &to, self.keep.as_deref().filter(|_| last));
+                // (What the user writes with has a switch of its own: it comes and goes by itself with the keyboards there are.)
+                let shown = !matches!(to, signs::Goes::Off);
+                if id == lumbak_core::drawer::LANGUAGE && shown != self.chosen.language_sign {
+                    self.options_chosen(Settings { language_sign: shown, ..self.chosen.clone() }, true)?;
                 }
-                self.bars[n].sort_icons(&self.painter, true)?;
-                post(WM_KEYBOARD);
-            },
+                self.sign()?;
+                self.tell_sheet()?;
+            }
             Said::Latest => if let Some(on) = main_screen(&self.bars) {
                 self.show_news(on)?;
             },

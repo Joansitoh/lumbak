@@ -21,6 +21,9 @@ pub(super) enum Held {
     /// The colour being picked.
     Colour(Track),
     Thing(Place),
+    /// Something of a board, which hasn't been moved yet; and once it has.
+    Grip,
+    Cell,
 }
 
 /// Shift is held. (A test never asks the real keyboard: whoever is at the PC may be holding it.)
@@ -129,8 +132,7 @@ impl Sheet {
                     Act::Notes => crate::program::update::read_notes(),
                     Act::Restart => crate::program::update::restart(),
                     Act::Themes => return Ok(Said::Themes),
-                    Act::Arrange => return Ok(Said::Arrange),
-                    Act::Stow => return Ok(Said::Stow),
+                    Act::Put(board, key, to) => return Ok(self.put(chosen, board, &key, to, true)),
                     Act::Latest(latest::Ask::Open) => return Ok(Said::Latest),
                     Act::Admin => crate::program::admin::press(),
                     Act::Become(to) if to != *chosen => return Ok(Said::Chosen(to, true)),
@@ -146,6 +148,8 @@ impl Sheet {
     pub(super) fn let_go(&mut self, painter: &Painter, chosen: &Settings) -> Result<Said> {
         let held = self.held.take();
         self.light()?;
+        if held == Some(Held::Cell) { return self.lay_down(painter, chosen, false) }
+        self.grip = None;
         match held {
             // (Carried to a monitor of another scale, it takes its size there only now: under the hand it would
             // jump back and forth between the two.)
@@ -179,6 +183,7 @@ impl Sheet {
                 Some(Held::Window(from_x, from_y)) => self.window.drag(x - from_x, y - from_y),
                 Some(Held::Slider(dial)) => return Ok(self.slide(dial, x, chosen)),
                 Some(Held::Colour(track)) => return self.drag_colour(track, x, y, chosen),
+                Some(_) if self.grip.is_some() => return self.carry(painter, chosen, (x, y)),
                 _ => self.point(Some((x, y)))?,
             },
             // (Moves posted by a trial have no pointer behind them: Windows says at once that it left.)
@@ -206,7 +211,8 @@ impl Sheet {
                     Place::Page(n) if let Act::Slide(dial) = self.body.page.leaf.spots[n].1 => Held::Slider(dial),
                     place => Held::Thing(place),
                 });
-                self.held = Some(held.unwrap_or(Held::Window(x, y)));
+                self.grip = self.grips((x, y));
+                self.held = Some(held.unwrap_or(if self.grip.is_some() { Held::Grip } else { Held::Window(x, y) }));
                 hold(h);
                 self.light()?;
                 if let Some(Held::Slider(dial)) = self.held {
@@ -226,9 +232,16 @@ impl Sheet {
             Event::Wheel(.., notches) => {
                 self.put_away(painter, chosen)?;
                 self.body.roll(self.body.page.roll.to() - notches * self.body.px(ROW * 1.5))?;
+                // (What is in the hand stays in it, over another part of the page.)
+                if let (Some(Held::Cell), Some(at)) = (self.held, self.pointer) { return self.carry(painter, chosen, at) }
                 self.point(self.pointer)?;
             }
             Event::Key(_, CLOSE) => return Ok(Said::Close),
+            Event::Key(_, key) if self.held == Some(Held::Cell) => if key == ESC {
+                self.held = None;
+                release();
+                return self.lay_down(painter, chosen, true);
+            },
             // (Enter and Tab are done with it as Esc is. The rest is typed.)
             Event::Key(_, key) if self.picker.is_some() => {
                 if matches!(key, ESC | 0x0D | 0x09) {

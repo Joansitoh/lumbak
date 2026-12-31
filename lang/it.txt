@@ -823,9 +823,6 @@ Data
 The day and month, before the time.
 Giorno e mese, prima dell'ora.
 
-Keyboard language
-Lingua della tastiera
-
 Language settings
 Impostazioni della lingua
 
@@ -4636,30 +4633,6 @@ Le icone accanto all'orologio e il pannello di stato.
 Icons by the clock
 Icone accanto all'orologio
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Fai clic per cambiarla. Solo se ne hai due o più.
-
-Hidden icons
-Icone nascoste
-
-Which are kept behind the arrow, and which you never see.
-Quali stanno dietro la freccia e quali non vedi mai.
-
-Order
-Ordine
-
-Drag them along the bar, also the network, the volume and the battery.
-Trascinale lungo la barra, anche rete, volume e batteria.
-
-It opens from the network, the volume and the battery.
-Si apre da rete, volume e batteria.
-
-Arrange its buttons
-Ordina i suoi pulsanti
-
-In the panel: drag them, make them wide or small, give them keys.
-Nel pannello: trascinali, falli larghi o piccoli, dai loro dei tasti.
-
 Above
 Sopra
 
@@ -4672,8 +4645,29 @@ Volume e luminosità
 Their sliders, among the buttons.
 I loro cursori, tra i pulsanti.
 
-Buttons of the panel
-Pulsanti del pannello
+Behind the arrow
+Dietro la freccia
 
-Click one to add it or take it off.
-Fai clic su uno per aggiungerlo o toglierlo.
+Drag one here.
+Trascinane uno qui.
+
+It opens the panel: one of them has to stay.
+Apre il pannello: ne deve restare uno.
+
+Not added
+Non aggiunti
+
+The keyboard's: ESP, ENG… Click it to change.
+Quella della tastiera: ESP, ENG… Fai clic per cambiarla.
+
+Click one to add it.
+Fai clic su uno per aggiungerlo.
+
+Drag to sort, click to remove.
+Trascina per ordinare, clic per togliere.
+
+Seen when you click it.
+Si vedono facendoci clic.
+
+Its buttons
+I suoi pulsanti

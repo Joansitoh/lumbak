@@ -29,10 +29,8 @@ pub(super) enum Act {
     Restart,
     /// The status panel opens where its theme is chosen.
     Themes,
-    /// It opens to have its buttons put in order.
-    Arrange,
-    /// The tray's drawer opens where what is hidden is chosen.
-    Stow,
+    /// That thing of the `n`th board goes there.
+    Put(usize, String, Put),
     /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
     Admin,
     /// The configuration out to a file, in from one, or as it was before (`crate::carry`).
@@ -134,6 +132,8 @@ pub(super) struct Plan<'a> {
     pub(super) free: Option<Hue>,
     /// In macOS' look what doesn't apply isn't there: one who has a Mac would look for no such thing.
     pub(super) mac: bool,
+    /// Its boards, where things are put in order by hand.
+    pub(super) boards: Vec<board::Laid>,
     /// How high a row is.
     pub(super) row: f32,
     /// The cards that unfold: the Widgets page's, and one in the Content page. And what is being done in them.
@@ -143,7 +143,7 @@ pub(super) struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     pub(super) fn new(texts: &'a [Text; 7], scale: f32) -> Self {
-        Plan { texts, scale, fills: Vec::new(), desks: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, mac: false, row: (ROW * scale).round(), widgets: Vec::new(), doing: None }
+        Plan { texts, scale, boards: Vec::new(), fills: Vec::new(), desks: Vec::new(), words: Vec::new(), flags: Vec::new(), over: Vec::new(), logos: Vec::new(), spots: Vec::new(), tips: Vec::new(), moving: Vec::new(), dots: Vec::new(), inked: Vec::new(), numbers: Vec::new(), news: None, update: None, usage: None, icons: None, picked: None, named: Vec::new(), section: String::new(), cards: Vec::new(), free: None, mac: false, row: (ROW * scale).round(), widgets: Vec::new(), doing: None }
     }
 }
 

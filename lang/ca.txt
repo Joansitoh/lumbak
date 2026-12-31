@@ -823,9 +823,6 @@ Data
 The day and month, before the time.
 El dia i el mes, abans de l’hora.
 
-Keyboard language
-Idioma del teclat
-
 Language settings
 Configuració d'idioma
 
@@ -4636,30 +4633,6 @@ Les icones al costat del rellotge i el tauler d'estat.
 Icons by the clock
 Icones al costat del rellotge
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Fes-hi clic per canviar-lo. Només si en tens dos o més.
-
-Hidden icons
-Icones ocultes
-
-Which are kept behind the arrow, and which you never see.
-Quines es guarden darrere la fletxa i quines no veus mai.
-
-Order
-Ordre
-
-Drag them along the bar, also the network, the volume and the battery.
-Arrossega-les per la barra, també la xarxa, el volum i la bateria.
-
-It opens from the network, the volume and the battery.
-S'obre des de la xarxa, el volum i la bateria.
-
-Arrange its buttons
-Ordena'n els botons
-
-In the panel: drag them, make them wide or small, give them keys.
-Al tauler: arrossega'ls, fes-los amples o petits, dona'ls una drecera.
-
 Above
 A dalt
 
@@ -4672,8 +4645,29 @@ Volum i brillantor
 Their sliders, among the buttons.
 Els seus lliscadors, entre els botons.
 
-Buttons of the panel
-Botons del tauler
+Behind the arrow
+Darrere la fletxa
 
-Click one to add it or take it off.
-Fes clic en un per posar-lo o treure'l.
+Drag one here.
+Arrossega'n un aquí.
+
+It opens the panel: one of them has to stay.
+Obre el tauler: n'ha de quedar un.
+
+Not added
+Sense posar
+
+The keyboard's: ESP, ENG… Click it to change.
+El del teclat: ESP, ENG… Fes-hi clic per canviar-lo.
+
+Click one to add it.
+Fes clic en un per posar-lo.
+
+Drag to sort, click to remove.
+Arrossega per ordenar, clic per treure.
+
+Seen when you click it.
+Es veuen en prémer-la.
+
+Its buttons
+Els seus botons

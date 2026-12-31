@@ -35,6 +35,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetKeyState, Relea
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod asked;
+mod board;
 mod body;
 mod colour;
 mod desks;
@@ -60,6 +61,7 @@ mod usage;
 pub(super) mod welcome;
 pub(super) mod widgets;
 use asked::Line;
+use board::{Grip, Put};
 use body::{Body, Page, paper, pens};
 use colour::{Picker, Track};
 use dial::Dial;
@@ -120,10 +122,10 @@ pub enum Said {
     Look(usize),
     /// And that window.
     Latest,
-    /// The themes of the status panel, in it; its buttons, to be put in order there; and which of the tray's icons are hidden, in their drawer.
+    /// The themes of the status panel, in it.
     Themes,
-    Arrange,
-    Stow,
+    /// That icon of the tray goes there; and whether to write it down (while it is in the hand it isn't yet).
+    Tray(String, crate::acts::signs::Goes, bool),
     /// The configuration is to go out to a file, or to come from one.
     Carry(carry::Ask),
     Close,
@@ -138,6 +140,8 @@ pub struct Sheet {
     /// Where a result led, lit for a moment.
     lit: Option<Plate>,
     held: Option<Held>,
+    /// What of a board the button went down on.
+    grip: Option<Grip>,
     /// Where the pointer is, and what the light is on (the pointer's or the keys' choice).
     pointer: Option<(f32, f32)>,
     hot: Option<Place>,
@@ -202,7 +206,7 @@ impl Sheet {
             let mut doing = Doing::new();
             doing.begin(tab, chosen);
             let body = Body::new(painter, &window, (tab, None, &doing), chosen)?;
-            let mut sheet = Sheet { tab, seek: seek::Seek::default(), lit: None, held: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
+            let mut sheet = Sheet { tab, seek: seek::Seek::default(), lit: None, held: None, grip: None, pointer: None, hot: None, picked: None, faces: None, picker: None, hint: None, list: None, doing, body, gone: Vec::new(), window };
             sheet.dress(painter)?;
             *open = Some(sheet);
         }
@@ -250,6 +254,7 @@ impl Sheet {
 
     /// All of it painted anew: its monitor has another scale, or Windows took the painting device away.
     pub fn renew(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
+        self.drop_grip();
         (self.held, self.hot, self.picker, self.list, self.hint) = (None, None, None, None, None);
         self.gone.clear();
         self.body = Body::new(painter, &self.window, (self.tab, self.picked.as_deref(), &self.doing), chosen)?;
@@ -261,6 +266,7 @@ impl Sheet {
     /// The look goes to macOS' or comes from it: the window is as the other's, and one fades into the other.
     fn recast(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
         self.put_list_away()?;
+        self.drop_grip();
         (self.held, self.picker, self.hint, self.lit) = (None, None, None, None);
         let new = Body::new(painter, &self.window, (self.tab, self.picked.as_deref(), &self.doing), chosen)?;
         let old = std::mem::replace(&mut self.body, new);

@@ -823,9 +823,6 @@ Datum
 The day and month, before the time.
 Den a měsíc před časem.
 
-Keyboard language
-Jazyk klávesnice
-
 Language settings
 Nastavení jazyka
 
@@ -4636,30 +4633,6 @@ Ikony u hodin a stavový panel.
 Icons by the clock
 Ikony u hodin
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Kliknutím změníte. Jen pokud máte dva nebo více.
-
-Hidden icons
-Skryté ikony
-
-Which are kept behind the arrow, and which you never see.
-Které jsou schované za šipkou a které nikdy neuvidíte.
-
-Order
-Pořadí
-
-Drag them along the bar, also the network, the volume and the battery.
-Přetáhněte je po liště, i síť, hlasitost a baterii.
-
-It opens from the network, the volume and the battery.
-Otevírá se ze sítě, hlasitosti a baterie.
-
-Arrange its buttons
-Uspořádat tlačítka
-
-In the panel: drag them, make them wide or small, give them keys.
-V panelu: přetáhněte je, zvětšete či zmenšete, přidejte zkratku.
-
 Above
 Nahoře
 
@@ -4672,8 +4645,29 @@ Hlasitost a jas
 Their sliders, among the buttons.
 Jejich posuvníky mezi tlačítky.
 
-Buttons of the panel
-Tlačítka panelu
+Behind the arrow
+Za šipkou
 
-Click one to add it or take it off.
-Kliknutím tlačítko přidáte nebo odeberete.
+Drag one here.
+Sem jednu přetáhněte.
+
+It opens the panel: one of them has to stay.
+Otevírá panel: jedna musí zůstat.
+
+Not added
+Nepřidané
+
+The keyboard's: ESP, ENG… Click it to change.
+Jazyk klávesnice: ESP, ENG… Kliknutím změníte.
+
+Click one to add it.
+Kliknutím ji přidáte.
+
+Drag to sort, click to remove.
+Tažením seřadíte, kliknutím odeberete.
+
+Seen when you click it.
+Zobrazí se po kliknutí na ni.
+
+Its buttons
+Tlačítka

@@ -3,6 +3,8 @@ use super::*;
 
 /// What is being done in the page, which no setting says.
 pub(in crate::bar) struct Doing {
+    /// What is being done on the boards.
+    pub(in crate::bar::sheet) board: board::Busy,
     /// Whose card is unfolded.
     pub unfolded: Option<Of>,
     /// What the search of the settings found.
@@ -23,7 +25,7 @@ pub(in crate::bar) struct Doing {
 
 impl Doing {
     pub fn new() -> Doing {
-        Doing { unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::secret(told_of::KEY), lost: false, name: Field::long(told_of::CALLED), on_name: false, naming: None, leaving: None }
+        Doing { board: Default::default(), unfolded: None, found: Vec::new(), filter: Field::default(), adding: None, key: Field::secret(told_of::KEY), lost: false, name: Field::long(told_of::CALLED), on_name: false, naming: None, leaving: None }
     }
 
     /// That card is unfolded from now on, or none, with nothing begun in it.

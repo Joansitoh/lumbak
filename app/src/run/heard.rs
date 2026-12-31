@@ -357,6 +357,8 @@ impl App {
     /// The signs of the bars: the tray's icons, and the network, the sound and the battery.
     pub fn sign(&mut self) -> Result<()> {
         self.tray_keys = signs::sign(&mut self.bars, &self.painter, &writing::with(&lumbak_core::held(&SYSTEM).0, self.chosen.language_sign), &mut self.pins)?;
+        // (The settings have them all, if that is the page shown.)
+        if signs::changed() && self.sheet.as_ref().is_some_and(|open| open.page() == Sheet::TRAY) { self.tell_sheet()? }
         Ok(())
     }
 }

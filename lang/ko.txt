@@ -823,9 +823,6 @@ Date
 The day and month, before the time.
 시간 앞에 날짜(일과 월)를 표시해요.
 
-Keyboard language
-키보드 언어
-
 Language settings
 언어 설정
 
@@ -4636,30 +4633,6 @@ The icons by the clock, and the status panel.
 Icons by the clock
 시계 옆 아이콘
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… 클릭하면 바뀝니다. 두 개 이상일 때만 표시됩니다.
-
-Hidden icons
-숨겨진 아이콘
-
-Which are kept behind the arrow, and which you never see.
-화살표 뒤에 둘 것과 아예 보지 않을 것을 고릅니다.
-
-Order
-순서
-
-Drag them along the bar, also the network, the volume and the battery.
-바에서 끌어 옮기세요. 네트워크, 볼륨, 배터리도 됩니다.
-
-It opens from the network, the volume and the battery.
-네트워크, 볼륨, 배터리에서 열립니다.
-
-Arrange its buttons
-버튼 정렬
-
-In the panel: drag them, make them wide or small, give them keys.
-패널에서 끌어 옮기고, 크기를 바꾸고, 단축키를 지정하세요.
-
 Above
 위
 
@@ -4672,8 +4645,29 @@ Volume and brightness
 Their sliders, among the buttons.
 버튼 사이에 있는 슬라이더.
 
-Buttons of the panel
-패널의 버튼
+Behind the arrow
+화살표 뒤
 
-Click one to add it or take it off.
-클릭해서 넣거나 뺍니다.
+Drag one here.
+여기로 끌어다 놓으세요.
+
+It opens the panel: one of them has to stay.
+패널을 여는 아이콘입니다. 하나는 남아 있어야 합니다.
+
+Not added
+추가 안 됨
+
+The keyboard's: ESP, ENG… Click it to change.
+키보드 언어: ESP, ENG… 클릭하면 바뀝니다.
+
+Click one to add it.
+클릭하면 추가됩니다.
+
+Drag to sort, click to remove.
+끌어서 정렬, 클릭해서 제거.
+
+Seen when you click it.
+화살표를 클릭하면 보입니다.
+
+Its buttons
+패널 버튼

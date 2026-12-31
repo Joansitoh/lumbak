@@ -86,6 +86,12 @@ fn sign() -> Option<char> {
     known.0.get(known.1).filter(|_| SHOWN.load(Relaxed)).and_then(|_| char::from_u32(FIRST + known.1 as u32))
 }
 
+/// The one there would be, with the user having it off the bar.
+pub fn waits() -> Option<char> {
+    let known = lumbak_core::held(&KNOWN);
+    known.0.get(known.1).filter(|_| !SHOWN.load(Relaxed)).and_then(|_| char::from_u32(FIRST + known.1 as u32))
+}
+
 /// Whether that is one of those signs.
 pub fn is(sign: char) -> bool {
     (FIRST..FIRST + 0x100).contains(&sign.into())

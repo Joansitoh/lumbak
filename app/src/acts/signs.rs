@@ -15,9 +15,75 @@ pub struct Known {
 }
 
 /// What a tile of the quick settings is remembered by, when the user has it among the tray's icons: it is there if one of the three lists names it.
-fn id_of(tile: Tile) -> String {
+pub fn id_of(tile: Tile) -> String {
     let name = Tile::ALL.iter().find(|one| one.0 == tile).map_or("", |one| one.1);
     format!("lumbak:{name}")
+}
+
+/// One of the tray's icons, for the settings to have them all.
+#[derive(Clone)]
+pub struct Here {
+    pub id: String,
+    pub name: String,
+    pub icon: Drawn,
+    pub group: drawer::Group,
+    /// Windows' looks have it where Windows does.
+    pub fixed: bool,
+}
+
+thread_local! {
+    static HERE: std::cell::RefCell<(Vec<Here>, bool)> = const { std::cell::RefCell::new((Vec::new(), false)) };
+}
+
+/// All there are, group by group, each in its order.
+pub fn here() -> Vec<Here> {
+    HERE.with_borrow(|here| here.0.clone())
+}
+
+/// Whether they are others since this was last asked.
+pub fn changed() -> bool {
+    HERE.with_borrow_mut(|here| std::mem::take(&mut here.1))
+}
+
+pub fn have(all: Vec<Here>) {
+    HERE.with_borrow_mut(|here| {
+        let same = |(a, b): (&Here, &Here)| (&a.id, &a.name, a.group, a.fixed) == (&b.id, &b.name, b.group, b.fixed) && a.icon.same(&b.icon);
+        if all.len() != here.0.len() || !all.iter().zip(&here.0).all(same) { *here = (all, true) }
+    })
+}
+
+/// What an icon is called there: the first line of what it says of itself, or its program.
+fn called(id: &str, tip: &str) -> String {
+    let program = || std::path::Path::new(id).file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    tip.lines().map(str::trim).find(|line| !line.is_empty()).map_or_else(program, str::to_string)
+}
+
+fn sign_called(sign: char) -> &'static str {
+    match bar::flyout::kind(sign) {
+        "language" => crate::say("Language", "Idioma"),
+        "sound" => crate::say("Volume", "Volumen"),
+        "battery" => crate::say("Battery", "Batería"),
+        _ => crate::say("Network", "Red"),
+    }
+}
+
+/// Where the settings have one go.
+pub enum Goes {
+    /// On the bar, where new ones go.
+    On,
+    Off,
+    To(drawer::Group, Option<String>),
+}
+
+/// It is there from now on.
+pub fn goes(state: &mut State, id: &str, to: &Goes, keep: Option<&std::path::Path>) {
+    match to {
+        Goes::On => drawer::add(state, id),
+        Goes::Off if Tile::ALL.iter().any(|one| id_of(one.0) == id) => drawer::drop(state, id),
+        Goes::Off => drawer::put(state, id, drawer::Group::Hidden, None),
+        Goes::To(group, before) => drawer::put(state, id, *group, before.as_deref()),
+    }
+    super::keep(keep, "the tray's icons", |dir| state.save(dir));
 }
 
 /// Icon `n` is that tile, and no program's.
@@ -57,13 +123,20 @@ fn tiles(state: &State, px: u32, flat: bool) -> Vec<tray::Item> {
 /// The status pill of every bar: the tray's icons (ours only while we are the taskbar), those kept away, and the
 /// glyphs. It answers the icons in the order `Hit::Tray` counts them. One never seen is given its place.
 pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State) -> Result<Vec<Known>> {
-    let mut known = Vec::new();
+    let (mut known, mut here) = (Vec::new(), Vec::new());
     let flat = bars.first().is_some_and(Bar::flat);
     for bar in bars {
         // Each monitor asks for its own size. Those their program hides show nowhere, as in Windows.
         let theirs = items(bar.small()).into_iter().chain(tiles(state, bar.small(), flat)).filter(|i| !i.hidden);
         let theirs = theirs.map(|i| (Known { key: i.key, tip: i.tip, id: i.id }, Drawn::Icon(i.icon)));
-        let own = bar.own_signs(system).into_iter().map(|s| (Known { key: s.key.clone(), tip: String::new(), id: s.key }, s.icon));
+        // (Its panel is opened from one of them: with none left on the bar, they are all back.)
+        let own = bar.own_signs(system);
+        let opens = |s: &Sign| s.key != drawer::LANGUAGE;
+        if !own.iter().any(|s| opens(s) && !drawer::hides(state, &s.key)) {
+            own.iter().filter(|s| opens(s)).for_each(|s| drawer::add(state, &s.key));
+        }
+        let system: String = system.chars().filter(|c| !bar.mixed() || !drawer::hides(state, &format!("{}{}", drawer::SIGN, bar::flyout::kind(*c)))).collect();
+        let own = own.into_iter().map(|s| (Known { key: s.key.clone(), tip: String::new(), id: s.key }, s.icon));
         let mut items: Vec<Option<(Known, Drawn)>> = theirs.chain(own).map(Some).collect();
         let ids: Vec<String> = items.iter().flatten().map(|i| i.0.id.clone()).collect();
         // (Not written down yet: that is for when the user moves one. Until then the same rule says the same.)
@@ -73,16 +146,26 @@ pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State
         }
         let groups = drawer::sort(state, &ids.iter().map(String::as_str).collect::<Vec<_>>());
         known.clear();
+        here.clear();
+        let mut of = drawer::Group::ALL.into_iter();
         let signs = groups.map(|group| {
-            let mut signs = Vec::new();
+            let (mut signs, group_is) = (Vec::new(), of.next().expect("as many as there are"));
             for (one, icon) in group.into_iter().filter_map(|n| items[n].take()) {
+                let name = if let Drawn::Glyph(c) = icon { sign_called(c).to_string() } else { called(&one.id, &one.tip) };
+                here.push(Here { id: one.id.clone(), name, icon: icon.clone(), group: group_is, fixed: false });
+                // (One of the system's that is off is nowhere: the drawer is of what has a program.)
+                if group_is == drawer::Group::Hidden && matches!(icon, Drawn::Glyph(_)) { continue }
                 signs.push(Sign { key: one.key.clone(), icon });
                 known.push(one);
             }
             signs
         });
-        bar.sign(painter, signs, system)?;
+        if !bar.mixed() {
+            here.extend(system.chars().map(|c| Here { id: format!("{}{}", drawer::SIGN, bar::flyout::kind(c)), name: sign_called(c).into(), icon: Drawn::Glyph(c), group: drawer::Group::Bar, fixed: true }));
+        }
+        bar.sign(painter, signs, &system)?;
     }
+    have(here);
     Ok(known)
 }
 

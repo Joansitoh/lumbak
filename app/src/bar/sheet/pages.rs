@@ -11,7 +11,7 @@ mod start;
 mod style;
 mod switcher;
 mod system;
-mod tray;
+pub(super) mod tray;
 
 /// Where something is laid: its left, its top and its width.
 pub(super) type At = (f32, f32, f32);

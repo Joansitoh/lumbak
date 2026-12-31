@@ -400,7 +400,7 @@ fn asleep_in(look: settings::Look) -> Result<()> {
         plan.page(entry.tab, &from, 660.0)?;
         for (_, act) in &plan.spots {
             // (The icons, the widgets' cards, the AI accounts and the updater's button are every look's.)
-            if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Arrange | Act::Stow | Act::Latest(_) | Act::Admin | Act::Carry(_) | Act::Free(..) | Act::Ai(_) | Act::Slide(Dial::Icons(..))) {
+            if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Put(..) | Act::Latest(_) | Act::Admin | Act::Carry(_) | Act::Free(..) | Act::Ai(_) | Act::Slide(Dial::Icons(..))) {
                 continue;
             }
             let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };

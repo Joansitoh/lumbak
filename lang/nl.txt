@@ -823,9 +823,6 @@ Datum
 The day and month, before the time.
 De dag en maand, vóór de tijd.
 
-Keyboard language
-Toetsenbordtaal
-
 Language settings
 Taalinstellingen
 
@@ -4636,30 +4633,6 @@ De pictogrammen naast de klok en het statuspaneel.
 Icons by the clock
 Pictogrammen naast de klok
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Klik om te wisselen. Alleen bij twee of meer.
-
-Hidden icons
-Verborgen pictogrammen
-
-Which are kept behind the arrow, and which you never see.
-Welke achter de pijl staan en welke je nooit ziet.
-
-Order
-Volgorde
-
-Drag them along the bar, also the network, the volume and the battery.
-Sleep ze over de balk, ook netwerk, volume en batterij.
-
-It opens from the network, the volume and the battery.
-Opent via netwerk, volume en batterij.
-
-Arrange its buttons
-Knoppen ordenen
-
-In the panel: drag them, make them wide or small, give them keys.
-In het paneel: sleep ze, maak ze breed of klein, geef ze toetsen.
-
 Above
 Boven
 
@@ -4672,8 +4645,29 @@ Volume en helderheid
 Their sliders, among the buttons.
 Hun schuifregelaars, tussen de knoppen.
 
-Buttons of the panel
-Knoppen van het paneel
+Behind the arrow
+Achter de pijl
 
-Click one to add it or take it off.
-Klik op een knop om die toe te voegen of weg te halen.
+Drag one here.
+Sleep er een hierheen.
+
+It opens the panel: one of them has to stay.
+Opent het paneel: er moet er één blijven.
+
+Not added
+Niet toegevoegd
+
+The keyboard's: ESP, ENG… Click it to change.
+Die van het toetsenbord: ESP, ENG… Klik om te wisselen.
+
+Click one to add it.
+Klik er een aan om toe te voegen.
+
+Drag to sort, click to remove.
+Sleep om te ordenen, klik om te verwijderen.
+
+Seen when you click it.
+Zichtbaar als je erop klikt.
+
+Its buttons
+De knoppen

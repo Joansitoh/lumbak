@@ -72,6 +72,7 @@ pub(super) struct Leaf {
     pub(super) icons: Option<icons::Places>,
     pub(super) faces: Option<[Surface; 2]>,
     pub(super) cards: Vec<icons::Card>,
+    pub(super) boards: Vec<board::Board>,
     /// The Widgets page's cards.
     pub(super) widgets: Vec<widgets::Card>,
     pub(super) light: Light,
@@ -146,8 +147,9 @@ impl Leaf {
         let update = plan.update.map(|laid| updates::Card::new(painter, laid, texts, scale, &back)).transpose()?;
         let usage = plan.usage.map(|places| Usage::new(painter, places, texts, scale, &back)).transpose()?;
         let widgets = plan.widgets.into_iter().map(|card| widgets::Card::new(painter, card, &back)).collect::<Result<_>>()?;
+        let boards = plan.boards.into_iter().map(|laid| board::Board::new(painter, laid, scale, &back)).collect::<Result<_>>()?;
         let cards = plan.cards.into_iter().map(|card| icons::Card::new(painter, card, &back)).collect::<Result<_>>()?;
-        Ok(Leaf { plates, dots, numbers, news, desks, update, usage, icons: plan.icons, faces: None, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, tips: plan.tips, back })
+        Ok(Leaf { plates, dots, numbers, news, desks, update, usage, icons: plan.icons, faces: None, boards, cards, widgets, light, front, changed: [None, None], over: plan.over, flags: plan.flags, fills: plan.fills, words: plan.words, logos: plan.logos, inked: plan.inked, light_accent: accent::is_light(), spots: plan.spots, tips: plan.tips, back })
     }
 
     /// It is as `plan` says from now on, `high` px of it: what shows a choice goes to its place (at once under a slider
@@ -200,6 +202,10 @@ impl Leaf {
             }
             if let (Some(card), Some(laid)) = (&mut self.update, plan.update) {
                 gone.extend(card.tell(painter, laid, plan.texts)?);
+            }
+            let hand = plan.doing.and_then(|doing| doing.board.held.as_ref());
+            for (n, (board, laid)) in self.boards.iter_mut().zip(plan.boards).enumerate() {
+                gone.extend(board.tell(painter, laid, hand.filter(|hand| hand.0 == n).map(|hand| &hand.1[..]))?);
             }
             for (card, laid) in self.widgets.iter_mut().zip(plan.widgets) {
                 gone.extend(card.tell(painter, laid)?);

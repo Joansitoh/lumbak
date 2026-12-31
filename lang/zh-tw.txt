@@ -823,9 +823,6 @@ Date
 The day and month, before the time.
 日和月顯示在時間前方。
 
-Keyboard language
-鍵盤語言
-
 Language settings
 語言設定
 
@@ -4636,30 +4633,6 @@ The icons by the clock, and the status panel.
 Icons by the clock
 時鐘旁的圖示
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP、ENG… 按一下即可切換。僅在有兩個以上時顯示。
-
-Hidden icons
-隱藏的圖示
-
-Which are kept behind the arrow, and which you never see.
-哪些收在箭頭後面，哪些永遠不顯示。
-
-Order
-順序
-
-Drag them along the bar, also the network, the volume and the battery.
-在工作列上拖曳它們，網路、音量和電池也可以。
-
-It opens from the network, the volume and the battery.
-從網路、音量和電池開啟。
-
-Arrange its buttons
-排列它的按鈕
-
-In the panel: drag them, make them wide or small, give them keys.
-在面板中：拖曳、調整大小、設定快速鍵。
-
 Above
 上方
 
@@ -4672,8 +4645,29 @@ Volume and brightness
 Their sliders, among the buttons.
 它們的滑桿，在按鈕之間。
 
-Buttons of the panel
-面板的按鈕
+Behind the arrow
+箭頭後面
 
-Click one to add it or take it off.
-按一下即可新增或移除。
+Drag one here.
+拖一個到這裡。
+
+It opens the panel: one of them has to stay.
+用來開啟面板：必須保留一個。
+
+Not added
+未加入
+
+The keyboard's: ESP, ENG… Click it to change.
+鍵盤語言：ESP、ENG… 按一下即可切換。
+
+Click one to add it.
+按一下即可加入。
+
+Drag to sort, click to remove.
+拖曳排序，按一下移除。
+
+Seen when you click it.
+按一下箭頭即可看到。
+
+Its buttons
+面板按鈕

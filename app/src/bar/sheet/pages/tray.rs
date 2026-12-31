@@ -1,10 +1,19 @@
-//! The tray's icons and the panel the system's signs open: what is on it, and the way to both on the bar itself, where things are put in
-//! order by hand.
+//! The tray's icons and the panel the system's signs open, each as a board ([`board`]) where they are put in order by hand: what is on
+//! the bar, what is behind its arrow and what isn't put, Windows' own signs among them; and the panel's tiles.
 use super::*;
+use crate::acts::signs::{self, Goes};
+use crate::bar::Drawn;
 use crate::bar::quick::told as tile;
+use crate::feeds::writing;
+use board::{Form, Put, Thing, Zone};
+use lumbak_core::drawer::{self, Group};
 use lumbak_core::quick::{Change, Section, Tile};
 use lumbak_core::theme;
 use lumbak_core::vault::lock::After;
+
+/// The places of the tray's board, and what each is of the tray; and of the panel's, whose first two are its sections as they go.
+const TRAY: [Option<Group>; 3] = [Some(Group::Bar), Some(Group::Drawer), None];
+const LOOSE: usize = 2;
 
 /// Which PCs have that tile, of one that not all do; or what a press on it does.
 fn about(tile: Tile) -> &'static str {
@@ -45,43 +54,130 @@ fn sliders(chosen: &Settings, at: Option<usize>) -> Settings {
     })
 }
 
-/// With that tile on the panel, last of its kind; or without it.
-fn turned(chosen: &Settings, one: Tile, on: bool) -> Settings {
-    with(chosen, |s| {
-        // (With neither section of them there, a tile brings both back.)
-        if on && !s.quick_sections.iter().any(|of| matches!(of, Section::Wide | Section::Small)) {
-            s.quick_sections.splice(..0, [Section::Wide, Section::Small]);
+/// The panel's two kinds of tiles, as they go in it: whether each is the wide ones.
+fn kinds(chosen: &Settings) -> [bool; 2] {
+    let at = |of| chosen.quick_sections.iter().position(|one| *one == of);
+    let small = at(Section::Small).is_some_and(|small| at(Section::Wide).is_some_and(|wide| small < wide));
+    [!small, small]
+}
+
+/// What a tile is known by in the settings.
+fn key(of: Tile) -> String {
+    Tile::ALL.iter().find(|one| one.0 == of).map_or("", |one| one.1).into()
+}
+
+fn face(of: Tile) -> Drawn {
+    Drawn::Glyph(tile(of).0.chars().next().unwrap_or(' '))
+}
+
+/// What the loop is told for that icon of the tray to be there. `order`: what there would be in a place, with it.
+pub(in crate::bar::sheet) fn to_tray(key: &str, to: Put, order: impl Fn(usize, usize) -> Vec<String>, last: bool) -> Said {
+    let goes = match to {
+        Put::Add => Goes::On,
+        Put::Off => Goes::Off,
+        Put::At(zone, at) => {
+            let after = order(zone, at).into_iter().skip_while(|one| one != key).nth(1);
+            TRAY[zone].map_or(Goes::Off, |group| Goes::To(group, after))
         }
-        let change = if on { Change::Add(one, one.goes_wide(&s.quick_sections)) } else { Change::Away(one) };
+    };
+    Said::Tray(key.into(), goes, last)
+}
+
+/// The settings with that tile of the panel there.
+pub(in crate::bar::sheet) fn to_panel(chosen: &Settings, key: &str, to: Put, order: impl Fn(usize, usize) -> Vec<String>) -> Settings {
+    let of = |name: &str| Tile::ALL.iter().find(|one| one.1 == name).map(|one| one.0);
+    let Some(one) = of(key) else { return chosen.clone() };
+    with(chosen, |s| {
+        let wide = match to {
+            Put::Off => None,
+            Put::At(zone, _) => Some(kinds(chosen)[zone.min(1)]),
+            Put::Add => Some(Tile::WIDE.contains(&one)),
+        };
+        // (A section that isn't on the panel comes back with it, and with no more than it.)
+        if let Some(wide) = wide
+            && let section = if wide { Section::Wide } else { Section::Small }
+            && !s.quick_sections.contains(&section)
+        {
+            if wide { s.quick_wide.clear() } else { s.quick_small.clear() }
+            s.quick_sections.insert(if wide { 0 } else { s.quick_sections.iter().position(|one| *one == Section::Foot).unwrap_or(s.quick_sections.len()) }, section);
+        }
+        let change = match (wide, to) {
+            (None, _) => Change::Away(one),
+            (Some(wide), Put::At(zone, at)) => Change::Put(one, wide, order(zone, at).iter().filter_map(|name| of(name)).collect()),
+            (Some(wide), _) => Change::Add(one, wide),
+        };
         change.done(&mut s.quick_wide, &mut s.quick_small);
         s.keys_follow();
     })
+}
+
+/// All that can be on the tray, and where it is.
+fn on_tray(chosen: &Settings) -> Vec<Thing> {
+    let here = signs::here();
+    let mut all: Vec<Thing> = Vec::new();
+    // (With only one of the system's left it stays on the bar: the panel is opened from it.)
+    let opens = |one: &&signs::Here| one.id.starts_with(drawer::SIGN) && one.id != drawer::LANGUAGE && one.group == Group::Bar;
+    let one_left = here.iter().filter(opens).count() == 1;
+    for one in here {
+        // (Two windows of one program may have an icon each, and go together.)
+        if all.iter().any(|there| there.key == one.id) { continue }
+        let system = one.id.starts_with(drawer::SIGN);
+        let stays = system && one_left && one.id != drawer::LANGUAGE && one.group == Group::Bar;
+        let goes = [true, !system, !stays].into_iter().zip(0..).filter(|one| one.0).map(|one| one.1).collect();
+        let tip = if stays { crate::say("It opens the panel: one of them has to stay.", "Abre el panel: tiene que quedar uno.").into() } else { one.name.clone() };
+        all.push(Thing { key: one.id, face: one.icon, name: one.name, tip, zone: one.group as usize, goes, fixed: one.fixed });
+    }
+    let off = |key: String, face, name: &str, tip: &str, goes| Thing { key, face, name: name.into(), tip: tip.into(), zone: LOOSE, goes, fixed: false };
+    if let Some(sign) = writing::waits() {
+        let (name, tip) = (crate::say("Language", "Idioma"), crate::say("The keyboard's: ESP, ENG… Click it to change.", "El del teclado: ESP, ENG… Al hacer clic lo cambias."));
+        all.push(off(drawer::LANGUAGE.into(), Drawn::Glyph(sign), name, tip, vec![0, LOOSE]));
+    }
+    for one in Tile::loose(&[Section::Wide], &[], &[]).into_iter().filter(|one| !chosen.look.flat() || !one.is_ours()) {
+        let key = signs::id_of(one);
+        if !all.iter().any(|there| there.key == key) { all.push(off(key, face(one), tile(one).1, about(one), vec![0, 1, LOOSE])) }
+    }
+    all
+}
+
+/// The panel's tiles, and those that could be.
+fn on_panel(chosen: &Settings) -> Vec<Thing> {
+    let ours = |one: &Tile| !chosen.look.flat() || !one.is_ours();
+    let thing = |one: Tile, zone| Thing { key: key(one), face: face(one), name: tile(one).1.into(), tip: about(one).into(), zone, goes: vec![0, 1, LOOSE], fixed: false };
+    let mut all: Vec<Thing> = Vec::new();
+    for (zone, wide) in kinds(chosen).into_iter().enumerate() {
+        let (section, tiles) = if wide { (Section::Wide, &chosen.quick_wide) } else { (Section::Small, &chosen.quick_small) };
+        if chosen.quick_sections.contains(&section) { all.extend(tiles.iter().copied().filter(ours).map(|one| thing(one, zone))) }
+    }
+    let there: Vec<String> = all.iter().map(|one| one.key.clone()).collect();
+    all.extend(Tile::loose(&[Section::Wide], &[], &[]).into_iter().filter(|one| ours(one) && !there.contains(&key(*one))).map(|one| thing(one, LOOSE)));
+    all
 }
 
 impl Plan<'_> {
     pub(super) fn tray_page(&mut self, (x, y, inner): At, chosen: &Settings) -> Result<f32> {
         let say = crate::say::<&'static str>;
         let (ours, mac) = (!chosen.look.flat(), self.mac);
-        let end = self.group("\u{E70E}", say("Icons by the clock", "Iconos junto al reloj"), (x, y, inner), &[
-            switch(chosen, |s| &mut s.language_sign, say("Keyboard language", "Idioma del teclado"),
-                say("ESP, ENG… Click it to change. Only with two or more.", "ESP, ENG… Al hacer clic lo cambias. Solo si tienes dos o más."), true),
-            (say("Hidden icons", "Iconos ocultos"), say("Which are kept behind the arrow, and which you never see.", "Cuáles se guardan tras la flecha y cuáles no ves nunca."),
-                Control::Button(say("Choose", "Elegir"), Some(Act::Stow)), !mac),
-            (say("Order", "Orden"), say("Drag them along the bar, also the network, the volume and the battery.", "Arrástralos por la barra, también la red, el volumen y la batería."),
-                Control::Said(""), ours && !mac),
-        ])?;
+        let place = |name, about, form| Zone { name, about, form, off: false };
+        let rest = || Zone { off: true, ..place(say("Not added", "Sin poner"), say("Click one to add it.", "Haz clic en uno para ponerlo."), Form::Icon) };
+        let sorts = say("Drag to sort, click to remove.", "Arrastra para ordenar, clic para quitar.");
+        let end = self.board(0, (x, y, inner), ("\u{E823}", say("Icons by the clock", "Iconos junto al reloj")), &[
+            place(say("On the bar", "En la barra"), sorts, Form::Icon),
+            place(say("Behind the arrow", "Tras la flecha"), say("Seen when you click it.", "Se ven al pulsarla."), Form::Icon),
+            rest(),
+        ], on_tray(chosen))?;
 
-        let top = self.part_about("\u{E9E9}", say("Status panel", "Panel de estado"), say("It opens from the network, the volume and the battery.", "Se abre desde la red, el volumen y la batería."), x, end + self.between())?;
+        let forms = kinds(chosen).map(|wide| if wide { Form::Wide } else { Form::Small });
+        let end = self.board(1, (x, end + self.between(), inner), ("\u{E9E9}", say("Status panel", "Panel de estado")), &[
+            place(say("Its buttons", "Sus botones"), sorts, forms[0]),
+            place("", "", forms[1]),
+            rest(),
+        ], on_panel(chosen))?;
+
         let colours = icons::quick_tints(chosen, self.free == Some(Hue::Quick));
-        let mut rows = vec![(
-            say("Arrange its buttons", "Ordenar sus botones"),
-            say("In the panel: drag them, make them wide or small, give them keys.", "En el panel: arrástralos, hazlos anchos o pequeños, dales un atajo."),
-            Control::Button(say("Open", "Abrir"), Some(Act::Arrange)),
-            ours,
-        )];
+        let mut rows = Vec::new();
         // (Windows' own looks are as Windows has them, and macOS' as that system.)
         if ours && !mac {
-            rows.push((say("Theme", "Tema"), &theme::named(chosen.quick_theme).name[crate::lang::spanish() as usize], Control::Button(say("Choose", "Elegir"), Some(Act::Themes)), true));
+            rows.push((say("Theme", "Tema"), &theme::named(chosen.quick_theme).name[crate::lang::spanish() as usize][..], Control::Button(say("Choose", "Elegir"), Some(Act::Themes)), true));
             rows.push((say("Color", "Color"), say("The first is the theme's own.", "El primero es el del propio tema."), Control::Swatches(&colours), true));
         }
         let among = || chosen.quick_sections.iter().filter(|one| **one != Section::Foot);
@@ -97,16 +193,13 @@ impl Plan<'_> {
         let foot = chosen.quick_sections.contains(&Section::Foot);
         let to = with(chosen, |s| if foot { s.quick_sections.retain(|one| *one != Section::Foot) } else { s.quick_sections.push(Section::Foot) });
         rows.push((say("Bottom row", "Fila de abajo"), say("Battery, settings, lock and power.", "Batería, configuración, bloquear y apagar."), Control::Switch(foot, Some(to)), true));
-        let end = self.rows_apart((x, top, inner), &rows)?;
-
-        let top = self.part_about("\u{E8A9}", say("Buttons of the panel", "Botones del panel"), say("Click one to add it or take it off.", "Pulsa uno para ponerlo o quitarlo."), x, end + self.between())?;
-        let mut card = Plan { row: self.row, mac, ..Plan::new(self.texts, self.scale) };
-        let high = card.buttons(inner, chosen)?;
+        let mut card = Plan { row: self.row, mac, free: self.free, ..Plan::new(self.texts, self.scale) };
+        let high = card.lines(0.0, 0.0, inner, &rows, false)?;
         // (What there is to say of the passwords' comes out under them all with it.)
         let mut under = Plan { row: self.row, mac, ..Plan::new(self.texts, self.scale) };
         let has = chosen.quick_wide.contains(&Tile::Vault) || chosen.quick_small.contains(&Tile::Vault);
         let rows = if has { Some(under.locks(inner, chosen)?).map(|high| (under, high)) } else { None };
-        Ok(self.card_of(x, top, inner, (card, high), rows))
+        Ok(self.card_of(x, end + self.px(14.0), inner, (card, high), rows))
     }
 
     /// After how long the passwords lock.
@@ -124,39 +217,6 @@ impl Plan<'_> {
         });
         self.lines(0.0, 0.0, w, &[(say("Lock the passwords", "Cerrar las contraseñas"), say("After this long unused. If Windows locks, always.", "Tras ese tiempo sin usarlas. Si se bloquea Windows, siempre."), Control::Words(&all), true)], true)
     }
-
-    /// As [`Plan::part`], and beside the name what it is.
-    fn part_about(&mut self, sign: &str, name: &str, about: &str, x: f32, top: f32) -> Result<f32> {
-        let start = x + self.px(44.0) + self.wide(Pen::Face, name)?;
-        self.word(Pen::Dim, about, start, top + self.px(11.0), f32::MAX)?;
-        self.part(sign, name, x, top)
-    }
-
-    /// All the tiles there are, those on the panel lit, each where it always is. How high they are.
-    fn buttons(&mut self, w: f32, chosen: &Settings) -> Result<f32> {
-        let (flat, side, pad) = (chosen.look.flat(), self.px(widgets::TILE + widgets::GAP), self.px(18.0));
-        let shown = |section, all: &[Tile], one| chosen.quick_sections.contains(&section) && all.contains(&one);
-        // (Windows' own looks have no place for a widget's panel in theirs.)
-        let all = Tile::loose(&[Section::Wide], &[], &[]).into_iter().filter(|one| !flat || !one.is_ours());
-        let mut rows = 0;
-        for (n, one) in all.enumerate() {
-            rows = n / widgets::ACROSS + 1;
-            let (sign, name) = tile(one);
-            let on = shown(Section::Wide, &chosen.quick_wide, one) || shown(Section::Small, &chosen.quick_small, one);
-            let at = self.beside(n % widgets::ACROSS, w);
-            let at = Shape { y: pad + side * (rows - 1) as f32, ..at };
-            let mid = at.y + at.h / 2.0;
-            self.fill(at, if on { Color { A: 40, ..WHITE } } else { RAISED });
-            self.name(name, about(one), at.y, at.y + at.h);
-            self.word(Pen::Glyph, sign, at.x + self.px(12.0), mid, f32::MAX)?;
-            let (start, end) = (at.x + self.px(40.0), at.x + at.w - self.px(32.0));
-            self.word(if on { Pen::Face } else { Pen::Dim }, name, start, mid, end - start)?;
-            self.word(Pen::Glyph, if on { "\u{E73E}" } else { "\u{E710}" }, end + self.px(6.0), mid, f32::MAX)?;
-            self.tips.push((at, about(one).to_string()));
-            self.spots.push((at, Act::Become(turned(chosen, one, !on))));
-        }
-        Ok(2.0 * pad + side * rows as f32 - self.px(widgets::GAP))
-    }
 }
 
 #[cfg(test)]
@@ -171,16 +231,40 @@ mod tests {
         assert_eq!([at(Some(0)), at(Some(1)), at(Some(2)), at(None)], [vec![Sliders, Wide, Small, Foot], vec![Wide, Sliders, Small, Foot], vec![Wide, Small, Sliders, Foot], vec![Wide, Small, Foot]]);
     }
 
+    /// With no board: what there is in each place is the settings' own.
+    fn done(from: &Settings, one: Tile, to: Put) -> Settings {
+        let order = |zone: usize, at: usize| {
+            let mut all: Vec<String> = on_panel(from).into_iter().filter(|there| there.zone == zone && there.key != key(one)).map(|there| there.key).collect();
+            all.insert(at, key(one));
+            all
+        };
+        to_panel(from, &key(one), to, order)
+    }
+
     #[test]
-    fn a_button_is_put_on_the_panel_and_taken_off() {
+    fn a_tile_is_put_on_the_panel_and_taken_off() {
         let first = Settings::default();
         let has = |s: &Settings, one| s.quick_wide.contains(&one) || s.quick_small.contains(&one);
         for (one, name) in Tile::ALL {
-            let on = turned(&first, one, true);
-            assert!(has(&on, one) && !has(&turned(&on, one, false), one), "{name}");
+            let on = done(&first, one, Put::Add);
+            assert!(has(&on, one) && !has(&done(&on, one, Put::Off), one), "{name}");
         }
-        // With no buttons on it at all, one brings back the place for them.
+        // With no place for them at all, one brings its own back.
         let bare = Settings { quick_sections: vec![Section::Foot], ..first };
-        assert_eq!(turned(&bare, Tile::Calc, true).quick_sections, [Section::Wide, Section::Small, Section::Foot]);
+        let now = done(&bare, Tile::Calc, Put::Add);
+        assert_eq!((now.quick_sections, now.quick_small), (vec![Section::Small, Section::Foot], vec![Tile::Calc]));
+    }
+
+    #[test]
+    fn a_tile_goes_before_another_and_from_one_kind_to_the_other() {
+        let first = Settings::default();
+        let now = done(&first, Tile::Sound, Put::At(0, 0));
+        assert_eq!(now.quick_wide, [Tile::Sound, Tile::Network, Tile::Bluetooth, Tile::Power]);
+        let now = done(&now, Tile::Dark, Put::At(0, 1));
+        assert_eq!(now.quick_wide, [Tile::Sound, Tile::Dark, Tile::Network, Tile::Bluetooth, Tile::Power]);
+        assert!(!now.quick_small.contains(&Tile::Dark));
+        // (The small ones first, if the user has them so.)
+        let other = Settings { quick_sections: vec![Section::Small, Section::Wide], ..first };
+        assert_eq!(done(&other, Tile::Sound, Put::At(0, 0)).quick_small[0], Tile::Sound);
     }
 }

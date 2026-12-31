@@ -823,9 +823,6 @@ Date
 The day and month, before the time.
 時刻の前に日と月を表示します。
 
-Keyboard language
-キーボードの言語
-
 Language settings
 言語の設定
 
@@ -4636,30 +4633,6 @@ The icons by the clock, and the status panel.
 Icons by the clock
 時計の横のアイコン
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP、ENG… クリックで切り替え。2つ以上あるときだけ表示。
-
-Hidden icons
-隠れたアイコン
-
-Which are kept behind the arrow, and which you never see.
-矢印の中にしまうものと、表示しないものを選びます。
-
-Order
-並び順
-
-Drag them along the bar, also the network, the volume and the battery.
-バーの上でドラッグします。ネットワーク、音量、バッテリーも動かせます。
-
-It opens from the network, the volume and the battery.
-ネットワーク、音量、バッテリーから開きます。
-
-Arrange its buttons
-ボタンを並べ替える
-
-In the panel: drag them, make them wide or small, give them keys.
-パネルの中でドラッグ、大きさの変更、キーの割り当てができます。
-
 Above
 上
 
@@ -4672,8 +4645,29 @@ Volume and brightness
 Their sliders, among the buttons.
 ボタンの間にあるスライダー。
 
-Buttons of the panel
-パネルのボタン
+Behind the arrow
+矢印の中
 
-Click one to add it or take it off.
-クリックで追加、または外します。
+Drag one here.
+ここにドラッグします。
+
+It opens the panel: one of them has to stay.
+パネルを開くアイコンです。1つは残す必要があります。
+
+Not added
+未追加
+
+The keyboard's: ESP, ENG… Click it to change.
+キーボードの言語: ESP、ENG… クリックで切り替え。
+
+Click one to add it.
+クリックで追加します。
+
+Drag to sort, click to remove.
+ドラッグで並べ替え、クリックで外す。
+
+Seen when you click it.
+矢印をクリックすると表示。
+
+Its buttons
+パネルのボタン

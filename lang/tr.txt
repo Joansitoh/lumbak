@@ -823,9 +823,6 @@ Tarih
 The day and month, before the time.
 Gün ve ay, saatten önce.
 
-Keyboard language
-Klavye dili
-
 Language settings
 Dil ayarları
 
@@ -4636,30 +4633,6 @@ Saatin yanındaki simgeler ve durum paneli.
 Icons by the clock
 Saatin yanındaki simgeler
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Değiştirmek için tıklayın. Yalnızca iki veya daha fazlaysa.
-
-Hidden icons
-Gizli simgeler
-
-Which are kept behind the arrow, and which you never see.
-Hangileri okun arkasında durur, hangileri hiç görünmez.
-
-Order
-Sıra
-
-Drag them along the bar, also the network, the volume and the battery.
-Çubukta sürükleyin; ağ, ses ve pil de olur.
-
-It opens from the network, the volume and the battery.
-Ağ, ses ve pilden açılır.
-
-Arrange its buttons
-Düğmelerini düzenle
-
-In the panel: drag them, make them wide or small, give them keys.
-Panelde: sürükleyin, geniş ya da küçük yapın, tuş atayın.
-
 Above
 Üstte
 
@@ -4672,8 +4645,29 @@ Ses ve parlaklık
 Their sliders, among the buttons.
 Kaydırıcıları, düğmelerin arasında.
 
-Buttons of the panel
-Panelin düğmeleri
+Behind the arrow
+Okun arkasında
 
-Click one to add it or take it off.
-Eklemek veya kaldırmak için tıklayın.
+Drag one here.
+Buraya birini sürükleyin.
+
+It opens the panel: one of them has to stay.
+Paneli açar: biri kalmalı.
+
+Not added
+Eklenmemiş
+
+The keyboard's: ESP, ENG… Click it to change.
+Klavyenin dili: ESP, ENG… Değiştirmek için tıklayın.
+
+Click one to add it.
+Eklemek için birine tıklayın.
+
+Drag to sort, click to remove.
+Sıralamak için sürükle, kaldırmak için tıkla.
+
+Seen when you click it.
+Tıklayınca görünür.
+
+Its buttons
+Düğmeleri

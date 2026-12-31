@@ -84,10 +84,17 @@ nothing chosen to show, its line says so.
 
 ## The tray's page
 
-**Tray and panel** (`app/src/bar/sheet/pages/tray.rs`) has the icons by the clock and the status panel. Every tile there is has a button in it, always in the same
-place: a click puts it on the panel or takes it off (`turned`). Where each goes and how big it is is chosen in the panel itself, which a button of the page opens in its edit
-mode (`Said::Arrange`), as another opens the tray's drawer where what is hidden is chosen (`Said::Stow`). The sliders have a place among the tiles in words (`sliders`). With
-the passwords on the panel, how long until they lock comes out under the buttons.
+**Tray and panel** (`app/src/bar/sheet/pages/tray.rs`) is two boards and a card. A *board* (`app/src/bar/sheet/board.rs`) is a card with a row for each place: its
+name at the left, as in any other row, and at the right the things in it, close together as on the bar. One is dragged to where it is wanted; a click
+takes it off, or puts one that isn't there. While one is held the others make room, no place gets shorter, the wheel still rolls the page, and Esc
+has it back where it was. A board only tells what was done (`Act::Put`); the page turns it into settings, and the bar follows at once.
+
+- *The icons by the clock*: on the bar, behind the arrow, or not added. Those of the programs, the system's own signs (`acts::signs::here`) and the
+  tiles pinned there are all in it. A system sign can't go behind the arrow, and the last of the network, the sound and the battery
+  stays, for it is what opens the panel (`fixed`). In the looks that copy a Windows they stay where that Windows has them.
+- *The panel's buttons*: wide, small, or not added.
+
+Under them, the theme, the colour, the sliders and the bottom row; with the passwords on the panel, how long until they lock comes out too.
 
 Another widget is another value of `settings::Widget`: the compiler then asks for its name
 (`told`), why it isn't on the bar if it is on (`lacks`), its rows (`options`) and its place on the bar (`Widget::part`).

@@ -823,9 +823,6 @@ Data
 The day and month, before the time.
 O dia e o mês, antes da hora.
 
-Keyboard language
-Idioma do teclado
-
 Language settings
 Configurações de idioma
 
@@ -4636,30 +4633,6 @@ Os ícones ao lado do relógio e o painel de status.
 Icons by the clock
 Ícones ao lado do relógio
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Clique para trocar. Só se você tiver dois ou mais.
-
-Hidden icons
-Ícones ocultos
-
-Which are kept behind the arrow, and which you never see.
-Quais ficam atrás da seta e quais você nunca vê.
-
-Order
-Ordem
-
-Drag them along the bar, also the network, the volume and the battery.
-Arraste-os pela barra, também a rede, o volume e a bateria.
-
-It opens from the network, the volume and the battery.
-Abre pela rede, pelo volume e pela bateria.
-
-Arrange its buttons
-Organizar os botões
-
-In the panel: drag them, make them wide or small, give them keys.
-No painel: arraste, deixe largos ou pequenos, dê um atalho.
-
 Above
 Em cima
 
@@ -4672,8 +4645,29 @@ Volume e brilho
 Their sliders, among the buttons.
 Os controles deslizantes, entre os botões.
 
-Buttons of the panel
-Botões do painel
+Behind the arrow
+Atrás da seta
 
-Click one to add it or take it off.
-Clique em um para adicionar ou remover.
+Drag one here.
+Arraste um para cá.
+
+It opens the panel: one of them has to stay.
+Abre o painel: um deles precisa ficar.
+
+Not added
+Não adicionados
+
+The keyboard's: ESP, ENG… Click it to change.
+O do teclado: ESP, ENG… Clique para trocar.
+
+Click one to add it.
+Clique em um para adicionar.
+
+Drag to sort, click to remove.
+Arraste para ordenar, clique para tirar.
+
+Seen when you click it.
+Aparecem ao clicar nela.
+
+Its buttons
+Os botões dele

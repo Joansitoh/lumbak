@@ -823,9 +823,6 @@ Date
 The day and month, before the time.
 Le jour et le mois, avant l’heure.
 
-Keyboard language
-Langue du clavier
-
 Language settings
 Paramètres de langue
 
@@ -4636,30 +4633,6 @@ Les icônes près de l'horloge et le panneau d'état.
 Icons by the clock
 Icônes près de l'horloge
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Cliquez pour changer. Seulement s'il y en a deux ou plus.
-
-Hidden icons
-Icônes masquées
-
-Which are kept behind the arrow, and which you never see.
-Celles rangées derrière la flèche et celles que vous ne voyez jamais.
-
-Order
-Ordre
-
-Drag them along the bar, also the network, the volume and the battery.
-Faites-les glisser sur la barre, y compris réseau, volume et batterie.
-
-It opens from the network, the volume and the battery.
-S'ouvre depuis le réseau, le volume et la batterie.
-
-Arrange its buttons
-Organiser ses boutons
-
-In the panel: drag them, make them wide or small, give them keys.
-Dans le panneau : déplacez-les, élargissez-les, donnez-leur un raccourci.
-
 Above
 En haut
 
@@ -4672,8 +4645,29 @@ Volume et luminosité
 Their sliders, among the buttons.
 Leurs curseurs, parmi les boutons.
 
-Buttons of the panel
-Boutons du panneau
+Behind the arrow
+Derrière la flèche
 
-Click one to add it or take it off.
-Cliquez pour en ajouter ou en retirer un.
+Drag one here.
+Faites-en glisser un ici.
+
+It opens the panel: one of them has to stay.
+Ouvre le panneau : il doit en rester un.
+
+Not added
+Non ajoutés
+
+The keyboard's: ESP, ENG… Click it to change.
+Celle du clavier : ESP, ENG… Cliquez pour changer.
+
+Click one to add it.
+Cliquez pour ajouter.
+
+Drag to sort, click to remove.
+Glissez pour trier, cliquez pour retirer.
+
+Seen when you click it.
+Visibles en cliquant dessus.
+
+Its buttons
+Ses boutons

@@ -169,7 +169,7 @@ fn of_sound(sign: char) -> bool {
 }
 
 /// What one of the system's signs is about, as the tray keeps its place by (`drawer::SIGN`).
-pub(super) fn kind(sign: char) -> &'static str {
+pub fn kind(sign: char) -> &'static str {
     match sign {
         _ if crate::feeds::writing::is(sign) => "language",
         _ if of_sound(sign) || sign == '\u{E767}' => "sound",

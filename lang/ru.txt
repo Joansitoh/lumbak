@@ -823,9 +823,6 @@ Date
 The day and month, before the time.
 День и месяц перед временем.
 
-Keyboard language
-Язык клавиатуры
-
 Language settings
 Параметры языка
 
@@ -4636,30 +4633,6 @@ The icons by the clock, and the status panel.
 Icons by the clock
 Значки рядом с часами
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Щёлкните, чтобы сменить. Только если их два или больше.
-
-Hidden icons
-Скрытые значки
-
-Which are kept behind the arrow, and which you never see.
-Какие убраны за стрелку, а какие не видны никогда.
-
-Order
-Порядок
-
-Drag them along the bar, also the network, the volume and the battery.
-Перетаскивайте их по панели, в том числе сеть, громкость и батарею.
-
-It opens from the network, the volume and the battery.
-Открывается от сети, громкости и батареи.
-
-Arrange its buttons
-Упорядочить кнопки
-
-In the panel: drag them, make them wide or small, give them keys.
-В панели: перетащите, сделайте шире или меньше, задайте клавиши.
-
 Above
 Сверху
 
@@ -4672,8 +4645,29 @@ Volume and brightness
 Their sliders, among the buttons.
 Их ползунки среди кнопок.
 
-Buttons of the panel
-Кнопки панели
+Behind the arrow
+За стрелкой
 
-Click one to add it or take it off.
-Щёлкните кнопку, чтобы добавить или убрать её.
+Drag one here.
+Перетащите сюда.
+
+It opens the panel: one of them has to stay.
+Открывает панель: один должен остаться.
+
+Not added
+Не добавлены
+
+The keyboard's: ESP, ENG… Click it to change.
+Язык клавиатуры: ESP, ENG… Щёлкните, чтобы сменить.
+
+Click one to add it.
+Щёлкните, чтобы добавить.
+
+Drag to sort, click to remove.
+Тяните — порядок, щелчок — убрать.
+
+Seen when you click it.
+Видны по щелчку на ней.
+
+Its buttons
+Его кнопки

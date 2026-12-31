@@ -82,13 +82,6 @@ impl Plan<'_> {
         self.over.push((Shape { x: x.round(), y: (y - high / 2.0).round(), w: self.px(1.5).max(1.0), h: high, r: 0.0 }, Color { A: 200, ..WHITE }));
     }
 
-    /// The place of the one `n` of the things there are to add in a row of them, `w` across.
-    pub(in crate::bar::sheet) fn beside(&self, n: usize, w: f32) -> Shape {
-        let (pad, gap) = (self.px(18.0), self.px(GAP));
-        let wide = ((w - 2.0 * pad - gap * (ACROSS - 1) as f32) / ACROSS as f32).floor();
-        Shape { x: pad + n as f32 * (wide + gap), y: 0.0, w: wide, h: self.px(TILE), r: self.px(10.0) }
-    }
-
     /// Some things side by side: the providers there are to add, the values a pill can tell.
     pub(super) fn tiles(&mut self, row: impl Iterator<Item = Tile>, w: f32, on: bool) -> Result<f32> {
         let (pad, gap, high, side) = (self.px(18.0), self.px(GAP), self.px(TILE), self.px(BRAND.1));

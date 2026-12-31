@@ -823,9 +823,6 @@ Datum
 The day and month, before the time.
 Tag und Monat vor der Uhrzeit.
 
-Keyboard language
-Tastatursprache
-
 Language settings
 Spracheinstellungen
 
@@ -4636,30 +4633,6 @@ Die Symbole neben der Uhr und das Statuspanel.
 Icons by the clock
 Symbole neben der Uhr
 
-ESP, ENG… Click it to change. Only with two or more.
-ESP, ENG… Zum Wechseln anklicken. Nur bei zwei oder mehr.
-
-Hidden icons
-Ausgeblendete Symbole
-
-Which are kept behind the arrow, and which you never see.
-Welche hinter dem Pfeil liegen und welche du nie siehst.
-
-Order
-Reihenfolge
-
-Drag them along the bar, also the network, the volume and the battery.
-Zieh sie über die Leiste, auch Netzwerk, Lautstärke und Akku.
-
-It opens from the network, the volume and the battery.
-Öffnet sich über Netzwerk, Lautstärke und Akku.
-
-Arrange its buttons
-Schaltflächen anordnen
-
-In the panel: drag them, make them wide or small, give them keys.
-Im Panel: ziehen, breit oder klein machen, Tasten zuweisen.
-
 Above
 Oben
 
@@ -4672,8 +4645,29 @@ Lautstärke und Helligkeit
 Their sliders, among the buttons.
 Ihre Regler zwischen den Schaltflächen.
 
-Buttons of the panel
-Schaltflächen des Panels
+Behind the arrow
+Hinter dem Pfeil
 
-Click one to add it or take it off.
-Klick eine an, um sie hinzuzufügen oder zu entfernen.
+Drag one here.
+Zieh eines hierher.
+
+It opens the panel: one of them has to stay.
+Öffnet das Panel: Eines muss bleiben.
+
+Not added
+Nicht hinzugefügt
+
+The keyboard's: ESP, ENG… Click it to change.
+Die Tastatursprache: ESP, ENG… Zum Wechseln anklicken.
+
+Click one to add it.
+Zum Hinzufügen anklicken.
+
+Drag to sort, click to remove.
+Ziehen sortiert, Klicken entfernt.
+
+Seen when you click it.
+Sichtbar, wenn du ihn anklickst.
+
+Its buttons
+Seine Tasten
