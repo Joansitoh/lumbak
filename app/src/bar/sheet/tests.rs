@@ -41,6 +41,8 @@ fn no_choice_has_the_whole_page_blink() -> Result<()> {
                 let Act::Become(to) = act else { continue };
                 // (And with another look what is on the small card under them, which is the only one that does.)
                 if entry.tab == Tab::Style && to.look != chosen.look { continue }
+                // (And with the passwords what is said of their lock, under the panel's buttons.)
+                if entry.tab == Tab::Tray && to.quick_small.len() + to.quick_wide.len() > chosen.quick_small.len() + chosen.quick_wide.len() && [&to.quick_small, &to.quick_wide].iter().any(|all| all.contains(&lumbak_core::quick::Tile::Vault)) { continue }
                 let mut first = plan(&chosen)?;
                 first.ink();
                 let mut leaf = Leaf::new(&painter, first, 660.0, 700.0)?;
@@ -226,7 +228,7 @@ fn what_macos_has_can_be_seen() -> Result<()> {
     let engine = Engine::new()?;
     let painter = Painter::new(&engine)?;
     accent::tell(&painter, &Settings::default(), true)?;
-    for (name, tab) in [("style", Tab::Style), ("look", Tab::Look), ("content", Tab::Content), ("start", Tab::Start), ("switcher", Tab::Switcher), ("clock", Tab::Clock), ("notices", Tab::Notices), ("widgets", Tab::Widgets)] {
+    for (name, tab) in [("style", Tab::Style), ("look", Tab::Look), ("content", Tab::Content), ("start", Tab::Start), ("switcher", Tab::Switcher), ("clock", Tab::Clock), ("tray", Tab::Tray), ("notices", Tab::Notices), ("widgets", Tab::Widgets)] {
         let (page, doing) = (entries().iter().position(|e| e.tab == tab).unwrap_or_default(), Doing::new());
         let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1400 }, PANE)?;
         let _body = Body::new(&painter, &window, (page, None, &doing), &Settings { look: settings::Look::Macos, ..Settings::default() })?;
@@ -398,7 +400,7 @@ fn asleep_in(look: settings::Look) -> Result<()> {
         plan.page(entry.tab, &from, 660.0)?;
         for (_, act) in &plan.spots {
             // (The icons, the widgets' cards, the AI accounts and the updater's button are every look's.)
-            if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Latest(_) | Act::Admin | Act::Carry(_) | Act::Free(..) | Act::Ai(_) | Act::Slide(Dial::Icons(..))) {
+            if matches!(act, Act::Icons(_) | Act::Pick(_) | Act::Fold(_) | Act::Languages | Act::Update | Act::Restart | Act::Themes | Act::Arrange | Act::Stow | Act::Latest(_) | Act::Admin | Act::Carry(_) | Act::Free(..) | Act::Ai(_) | Act::Slide(Dial::Icons(..))) {
                 continue;
             }
             let Act::Become(to) = act else { panic!("{}: the corners", entry.name) };

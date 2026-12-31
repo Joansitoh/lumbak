@@ -102,6 +102,8 @@ pub enum Act {
     /// What the user writes with from now on (`feeds::writing`); and Windows' settings for that.
     Write(usize),
     Languages,
+    /// And its sign goes off the bar.
+    Unsaid,
     /// Of the menus of the menu bar.
     Word(crate::bar::looks::words::Do),
 }

@@ -36,12 +36,12 @@ impl Bar {
     /// drag: then the pointer has to be ours until the button comes up.
     pub fn tray_down(&mut self, x: f32, y: f32) -> bool {
         self.tray.held = None;
-        let (n, inside) = match self.hit(x, y) {
-            Some(Hit::Tray(n)) => (n, self.in_drawer(n)),
-            Some(Hit::Choice(n)) => (n, true),
+        let (place, inside) = match (self.sign_there(x, y), self.hit(x, y)) {
+            (Some(at), _) => (Place { group: Group::Bar, at }, false),
+            (_, Some(Hit::Tray(n))) => (self.place_of(n), self.in_drawer(n)),
+            (_, Some(Hit::Choice(n))) => (self.place_of(n), true),
             _ => return false,
         };
-        let place = self.place_of(n);
         let middle = if inside { self.drawer_middle(place) } else { self.tray_middle(place) };
         let (Some(sign), Some((mx, my))) = (self.tray.of(place.group).get(place.at), middle) else { return false };
         self.tray.held = Some(Held { key: sign.key.clone(), start: (x, y), grab: (x - mx, y - my), inside, hold: Hold::Down });
@@ -61,11 +61,11 @@ impl Bar {
             Hold::Down => {
                 let Some(from) = self.tray.find(&held.key) else { return Ok(Moved::Not) };
                 let icon = &self.tray.of(from.group)[from.at].icon;
-                let (side, small) = (2.0 * half, self.px(SMALL));
+                let (side, pens) = (2.0 * half, self.tray_pens(painter));
                 let hand = Surface::new(painter, side as u32, side as u32)?;
                 hand.paint(|dc| {
                     fill(dc, Shape::of(side, side, self.round(ROUND)), HELD)?;
-                    fitted(dc, icon, small, Shape::of(side, side, 0.0))
+                    pens.draw(dc, icon, Shape::of(side, side, 0.0))
                 })?;
                 hand.place(hx, hy)?;
                 self.screen.over(hand.visual())?;
@@ -76,6 +76,13 @@ impl Bar {
                 self.press(None)?;
                 self.seat(painter)?;
                 Ok(Moved::Taken)
+            }
+            // (One of the system's signs taken out of the pill has it come along: that is how the pill is taken by them.)
+            Hold::Drag { .. } if self.drags_sign() && self.tray_over(x, y).is_none() && self.can_take(Part::Status) => {
+                let press = held.start;
+                self.tray_lost();
+                self.grasp_part(Part::Status, press);
+                Ok(Moved::Goes)
             }
             Hold::Drag { from, to, hand } => {
                 hand.place(hx, hy)?;
@@ -109,6 +116,11 @@ impl Bar {
         Some((held.key, dropped))
     }
 
+    /// What is in the hand is one of the system's signs: it goes along the bar, and in no drawer.
+    pub fn drags_sign(&self) -> bool {
+        self.tray.dragging() && self.tray.held.as_ref().is_some_and(|held| held.key.starts_with(drawer::SIGN))
+    }
+
     /// The button was found up, or the pointer went: what is in the hand goes back.
     pub fn tray_lost(&mut self) {
         if self.tray.let_go() {
@@ -129,7 +141,10 @@ impl Bar {
                 return Some((Place { group: Group::Drawer, at: n.min(self.tray.others(Group::Drawer)) }, false));
             }
             let n = n - before;
-            return Some((Place { group: Group::Bar, at: n.max(1).min(self.tray.others(Group::Bar) + 1) - 1 }, false));
+            return Some((Place { group: Group::Bar, at: n.saturating_sub(self.tray.out as usize).min(self.tray.others(Group::Bar)) }, false));
+        }
+        if self.drags_sign() {
+            return None;
         }
         let d = self.tray.drawer.as_ref().filter(|Drawer { at, .. }| x >= at.x - near && x < at.x + at.w + near && y >= at.y - near && y < at.y + at.h + near)?;
         let (x, y) = (x - d.at.x, y - d.at.y);

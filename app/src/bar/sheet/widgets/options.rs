@@ -48,7 +48,6 @@ impl<'a> Plan<'a> {
             Of::Widget(Widget::Devices) => self.devices_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Talk) => self.talk_parts(&mut parts, w, chosen)?,
             Of::Widget(Widget::Notes) => {} // (its option is with the clock's, and it has no card)
-            Of::Quick => self.quick_parts(&mut parts, w, chosen)?,
             Of::Connected => self.connected_parts(&mut parts, w, chosen)?,
             Of::Connect => self.connect_parts(&mut parts, w, chosen)?,
             Of::Seen => self.seen_parts(&mut parts, w, chosen)?,

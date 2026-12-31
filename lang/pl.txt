@@ -826,9 +826,6 @@ Dzień i miesiąc, przed godziną.
 Keyboard language
 Język klawiatury
 
-Click it to change. Only with two or more.
-Kliknij, aby zmienić. Tylko gdy są co najmniej dwa.
-
 Language settings
 Ustawienia języka
 
@@ -2257,17 +2254,8 @@ Kopiuje kolor dowolnego punktu ekranu.
 Takes a picture of the part of the screen you choose.
 Robi zrzut wybranej części ekranu.
 
-Each one says how it is, two per row.
-Każdy pokazuje swój stan, po dwa w rzędzie.
-
-The volume and the brightness of each screen.
-Głośność i jasność każdego ekranu.
-
 Battery, settings, lock and power.
 Bateria, ustawienia, blokada i zasilanie.
-
-Choose what the network, sound and battery panel shows.
-Wybierz, co pokazuje panel sieci, dźwięku i baterii.
 
 Bottom row
 Dolny rząd
@@ -2799,12 +2787,6 @@ Gdzie jest, kiedy się pokazuje i co zawiera.
 How new ones come, and where they stay.
 Jak przychodzą nowe i gdzie zostają.
 
-Clock and tray
-Zegar i zasobnik
-
-The time, the calendar and the status panel.
-Godzina, kalendarz i panel stanu.
-
 Results
 Wyniki
 
@@ -2825,9 +2807,6 @@ Położenie
 
 Screens
 Ekrany
-
-Tray
-Zasobnik
 
 This look doesn't show the music on the bar.
 Ten wygląd nie pokazuje muzyki na pasku.
@@ -3052,9 +3031,6 @@ Motyw
 
 Darkness
 Ciemność
-
-What it shows
-Co pokazuje
 
 The first is the theme's own.
 Pierwszy to własny kolor motywu.
@@ -4110,9 +4086,6 @@ Mikser głośności
 Copy the code
 Kopiuj kod
 
-{is}. Also in the panel, with its pencil.
-{is}. Także w samym panelu, ołówkiem.
-
 Opens Windows' own panel.
 Otwiera panel Windows.
 
@@ -4130,18 +4103,6 @@ Otwiera ustawienia Windows.
 
 Finds and copies the passwords of your Bitwarden.
 Znajduje i kopiuje hasła z Twojego Bitwarden.
-
-Wide tiles
-Szerokie kafelki
-
-Sliders
-Suwaki
-
-Small tiles
-Małe kafelki
-
-Quick switches and shortcuts, four in a row.
-Przełączniki i skróty, po cztery w rzędzie.
 
 Status panel
 Panel stanu
@@ -4659,3 +4620,57 @@ Nowe, w wersji beta
 
 From the nightlies before
 Z wcześniejszych nightly
+
+The time, the date and the calendar.
+Godzina, data i kalendarz.
+
+Tray and panel
+Zasobnik i panel
+
+The icons by the clock, and the status panel.
+Ikony przy zegarze i panel stanu.
+
+Icons by the clock
+Ikony przy zegarze
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… Kliknij, aby zmienić. Tylko przy dwóch lub więcej.
+
+Hidden icons
+Ukryte ikony
+
+Which are kept behind the arrow, and which you never see.
+Które są schowane za strzałką, a których nigdy nie widać.
+
+Order
+Kolejność
+
+Drag them along the bar, also the network, the volume and the battery.
+Przeciągaj je po pasku, także sieć, głośność i baterię.
+
+It opens from the network, the volume and the battery.
+Otwiera się z sieci, głośności i baterii.
+
+Arrange its buttons
+Ułóż przyciski
+
+In the panel: drag them, make them wide or small, give them keys.
+W panelu: przeciągaj je, zmieniaj rozmiar, nadawaj skróty.
+
+Above
+U góry
+
+Below
+Na dole
+
+Volume and brightness
+Głośność i jasność
+
+Their sliders, among the buttons.
+Ich suwaki, wśród przycisków.
+
+Buttons of the panel
+Przyciski panelu
+
+Click one to add it or take it off.
+Kliknij przycisk, aby go dodać lub usunąć.

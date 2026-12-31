@@ -2,7 +2,7 @@
 //! `state.toml`), what a click on one tells its program, and the drawer's coming and going. How they look and
 //! are dragged is `bar/row/drawer.rs`.
 use crate::*;
-use bar::{Stowed, Sign};
+use bar::{Drawn, Stowed, Sign};
 use lumbak_core::drawer;
 use lumbak_core::quick::Tile;
 use tray::{Button, Hover};
@@ -33,7 +33,7 @@ pub fn has(state: &State, tile: Tile) -> bool {
 /// That tile goes among the tray's icons, next to the system's signs, or off them.
 pub fn pin(state: &mut State, tile: Tile, on: bool, keep: Option<&std::path::Path>) {
     let id = id_of(tile);
-    if on { drawer::put(state, &id, drawer::Group::Bar, None) } else { drawer::drop(state, &id) }
+    if on { drawer::add(state, &id) } else { drawer::drop(state, &id) }
     super::keep(keep, "the tray's icons", |dir| state.save(dir));
 }
 
@@ -61,8 +61,11 @@ pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State
     let flat = bars.first().is_some_and(Bar::flat);
     for bar in bars {
         // Each monitor asks for its own size. Those their program hides show nowhere, as in Windows.
-        let mut items: Vec<Option<tray::Item>> = items(bar.small()).into_iter().chain(tiles(state, bar.small(), flat)).filter(|i| !i.hidden).map(Some).collect();
-        let ids: Vec<String> = items.iter().flatten().map(|i| i.id.clone()).collect();
+        let theirs = items(bar.small()).into_iter().chain(tiles(state, bar.small(), flat)).filter(|i| !i.hidden);
+        let theirs = theirs.map(|i| (Known { key: i.key, tip: i.tip, id: i.id }, Drawn::Icon(i.icon)));
+        let own = bar.own_signs(system).into_iter().map(|s| (Known { key: s.key.clone(), tip: String::new(), id: s.key }, s.icon));
+        let mut items: Vec<Option<(Known, Drawn)>> = theirs.chain(own).map(Some).collect();
+        let ids: Vec<String> = items.iter().flatten().map(|i| i.0.id.clone()).collect();
         // (Not written down yet: that is for when the user moves one. Until then the same rule says the same.)
         if ids.iter().any(|id| !drawer::knows(state, id)) {
             let promoted = if faked() { vec!["made-up:1".into(), "made-up:2".into(), "made-up:3".into()] } else { tray::promoted() };
@@ -72,9 +75,9 @@ pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State
         known.clear();
         let signs = groups.map(|group| {
             let mut signs = Vec::new();
-            for item in group.into_iter().filter_map(|n| items[n].take()) {
-                signs.push(Sign { key: item.key.clone(), icon: item.icon });
-                known.push(Known { key: item.key, tip: item.tip, id: item.id });
+            for (one, icon) in group.into_iter().filter_map(|n| items[n].take()) {
+                signs.push(Sign { key: one.key.clone(), icon });
+                known.push(one);
             }
             signs
         });
@@ -303,6 +306,10 @@ pub fn pretend(bar: HWND) {
     lumbak_core::aside::spawn(move || {
         use Step::*;
         let steps = [
+            // (A tile of the user's, if the trial's folder has it there, and the system's signs.)
+            (Drag("lumbak:calculator", "icon 2", 0.0), 700),
+            (Drag("lumbak:sign:sound", "icon 1", 0.0), 700),
+            (Drag("icon 1", "lumbak:sign:network", 14.0), 700),
             (Click("arrow"), 1100),
             (Click("pencil"), 1100),
             (Click("icon 7"), 1100),
@@ -392,6 +399,49 @@ pub fn pretend(bar: HWND) {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    /// A tile the user has there and the system's signs are moved by hand as any icon is, and kept where they are let go.
+    #[test]
+    fn all_there_is_among_them_is_dragged_as_any_icon() -> Result<()> {
+        use crate::bar::seen::{Seen, looked_at};
+        use lumbak_core::settings::{Look, Settings};
+        for look in [Look::Islands, Look::Base] {
+            let mut t = Seen::with(Settings { look, ..Settings::default() }, 1.0)?;
+            let mut state = State::default();
+            pin(&mut state, Tile::Calc, true, None);
+            pin(&mut state, Tile::Notes, true, None);
+            let system = "\u{E839}\u{E994}";
+            let mut known = sign(std::slice::from_mut(&mut t.bar), &t.painter, system, &mut state)?;
+            let short = |known: &[Known]| known.iter().map(|k| k.id.replace("lumbak:", "")).collect::<Vec<_>>().join(" ");
+            assert_eq!(short(&known), "calculator notes sign:network sign:sound");
+            for (from, to, order) in [(1, 0, "notes calculator sign:network sign:sound"), (3, 1, "notes sign:sound calculator sign:network"), (0, 3, "sign:sound calculator sign:network notes")] {
+                known = sign(std::slice::from_mut(&mut t.bar), &t.painter, system, &mut state)?;
+                let ((x, y), (to, _)) = (t.at(Hit::Tray(from)), t.at(Hit::Tray(to)));
+                assert!(t.bar.tray_down(x, y), "{look:?}");
+                assert!(t.bar.tray_move(&t.painter, x + 8.0 * (to - x).signum(), y)? == bar::Moved::Taken, "{look:?}");
+                if !t.bar.drags_sign() {
+                    t.bar.drawer(&t.engine, &t.painter)?;
+                }
+                t.bar.tray_move(&t.painter, to, y)?;
+                looked_at(&t, &format!("tray-{look:?}-{from}"))?;
+                let there = t.bar.tray_up().and_then(|up| up.1).expect("it goes there");
+                moved(&mut state, &known, &there, None);
+                t.bar.open(None)?;
+                known = sign(std::slice::from_mut(&mut t.bar), &t.painter, system, &mut state)?;
+                assert_eq!(short(&known), order, "{look:?}");
+            }
+            // A click on one is on what it is about, wherever it is.
+            assert!(t.bar.hit(t.at(Hit::Tray(0)).0, t.at(Hit::Tray(0)).1) == Some(Hit::System) && t.bar.hit(t.at(Hit::Tray(3)).0, t.at(Hit::Tray(3)).1) == Some(Hit::Tray(3)));
+            // Taken out of the pill, it is the pill that is in the hand.
+            let (x, y) = t.at(Hit::Tray(0));
+            assert!(t.bar.tray_down(x, y));
+            t.bar.tray_move(&t.painter, x - 8.0, y)?;
+            t.bar.tray_move(&t.painter, x - 200.0, y)?;
+            assert!(!t.bar.drags_sign() && t.bar.tray_up().is_none());
+            assert!(t.bar.haul_to(&t.painter, (x - 210.0, y))?.is_none() && t.bar.held_part() == Some(lumbak_core::settings::Part::Status), "{look:?}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn a_program_hears_once_that_the_pointer_rests_and_once_that_it_left() {

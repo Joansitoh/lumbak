@@ -826,9 +826,6 @@ The day and month, before the time.
 Keyboard language
 Мова клавіатури
 
-Click it to change. Only with two or more.
-Клацніть, щоб змінити. Лише якщо їх дві або більше.
-
 Language settings
 Параметри мови
 
@@ -2257,17 +2254,8 @@ Copies the color of any point of the screen.
 Takes a picture of the part of the screen you choose.
 Робить знімок обраної частини екрана.
 
-Each one says how it is, two per row.
-Кожна показує свій стан, по дві в рядку.
-
-The volume and the brightness of each screen.
-Гучність і яскравість кожного екрана.
-
 Battery, settings, lock and power.
 Батарея, параметри, блокування та живлення.
-
-Choose what the network, sound and battery panel shows.
-Оберіть, що показує панель мережі, звуку й батареї.
 
 Bottom row
 Нижній ряд
@@ -2799,12 +2787,6 @@ Where it is, when it shows and what is on it.
 How new ones come, and where they stay.
 Як приходять нові і де вони зберігаються.
 
-Clock and tray
-Годинник і значки
-
-The time, the calendar and the status panel.
-Час, календар і панель стану.
-
 Results
 Результати
 
@@ -2825,9 +2807,6 @@ Position
 
 Screens
 Екрани
-
-Tray
-Область сповіщень
 
 This look doesn't show the music on the bar.
 Цей стиль не показує музику на панелі.
@@ -3052,9 +3031,6 @@ Theme
 
 Darkness
 Темність
-
-What it shows
-Що показує
 
 The first is the theme's own.
 Перший — самої теми.
@@ -4110,9 +4086,6 @@ Volume mixer
 Copy the code
 Копіювати код
 
-{is}. Also in the panel, with its pencil.
-{is}. Також у самій панелі, з олівцем.
-
 Opens Windows' own panel.
 Відкриває панель Windows.
 
@@ -4130,18 +4103,6 @@ Opens Windows' settings.
 
 Finds and copies the passwords of your Bitwarden.
 Знаходить і копіює паролі з вашого Bitwarden.
-
-Wide tiles
-Широкі кнопки
-
-Sliders
-Повзунки
-
-Small tiles
-Малі кнопки
-
-Quick switches and shortcuts, four in a row.
-Швидкі перемикачі й ярлики, по чотири в рядку.
 
 Status panel
 Панель стану
@@ -4659,3 +4620,57 @@ New, in beta
 
 From the nightlies before
 З попередніх nightly
+
+The time, the date and the calendar.
+Час, дата й календар.
+
+Tray and panel
+Значки та панель
+
+The icons by the clock, and the status panel.
+Значки біля годинника й панель стану.
+
+Icons by the clock
+Значки біля годинника
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… Клацніть, щоб змінити. Лише якщо їх дві або більше.
+
+Hidden icons
+Приховані значки
+
+Which are kept behind the arrow, and which you never see.
+Які сховано за стрілкою, а яких ніколи не видно.
+
+Order
+Порядок
+
+Drag them along the bar, also the network, the volume and the battery.
+Перетягуйте їх по панелі, також мережу, гучність і батарею.
+
+It opens from the network, the volume and the battery.
+Відкривається від мережі, гучності й батареї.
+
+Arrange its buttons
+Упорядкувати кнопки
+
+In the panel: drag them, make them wide or small, give them keys.
+У панелі: перетягніть, зробіть ширшими чи меншими, задайте клавіші.
+
+Above
+Угорі
+
+Below
+Унизу
+
+Volume and brightness
+Гучність і яскравість
+
+Their sliders, among the buttons.
+Їхні повзунки серед кнопок.
+
+Buttons of the panel
+Кнопки панелі
+
+Click one to add it or take it off.
+Клацніть кнопку, щоб додати або прибрати її.

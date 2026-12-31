@@ -826,9 +826,6 @@ De dag en maand, vóór de tijd.
 Keyboard language
 Toetsenbordtaal
 
-Click it to change. Only with two or more.
-Klik erop om te wisselen. Alleen bij twee of meer.
-
 Language settings
 Taalinstellingen
 
@@ -2257,17 +2254,8 @@ Kopieert de kleur van elk punt van het scherm.
 Takes a picture of the part of the screen you choose.
 Maakt een schermafbeelding van het deel dat je kiest.
 
-Each one says how it is, two per row.
-Elk zegt hoe het is, twee per rij.
-
-The volume and the brightness of each screen.
-Het volume en de helderheid van elk scherm.
-
 Battery, settings, lock and power.
 Batterij, instellingen, vergrendelen en aan/uit.
-
-Choose what the network, sound and battery panel shows.
-Kies wat het paneel voor netwerk, geluid en batterij toont.
 
 Bottom row
 Onderste rij
@@ -2799,12 +2787,6 @@ Waar het staat, wanneer het verschijnt en wat erop staat.
 How new ones come, and where they stay.
 Hoe nieuwe meldingen binnenkomen en waar ze blijven.
 
-Clock and tray
-Klok en systeemvak
-
-The time, the calendar and the status panel.
-De tijd, de agenda en het statuspaneel.
-
 Results
 Resultaten
 
@@ -2825,9 +2807,6 @@ Positie
 
 Screens
 Schermen
-
-Tray
-Systeemvak
 
 This look doesn't show the music on the bar.
 Deze stijl toont de muziek niet op de balk.
@@ -3052,9 +3031,6 @@ Thema
 
 Darkness
 Donkerte
-
-What it shows
-Wat het toont
 
 The first is the theme's own.
 De eerste is van het thema zelf.
@@ -4110,9 +4086,6 @@ Volumemixer
 Copy the code
 De code kopiëren
 
-{is}. Also in the panel, with its pencil.
-{is}. Ook in het paneel zelf, met het potlood.
-
 Opens Windows' own panel.
 Opent het paneel van Windows.
 
@@ -4130,18 +4103,6 @@ Opent de instellingen van Windows.
 
 Finds and copies the passwords of your Bitwarden.
 Zoekt en kopieert de wachtwoorden van je Bitwarden.
-
-Wide tiles
-Brede tegels
-
-Sliders
-Schuifregelaars
-
-Small tiles
-Kleine tegels
-
-Quick switches and shortcuts, four in a row.
-Snelle schakelaars en snelkoppelingen, vier per rij.
 
 Status panel
 Statuspaneel
@@ -4659,3 +4620,57 @@ Nieuw, in bèta
 
 From the nightlies before
 Uit eerdere nightly's
+
+The time, the date and the calendar.
+De tijd, de datum en de kalender.
+
+Tray and panel
+Systeemvak en paneel
+
+The icons by the clock, and the status panel.
+De pictogrammen naast de klok en het statuspaneel.
+
+Icons by the clock
+Pictogrammen naast de klok
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… Klik om te wisselen. Alleen bij twee of meer.
+
+Hidden icons
+Verborgen pictogrammen
+
+Which are kept behind the arrow, and which you never see.
+Welke achter de pijl staan en welke je nooit ziet.
+
+Order
+Volgorde
+
+Drag them along the bar, also the network, the volume and the battery.
+Sleep ze over de balk, ook netwerk, volume en batterij.
+
+It opens from the network, the volume and the battery.
+Opent via netwerk, volume en batterij.
+
+Arrange its buttons
+Knoppen ordenen
+
+In the panel: drag them, make them wide or small, give them keys.
+In het paneel: sleep ze, maak ze breed of klein, geef ze toetsen.
+
+Above
+Boven
+
+Below
+Onder
+
+Volume and brightness
+Volume en helderheid
+
+Their sliders, among the buttons.
+Hun schuifregelaars, tussen de knoppen.
+
+Buttons of the panel
+Knoppen van het paneel
+
+Click one to add it or take it off.
+Klik op een knop om die toe te voegen of weg te halen.

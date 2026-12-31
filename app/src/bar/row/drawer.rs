@@ -61,7 +61,58 @@ pub(in crate::bar) const UNFOLD: [skin::Drawing; 4] = [skin::Drawing::Glyph("\u{
 #[derive(Clone)]
 pub struct Sign {
     pub key: String,
-    pub icon: Arc<Icon>,
+    pub icon: Drawn,
+}
+
+/// What it shows: its program's picture, or one of the system's signs, which on a bar of ours are among the icons.
+#[derive(Clone)]
+pub enum Drawn {
+    Icon(Arc<Icon>),
+    Glyph(char),
+}
+
+impl Drawn {
+    /// Not another picture, for it not to be painted again.
+    fn same(&self, other: &Drawn) -> bool {
+        match (self, other) {
+            (Drawn::Icon(a), Drawn::Icon(b)) => Arc::ptr_eq(a, b),
+            (Drawn::Glyph(a), Drawn::Glyph(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Sign {
+    /// It is one of the system's.
+    fn is_system(&self) -> bool {
+        matches!(self.icon, Drawn::Glyph(_))
+    }
+}
+
+/// With what they are painted.
+struct Pens<'a> {
+    painter: &'a Painter,
+    glyph: Text,
+    scale: f32,
+    flat: bool,
+}
+
+impl Pens<'_> {
+    fn draw(&self, dc: &Context, face: &Drawn, at: Shape) -> Result<()> {
+        match face {
+            Drawn::Icon(icon) => fitted(dc, icon, (SMALL * self.scale).round(), at),
+            Drawn::Glyph(sign) => match crate::feeds::writing::letters(*sign) {
+                Some(says) => self.letters(&says)?.centred(dc, &says, at),
+                None => self.glyph.centred(dc, sign.encode_utf8(&mut [0; 4]), at),
+            },
+        }
+    }
+
+    /// What the user writes with is in letters, or in one bigger sign.
+    fn letters(&self, says: &str) -> Result<Text> {
+        let size = (if says.chars().count() == 1 { 13.0 } else { 10.5 } * self.scale).round();
+        if self.flat { Text::named(self.painter, "Segoe UI", size, 400, WHITE) } else { Text::new(self.painter, size, 600, WHITE) }
+    }
 }
 
 /// An icon as painted, and where it is going within what holds it.
@@ -190,9 +241,9 @@ const LANDS: u32 = 120;
 
 /// `cells` become those of `signs` that have a slot: the ones there slide to theirs, one that comes is made (`new`) and fades
 /// in, one that goes fades out (they are given back), and only one whose picture is another is painted.
-fn sync(landing: Option<&str>, cells: &mut Vec<Cell>, signs: &[Sign], (size, small): ((f32, f32), f32), swing: Swing, slot: impl Fn(usize) -> Option<(f32, f32)>, new: impl Fn(u32, u32) -> Result<Body>) -> Result<Vec<Body>> {
+fn sync(landing: Option<&str>, cells: &mut Vec<Cell>, signs: &[Sign], (size, pens): ((f32, f32), &Pens), swing: Swing, slot: impl Fn(usize) -> Option<(f32, f32)>, new: impl Fn(u32, u32) -> Result<Body>) -> Result<Vec<Body>> {
     let mut before = std::mem::take(cells);
-    let paint = |surface: &Surface, p: &Icon| surface.paint(|dc| fitted(dc, p, small, Shape::of(size.0, size.1, 0.0)));
+    let paint = |surface: &Surface, face: &Drawn| surface.paint(|dc| pens.draw(dc, face, Shape::of(size.0, size.1, 0.0)));
     for (i, sign) in signs.iter().enumerate() {
         let Some(at) = slot(i) else { continue };
         let there = before.iter().position(|c| c.sign.key == sign.key).map(|n| before.swap_remove(n));
@@ -201,7 +252,7 @@ fn sync(landing: Option<&str>, cells: &mut Vec<Cell>, signs: &[Sign], (size, sma
                 if cell.at != at {
                     cell.body.slide(at, swing)?;
                 }
-                if !Arc::ptr_eq(&cell.sign.icon, &sign.icon) {
+                if !cell.sign.icon.same(&sign.icon) {
                     paint(cell.body.surface(), &sign.icon)?;
                 }
                 cell.body
@@ -221,44 +272,55 @@ fn sync(landing: Option<&str>, cells: &mut Vec<Cell>, signs: &[Sign], (size, sma
 }
 
 impl Bar {
-    /// The tray's icons are these, by group, and `system` the glyphs after them. Paints only
+    /// On a bar of ours the system's signs are among the tray's icons, each where the user puts it. (A menu bar has them at its end, and
+    /// Windows' own looks as Windows does.)
+    pub(in crate::bar) fn mixed(&self) -> bool {
+        !self.flat() && !self.is_menu()
+    }
+
+    /// The system's signs as icons of the tray, on a bar that has them so.
+    pub fn own_signs(&self, system: &str) -> Vec<Sign> {
+        let all = system.chars().filter(|_| self.mixed());
+        all.map(|c| Sign { key: format!("{}{}", drawer::SIGN, flyout::kind(c)), icon: Drawn::Glyph(c) }).collect()
+    }
+
+    fn tray_pens<'a>(&self, painter: &'a Painter) -> Pens<'a> {
+        Pens { painter, glyph: self.flat.as_ref().map_or(&self.glyph, |f| &f.glyph).clone(), scale: self.screen.scale, flat: self.flat() }
+    }
+
+    /// The tray's icons are these, by group, and `system` the glyphs after them, if they aren't among those. Paints only
     /// what changed. One just let go arrives here, wherever the lists say it is.
     pub fn sign(&mut self, painter: &Painter, tray: [Vec<Sign>; 3], system: &str) -> Result<()> {
         if !self.holds_part(Part::Status) {
             return Ok(());
         }
-        let (tray, system) = if self.has_tray() { (tray, system) } else { Default::default() };
+        let (mut tray, system) = if self.has_tray() { (tray, system) } else { Default::default() };
+        for sign in self.own_signs(system) {
+            if !tray.iter().flatten().any(|one| one.key == sign.key) { tray[0].push(sign) }
+        }
         let all;
         let system = if self.is_menu() && !system.is_empty() { all = format!("{}{}{}", system.trim_end_matches([mac::SEEK, mac::CONTROLS]), mac::SEEK, mac::CONTROLS); &all } else { system };
-        let same = |a: &[Sign], b: &[Sign]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.key == b.key && Arc::ptr_eq(&a.icon, &b.icon));
+        let same = |a: &[Sign], b: &[Sign]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.key == b.key && a.icon.same(&b.icon));
         let still = system == self.system;
         if still && self.tray.landing.is_none() && tray.iter().zip(&self.tray.signs).all(|(a, b)| same(a, b)) {
             return Ok(());
         }
         if !still {
             self.system = system.to_string();
+        }
+        if !still && !self.mixed() {
             let (sign, h, abreast) = (self.px(self.sign_wide()), self.px(self.high()), self.abreast());
             let (w, high) = self.pair(((sign * system.chars().count().div_ceil(abreast) as f32).max(1.0), h));
             self.signs.resize(w as u32, high as u32)?;
-            let glyph = self.flat.as_ref().map_or(&self.glyph, |f| &f.glyph);
-            let across = h / abreast as f32;
-            // (What the user writes with is in letters, or in one bigger sign.)
-            let letters = system.chars().find_map(crate::feeds::writing::letters);
-            let pen = letters.as_ref().map(|says| {
-                let size = self.px(if says.chars().count() == 1 { 13.0 } else { 10.5 });
-                if self.flat() { Text::named(painter, "Segoe UI", size, 400, WHITE) } else { Text::new(painter, size, 600, WHITE) }
-            }).transpose()?;
+            let (pens, across) = (self.tray_pens(painter), h / abreast as f32);
             self.signs.paint(|dc| {
-                let mut one = [0; 4];
                 for (i, c) in system.chars().enumerate() {
                     if c == mac::CONTROLS {
                         self.control_sign(dc, (sign * i as f32, 0.0), (sign, h))?;
                         continue;
                     }
-                    let c = if c == mac::SEEK { "\u{E721}" } else { &*c.encode_utf8(&mut one) };
                     let ((x, y), (cw, ch)) = (self.pair((sign * (i / abreast) as f32, across * (i % abreast) as f32)), self.pair((sign, across)));
-                    let (pen, c) = pen.as_ref().zip(letters.as_deref()).filter(|_| c.chars().any(crate::feeds::writing::is)).unwrap_or((glyph, c));
-                    pen.centred(dc, c, Shape { x, y, w: cw, h: ch, r: 0.0 })?;
+                    pens.draw(dc, &Drawn::Glyph(if c == mac::SEEK { '\u{E721}' } else { c }), Shape { x, y, w: cw, h: ch, r: 0.0 })?;
                 }
                 Ok(())
             })?;
@@ -292,10 +354,10 @@ impl Bar {
 
     /// Every icon to its place: on the pill, whose width follows, and in the drawer, whose size does.
     fn seat(&mut self, painter: &Painter) -> Result<()> {
-        let (cell, h, small) = (self.px(self.cell()), self.px(self.high()), self.px(SMALL));
+        let (cell, h, pens) = (self.px(self.cell()), self.px(self.high()), self.tray_pens(painter));
         // (With none in the drawer too: it is where what is hidden is chosen.)
-        let any = if self.is_menu() { !self.tray.of(Group::Drawer).is_empty() } else { self.tray.signs.iter().any(|group| !group.is_empty()) };
-        let out = any || self.tray.dragging();
+        let any = if self.is_menu() { !self.tray.of(Group::Drawer).is_empty() } else { self.tray.signs.iter().flatten().any(|one| !one.is_system()) };
+        let out = any || self.tray.dragging() && !self.drags_sign();
         self.tray.spread &= out;
         if out != std::mem::replace(&mut self.tray.out, out) {
             self.tray.arrow.fade(if out { 1.0 } else { 0.0 })?;
@@ -321,7 +383,7 @@ impl Bar {
             left.InsertAtTop(surface.visual())?;
             Ok(Body::Loose(surface))
         };
-        let mut gone = sync(landing, &mut self.tray.cells, &seen, (screen.pair((cell, across)), small), Swing::alone(), slot, loose)?;
+        let mut gone = sync(landing, &mut self.tray.cells, &seen, (screen.pair((cell, across)), &pens), Swing::alone(), slot, loose)?;
         if let Some(mut drawer) = self.tray.drawer.take() {
             let left = self.seat_drawer(painter, &mut drawer);
             self.tray.drawer = Some(drawer);
@@ -454,7 +516,7 @@ impl Bar {
             d.plan.cell(group, drawer::slot(i, taken, hole)?).map(|at| (at.x, at.y - high))
         };
         let landing = self.tray.landing.as_ref().map(|(key, ..)| &**key);
-        let mut gone = sync(landing, &mut d.cells, &signs, ((d.plan.side, d.plan.side), self.px(SMALL)), swing, slot, |w, h| d.stand.piece(w, h).map(Body::Stood))?;
+        let mut gone = sync(landing, &mut d.cells, &signs, ((d.plan.side, d.plan.side), &self.tray_pens(painter)), swing, slot, |w, h| d.stand.piece(w, h).map(Body::Stood))?;
 
         let (mut before, under) = (std::mem::take(&mut d.words), d.stand.visual().Children()?);
         for (word, at) in &d.plan.words {

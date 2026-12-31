@@ -104,11 +104,11 @@ pub fn says() -> Option<String> {
     known.0.get(known.1).map(|one| one.name.clone())
 }
 
-/// What a click offers: each of them, the one in use with its mark, and Windows' settings for them.
+/// What a click offers: each of them, the one in use with its mark; Windows' settings for them; and the sign off the bar.
 pub fn offers() -> [Vec<Offer>; 2] {
     let known = lumbak_core::held(&KNOWN);
     let all = known.0.iter().enumerate().map(|(n, one)| Offer { act: Act::Write(n), sign: if n == known.1 { "\u{E73E}" } else { "" }, name: one.name.clone() }).collect();
-    [all, vec![Offer { act: Act::Languages, sign: "\u{E713}", name: say("Language settings", "Configuración de idioma").into() }]]
+    [all, vec![Offer { act: Act::Languages, sign: "\u{E713}", name: say("Language settings", "Configuración de idioma").into() }, Offer { act: Act::Unsaid, sign: "\u{E711}", name: say("Take off the bar", "Quitar de la barra").into() }]]
 }
 
 /// The user writes with that one from now on, in the app in front.
@@ -153,7 +153,7 @@ mod tests {
             for (short, position) in [("ESP", Edge::Bottom), ("中", Edge::Left)] {
                 let mut t = Seen::with(Settings { look, position, ..Settings::default() }, 1.0)?;
                 pretend(&[("ENG", "English (United States)"), (short, "The one in use")], 1);
-                let sign = |key: &str| bar::Sign { key: key.into(), icon: std::sync::Arc::new(lumbak_platform::icons::Icon { w: 1, h: 1, bgra: vec![0; 4] }) };
+                let sign = |key: &str| bar::Sign { key: key.into(), icon: crate::bar::Drawn::Icon(std::sync::Arc::new(lumbak_platform::icons::Icon { w: 1, h: 1, bgra: vec![0; 4] })) };
                 let system = with("\u{E839}\u{E767}", true);
                 t.bar.sign(&t.painter, [vec![], vec![sign("b")], vec![]], &system)?;
                 let on = Hit::Sign(system.chars().position(is).unwrap());

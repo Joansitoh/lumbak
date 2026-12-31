@@ -304,6 +304,10 @@ impl Bar {
     /// The button went down there: on an app, or on what of a pill isn't dragged by itself, that is in the hand, and is
     /// dragged if the pointer goes far enough with the button down. Until then nothing is seen of it: it may be a click.
     pub fn grasp(&mut self, x: f32, y: f32) {
+        // (One of the system's signs has its own hand, which takes the pill if it goes out of it: `tray_move`.)
+        if self.sign_there(x, y).is_some() {
+            return self.hand = None;
+        }
         let (row, from) = (self.shapes(), self.along_at(x, y));
         let part = self.part_at(x, y).filter(|part| self.can_take(*part) && self.loose_part(*part));
         // (An app is as wide as its light. Between two of them it is the pill that is taken.)
@@ -323,6 +327,12 @@ impl Bar {
         if self.gripped() {
             self.take_pointer(&row);
         }
+    }
+
+    /// That part is in the hand, by where it was pressed: the next move takes it.
+    pub(in crate::bar) fn grasp_part(&mut self, part: Part, (x, y): (f32, f32)) {
+        let (from, left) = (self.along_at(x, y), self.run(self.shapes()[part as usize]).0);
+        self.hand = Some(Hand { held: Held::Part { part, order: self.order(), cuts: self.cuts() }, from, off: from - left, moves: false, x: left, onto: None, esc: None, press: (x, y), free: None, up: 0.0 });
     }
 
     /// That app, which has just come onto the bar with the pointer at `x` along it (out of a folder), is in the hand by its middle.

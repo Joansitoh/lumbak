@@ -60,7 +60,7 @@ pub use fit::tests::Trial;
 use skin::Kind;
 pub use arrange::Dropped;
 pub use dock::{COMES, GOES};
-pub use drawer::{Moved, Sign, Stowed};
+pub use drawer::{Drawn, Moved, Sign, Stowed};
 pub use folders::Pulled;
 pub use mac::{pinned, pretend as pretend_dock, with_apps};
 pub use home::{Home, Noted, Off, Spot, TODO, player};

@@ -826,9 +826,6 @@ Le jour et le mois, avant l’heure.
 Keyboard language
 Langue du clavier
 
-Click it to change. Only with two or more.
-Un clic pour en changer. Seulement s'il y en a deux ou plus.
-
 Language settings
 Paramètres de langue
 
@@ -2257,17 +2254,8 @@ Copie la couleur de n’importe quel point de l’écran.
 Takes a picture of the part of the screen you choose.
 Capture la partie de l’écran que vous choisissez.
 
-Each one says how it is, two per row.
-Chacune indique son état, deux par ligne.
-
-The volume and the brightness of each screen.
-Le volume et la luminosité de chaque écran.
-
 Battery, settings, lock and power.
 Batterie, paramètres, verrouillage et alimentation.
-
-Choose what the network, sound and battery panel shows.
-Choisissez ce qu’affiche le panneau réseau, son et batterie.
 
 Bottom row
 Rangée du bas
@@ -2799,12 +2787,6 @@ Où il se trouve, quand il s’affiche et ce qu’il contient.
 How new ones come, and where they stay.
 Comment arrivent les nouvelles, et où elles restent.
 
-Clock and tray
-Horloge et icônes
-
-The time, the calendar and the status panel.
-L’heure, le calendrier et le panneau d’état.
-
 Results
 Résultats
 
@@ -2825,9 +2807,6 @@ Position
 
 Screens
 Écrans
-
-Tray
-Zone de notification
 
 This look doesn't show the music on the bar.
 Ce style n’affiche pas la musique sur la barre.
@@ -3052,9 +3031,6 @@ Thème
 
 Darkness
 Obscurité
-
-What it shows
-Ce qu’il affiche
 
 The first is the theme's own.
 Le premier est celui du thème.
@@ -4110,9 +4086,6 @@ Mixeur de volume
 Copy the code
 Copier le code
 
-{is}. Also in the panel, with its pencil.
-{is}. Aussi dans le panneau, avec son crayon.
-
 Opens Windows' own panel.
 Ouvre le panneau de Windows.
 
@@ -4130,18 +4103,6 @@ Ouvre les paramètres de Windows.
 
 Finds and copies the passwords of your Bitwarden.
 Trouve et copie les mots de passe de votre Bitwarden.
-
-Wide tiles
-Boutons larges
-
-Sliders
-Curseurs
-
-Small tiles
-Petits boutons
-
-Quick switches and shortcuts, four in a row.
-Interrupteurs et raccourcis, quatre par ligne.
 
 Status panel
 Panneau d’état
@@ -4659,3 +4620,57 @@ Nouveau, en bêta
 
 From the nightlies before
 Des nightlies précédentes
+
+The time, the date and the calendar.
+L'heure, la date et le calendrier.
+
+Tray and panel
+Zone d'icônes et panneau
+
+The icons by the clock, and the status panel.
+Les icônes près de l'horloge et le panneau d'état.
+
+Icons by the clock
+Icônes près de l'horloge
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… Cliquez pour changer. Seulement s'il y en a deux ou plus.
+
+Hidden icons
+Icônes masquées
+
+Which are kept behind the arrow, and which you never see.
+Celles rangées derrière la flèche et celles que vous ne voyez jamais.
+
+Order
+Ordre
+
+Drag them along the bar, also the network, the volume and the battery.
+Faites-les glisser sur la barre, y compris réseau, volume et batterie.
+
+It opens from the network, the volume and the battery.
+S'ouvre depuis le réseau, le volume et la batterie.
+
+Arrange its buttons
+Organiser ses boutons
+
+In the panel: drag them, make them wide or small, give them keys.
+Dans le panneau : déplacez-les, élargissez-les, donnez-leur un raccourci.
+
+Above
+En haut
+
+Below
+En bas
+
+Volume and brightness
+Volume et luminosité
+
+Their sliders, among the buttons.
+Leurs curseurs, parmi les boutons.
+
+Buttons of the panel
+Boutons du panneau
+
+Click one to add it or take it off.
+Cliquez pour en ajouter ou en retirer un.

@@ -180,13 +180,22 @@ impl App {
             // (The film's answer was seen to already.)
             Said::Nothing | Said::Scene(_) | Said::Look(_) => {}
             // (On the bar of the window's monitor, and with the keyboard, as a click on its pill.)
-            Said::Themes => if let Some(n) = (!self.bars.is_empty()).then(|| self.bars.iter().position(|bar| Some(bar.screen.rect) == main_screen(&self.bars)).unwrap_or(0)) {
+            Said::Themes | Said::Arrange => if let Some(n) = (!self.bars.is_empty()).then(|| self.bars.iter().position(|bar| Some(bar.screen.rect) == main_screen(&self.bars)).unwrap_or(0)) {
                 self.dismiss()?;
                 let n = hooks::of(&self.bars, n, Part::Status);
                 self.open_quick(n)?;
-                self.bars[n].quick_view(lumbak_core::quick::Tile::Theme);
+                if matches!(said, Said::Themes) { self.bars[n].quick_view(lumbak_core::quick::Tile::Theme) } else { self.bars[n].quick_edit(true) }
                 self.tune()?;
                 self.opened = Some((self.bars[n].screen.input(), in_front()));
+                post(WM_KEYBOARD);
+            },
+            Said::Stow => if let Some(n) = self.bars.iter().position(|bar| Some(bar.screen.rect) == main_screen(&self.bars)) {
+                self.dismiss()?;
+                let n = hooks::of(&self.bars, n, Part::Status);
+                if self.bars[n].opened() != Some(Panel::Drawer) {
+                    signs::open(&mut self.bars, n, &self.engine, &self.painter, &mut self.opened)?;
+                }
+                self.bars[n].sort_icons(&self.painter, true)?;
                 post(WM_KEYBOARD);
             },
             Said::Latest => if let Some(on) = main_screen(&self.bars) {

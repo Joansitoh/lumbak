@@ -12,18 +12,12 @@ impl Sheet {
         self.unfold(painter, chosen, Of::Widget(widget))
     }
 
-    /// And the clock's page, with that of the status pill's panel.
-    pub fn quick(&mut self, painter: &Painter, chosen: &Settings) -> Result<()> {
-        self.unfold(painter, chosen, Of::Quick)
-    }
-
     pub(super) fn unfold(&mut self, painter: &Painter, chosen: &Settings, of: Of) -> Result<()> {
         self.doing.unfold(Some(of));
         if of == Of::Widget(Widget::Ai) {
             crate::feeds::ai::look(chosen.ai_providers.clone(), || crate::post(crate::WM_AI)); // who is signed in may be others
         }
-        let tab = if of == Of::Quick { Self::CLOCK } else { Self::WIDGETS };
-        if self.tab == tab { self.tell(painter, chosen)? } else { self.turn(painter, chosen, tab)? }
+        if self.tab == Self::WIDGETS { self.tell(painter, chosen)? } else { self.turn(painter, chosen, Self::WIDGETS)? }
         // (With the air over the page's first: in sight, a card isn't cut by the page's name.)
         let (air, card) = (self.body.px(4.0), self.body.page.leaf.widgets.iter().find(|card| card.of == of));
         let place = card.map(|card| card.ground.to()).map(|at| (at.y - air, at.y + at.h));

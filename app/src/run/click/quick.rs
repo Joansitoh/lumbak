@@ -120,13 +120,7 @@ impl App {
     /// With the panel already away: lumbak's settings, locking, and leaving (asked for twice: its button, then which).
     pub fn quick_leaves(&mut self, i: usize, spot: Spot) -> Result<()> {
         match spot {
-            // (The panel's own settings: its card, unfolded.)
-            Spot::Settings => {
-                self.open_sheet(self.bars[i].screen.rect, Sheet::CLOCK)?;
-                if let Some(open) = &mut self.sheet {
-                    open.quick(&self.painter, &self.chosen)?;
-                }
-            }
+            Spot::Settings => self.open_sheet(self.bars[i].screen.rect, Sheet::TRAY)?,
             Spot::Updates => self.look_at(self.bars[i].screen.rect, Sheet::SYSTEM)?,
             Spot::Connect => self.look_at(self.bars[i].screen.rect, Sheet::ACCOUNTS)?,
             Spot::Lock => really(Spot::Lock, || _ = power::run(power::Action::Lock)),

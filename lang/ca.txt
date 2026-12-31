@@ -826,9 +826,6 @@ El dia i el mes, abans de l’hora.
 Keyboard language
 Idioma del teclat
 
-Click it to change. Only with two or more.
-En fer clic el canvies. Només si en tens dos o més.
-
 Language settings
 Configuració d'idioma
 
@@ -2257,17 +2254,8 @@ Copia el color de qualsevol punt de la pantalla.
 Takes a picture of the part of the screen you choose.
 Fa una captura de la part de la pantalla que triïs.
 
-Each one says how it is, two per row.
-Cadascun diu com està, dos per fila.
-
-The volume and the brightness of each screen.
-El volum i la brillantor de cada pantalla.
-
 Battery, settings, lock and power.
 Bateria, configuració, bloqueig i apagat.
-
-Choose what the network, sound and battery panel shows.
-Tria què mostra el panell de xarxa, so i bateria.
 
 Bottom row
 Fila inferior
@@ -2799,12 +2787,6 @@ On és, quan es mostra i què porta.
 How new ones come, and where they stay.
 Com arriben les noves i on es queden.
 
-Clock and tray
-Rellotge i safata
-
-The time, the calendar and the status panel.
-L’hora, el calendari i el panell d’estat.
-
 Results
 Resultats
 
@@ -2825,9 +2807,6 @@ Posició
 
 Screens
 Pantalles
-
-Tray
-Safata
 
 This look doesn't show the music on the bar.
 Aquest estil no mostra la música a la barra.
@@ -3052,9 +3031,6 @@ Tema
 
 Darkness
 Foscor
-
-What it shows
-Què mostra
 
 The first is the theme's own.
 El primer és el del mateix tema.
@@ -4110,9 +4086,6 @@ Mesclador de volum
 Copy the code
 Copia el codi
 
-{is}. Also in the panel, with its pencil.
-{is}. També al propi panel, amb el llapis.
-
 Opens Windows' own panel.
 Obre el panell de Windows.
 
@@ -4130,18 +4103,6 @@ Obre la configuració de Windows.
 
 Finds and copies the passwords of your Bitwarden.
 Busca i copia les contrasenyes del teu Bitwarden.
-
-Wide tiles
-Botons amples
-
-Sliders
-Lliscadors
-
-Small tiles
-Botons petits
-
-Quick switches and shortcuts, four in a row.
-Interruptors i accessos directes, quatre per fila.
 
 Status panel
 Panell d’estat
@@ -4659,3 +4620,57 @@ Nou, en beta
 
 From the nightlies before
 De les nightlies anteriors
+
+The time, the date and the calendar.
+L'hora, la data i el calendari.
+
+Tray and panel
+Safata i tauler
+
+The icons by the clock, and the status panel.
+Les icones al costat del rellotge i el tauler d'estat.
+
+Icons by the clock
+Icones al costat del rellotge
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… Fes-hi clic per canviar-lo. Només si en tens dos o més.
+
+Hidden icons
+Icones ocultes
+
+Which are kept behind the arrow, and which you never see.
+Quines es guarden darrere la fletxa i quines no veus mai.
+
+Order
+Ordre
+
+Drag them along the bar, also the network, the volume and the battery.
+Arrossega-les per la barra, també la xarxa, el volum i la bateria.
+
+It opens from the network, the volume and the battery.
+S'obre des de la xarxa, el volum i la bateria.
+
+Arrange its buttons
+Ordena'n els botons
+
+In the panel: drag them, make them wide or small, give them keys.
+Al tauler: arrossega'ls, fes-los amples o petits, dona'ls una drecera.
+
+Above
+A dalt
+
+Below
+A baix
+
+Volume and brightness
+Volum i brillantor
+
+Their sliders, among the buttons.
+Els seus lliscadors, entre els botons.
+
+Buttons of the panel
+Botons del tauler
+
+Click one to add it or take it off.
+Fes clic en un per posar-lo o treure'l.

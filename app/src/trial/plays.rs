@@ -389,9 +389,6 @@ impl App {
         if let (true, Some(first)) = (self.args.fake("--fake-icons") && tab == Sheet::ICONS, self.pins.pins.first()) {
             open.pick(&self.painter, &self.chosen, first)?;
         }
-        if self.args.fake("--fake-quick") && tab == Sheet::CLOCK {
-            open.quick(&self.painter, &self.chosen)?;
-        }
         let played = [("--fake-load", Widget::Load), ("--fake-ai", Widget::Ai), ("--fake-devices", Widget::Devices), ("--fake-talk", Widget::Talk)];
         if let Some((_, widget)) = played.into_iter().find(|(flag, _)| self.args.fake(flag) && tab == Sheet::WIDGETS) {
             open.widget(&self.painter, &self.chosen, widget)?;

@@ -111,7 +111,8 @@ fn a_tile_is_pinned_to_the_tray() -> Result<()> {
         assert!(matches!(t.bar.hit(x, y), Some(Hit::Tray(1))) || t.bar.hit(x, y) == Some(Hit::System) && t.bar.on_row((x, y)), "{look:?}");
         crate::acts::signs::pin(&mut state, Tile::Vault, false, None);
         let known = sign(&mut t, &mut state)?;
-        assert!(known.len() == 6 && !crate::acts::signs::has(&state, Tile::Vault));
+        // (With the two signs of the system.)
+        assert!(known.len() == 8 && !crate::acts::signs::has(&state, Tile::Vault));
     }
     Ok(())
 }

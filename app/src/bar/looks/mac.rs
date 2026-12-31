@@ -360,6 +360,9 @@ impl Bar {
 
     /// Where that one of the system's signs is, on a bar of ours.
     pub(in crate::bar) fn sign_box(&self, is: impl Fn(char) -> bool) -> Option<Shape> {
+        if self.mixed() {
+            return self.mixed_box(is);
+        }
         let n = self.system.chars().rev().position(is)?;
         let (status, one) = (self.shapes()[Part::Status as usize], self.px(self.sign_wide()));
         Some(self.with_run(status, (self.run(status).0 + self.before_tray() + self.signs_width() - one * (n + 1) as f32, one)))

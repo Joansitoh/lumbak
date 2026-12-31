@@ -826,9 +826,6 @@ Den a měsíc před časem.
 Keyboard language
 Jazyk klávesnice
 
-Click it to change. Only with two or more.
-Kliknutím ho změníte. Jen pokud máte dva nebo více.
-
 Language settings
 Nastavení jazyka
 
@@ -2257,17 +2254,8 @@ Zkopíruje barvu libovolného bodu obrazovky.
 Takes a picture of the part of the screen you choose.
 Pořídí snímek vybrané části obrazovky.
 
-Each one says how it is, two per row.
-Každá ukazuje svůj stav, dvě v řádku.
-
-The volume and the brightness of each screen.
-Hlasitost a jas každé obrazovky.
-
 Battery, settings, lock and power.
 Baterie, nastavení, zamknutí a napájení.
-
-Choose what the network, sound and battery panel shows.
-Vyberte, co ukazuje panel sítě, zvuku a baterie.
 
 Bottom row
 Spodní řada
@@ -2799,12 +2787,6 @@ Kde je, kdy se zobrazuje a co na něm je.
 How new ones come, and where they stay.
 Jak přicházejí nová, a kde zůstávají.
 
-Clock and tray
-Hodiny a ikony
-
-The time, the calendar and the status panel.
-Čas, kalendář a panel stavu.
-
 Results
 Výsledky
 
@@ -2825,9 +2807,6 @@ Pozice
 
 Screens
 Obrazovky
-
-Tray
-Oznamovací oblast
 
 This look doesn't show the music on the bar.
 Tento styl na hlavním panelu hudbu neukazuje.
@@ -3052,9 +3031,6 @@ Motiv
 
 Darkness
 Tmavost
-
-What it shows
-Co ukazuje
 
 The first is the theme's own.
 První je vlastní motivu.
@@ -4110,9 +4086,6 @@ Mixér hlasitosti
 Copy the code
 Zkopírovat kód
 
-{is}. Also in the panel, with its pencil.
-{is}. Také v samotném panelu, s tužkou.
-
 Opens Windows' own panel.
 Otevře panel Windows.
 
@@ -4130,18 +4103,6 @@ Otevře nastavení Windows.
 
 Finds and copies the passwords of your Bitwarden.
 Najde a zkopíruje hesla z vašeho Bitwardenu.
-
-Wide tiles
-Široké dlaždice
-
-Sliders
-Posuvníky
-
-Small tiles
-Malé dlaždice
-
-Quick switches and shortcuts, four in a row.
-Rychlé přepínače a zkratky, čtyři v řádku.
 
 Status panel
 Panel stavu
@@ -4659,3 +4620,57 @@ Nové, v betě
 
 From the nightlies before
 Z předchozích nightly
+
+The time, the date and the calendar.
+Čas, datum a kalendář.
+
+Tray and panel
+Lišta ikon a panel
+
+The icons by the clock, and the status panel.
+Ikony u hodin a stavový panel.
+
+Icons by the clock
+Ikony u hodin
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… Kliknutím změníte. Jen pokud máte dva nebo více.
+
+Hidden icons
+Skryté ikony
+
+Which are kept behind the arrow, and which you never see.
+Které jsou schované za šipkou a které nikdy neuvidíte.
+
+Order
+Pořadí
+
+Drag them along the bar, also the network, the volume and the battery.
+Přetáhněte je po liště, i síť, hlasitost a baterii.
+
+It opens from the network, the volume and the battery.
+Otevírá se ze sítě, hlasitosti a baterie.
+
+Arrange its buttons
+Uspořádat tlačítka
+
+In the panel: drag them, make them wide or small, give them keys.
+V panelu: přetáhněte je, zvětšete či zmenšete, přidejte zkratku.
+
+Above
+Nahoře
+
+Below
+Dole
+
+Volume and brightness
+Hlasitost a jas
+
+Their sliders, among the buttons.
+Jejich posuvníky mezi tlačítky.
+
+Buttons of the panel
+Tlačítka panelu
+
+Click one to add it or take it off.
+Kliknutím tlačítko přidáte nebo odeberete.

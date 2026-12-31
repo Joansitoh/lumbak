@@ -87,7 +87,7 @@ impl Hot {
     /// Where it is chosen in the settings.
     fn page(self) -> usize {
         let tab = match self {
-            Hot::Passwords => Tab::Clock,
+            Hot::Passwords => Tab::Tray,
             Hot::Vista => Tab::Style,
             Hot::Player => Tab::Content,
             Hot::Languages => Tab::System,

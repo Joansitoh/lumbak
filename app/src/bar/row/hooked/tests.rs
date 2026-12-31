@@ -116,7 +116,7 @@ impl Trial {
     fn take(&mut self) -> Result<()> {
         let at = self.t.bar.shapes()[self.part as usize];
         let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0);
-        self.t.bar.grasp(x, y);
+        self.t.bar.grasp_part(self.part, (x, y));
         let (dx, dy) = self.t.bar.screen.edge.towards(-20.0);
         self.t.bar.haul_to(&self.t.painter, (x + dx, y + dy))?;
         self.film("taken", &[40])?;

@@ -129,6 +129,8 @@ impl Sheet {
                     Act::Notes => crate::program::update::read_notes(),
                     Act::Restart => crate::program::update::restart(),
                     Act::Themes => return Ok(Said::Themes),
+                    Act::Arrange => return Ok(Said::Arrange),
+                    Act::Stow => return Ok(Said::Stow),
                     Act::Latest(latest::Ask::Open) => return Ok(Said::Latest),
                     Act::Admin => crate::program::admin::press(),
                     Act::Become(to) if to != *chosen => return Ok(Said::Chosen(to, true)),

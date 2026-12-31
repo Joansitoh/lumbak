@@ -140,7 +140,7 @@ going (`mixer::look`, at the end of each turn of the loop). Another default outp
 those this PC has and the user hasn't are under them to be added at a click, and any of them is dragged to where it is wanted, and is wide or small by that: it follows the
 pointer (`Stand::hold`), and the rest go to where they would be (`Taken::lists`, `core::quick::nearest`). A section with none has a place for one (`What::Empty`). Far from both, it goes back to where it was. While
 it moves no section is shorter than it was, or all would go from under the pointer. The sliders wait outside. "Done", Esc or the panel's going
-ends it. What it does is a `core::quick::Change`, done by `quick::edit` to the same settings as the status panel's card, which shows it if it is open; a drag is only
+ends it. What it does is a `core::quick::Change`, done by `quick::edit` to the same settings as the Tray and panel page, which shows it if it is open; a drag is only
 written down when it is let go. One the PC lacks keeps its place in the settings. With no room those to add go in pages first; a tile isn't dragged from one page to another.
 
 *The theme* is chosen from there too (`quick/subview/themes.rs`): over the tiles, the way to a subview with a picture of each in a row without end (three
@@ -183,6 +183,10 @@ goes back into it, with the icons in rows of four. An icon does there all it doe
 are in the drawer and which are hidden, seen nowhere, each in its order, is kept in `state.toml` (`tray_shown`, `tray_hidden`, `tray_gone`), and what each move makes of them is decided in
 `lumbak_core::drawer`, with tests. An icon never seen before shows on the bar only if Windows was told to show it there
 (`IsPromoted` in its own list, Windows 11 only), else it goes to the drawer; one its program hides shows nowhere.
+
+On a bar of ours (`Bar::mixed`) the system's signs are among the icons, each a `Drawn::Glyph` with a place of its own in `tray_shown` (`lumbak:sign:network`…), and so
+are the user's tiles. A sign is dragged along the bar only, never to the drawer; taken out of the pill it is the pill that comes along. A new icon goes before the signs while those
+are at the end (`drawer::add`). A menu bar has them at its end, and Windows' own looks where Windows does, painted as one.
 
 An icon pressed and moved 6 px is taken: a copy of it on a plate goes with the pointer, the others make room where it
 would land, and the drawer opens by itself. Painted: that copy, once; a move paints nothing. Let go anywhere else, or with

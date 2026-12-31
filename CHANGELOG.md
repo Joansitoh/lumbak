@@ -22,7 +22,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Ctrl and a click on an open app of the taskbar mutes it, and the main pill says so. Once more and it is heard again, as loud as it was. (#25)
 - Lock the mail with Windows Hello, from the gear of the mail: what opens your mailboxes is sealed on your PC until you show your face or your finger, or type your PIN. While it is locked no mail is read and no notifications of it come.
 - With several mailboxes, each message says which one it came to, and you can see one alone.
-- Which keyboard or input method you write with, beside the network's sign, if you have more than one. Click it to choose another. You can hide it in Settings › Clock and tray. (#27)
+- Which keyboard or input method you write with, beside the network's sign, if you have more than one. Click it to choose another. You can take it off the taskbar from the same list, or in Settings › Tray and panel. (#27)
 - The size of the apps' buttons, in Settings › Bar and apps: normal, small or compact. Compact fits about twice as many apps. (#18)
 - Choose the icon of Start in the Windows 10, 8.1, 7 and Vista styles too: dots, a circle, lumbak's or a picture of yours. (#18)
 - The time in 12 or 24 hours, or as Windows has it: Settings › Clock. (#22)
@@ -33,6 +33,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Improved
 
+- The network, the volume, the battery and the keyboard's language can be put in any order on the taskbar, among your tray icons and the buttons you have pinned there: drag them. In the Islands and Base styles.
+- The tray and the status panel have a page of their own in Settings, Tray and panel: every button there is, to put on the panel or take off with a click, and a way to open the panel and put them in order.
 - Lumbi, which was an alpha, is out for now, to come back when it does its job well. Its chats stay on your PC.
 - lumbak is now under the GNU GPL v3, with credit required: you can use it, change it and share it, always with its source code and saying where it comes from. What was published before stays under MIT.
 - On Windows 10 (since version 2004) the previews of your windows are live pictures, as on Windows 11. They were an empty card, and an icon in Win+Tab and Alt+Tab.

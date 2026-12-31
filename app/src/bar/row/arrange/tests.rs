@@ -52,7 +52,7 @@ fn any_pill_is_taken_by_dragging_it() -> Result<()> {
     Ok(())
 }
 
-/// An app, Start's tile and a tray's icon have a drag of their own; between two apps it is their pill that is taken.
+/// An app, Start's tile and what is in the tray have a drag of their own; between two apps it is their pill that is taken.
 #[test]
 fn what_has_a_drag_of_its_own_keeps_it() -> Result<()> {
     for (look, edge) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
@@ -76,7 +76,9 @@ fn what_has_a_drag_of_its_own_keeps_it() -> Result<()> {
         assert_eq!(held(Hit::Start, 0.0)?, (None, true), "{what}");
         assert_eq!(held(Hit::Start, half - 1.0)?, (Some(Part::Apps), true), "{what}");
         assert_eq!(held(Hit::Tray(0), 0.0)?, (None, false), "{what}");
-        assert_eq!(held(Hit::System, 0.0)?, (Some(Part::Status), true), "{what}");
+        // (As have the system's signs, which take the pill along if they are taken out of it.)
+        assert_eq!(held(Hit::System, 0.0)?, (None, false), "{what}");
+        assert_eq!(held(Hit::Arrow, 0.0)?, (Some(Part::Status), true), "{what}");
     }
     Ok(())
 }

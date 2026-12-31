@@ -60,7 +60,7 @@ fn a_panel_opens_beside_the_bar_and_moves_nothing() -> Result<()> {
 fn what_floats_is_beside_the_bar_too() -> Result<()> {
     for (edge, look) in SIDES.into_iter().flat_map(|e| [(e, Look::Islands), (e, Look::Windows10)]) {
         let mut t = trial(edge, look)?;
-        let sign = |n: u8| Sign { key: format!("icon {n}"), icon: std::sync::Arc::new(Icon { w: 16, h: 16, bgra: vec![255; 1024] }) };
+        let sign = |n: u8| Sign { key: format!("icon {n}"), icon: crate::bar::Drawn::Icon(std::sync::Arc::new(Icon { w: 16, h: 16, bgra: vec![255; 1024] })) };
         t.bar.sign(&t.painter, [vec![sign(0)], (1..6).map(sign).collect(), Vec::new()], "\u{E701}\u{E995}\u{E83F}")?;
         let bar = t.bar.shapes()[2];
         let beside = |at: Shape| if edge == Edge::Left { at.x >= bar.x + bar.w } else { at.x + at.w <= bar.x };

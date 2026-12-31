@@ -27,6 +27,23 @@ pub struct Place {
     pub at: usize,
 }
 
+/// How the ids of the system's own signs begin (the network, the sound…), which on a bar of ours are among the icons.
+pub const SIGN: &str = "lumbak:sign:";
+/// And that of what the user writes with, which comes and goes: before the others of those.
+pub const LANGUAGE: &str = "lumbak:sign:language";
+
+/// Before which one of the bar's a new one goes: those of the system stay at the end, unless the user has put another there.
+fn end(s: &State) -> Option<String> {
+    let signs = s.tray_shown.iter().rev().take_while(|id| id.starts_with(SIGN)).count();
+    s.tray_shown.get(s.tray_shown.len() - signs).cloned()
+}
+
+/// `id` goes last on the bar, but for the system's signs.
+pub fn add(s: &mut State, id: &str) {
+    let before = end(s).filter(|_| !id.starts_with(SIGN) || id == LANGUAGE);
+    put(s, id, Group::Bar, before.as_deref());
+}
+
 fn find(list: &[String], id: &str) -> Option<usize> {
     list.iter().position(|x| x.eq_ignore_ascii_case(id))
 }
@@ -53,7 +70,7 @@ pub fn knows(s: &State, id: &str) -> bool {
 /// user asked for that there), and last in the drawer if not: what Windows does with a new one, and v1 did.
 pub fn meet(s: &mut State, id: &str, promoted: bool) {
     if !knows(s, id) {
-        put(s, id, if promoted { Group::Bar } else { Group::Drawer }, None);
+        if promoted || id.starts_with(SIGN) { add(s, id) } else { put(s, id, Group::Drawer, None) }
     }
 }
 
@@ -121,6 +138,18 @@ mod tests {
         meet(&mut s, "c", true);
         meet(&mut s, "d", false);
         assert_eq!(s, state(&["a", "c"], &["b", "d"]));
+    }
+
+    #[test]
+    fn a_new_one_goes_before_the_systems_signs_while_those_are_at_the_end() {
+        let mut s = state(&["a"], &[]);
+        for id in ["lumbak:sign:network", "lumbak:sign:sound", "b", LANGUAGE] {
+            meet(&mut s, id, id == "b");
+        }
+        assert_eq!(s.tray_shown, ["a", "b", LANGUAGE, "lumbak:sign:network", "lumbak:sign:sound"]);
+        put(&mut s, "a", Group::Bar, None);
+        add(&mut s, "c");
+        assert!(s.tray_shown.ends_with(&["a".into(), "c".into()]));
     }
 
     #[test]

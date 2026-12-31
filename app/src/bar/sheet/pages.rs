@@ -11,6 +11,7 @@ mod start;
 mod style;
 mod switcher;
 mod system;
+mod tray;
 
 /// Where something is laid: its left, its top and its width.
 pub(super) type At = (f32, f32, f32);
@@ -58,6 +59,7 @@ impl Plan<'_> {
             Tab::Content => self.bar_page(at, chosen),
             Tab::Notices => self.notices_page(at, chosen),
             Tab::Clock => self.clock_page(at, chosen),
+            Tab::Tray => self.tray_page(at, chosen),
             Tab::Widgets => self.widgets(x, y, inner, chosen),
             Tab::Accounts => self.accounts(x, y, inner, chosen),
             Tab::Start => self.start_page(at, chosen),

@@ -108,6 +108,11 @@ impl App {
             (Act::Notices, _) => wins::launch("ms-settings:notifications"),
             (Act::Write(_) | Act::Languages, _) if self.args.trial => eprintln!("would do: {act:?}"),
             (Act::Write(n), _) => writing::choose(n),
+            (Act::Unsaid, _) => {
+                let to = Settings { language_sign: false, ..self.chosen.clone() };
+                self.options_chosen(to, true)?;
+                self.tell_sheet()?;
+            }
             (Act::Languages, _) => wins::launch("ms-settings:regionlanguage"),
             // A window of its own: open already, it comes to the front.
             (Act::Settings, _) => self.open_sheet(self.bars[i].screen.rect, self.tab)?,
@@ -222,6 +227,9 @@ impl App {
     pub fn menu_asked(&mut self, i: usize, h: HWND, (x, y): (f32, f32)) -> Result<()> {
         let started = Instant::now();
         let beneath = self.bars[i].beneath(x, y);
+        if let Some(on) = beneath.filter(|on| self.bars[i].writes(*on)) {
+            return self.writing_asked(i, h, (x, y), on);
+        }
         // (One of the quick settings' tiles, in their panel or among the tray's icons.)
         let tile = match beneath {
             Some(Hit::Tray(n)) if !self.bars[i].sorting() => signs::tile(&self.tray_keys, n),

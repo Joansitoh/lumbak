@@ -826,9 +826,6 @@ The day and month, before the time.
 Keyboard language
 鍵盤語言
 
-Click it to change. Only with two or more.
-按一下即可切換。僅在有兩種或以上時顯示。
-
 Language settings
 語言設定
 
@@ -2257,17 +2254,8 @@ Copies the color of any point of the screen.
 Takes a picture of the part of the screen you choose.
 擷取你選擇的螢幕區域。
 
-Each one says how it is, two per row.
-每項都顯示其狀態，每列兩個。
-
-The volume and the brightness of each screen.
-音量和每個螢幕的亮度。
-
 Battery, settings, lock and power.
 電池、設定、鎖定和電源。
-
-Choose what the network, sound and battery panel shows.
-選擇網路、聲音和電池面板要顯示的內容。
 
 Bottom row
 底列
@@ -2799,12 +2787,6 @@ Where it is, when it shows and what is on it.
 How new ones come, and where they stay.
 新通知的出現方式，以及它們停留的位置。
 
-Clock and tray
-時鐘與系統匣
-
-The time, the calendar and the status panel.
-時間、行事曆和狀態面板。
-
 Results
 結果
 
@@ -2825,9 +2807,6 @@ Position
 
 Screens
 螢幕
-
-Tray
-系統匣
 
 This look doesn't show the music on the bar.
 此樣式不會在工作列上顯示音樂。
@@ -3052,9 +3031,6 @@ Theme
 
 Darkness
 深淺
-
-What it shows
-顯示內容
 
 The first is the theme's own.
 第一個是主題本身的。
@@ -4110,9 +4086,6 @@ Volume mixer
 Copy the code
 複製代碼
 
-{is}. Also in the panel, with its pencil.
-{is}。也可在面板中以鉛筆圖示設定。
-
 Opens Windows' own panel.
 開啟 Windows 的面板。
 
@@ -4130,18 +4103,6 @@ Opens Windows' settings.
 
 Finds and copies the passwords of your Bitwarden.
 尋找並複製你 Bitwarden 中的密碼。
-
-Wide tiles
-寬按鈕
-
-Sliders
-滑桿
-
-Small tiles
-小按鈕
-
-Quick switches and shortcuts, four in a row.
-快速開關與捷徑，每列四個。
 
 Status panel
 狀態面板
@@ -4659,3 +4620,57 @@ New, in beta
 
 From the nightlies before
 來自先前的 Nightly
+
+The time, the date and the calendar.
+時間、日期和行事曆。
+
+Tray and panel
+系統匣和面板
+
+The icons by the clock, and the status panel.
+時鐘旁的圖示和狀態面板。
+
+Icons by the clock
+時鐘旁的圖示
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP、ENG… 按一下即可切換。僅在有兩個以上時顯示。
+
+Hidden icons
+隱藏的圖示
+
+Which are kept behind the arrow, and which you never see.
+哪些收在箭頭後面，哪些永遠不顯示。
+
+Order
+順序
+
+Drag them along the bar, also the network, the volume and the battery.
+在工作列上拖曳它們，網路、音量和電池也可以。
+
+It opens from the network, the volume and the battery.
+從網路、音量和電池開啟。
+
+Arrange its buttons
+排列它的按鈕
+
+In the panel: drag them, make them wide or small, give them keys.
+在面板中：拖曳、調整大小、設定快速鍵。
+
+Above
+上方
+
+Below
+下方
+
+Volume and brightness
+音量和亮度
+
+Their sliders, among the buttons.
+它們的滑桿，在按鈕之間。
+
+Buttons of the panel
+面板的按鈕
+
+Click one to add it or take it off.
+按一下即可新增或移除。

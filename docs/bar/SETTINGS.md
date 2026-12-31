@@ -12,7 +12,7 @@ behind, blurred (always blurred: the liquid look belongs to a monitor's window).
 control drags it. Its cross, Esc or Alt+F4 close it, and then nothing of it is left. (Windows' own loops for moving a window and for its
 menu drop what is posted to our thread, so the window never enters them: the drag is ours.)
 
-Down its left side the pages in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Notifications, Clock and tray, Widgets), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts), and System and
+Down its left side the pages in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Notifications, Clock, Tray and panel, Widgets), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts), and System and
 Performance (`--settings <n>` opens one by its place there, from 0). An option goes where one would look for it by what it changes, not by what part of the program does it: where the bar is, with the bar and
 not with its colors; all that is of notifications on one page. A page of more than one matter has a name over each.
 Over them there is a box to search all of it (`app/src/bar/sheet/seek.rs`): any letter typed on a page that takes none goes there, and so does Ctrl + F. What can be found is what the pages say of themselves as they are
@@ -82,11 +82,12 @@ nothing chosen to show, its line says so.
   the drives is a part that is only there while the disk is on. The AI accounts are a part each, and so is each row of tiles.
 - *What is clicked* goes by its place in the page, as everywhere, so the pointer and the keys know nothing of cards.
 
-## The status panel's card
+## The tray's page
 
-**The status panel's card** (`app/src/bar/sheet/tiles.rs`) is one of the same, the last of the Clock and tray page: its sections, each with an
-arrow that takes it up and a switch; the user's tiles in each, with arrows, one that takes it to the other section, and a cross; and those there are to add. It has no switch
-of its own.
+**Tray and panel** (`app/src/bar/sheet/pages/tray.rs`) has the icons by the clock and the status panel. Every tile there is has a button in it, always in the same
+place: a click puts it on the panel or takes it off (`turned`). Where each goes and how big it is is chosen in the panel itself, which a button of the page opens in its edit
+mode (`Said::Arrange`), as another opens the tray's drawer where what is hidden is chosen (`Said::Stow`). The sliders have a place among the tiles in words (`sliders`). With
+the passwords on the panel, how long until they lock comes out under the buttons.
 
 Another widget is another value of `settings::Widget`: the compiler then asks for its name
 (`told`), why it isn't on the bar if it is on (`lacks`), its rows (`options`) and its place on the bar (`Widget::part`).

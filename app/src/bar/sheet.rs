@@ -54,8 +54,6 @@ mod plan;
 mod rows;
 pub(super) mod seek;
 mod side;
-mod themes;
-mod tiles;
 mod tour;
 mod updates;
 mod usage;
@@ -122,8 +120,10 @@ pub enum Said {
     Look(usize),
     /// And that window.
     Latest,
-    /// The themes of the status panel, in it.
+    /// The themes of the status panel, in it; its buttons, to be put in order there; and which of the tray's icons are hidden, in their drawer.
     Themes,
+    Arrange,
+    Stow,
     /// The configuration is to go out to a file, or to come from one.
     Carry(carry::Ask),
     Close,
@@ -180,15 +180,15 @@ fn front(h: HWND) {
 
 impl Sheet {
     /// How many pages there are.
-    pub const PAGES: usize = 12;
-    /// Where among them the icons' is, the clock's with the tray, the widgets', and the AI accounts'.
+    pub const PAGES: usize = 13;
+    /// Where among them the icons' is, the tray's, the widgets', and the AI accounts'.
     pub const ICONS: usize = 2;
     pub const NOTICES: usize = 4;
-    pub const CLOCK: usize = 5;
-    pub const WIDGETS: usize = 6;
-    pub const ACCOUNTS: usize = 9;
+    pub const TRAY: usize = 6;
+    pub const WIDGETS: usize = 7;
+    pub const ACCOUNTS: usize = 10;
     /// And the one with the language.
-    pub const SYSTEM: usize = 10;
+    pub const SYSTEM: usize = 11;
     /// After all of them, what the search found.
     const FOUND: usize = Self::PAGES;
 

@@ -50,12 +50,10 @@ pub(super) const GAP: f32 = 8.0;
 const PASTED: f32 = 34.0;
 const DOTS: usize = 40;
 
-/// Whose a card is: a widget's, or the status pill's panel's; or of the AI accounts,
-/// the ones there are, the ones to connect, and where they are seen.
+/// Whose a card is: a widget's; or of the AI accounts, the ones there are, the ones to connect, and where they are seen.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(in crate::bar) enum Of {
     Widget(Widget),
-    Quick,
     Connected,
     Connect,
     Seen,
@@ -136,7 +134,6 @@ pub(in crate::bar) fn connect() -> &'static str { crate::say("Connect an AI", "C
 fn head(of: Of) -> (&'static str, &'static str, &'static str) {
     match of {
         Of::Widget(widget) => told(widget),
-        Of::Quick => tiles::told(),
         Of::Connected => ("\u{E77B}", crate::say("Connected", "Conectadas"), crate::say("In the order they are shown.", "En el orden en que salen.")),
         Of::Connect => ("\u{E710}", crate::say("Connect another", "Conectar otra"), crate::say("By its app's sign-in or with a key.", "Con la sesión de su app o con una clave.")),
         Of::Seen => ("\u{E7B3}", crate::say("Where they are seen", "Dónde se ven"), crate::say("The quick settings can use them without the widget.", "Los ajustes rápidos pueden usarlas sin el widget.")),

@@ -8,13 +8,15 @@ const EDGES: [Edge; 4] = [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right];
 fn icons(range: std::ops::Range<usize>, scale: f32) -> Vec<Sign> {
     let side = (16.0 * scale).round() as u32;
     let of = |n: usize| [[235, 235, 235], [90, 200, 120], [60, 130, 240], [250, 150, 90], [110, 80, 230]][n % 5];
-    range.map(|n| Sign { key: format!("icon {n}"), icon: Arc::new(Icon { w: side, h: side, bgra: (0..side * side).flat_map(|_| { let [b, g, r] = of(n); [b, g, r, 255] }).collect() }) }).collect()
+    range.map(|n| Sign { key: format!("icon {n}"), icon: crate::bar::Drawn::Icon(Arc::new(Icon { w: side, h: side, bgra: (0..side * side).flat_map(|_| { let [b, g, r] = of(n); [b, g, r, 255] }).collect() })) }).collect()
 }
 
 /// A bar with so many icons on it, so many in its drawer, which is open, and so many hidden.
 fn open(look: Look, edge: Edge, scale: f32, [shown, inside, hidden]: [usize; 3]) -> Result<Seen> {
     let mut t = Seen::with(Settings { look, position: edge, ..Settings::default() }, scale)?;
-    t.bar.sign(&t.painter, [icons(0..shown, scale), icons(shown..shown + inside, scale), icons(shown + inside..shown + inside + hidden, scale)], "\u{E839}\u{E767}")?;
+    // (On ours the system's signs would be counted among the icons: here they aren't there.)
+    let system = if t.bar.mixed() { "" } else { "\u{E839}\u{E767}" };
+    t.bar.sign(&t.painter, [icons(0..shown, scale), icons(shown..shown + inside, scale), icons(shown + inside..shown + inside + hidden, scale)], system)?;
     t.bar.drawer(&t.engine, &t.painter)?;
     Ok(t)
 }

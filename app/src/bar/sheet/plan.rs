@@ -29,6 +29,10 @@ pub(super) enum Act {
     Restart,
     /// The status panel opens where its theme is chosen.
     Themes,
+    /// It opens to have its buttons put in order.
+    Arrange,
+    /// The tray's drawer opens where what is hidden is chosen.
+    Stow,
     /// Working with administrators' windows, or no more: Windows is asked, not the settings (`crate::admin`).
     Admin,
     /// The configuration out to a file, in from one, or as it was before (`crate::carry`).

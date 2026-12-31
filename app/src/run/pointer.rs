@@ -35,7 +35,7 @@ impl App {
                 if !self.bars[i].tray_spread() {
                     self.bars[i].spread_tray(&self.painter)?;
                 }
-            } else if self.bars[i].opened() != Some(Panel::Drawer) {
+            } else if !self.bars[i].drags_sign() && self.bars[i].opened() != Some(Panel::Drawer) {
                 signs::open(&mut self.bars, i, &self.engine, &self.painter, &mut self.opened)?;
             }
         }
@@ -49,7 +49,7 @@ impl App {
         let hit = self.bars[i].hit(x, y);
         self.near(i, hit);
         devices::near(hit == Some(Hit::Widget(Widget::Devices)));
-        let on = match hit.map(Bar::tip_of) {
+        let on = match hit.map(|hit| self.bars[i].tip_there(Bar::tip_of(hit), (x, y))) {
             Some(at @ (Hit::Quick(..) | Hit::Found(_) | Hit::Home(Spot::Plan(_) | Spot::Daily))) => self.bars[i].tells(at).then_some((at, false)),
             // (The Start menu is where they would be; or an open folder, whose own apps have them.)
             _ if self.bars[i].opened() == Some(Panel::Start) => None,

@@ -539,9 +539,13 @@ impl<'a> Plan<'a> {
             let spots = plan.into_iter().flat_map(|plan| plan.spots.drain(..));
             self.spots.extend(spots.map(|(at, act)| (Shape { x: at.x + x, y: at.y + top, ..at }, act)));
         }
+        // (So is what is said of it with the pointer there.)
+        for (plan, top) in [(Some(&mut head), y), (rows.as_mut(), y + high)] {
+            let tips = plan.into_iter().flat_map(|plan| plan.tips.drain(..));
+            self.tips.extend(tips.map(|(at, says)| (Shape { x: at.x + x, y: at.y + top, ..at }, says)));
+        }
         for (plan, top) in [(Some(&mut head), y), (rows.as_mut(), y + high)] {
             for one in plan.into_iter().flat_map(|plan| plan.named.drain(..)) { self.name(&one.name, &one.about, one.at.0 + top, one.at.1 + top); }
-            // ponytail: what is on these cards has no tips; take them here as the spots, when one does.
         }
         self.cards.push(Laid { at: Shape { x, y, w, h: high + more, r: self.px(16.0) }, head, high, rows });
         y + high + more

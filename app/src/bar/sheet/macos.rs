@@ -43,6 +43,7 @@ pub(super) fn badge(dc: &Context, pen: &Text, entry: &Entry, at: Shape) -> Resul
         Tab::Content => (60, 120, 240),
         Tab::Notices => (235, 70, 60),
         Tab::Clock => (240, 140, 20),
+        Tab::Tray => (90, 110, 235),
         Tab::Widgets => (45, 175, 95),
         Tab::Start => (10, 122, 240),
         Tab::Switcher => (160, 85, 220),

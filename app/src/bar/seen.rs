@@ -73,7 +73,7 @@ impl Seen {
             }
         }
         let mut seen = Seen { bar, painter, icons, engine, wall };
-        let sign = |key: &str, rgb| Sign { key: key.into(), icon: Arc::new(icon((16.0 * scale).round() as u32, rgb)) };
+        let sign = |key: &str, rgb| Sign { key: key.into(), icon: crate::bar::Drawn::Icon(Arc::new(icon((16.0 * scale).round() as u32, rgb))) };
         seen.bar.sign(&seen.painter, [vec![sign("a", 0x30A0E0)], vec![sign("b", 0xD04040), sign("c", 0x40B060)], Vec::new()], "\u{E839}\u{E767}")?;
         seen.show(3)?;
         Ok(seen)
@@ -236,7 +236,7 @@ fn nothing_is_used_once_what_held_it_is_gone() {
                     }
                     20 => {
                         let n = dice(6);
-                        let sign = |k: usize| Sign { key: format!("t{k}"), icon: Arc::new(icon(16, 0x30A0E0)) };
+                        let sign = |k: usize| Sign { key: format!("t{k}"), icon: crate::bar::Drawn::Icon(Arc::new(icon(16, 0x30A0E0))) };
                         (format!("sign {n}"), t.bar.sign(&t.painter, [(0..n / 2).map(sign).collect(), (3..3 + n).map(sign).collect(), Vec::new()], "\u{E839}\u{E767}"))
                     }
                     21 => {

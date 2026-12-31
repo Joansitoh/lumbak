@@ -1,4 +1,4 @@
-//! The clock, and the tray with its panel.
+//! The clock.
 use super::*;
 
 impl Plan<'_> {
@@ -6,7 +6,7 @@ impl Plan<'_> {
         let say = crate::say::<&'static str>;
         let (ours, mac) = (!chosen.look.flat(), self.mac);
         // (Windows' looks have both in one already: they don't show the first.)
-        let end = self.group("\u{E823}", say("Clock", "Reloj"), (x, y, inner), &[
+        self.group("\u{E823}", say("Clock", "Reloj"), (x, y, inner), &[
             switch(chosen, |s| &mut s.clock_in_status, say("Join the clock and the tray", "Unir el reloj y la bandeja"), say("One click opens the status panel.", "Un clic abre el panel de estado."), !mac),
             switch(chosen, |s| &mut s.clock_date, say("Date", "Fecha"), say("The day and month, before the time.", "El día y el mes, delante de la hora."), ours && !mac),
             (
@@ -25,12 +25,6 @@ impl Plan<'_> {
                 ]),
                 ours && !mac,
             ),
-        ][usize::from(!ours)..])?;
-        let end = self.group("\u{E9E9}", say("Tray", "Bandeja"), (x, end + self.between(), inner), &[
-            switch(chosen, |s| &mut s.language_sign, say("Keyboard language", "Idioma del teclado"),
-                say("Click it to change. Only with two or more.", "Al hacer clic lo cambias. Solo si tienes dos o más."), true),
-        ])?;
-        // (The last: it grows and shrinks, and nothing of the page is under it to be painted again.)
-        self.card(Of::Quick, x, end + self.px(widgets::GAP), inner, chosen)
+        ][usize::from(!ours)..])
     }
 }

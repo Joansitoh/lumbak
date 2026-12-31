@@ -826,9 +826,6 @@ The day and month, before the time.
 Keyboard language
 Язык клавиатуры
 
-Click it to change. Only with two or more.
-Щёлкните, чтобы сменить. Только если их два или больше.
-
 Language settings
 Параметры языка
 
@@ -2257,17 +2254,8 @@ Copies the color of any point of the screen.
 Takes a picture of the part of the screen you choose.
 Снимает часть экрана, которую вы выберете.
 
-Each one says how it is, two per row.
-Каждая показывает своё состояние, по две в ряд.
-
-The volume and the brightness of each screen.
-Громкость и яркость каждого экрана.
-
 Battery, settings, lock and power.
 Батарея, параметры, блокировка и питание.
-
-Choose what the network, sound and battery panel shows.
-Выберите, что показывает панель сети, звука и батареи.
 
 Bottom row
 Нижний ряд
@@ -2799,12 +2787,6 @@ Where it is, when it shows and what is on it.
 How new ones come, and where they stay.
 Как приходят новые и где остаются.
 
-Clock and tray
-Часы и трей
-
-The time, the calendar and the status panel.
-Время, календарь и панель состояния.
-
 Results
 Результаты
 
@@ -2825,9 +2807,6 @@ Position
 
 Screens
 Экраны
-
-Tray
-Трей
 
 This look doesn't show the music on the bar.
 Этот вид не показывает музыку на панели.
@@ -3052,9 +3031,6 @@ Theme
 
 Darkness
 Затемнение
-
-What it shows
-Что показывает
 
 The first is the theme's own.
 Первая — собственная у темы.
@@ -4110,9 +4086,6 @@ Volume mixer
 Copy the code
 Копировать код
 
-{is}. Also in the panel, with its pencil.
-{is}. Также в панели, с карандашом.
-
 Opens Windows' own panel.
 Открывает панель Windows.
 
@@ -4130,18 +4103,6 @@ Opens Windows' settings.
 
 Finds and copies the passwords of your Bitwarden.
 Находит и копирует пароли из вашего Bitwarden.
-
-Wide tiles
-Широкие кнопки
-
-Sliders
-Ползунки
-
-Small tiles
-Маленькие кнопки
-
-Quick switches and shortcuts, four in a row.
-Переключатели и ярлыки, по четыре в ряд.
 
 Status panel
 Панель состояния
@@ -4659,3 +4620,57 @@ New, in beta
 
 From the nightlies before
 Из прошлых nightly
+
+The time, the date and the calendar.
+Время, дата и календарь.
+
+Tray and panel
+Значки и панель
+
+The icons by the clock, and the status panel.
+Значки рядом с часами и панель состояния.
+
+Icons by the clock
+Значки рядом с часами
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… Щёлкните, чтобы сменить. Только если их два или больше.
+
+Hidden icons
+Скрытые значки
+
+Which are kept behind the arrow, and which you never see.
+Какие убраны за стрелку, а какие не видны никогда.
+
+Order
+Порядок
+
+Drag them along the bar, also the network, the volume and the battery.
+Перетаскивайте их по панели, в том числе сеть, громкость и батарею.
+
+It opens from the network, the volume and the battery.
+Открывается от сети, громкости и батареи.
+
+Arrange its buttons
+Упорядочить кнопки
+
+In the panel: drag them, make them wide or small, give them keys.
+В панели: перетащите, сделайте шире или меньше, задайте клавиши.
+
+Above
+Сверху
+
+Below
+Снизу
+
+Volume and brightness
+Громкость и яркость
+
+Their sliders, among the buttons.
+Их ползунки среди кнопок.
+
+Buttons of the panel
+Кнопки панели
+
+Click one to add it or take it off.
+Щёлкните кнопку, чтобы добавить или убрать её.

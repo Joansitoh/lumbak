@@ -826,9 +826,6 @@ The day and month, before the time.
 Keyboard language
 키보드 언어
 
-Click it to change. Only with two or more.
-클릭하여 바꿉니다. 두 개 이상일 때만 표시됩니다.
-
 Language settings
 언어 설정
 
@@ -2257,17 +2254,8 @@ Copies the color of any point of the screen.
 Takes a picture of the part of the screen you choose.
 고른 화면 부분을 캡처해요.
 
-Each one says how it is, two per row.
-각 항목이 현재 상태를 보여줘요. 한 줄에 두 개씩이에요.
-
-The volume and the brightness of each screen.
-각 화면의 볼륨과 밝기예요.
-
 Battery, settings, lock and power.
 배터리, 설정, 잠금, 전원이에요.
-
-Choose what the network, sound and battery panel shows.
-네트워크, 소리, 배터리 패널에 무엇을 보여 줄지 고르세요.
 
 Bottom row
 아래 줄
@@ -2799,12 +2787,6 @@ Where it is, when it shows and what is on it.
 How new ones come, and where they stay.
 새 항목이 나오는 방식과 머무는 곳이에요.
 
-Clock and tray
-시계와 트레이
-
-The time, the calendar and the status panel.
-시간, 달력, 상태 패널이에요.
-
 Results
 결과
 
@@ -2825,9 +2807,6 @@ Position
 
 Screens
 화면
-
-Tray
-트레이
 
 This look doesn't show the music on the bar.
 이 스타일은 작업 표시줄에 음악을 표시하지 않아요.
@@ -3052,9 +3031,6 @@ Theme
 
 Darkness
 어두움
-
-What it shows
-표시 내용
 
 The first is the theme's own.
 첫 번째는 테마 자체의 것이에요.
@@ -4110,9 +4086,6 @@ Volume mixer
 Copy the code
 코드 복사
 
-{is}. Also in the panel, with its pencil.
-{is}. 패널에서도 연필로 바꿀 수 있어요.
-
 Opens Windows' own panel.
 Windows 기본 패널을 열어요.
 
@@ -4130,18 +4103,6 @@ Windows 설정을 열어요.
 
 Finds and copies the passwords of your Bitwarden.
 Bitwarden의 비밀번호를 찾아 복사해요.
-
-Wide tiles
-넓은 타일
-
-Sliders
-슬라이더
-
-Small tiles
-작은 타일
-
-Quick switches and shortcuts, four in a row.
-빠른 전환과 바로 가기, 한 줄에 네 개예요.
 
 Status panel
 상태 패널
@@ -4659,3 +4620,57 @@ New, in beta
 
 From the nightlies before
 이전 Nightly에서
+
+The time, the date and the calendar.
+시간, 날짜, 달력.
+
+Tray and panel
+트레이와 패널
+
+The icons by the clock, and the status panel.
+시계 옆 아이콘과 상태 패널.
+
+Icons by the clock
+시계 옆 아이콘
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… 클릭하면 바뀝니다. 두 개 이상일 때만 표시됩니다.
+
+Hidden icons
+숨겨진 아이콘
+
+Which are kept behind the arrow, and which you never see.
+화살표 뒤에 둘 것과 아예 보지 않을 것을 고릅니다.
+
+Order
+순서
+
+Drag them along the bar, also the network, the volume and the battery.
+바에서 끌어 옮기세요. 네트워크, 볼륨, 배터리도 됩니다.
+
+It opens from the network, the volume and the battery.
+네트워크, 볼륨, 배터리에서 열립니다.
+
+Arrange its buttons
+버튼 정렬
+
+In the panel: drag them, make them wide or small, give them keys.
+패널에서 끌어 옮기고, 크기를 바꾸고, 단축키를 지정하세요.
+
+Above
+위
+
+Below
+아래
+
+Volume and brightness
+볼륨과 밝기
+
+Their sliders, among the buttons.
+버튼 사이에 있는 슬라이더.
+
+Buttons of the panel
+패널의 버튼
+
+Click one to add it or take it off.
+클릭해서 넣거나 뺍니다.

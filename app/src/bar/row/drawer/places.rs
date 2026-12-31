@@ -125,7 +125,39 @@ impl Bar {
         }
         match (n - before).checked_sub(self.tray.out as usize) {
             None => Some(Hit::Arrow),
-            Some(n) => (n < self.tray.signs[0].len()).then_some(Hit::Tray(n)),
+            Some(n) => self.tray.signs[0].get(n).map(|one| match one.icon {
+                Drawn::Icon(_) => Hit::Tray(n),
+                Drawn::Glyph(c) if crate::feeds::writing::is(c) => self.told_sign(c),
+                Drawn::Glyph(_) => Hit::System,
+            }),
         }
+    }
+
+    /// That one by its place among the signs, by which its words are known.
+    fn told_sign(&self, c: char) -> Hit {
+        self.system.chars().position(|one| one == c).map_or(Hit::System, Hit::Sign)
+    }
+
+    /// Which of the bar's icons is there, if it is one of the system's signs.
+    pub(in crate::bar) fn sign_there(&self, x: f32, y: f32) -> Option<usize> {
+        if !self.mixed() || self.open == Some(Panel::Quick) && !self.apart() || !matches!(self.hit(x, y), Some(Hit::System | Hit::Sign(_))) {
+            return None;
+        }
+        let status = self.shapes()[3];
+        let (x, y) = self.in_dock((x, y));
+        let n = Some(self.along_at(x, y) - self.run(status).0 - self.before_tray()).filter(|along| *along >= 0.0 && status.has(x, y)).map(|along| self.tray_slot(along, 0.0))?;
+        let n = n.checked_sub(self.tray.before() + self.tray.out as usize)?;
+        self.tray.of(Group::Bar).get(n).filter(|one| one.is_system()).map(|_| n)
+    }
+
+    /// Where that of the system's signs is, among the icons.
+    pub(in crate::bar) fn mixed_box(&self, is: impl Fn(char) -> bool) -> Option<Shape> {
+        self.tray.of(Group::Bar).iter().position(|one| matches!(one.icon, Drawn::Glyph(c) if is(c))).map(|n| self.tray_cell(n))
+    }
+
+    /// What the words over the bar are of with the pointer there, on that: each of the system's signs has its own.
+    pub fn tip_there(&self, on: Hit, (x, y): (f32, f32)) -> Hit {
+        let sign = self.sign_there(x, y).filter(|_| on == Hit::System).map(|n| &self.tray.of(Group::Bar)[n].icon);
+        if let Some(Drawn::Glyph(c)) = sign { self.told_sign(*c) } else { on }
     }
 }

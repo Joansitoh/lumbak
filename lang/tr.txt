@@ -826,9 +826,6 @@ Gün ve ay, saatten önce.
 Keyboard language
 Klavye dili
 
-Click it to change. Only with two or more.
-Değiştirmek için tıklayın. Yalnızca iki veya daha fazlaysa.
-
 Language settings
 Dil ayarları
 
@@ -2257,17 +2254,8 @@ Ekranın herhangi bir noktasının rengini kopyalar.
 Takes a picture of the part of the screen you choose.
 Seçtiğiniz ekran parçasının resmini alır.
 
-Each one says how it is, two per row.
-Her biri durumunu gösterir, satır başına ikişer.
-
-The volume and the brightness of each screen.
-Her ekranın ses ve parlaklığı.
-
 Battery, settings, lock and power.
 Pil, ayarlar, kilit ve güç.
-
-Choose what the network, sound and battery panel shows.
-Ağ, ses ve pil panelinin neyi göstereceğini seçin.
 
 Bottom row
 Alt satır
@@ -2799,12 +2787,6 @@ Nerede olduğu, ne zaman göründüğü ve üzerinde ne olduğu.
 How new ones come, and where they stay.
 Yenilerinin nasıl geldiği ve nerede kaldığı.
 
-Clock and tray
-Saat ve tepsi
-
-The time, the calendar and the status panel.
-Saat, takvim ve durum paneli.
-
 Results
 Sonuçlar
 
@@ -2825,9 +2807,6 @@ Konum
 
 Screens
 Ekranlar
-
-Tray
-Tepsi
 
 This look doesn't show the music on the bar.
 Bu görünüm müziği çubukta göstermez.
@@ -3052,9 +3031,6 @@ Tema
 
 Darkness
 Koyuluk
-
-What it shows
-Neyi gösterir
 
 The first is the theme's own.
 İlki temanın kendisine ait.
@@ -4110,9 +4086,6 @@ Ses karıştırıcısı
 Copy the code
 Kodu kopyala
 
-{is}. Also in the panel, with its pencil.
-{is}. Panelde de, kalemiyle.
-
 Opens Windows' own panel.
 Windows'un kendi panelini açar.
 
@@ -4130,18 +4103,6 @@ Windows ayarlarını açar.
 
 Finds and copies the passwords of your Bitwarden.
 Bitwarden'ınızdaki parolaları bulur ve kopyalar.
-
-Wide tiles
-Geniş karolar
-
-Sliders
-Kaydırıcılar
-
-Small tiles
-Küçük karolar
-
-Quick switches and shortcuts, four in a row.
-Hızlı geçişler ve kısayollar, satır başına dört.
 
 Status panel
 Durum paneli
@@ -4659,3 +4620,57 @@ Yeni, beta
 
 From the nightlies before
 Önceki nightly sürümlerinden
+
+The time, the date and the calendar.
+Saat, tarih ve takvim.
+
+Tray and panel
+Tepsi ve panel
+
+The icons by the clock, and the status panel.
+Saatin yanındaki simgeler ve durum paneli.
+
+Icons by the clock
+Saatin yanındaki simgeler
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP, ENG… Değiştirmek için tıklayın. Yalnızca iki veya daha fazlaysa.
+
+Hidden icons
+Gizli simgeler
+
+Which are kept behind the arrow, and which you never see.
+Hangileri okun arkasında durur, hangileri hiç görünmez.
+
+Order
+Sıra
+
+Drag them along the bar, also the network, the volume and the battery.
+Çubukta sürükleyin; ağ, ses ve pil de olur.
+
+It opens from the network, the volume and the battery.
+Ağ, ses ve pilden açılır.
+
+Arrange its buttons
+Düğmelerini düzenle
+
+In the panel: drag them, make them wide or small, give them keys.
+Panelde: sürükleyin, geniş ya da küçük yapın, tuş atayın.
+
+Above
+Üstte
+
+Below
+Altta
+
+Volume and brightness
+Ses ve parlaklık
+
+Their sliders, among the buttons.
+Kaydırıcıları, düğmelerin arasında.
+
+Buttons of the panel
+Panelin düğmeleri
+
+Click one to add it or take it off.
+Eklemek veya kaldırmak için tıklayın.

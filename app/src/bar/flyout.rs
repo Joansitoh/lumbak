@@ -168,6 +168,16 @@ fn of_sound(sign: char) -> bool {
     matches!(sign, '\u{E992}'..='\u{E995}' | '\u{E74F}')
 }
 
+/// What one of the system's signs is about, as the tray keeps its place by (`drawer::SIGN`).
+pub(super) fn kind(sign: char) -> &'static str {
+    match sign {
+        _ if crate::feeds::writing::is(sign) => "language",
+        _ if of_sound(sign) || sign == '\u{E767}' => "sound",
+        _ if of_power(sign) => "battery",
+        _ => "network",
+    }
+}
+
 impl Bar {
     /// Which of these a click there opens, if it does.
     pub fn flyout_of(&self, on: Hit) -> Option<Panel> {
@@ -194,7 +204,7 @@ impl Bar {
 
     /// The network's, which is neither that nor the battery's.
     pub(super) fn network_sign(&self) -> Option<Hit> {
-        self.system.chars().position(|c| !of_sound(c) && !of_power(c) && !crate::feeds::writing::is(c)).map(Hit::Sign)
+        self.system.chars().position(|c| kind(c) == "network").map(Hit::Sign)
     }
 
     pub(super) fn power_sign(&self) -> Option<Hit> {

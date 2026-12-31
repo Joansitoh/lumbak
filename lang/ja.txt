@@ -826,9 +826,6 @@ The day and month, before the time.
 Keyboard language
 キーボードの言語
 
-Click it to change. Only with two or more.
-クリックで切り替えます。2 つ以上ある場合のみ。
-
 Language settings
 言語の設定
 
@@ -2257,17 +2254,8 @@ Copies the color of any point of the screen.
 Takes a picture of the part of the screen you choose.
 選んだ範囲の画面を撮影します。
 
-Each one says how it is, two per row.
-各項目の状態を、1行に2つずつ表示します。
-
-The volume and the brightness of each screen.
-音量と、各画面の明るさです。
-
 Battery, settings, lock and power.
 バッテリー、設定、ロック、電源です。
-
-Choose what the network, sound and battery panel shows.
-ネットワーク、サウンド、バッテリーのパネルに表示する内容を選びます。
 
 Bottom row
 下段
@@ -2799,12 +2787,6 @@ Where it is, when it shows and what is on it.
 How new ones come, and where they stay.
 新しい通知の出方と、残る場所です。
 
-Clock and tray
-時計とトレイ
-
-The time, the calendar and the status panel.
-時刻、カレンダー、状態パネルです。
-
 Results
 結果
 
@@ -2825,9 +2807,6 @@ Position
 
 Screens
 画面
-
-Tray
-トレイ
 
 This look doesn't show the music on the bar.
 このスタイルでは、バーに音楽を表示しません。
@@ -3052,9 +3031,6 @@ Theme
 
 Darkness
 暗さ
-
-What it shows
-表示内容
 
 The first is the theme's own.
 最初のものはテーマ独自のものです。
@@ -4110,9 +4086,6 @@ Volume mixer
 Copy the code
 コードをコピー
 
-{is}. Also in the panel, with its pencil.
-{is}。パネルでも、鉛筆アイコンで設定できます。
-
 Opens Windows' own panel.
 Windowsのパネルを開きます。
 
@@ -4130,18 +4103,6 @@ Windowsの設定を開きます。
 
 Finds and copies the passwords of your Bitwarden.
 Bitwardenのパスワードを検索してコピーします。
-
-Wide tiles
-幅広タイル
-
-Sliders
-スライダー
-
-Small tiles
-小さいタイル
-
-Quick switches and shortcuts, four in a row.
-クイック スイッチとショートカットを、1行に4つ表示します。
 
 Status panel
 状態パネル
@@ -4659,3 +4620,57 @@ New, in beta
 
 From the nightlies before
 以前の Nightly から
+
+The time, the date and the calendar.
+時刻、日付、カレンダー。
+
+Tray and panel
+トレイとパネル
+
+The icons by the clock, and the status panel.
+時計の横のアイコンとステータスパネル。
+
+Icons by the clock
+時計の横のアイコン
+
+ESP, ENG… Click it to change. Only with two or more.
+ESP、ENG… クリックで切り替え。2つ以上あるときだけ表示。
+
+Hidden icons
+隠れたアイコン
+
+Which are kept behind the arrow, and which you never see.
+矢印の中にしまうものと、表示しないものを選びます。
+
+Order
+並び順
+
+Drag them along the bar, also the network, the volume and the battery.
+バーの上でドラッグします。ネットワーク、音量、バッテリーも動かせます。
+
+It opens from the network, the volume and the battery.
+ネットワーク、音量、バッテリーから開きます。
+
+Arrange its buttons
+ボタンを並べ替える
+
+In the panel: drag them, make them wide or small, give them keys.
+パネルの中でドラッグ、大きさの変更、キーの割り当てができます。
+
+Above
+上
+
+Below
+下
+
+Volume and brightness
+音量と明るさ
+
+Their sliders, among the buttons.
+ボタンの間にあるスライダー。
+
+Buttons of the panel
+パネルのボタン
+
+Click one to add it or take it off.
+クリックで追加、または外します。

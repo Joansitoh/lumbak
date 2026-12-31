@@ -20,6 +20,10 @@ impl Bar {
     }
 
     pub(super) fn system_width(&self) -> f32 {
+        // (On a bar of ours they are among the tray's icons.)
+        if self.mixed() {
+            return 0.0;
+        }
         self.px(self.sign_wide()) * self.system.chars().count().div_ceil(self.abreast()) as f32
     }
 
@@ -247,6 +251,10 @@ impl Bar {
             Hit::Tray(n) => half(self.tray_cell(n)),
             Hit::Arrow => tray + self.px(self.cell()) * (self.tray.before() as f32 + 0.5),
             // (Of those before the magnifier, where there is one.)
+            Hit::System if self.mixed() => {
+                let of = |name| self.mixed_box(|c| flyout::kind(c) == name);
+                half(of("network").or_else(|| of("sound")).unwrap_or(status))
+            }
             Hit::System => tray + self.signs_width() - self.system_width() / 2.0 - self.seek_box().map_or(0.0, |at| at.w),
             Hit::Sign(n) => half(self.sign_box(|c| self.system.chars().nth(n) == Some(c)).unwrap_or(status)),
             Hit::Seek => half(self.seek_box().unwrap_or(status)),

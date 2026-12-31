@@ -156,7 +156,6 @@ pub(super) fn all(texts: &[Text; 7], scale: f32, wide: f32, chosen: &Settings) -
         // What is under a card's head is only there while it is unfolded.
         let cards: Vec<Option<Of>> = match entry.tab {
             Tab::Widgets => Widget::OFFERED.into_iter().map(|widget| Some(Of::Widget(widget))).collect(),
-            Tab::Clock => vec![Some(Of::Quick)],
             _ => vec![None],
         };
         for (n, unfolded) in cards.into_iter().enumerate() {
@@ -353,7 +352,7 @@ mod tests {
     fn what_people_type_is_found() -> Result<()> {
         for (language, asked) in [
             (Language::Es, &[
-                ("sesion", "Recuperar las apps que tenías abiertas"), ("recuperar apps", "Recuperar las apps que tenías abiertas"), ("reloj", "Reloj y bandeja"), ("segundos", "Segundos"),
+                ("sesion", "Recuperar las apps que tenías abiertas"), ("recuperar apps", "Recuperar las apps que tenías abiertas"), ("reloj", "Reloj"), ("segundos", "Segundos"),
                 ("notificaciones", "Notificaciones"), ("música", "Música"), ("spotify", "Música"), ("actualiz", "Actualizaciones"), ("idioma", "Idioma"), ("wifi", "Zona Wi-Fi"),
                 ("monitor", "Monitores"), ("acento", "Color de acento"), ("carrusel", "Carrusel"), ("transparencia", "Intensidad"), ("tecla windows", "Abrir con la tecla Windows"),
             ][..]),
@@ -396,24 +395,23 @@ mod tests {
         sheet.hear(&Event::Key(h, 0x0D), &painter, &chosen)?;
         assert!(sheet.tab == Sheet::SYSTEM && sheet.lit.is_some() && !sheet.seek.on);
         shot(sheet, "seek-there")?;
-        // One in a card that is folded has it unfold.
         write(sheet, "bluetooth")?;
         sheet.hear(&Event::Key(h, 0x0D), &painter, &chosen)?;
-        assert!(sheet.tab == Sheet::CLOCK && sheet.doing.unfolded == Some(Of::Quick));
+        assert!(sheet.tab == Sheet::TRAY && sheet.lit.is_some());
         // From the Start menu, the same: to a card, to a page's row, and to one in the page that is there already.
         let known = known(&painter, &chosen)?;
         assert_eq!(known.iter().map(Found::called).collect::<Vec<_>>(), all(&super::super::widgets::letters(&painter), 1.0, SIZE.0 - SIDE, &chosen)?.iter().map(Found::called).collect::<Vec<_>>());
-        for (typed, tab) in [("bluetooth", Sheet::CLOCK), ("sesion", Sheet::SYSTEM), ("idioma", Sheet::SYSTEM)] {
+        for (typed, tab) in [("bluetooth", Sheet::TRAY), ("sesion", Sheet::SYSTEM), ("idioma", Sheet::SYSTEM)] {
             sheet.lit = None;
             sheet.lead(&painter, &chosen, &known[named(&known, typed)[0]])?;
             assert!(sheet.tab == tab && sheet.lit.is_some(), "{typed}");
         }
-        sheet.turn(&painter, &chosen, Sheet::CLOCK)?;
+        sheet.turn(&painter, &chosen, Sheet::TRAY)?;
         // And with all of it deleted, the page that was comes back.
         write(sheet, "zzz")?;
         assert!(sheet.tab == Sheet::FOUND && sheet.doing.found.is_empty());
         write(sheet, "\u{8}\u{8}\u{8}")?;
-        assert_eq!(sheet.tab, Sheet::CLOCK);
+        assert_eq!(sheet.tab, Sheet::TRAY);
         Ok(())
     }
 
@@ -438,7 +436,7 @@ mod tests {
             lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-start-{look:?}")).map_err(windows::core::Error::from)?;
         }
         // The rest of those that are longer.
-        for (tab, downs) in [(0, &[900.0][..]), (Sheet::ICONS, &[330.0, 830.0]), (3, &[380.0, 900.0]), (7, &[330.0, 700.0, 1100.0]), (8, &[900.0])] {
+        for (tab, downs) in [(0, &[900.0][..]), (Sheet::ICONS, &[330.0, 830.0]), (3, &[380.0, 900.0]), (Sheet::TRAY, &[400.0, 900.0]), (8, &[330.0, 700.0, 1100.0]), (9, &[900.0])] {
             let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
             let body = Body::new(&painter, &window, (tab, None, &Doing::new()), &Settings::default())?;
             for down in downs {
@@ -446,20 +444,19 @@ mod tests {
                 lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-{tab}-{down}")).map_err(windows::core::Error::from)?;
             }
         }
+        // The tray's with the passwords on the panel, and in macOS' look.
+        for (look, down) in [(settings::Look::Base, 900.0), (settings::Look::Macos, 0.0), (settings::Look::Windows10, 0.0)] {
+            let chosen = Settings { look, quick_wide: vec![lumbak_core::quick::Tile::Vault], ..Settings::default() };
+            let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
+            let body = Body::new(&painter, &window, (Sheet::TRAY, None, &Doing::new()), &chosen)?;
+            body.page.roll.put(f32::min(down, body.page.most))?;
+            lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-tray-{look:?}")).map_err(windows::core::Error::from)?;
+        }
         // A configuration that came, with the way back from it.
         crate::program::carry::tells(crate::program::carry::Told::Brought, Some(""));
         let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
         let _body = Body::new(&painter, &window, (Sheet::SYSTEM, None, &Doing::new()), &Settings::default())?;
         lumbak_compose::shot_of(&window, 700)?.keep("page-brought").map_err(windows::core::Error::from)?;
-        // And the status panel's card open, with its themes.
-        let mut doing = Doing::new();
-        doing.unfold(Some(widgets::Of::Quick));
-        let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1500 }, PANE)?;
-        let body = Body::new(&painter, &window, (5, None, &doing), &Settings { quick_theme: "tide", ..Settings::default() })?;
-        for (n, down) in [420.0, 900.0].into_iter().enumerate() {
-            body.page.roll.put(down)?;
-            lumbak_compose::shot_of(&window, 700)?.keep(&format!("page-themes-{n}")).map_err(windows::core::Error::from)?;
-        }
         Ok(())
     }
 }
