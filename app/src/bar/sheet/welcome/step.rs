@@ -137,7 +137,7 @@ impl Plan<'_> {
     pub(super) fn glass(&mut self, glass: Glass, at: Shape) {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
-        let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
+        let mut block = blocks(&mut self.fills, at);
         let (mid, w, h) = ((at.w / 2.0).round(), px(136.0), px(30.0));
         let (x, y) = (mid - w / 2.0, ((at.h - h) / 2.0).round());
         let stripes = [(-84.0, 14.0), (-52.0, 8.0), (-26.0, 18.0), (12.0, 10.0), (40.0, 16.0), (76.0, 8.0)];
@@ -164,7 +164,7 @@ impl Plan<'_> {
         self.picture(look, at);
         let s = self.scale;
         let px = |v: f32| (v * s).round();
-        let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
+        let mut block = blocks(&mut self.fills, at);
         let (flat, islands, mac) = (look.flat(), look == Look::Islands, look == Look::Macos);
         let (lit, light, line) = (accent::now(), Color { A: 215, ..WHITE }, Color { A: 110, ..WHITE });
         // (`picture` has its pills in the middle and its other bars from side to side.)

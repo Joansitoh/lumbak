@@ -13,6 +13,7 @@ pub struct Peeks {
     pub gone: bool,
     /// The previews that are out are pictured again when this timer ends.
     pub posing: usize,
+    pub near: signs::Near,
 }
 
 /// What the pointer asks to have over what it rests on: something of a bar (and whether it has
@@ -97,6 +98,15 @@ impl App {
         gaze(&mut self.bars, &self.engine, &self.painter, card)
     }
 
+    /// The pointer is on that of bar `i`: the program of a tray's icon hears of it, but in a trial.
+    pub fn near(&mut self, i: usize, on: Option<Hit>) {
+        let icon = match on {
+            Some(Hit::Tray(n)) if !self.args.trial => self.tray_keys.get(n).map(|icon| (&icon.key[..], self.bars[i].tray_box(n))),
+            _ => None,
+        };
+        self.peeks.near.over(icon, signs::tell);
+    }
+
     /// Nothing is over bar `i` any more, for what is to be there.
     pub fn unpeek(&mut self, i: usize) -> Result<()> {
         if self.bars[i].peeked().is_some() { self.bars[i].peek(&self.engine, &self.painter, None, &[]) } else { Ok(()) }
@@ -118,6 +128,8 @@ impl App {
                     Some(app) => (folders::called(app), Some(app).filter(|app| !folders::is(&app.app))),
                     None => (String::new(), None),
                 },
+                // (Nothing, if its program shows something of its own there.)
+                Some(Hit::Tray(_)) if self.peeks.near.rest(signs::tell) => (String::new(), None),
                 Some(Hit::Tray(n) | Hit::Choice(n)) => (self.tray_keys.get(n).map(|t| t.tip.clone()).unwrap_or_default(), None),
                 Some(Hit::Arrow) => (say("More icons", "Más iconos").to_string(), None),
                 Some(on @ (Hit::System | Hit::Sign(_))) => (system_says(on).unwrap_or_default(), None),

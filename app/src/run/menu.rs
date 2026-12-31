@@ -214,6 +214,7 @@ impl App {
             // The program's own menu.
             Some(Hit::Tray(n)) if !self.bars[i].sorting() => {
                 self.dismiss()?;
+                self.peeks.near.leave(signs::tell);
                 self.clicks.click(&self.bars[i], &self.tray_keys, n, true, self.args.trial);
                 return Ok(());
             }

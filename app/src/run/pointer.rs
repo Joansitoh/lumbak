@@ -28,6 +28,7 @@ impl App {
         // A tray icon in the hand. Taken with the drawer closed, that opens by itself.
         let moved = self.bars[i].tray_move(&self.painter, x, y)?;
         if moved == Moved::Taken {
+            self.near(i, None);
             self.ask(None, h, None);
             self.unpeek(i)?;
             if self.bars[i].is_menu() {
@@ -46,6 +47,7 @@ impl App {
         // Resting on an app shows its name, then its windows; on those, keeps them.
         // On the rest (no panel out): what it is, in words.
         let hit = self.bars[i].hit(x, y);
+        self.near(i, hit);
         devices::near(hit == Some(Hit::Widget(Widget::Devices)));
         let on = match hit.map(Bar::tip_of) {
             Some(at @ (Hit::Quick(..) | Hit::Found(_) | Hit::Home(Spot::Plan(_) | Spot::Daily))) => self.bars[i].tells(at).then_some((at, false)),
@@ -77,6 +79,7 @@ impl App {
         self.bars[i].point(None)?;
         self.bars[i].notes_beam(None);
         devices::near(false);
+        self.near(i, None);
         self.ask(shown(&self.bars), h, None);
         self.rest(None)?;
         Ok(())
@@ -85,6 +88,7 @@ impl App {
     /// A flyout of Windows' that is open closes, and its own button won't open it again.
     pub fn pressed(&mut self, i: usize, h: HWND, (x, y): (f32, f32)) -> Result<()> {
         flyouts::press();
+        self.peeks.near.leave(signs::tell);
         // A menu goes as soon as the button is down anywhere else.
         self.shut = self.bars[i].menu_shown() && match self.bars[i].beneath(x, y) {
             Some(Hit::Found(_)) => true,

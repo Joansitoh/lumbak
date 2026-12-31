@@ -240,6 +240,15 @@ pub(super) enum Held {
     Thing((usize, usize)),
 }
 
+/// The light over what the pointer is on, if it is on something: that of those leaves, and which thing of it.
+pub(super) fn shine(leaves: &mut [Frame], hot: Option<(usize, usize)>, held: Option<Held>, scale: f32, moves: bool) -> Result<()> {
+    let pressed = hot.is_some_and(|hot| held == Some(Held::Thing(hot)));
+    leaves.iter_mut().enumerate().try_for_each(|(n, leaf)| {
+        let on = hot.filter(|hot| hot.0 == n).map(|hot| (leaf.spots[hot.1].0, pressed));
+        leaf.light(on, scale, moves)
+    })
+}
+
 /// The tour, while it is open. Dropped, nothing of it is left.
 pub struct Welcome {
     step: Step,
@@ -504,12 +513,7 @@ impl Welcome {
     fn light(&mut self) -> Result<()> {
         // (A step with less to click than the one before.)
         self.hot = self.hot.filter(|(n, i)| *i < self.body.leaves[*n].spots.len());
-        let pressed = self.hot.is_some_and(|hot| self.held == Some(Held::Thing(hot)));
-        for (n, leaf) in self.body.leaves.iter_mut().enumerate() {
-            let on = self.hot.filter(|hot| hot.0 == n).map(|hot| (leaf.spots[hot.1].0, pressed));
-            leaf.light(on, self.body.scale, self.body.moves)?;
-        }
-        Ok(())
+        shine(&mut self.body.leaves, self.hot, self.held, self.body.scale, self.body.moves)
     }
 
     fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
@@ -563,17 +567,12 @@ impl Welcome {
 
     /// Something happened in the window. What the loop has to do about it.
     pub fn hear(&mut self, e: &Event, painter: &Painter, chosen: &Settings) -> Result<Said> {
-        // (In a trial the clicks are posted: Windows holds no pointer for them.)
-        let (h, trial) = (self.window.hwnd(), cfg!(test) || TRIAL.load(Relaxed));
+        let h = self.window.hwnd();
         match *e {
-            Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => self.let_go(painter, chosen)?,
-            Event::Move(_, x, y) => {
-                if let Some(Held::Window(from_x, from_y)) = self.held {                    self.window.drag(x - from_x, y - from_y);
-                } else {
-                    self.point(Some((x, y)))?;
-                }
-            }
-            Event::Out(_) if !trial => self.point(None)?,
+            Event::Move(..) if self.held.is_some() && lost(h) => self.let_go(painter, chosen)?,
+            Event::Move(_, x, y) if let Some(Held::Window(from_x, from_y)) = self.held => self.window.drag(x - from_x, y - from_y),
+            Event::Move(_, x, y) => self.point(Some((x, y)))?,
+            Event::Out(_) if !posted() => self.point(None)?,
             Event::Press(_, x, y) => {
                 self.point(Some((x, y)))?;
                 if self.hot.is_none() && self.body.moves && tour::near(self.landing(), x, y - self.body.shift) && let Some(puppet) = &self.puppet {
@@ -581,16 +580,12 @@ impl Welcome {
                     self.pats += 1;
                 }
                 self.held = Some(self.hot.map_or(Held::Window(x, y), Held::Thing));
-                if !trial {
-                    unsafe { SetCapture(h) };
-                }
+                hold(h);
                 self.light()?;
             }
             Event::Click(_, x, y) => {
                 let held = self.held;
-                if !trial {
-                    unsafe { _ = ReleaseCapture() };
-                }
+                release();
                 self.let_go(painter, chosen)?;
                 self.point(Some((x, y)))?;
                 if let (Some(Held::Thing(down)), Some(up)) = (held, self.hot)

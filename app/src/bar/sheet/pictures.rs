@@ -13,6 +13,11 @@ pub fn edges() -> [(Edge, &'static str); 4] {
     [(Edge::Bottom, say("Bottom", "Abajo")), (Edge::Top, say("Top", "Arriba")), (Edge::Left, say("Left side", "Izquierda")), (Edge::Right, say("Right side", "Derecha"))]
 }
 
+/// What a small screen is drawn with: a box by its corner from that of `at`, its size, its corners and its colour.
+pub(super) fn blocks(fills: &mut Vec<(Shape, Color)>, at: Shape) -> impl FnMut(f32, f32, f32, f32, f32, Color) {
+    move |x, y, w, h, r, tint| fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint))
+}
+
 impl Plan<'_> {
     /// A card for each of `all`, one beside another: its picture, and its name on the plate that goes to the
     /// one chosen. Asleep they are dim and take no click. Where they end.
@@ -88,7 +93,7 @@ impl Plan<'_> {
         use settings::Look::*;
         let s = self.scale;
         let px = |v: f32| (v * s).round();
-        let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
+        let mut block = blocks(&mut self.fills, at);
         // Two windows, the one in front with something in it.
         block((at.w * 0.5).round(), px(18.0), (at.w * 0.36).round(), (at.h * 0.42).round(), px(3.0), Color { A: 34, ..WHITE });
         block(px(14.0), px(10.0), (at.w * 0.44).round(), (at.h * 0.5).round(), px(3.0), Color { A: 72, ..WHITE });
@@ -248,7 +253,7 @@ impl Plan<'_> {
     pub(super) fn switcher(&mut self, style: AltTab, at: Shape) {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
-        let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
+        let mut block = blocks(&mut self.fills, at);
         let window = Color { A: 120, ..WHITE };
         // The panel, in the middle: how big it is, and what is on it.
         let mut panel = |w: f32, h: f32, r: f32, tint: Color| {
@@ -316,7 +321,7 @@ impl Plan<'_> {
     pub(super) fn starter(&mut self, style: StartMenu, at: Shape) {
         let s = self.scale;
         let px = |v: f32| (v * s).round();
-        let mut block = |x: f32, y: f32, w: f32, h: f32, r: f32, tint: Color| self.fills.push((Shape { x: at.x + x, y: at.y + y, w, h, r }, tint));
+        let mut block = blocks(&mut self.fills, at);
         let (light, line) = (Color { A: 215, ..WHITE }, Color { A: 120, ..WHITE });
         // The menu: its field and the apps, `mid` its middle.
         let mut menu = |mid: f32, foot: f32, r: f32, tint: Color| {

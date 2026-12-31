@@ -5,10 +5,9 @@ use crate::*;
 use bar::{Stowed, Sign};
 use lumbak_core::drawer;
 use lumbak_core::quick::Tile;
-use tray::Button;
+use tray::{Button, Hover};
 
-/// An icon as shown: what tells it from any other, what it says of itself (nothing if its program shows that by
-/// itself), and what it is remembered by.
+/// An icon as shown: what tells it from any other, what it says of itself, and what it is remembered by.
 pub struct Known {
     pub key: String,
     pub tip: String,
@@ -52,7 +51,7 @@ fn tiles(state: &State, px: u32, flat: bool) -> Vec<tray::Item> {
         Some(icon)
     };
     let mine = Tile::ALL.iter().map(|one| one.0).filter(|tile| has(state, *tile) && !(flat && tile.is_ours()));
-    mine.filter_map(|tile| Some(tray::Item { key: id_of(tile), id: id_of(tile), tip: bar::tile_told(tile).1.into(), own_tip: false, icon: picture(tile)?, hidden: false, hwnd: 0, callback: 0 })).collect()
+    mine.filter_map(|tile| Some(tray::Item { key: id_of(tile), id: id_of(tile), tip: bar::tile_told(tile).1.into(), icon: picture(tile)?, hidden: false, hwnd: 0, callback: 0 })).collect()
 }
 
 /// The status pill of every bar: the tray's icons (ours only while we are the taskbar), those kept away, and the
@@ -75,7 +74,7 @@ pub fn sign(bars: &mut [Bar], painter: &Painter, system: &str, state: &mut State
             let mut signs = Vec::new();
             for item in group.into_iter().filter_map(|n| items[n].take()) {
                 signs.push(Sign { key: item.key.clone(), icon: item.icon });
-                known.push(Known { key: item.key, tip: if item.own_tip { String::new() } else { item.tip }, id: item.id });
+                known.push(Known { key: item.key, tip: item.tip, id: item.id });
             }
             signs
         });
@@ -93,6 +92,53 @@ pub fn moved(state: &mut State, known: &[Known], dropped: &Stowed, keep: Option<
         return eprintln!("  kept: on the bar {:?}, in the drawer {:?}, hidden {:?}", state.tray_shown, state.tray_hidden, state.tray_gone);
     }
     write_down(keep, "the tray's order wasn't saved", |dir| state.save(dir));
+}
+
+/// The tray's icon the pointer is on. Its program hears of it as it does from Windows' own taskbar: some show a window of
+/// theirs there, and some write what they say only then.
+#[derive(Default)]
+pub struct Near {
+    on: Option<(String, RECT)>,
+    /// When its program last heard that the pointer moves over it.
+    told: Option<Instant>,
+    /// It has heard that the pointer rests there: whether it shows something of its own, and whether that was put away.
+    rests: Option<bool>,
+    gone: bool,
+}
+
+impl Near {
+    /// The pointer moves over that icon, whose box on the screen is that one; or over none.
+    pub fn over(&mut self, on: Option<(&str, RECT)>, tell: impl Fn(&str, Hover, RECT) -> bool) {
+        if self.on.as_ref().map(|on| &on.0[..]) != on.map(|on| on.0) {
+            self.leave(&tell);
+            *self = Near { on: on.map(|(key, at)| (key.to_string(), at)), ..Near::default() };
+        }
+        if let Some((key, at)) = &self.on
+            && self.told.is_none_or(|told| told.elapsed() >= Duration::from_millis(50))
+        {
+            self.told = Some(Instant::now());
+            tell(key, Hover::Over, *at);
+        }
+    }
+
+    /// It has stayed there: whether the program shows something of its own, in place of our words. (It hears it once.)
+    pub fn rest(&mut self, tell: impl Fn(&str, Hover, RECT) -> bool) -> bool {
+        let Some((key, at)) = &self.on else { return false };
+        *self.rests.get_or_insert_with(|| tell(key, Hover::Rest, *at))
+    }
+
+    /// The pointer left it, or the button went down: what the program shows goes.
+    pub fn leave(&mut self, tell: impl Fn(&str, Hover, RECT) -> bool) {
+        if let (Some((key, at)), Some(true), false) = (&self.on, self.rests, self.gone) {
+            tell(key, Hover::Leave, *at);
+            self.gone = true;
+        }
+    }
+}
+
+/// To its program.
+pub fn tell(key: &str, what: Hover, at: RECT) -> bool {
+    tray::hover(key, what, Some(at))
 }
 
 /// The last icon clicked and when, whether its program's menu may be up, and the timer (0: none) of the drawer
@@ -231,7 +277,7 @@ fn items(px: u32) -> Vec<tray::Item> {
         made.push((px, colours.map(disc).to_vec()));
     }
     let icons = made.iter().find(|m| m.0 == px).map(|m| m.1.clone()).unwrap_or_default();
-    icons.into_iter().zip(1..).map(|(icon, n)| tray::Item { key: format!("icon {n}"), id: format!("made-up:{n}"), tip: if n == 2 { "Made-up icon 2, with a longer name\nAnd a second line, as some have".into() } else { format!("Made-up icon {n}") }, own_tip: false, icon, hidden: false, hwnd: 0, callback: 0 }).collect()
+    icons.into_iter().zip(1..).map(|(icon, n)| tray::Item { key: format!("icon {n}"), id: format!("made-up:{n}"), tip: if n == 2 { "Made-up icon 2, with a longer name\nAnd a second line, as some have".into() } else { format!("Made-up icon {n}") }, icon, hidden: false, hwnd: 0, callback: 0 }).collect()
 }
 
 /// What the trial does with the pointer, by messages to the bar's own window.
@@ -340,4 +386,30 @@ pub fn pretend(bar: HWND) {
         }
         eprintln!("done: {} paints in all", PAINTS.load(Relaxed));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn a_program_hears_once_that_the_pointer_rests_and_once_that_it_left() {
+        let (said, shows) = (RefCell::new(Vec::new()), |key: &str| key == "a");
+        let tell = |key: &str, what, _| {
+            said.borrow_mut().push((key.to_string(), what));
+            shows(key)
+        };
+        let (mut near, at) = (Near::default(), RECT::default());
+        assert!(!near.rest(tell), "on none there is nobody to tell");
+        near.over(Some(("a", at)), tell);
+        near.over(Some(("a", at)), tell); // (too soon to be told again)
+        assert!(near.rest(tell) && near.rest(tell));
+        near.leave(tell); // the button went down
+        near.over(Some(("b", at)), tell);
+        assert!(!near.rest(tell), "it shows nothing: our words are for it");
+        near.over(None, tell);
+        let heard = [("a", Hover::Over), ("a", Hover::Rest), ("a", Hover::Leave), ("b", Hover::Over), ("b", Hover::Rest)];
+        assert_eq!(*said.borrow(), heard.map(|(key, what)| (key.to_string(), what)));
+    }
 }

@@ -8,7 +8,7 @@
 //! Once it rests it asks whether to bring the old settings or start fresh; closed without an answer, it is for another day.
 //! From the settings it is seen again, and asks nothing.
 use super::tour::{self, Frame, Lookout, Mood};
-use super::welcome::{Held, turn};
+use super::welcome::{Held, shine, turn};
 use super::*;
 use lumbak_compose::{Berth, Foothold, Mote, PAINTS, Puppet, Swing, ball};
 use lumbak_core::edge::Edge;
@@ -329,12 +329,7 @@ impl Scene {
     }
 
     fn light(&mut self) -> Result<()> {
-        let pressed = self.hot.is_some_and(|hot| self.held == Some(Held::Thing(hot)));
-        for (n, leaf) in self.stage.leaves.iter_mut().enumerate() {
-            let on = self.hot.filter(|hot| hot.0 == n).map(|hot| (leaf.spots[hot.1].0, pressed));
-            leaf.light(on, self.stage.scale, self.moves)?;
-        }
-        Ok(())
+        shine(&mut self.stage.leaves, self.hot, self.held, self.stage.scale, self.moves)
     }
 
     fn point(&mut self, at: Option<Point>) -> Result<()> {
@@ -357,17 +352,12 @@ impl Scene {
 
     /// A key or click that brings up the offer must never also answer it.
     pub fn hear(&mut self, e: &Event, painter: &Painter) -> Result<Said> {
-        // (In a trial the clicks are posted: Windows holds no pointer for them.)
-        let (h, trial) = (self.window.hwnd(), cfg!(test) || TRIAL.load(Relaxed));
+        let h = self.window.hwnd();
         match *e {
-            Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => self.let_go(painter)?,
-            Event::Move(_, x, y) => {
-                if let Some(Held::Window(from_x, from_y)) = self.held {                    self.window.drag(x - from_x, y - from_y);
-                } else {
-                    self.point(Some((x, y)))?;
-                }
-            }
-            Event::Out(_) if !trial => self.point(None)?,
+            Event::Move(..) if self.held.is_some() && lost(h) => self.let_go(painter)?,
+            Event::Move(_, x, y) if let Some(Held::Window(from_x, from_y)) = self.held => self.window.drag(x - from_x, y - from_y),
+            Event::Move(_, x, y) => self.point(Some((x, y)))?,
+            Event::Out(_) if !posted() => self.point(None)?,
             Event::Press(_, x, y) => {
                 self.point(Some((x, y)))?;
                 if self.moves && self.hot.is_none() && self.on_character(x, y) && let Some(puppet) = &self.stage.puppet {
@@ -375,16 +365,12 @@ impl Scene {
                     self.pats += 1;
                 }
                 self.held = Some(self.hot.map_or(Held::Window(x, y), Held::Thing));
-                if !trial {
-                    unsafe { SetCapture(h) };
-                }
+                hold(h);
                 self.light()?;
             }
             Event::Click(_, x, y) => {
                 let held = self.held;
-                if !trial {
-                    unsafe { _ = ReleaseCapture() };
-                }
+                release();
                 self.let_go(painter)?;
                 self.point(Some((x, y)))?;
                 if !self.stage.offered && let Some(Held::Window(a, b)) = held && (a - x).abs() + (b - y).abs() < 3.0 && !self.on_character(x, y) {

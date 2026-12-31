@@ -28,6 +28,29 @@ pub(super) fn shifted() -> bool {
     !cfg!(test) && unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0
 }
 
+/// Clicks are posted, in a trial and in the tests: Windows holds no pointer for them.
+pub(super) fn posted() -> bool {
+    cfg!(test) || TRIAL.load(Relaxed)
+}
+
+/// The button is down in window `h`: the pointer is its own wherever it goes, till it comes up.
+pub(super) fn hold(h: HWND) {
+    if !posted() {
+        unsafe { SetCapture(h) };
+    }
+}
+
+pub(super) fn release() {
+    if !posted() {
+        unsafe { _ = ReleaseCapture() };
+    }
+}
+
+/// Somebody else took it meanwhile.
+pub(super) fn lost(h: HWND) -> bool {
+    !posted() && unsafe { GetCapture() } != h
+}
+
 pub(super) const ESC: usize = 0x1B;
 /// No key: the window is told to close, whatever is over its page.
 pub(super) const CLOSE: usize = usize::MAX;
@@ -143,23 +166,21 @@ impl Sheet {
     }
 
     pub(super) fn heard(&mut self, e: &Event, painter: &Painter, chosen: &Settings) -> Result<Said> {
-        let (h, trial) = (self.window.hwnd(), TRIAL.load(Relaxed));
+        let h = self.window.hwnd();
         if let Some(said) = self.on_list(e, chosen)? {
             return Ok(said);
         }
         match *e {
-            // (In a trial the clicks are posted: Windows holds no pointer for them.)
-            Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => return self.let_go(painter, chosen),
+            Event::Move(..) if self.held.is_some() && lost(h) => return self.let_go(painter, chosen),
             Event::Move(_, x, y) => match self.held {
                 // At once: a spring would lag behind the hand.
-                Some(Held::Window(from_x, from_y)) => {                    self.window.drag(x - from_x, y - from_y);
-                }
+                Some(Held::Window(from_x, from_y)) => self.window.drag(x - from_x, y - from_y),
                 Some(Held::Slider(dial)) => return Ok(self.slide(dial, x, chosen)),
                 Some(Held::Colour(track)) => return self.drag_colour(track, x, y, chosen),
                 _ => self.point(Some((x, y)))?,
             },
             // (Moves posted by a trial have no pointer behind them: Windows says at once that it left.)
-            Event::Out(_) if !trial => self.point(None)?,
+            Event::Out(_) if !TRIAL.load(Relaxed) => self.point(None)?,
             // With that card out, the press is its own; and anywhere else, it puts it away and does no more.
             Event::Press(_, x, y) if let Some(picker) = &self.picker => {
                 let (on, track) = (picker.holds(x, y), picker.hit(x, y));
@@ -167,9 +188,7 @@ impl Sheet {
                     self.put_away(painter, chosen)?;
                 } else if let Some(track) = track {
                     self.held = Some(Held::Colour(track));
-                    if !trial {
-                        unsafe { SetCapture(h) };
-                    }
+                    hold(h);
                     return self.drag_colour(track, x, y, chosen);
                 }
             }
@@ -186,9 +205,7 @@ impl Sheet {
                     place => Held::Thing(place),
                 });
                 self.held = Some(held.unwrap_or(Held::Window(x, y)));
-                if !trial {
-                    unsafe { SetCapture(h) };
-                }
+                hold(h);
                 self.light()?;
                 if let Some(Held::Slider(dial)) = self.held {
                     return Ok(self.slide(dial, x, chosen));
@@ -196,7 +213,7 @@ impl Sheet {
             }
             Event::Click(_, x, y) => {
                 let held = self.held;
-                unsafe { _ = ReleaseCapture() };
+                release();
                 let said = self.let_go(painter, chosen)?;
                 self.point(Some((x, y)))?;
                 return match (held, self.hot) {

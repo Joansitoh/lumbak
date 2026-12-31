@@ -8,7 +8,7 @@
 //! A nightly has only the other page, with what is "Unreleased" so far: first what the person hasn't been told of in the nightlies before
 //! (`State::news_known`), whose new things are said to be in beta, and then the rest. It comes by itself with each that has something more.
 use super::tour::{self, Frame, Lookout, Mood};
-use super::welcome::{Held, turn};
+use super::welcome::{Held, shine, turn};
 use super::*;
 use lumbak_compose::{Foothold, Puppet, moves};
 use lumbak_core::state::State;
@@ -512,12 +512,7 @@ impl Latest {
 
     fn light(&mut self) -> Result<()> {
         self.hot = self.hot.filter(|(n, i)| self.body.leaves.get(*n).is_some_and(|leaf| *i < leaf.spots.len()));
-        let pressed = self.hot.is_some_and(|hot| self.held == Some(Held::Thing(hot)));
-        for (n, leaf) in self.body.leaves.iter_mut().enumerate() {
-            let on = self.hot.filter(|hot| hot.0 == n).map(|hot| (leaf.spots[hot.1].0, pressed));
-            leaf.light(on, self.body.scale, moves())?;
-        }
-        Ok(())
+        shine(&mut self.body.leaves, self.hot, self.held, self.body.scale, moves())
     }
 
     fn point(&mut self, at: Option<(f32, f32)>) -> Result<()> {
@@ -548,17 +543,12 @@ impl Latest {
 
     /// Something happened in the window. What the loop has to do about it.
     pub fn hear(&mut self, e: &Event, painter: &Painter) -> Result<Said> {
-        // (In a trial the clicks are posted: Windows holds no pointer for them.)
-        let (h, trial) = (self.window.hwnd(), cfg!(test) || TRIAL.load(Relaxed));
+        let h = self.window.hwnd();
         match *e {
-            Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => self.let_go(painter)?,
-            Event::Move(_, x, y) => {
-                if let Some(Held::Window(from_x, from_y)) = self.held {                    self.window.drag(x - from_x, y - from_y);
-                } else {
-                    self.point(Some((x, y)))?;
-                }
-            }
-            Event::Out(_) if !trial => self.point(None)?,
+            Event::Move(..) if self.held.is_some() && lost(h) => self.let_go(painter)?,
+            Event::Move(_, x, y) if let Some(Held::Window(from_x, from_y)) = self.held => self.window.drag(x - from_x, y - from_y),
+            Event::Move(_, x, y) => self.point(Some((x, y)))?,
+            Event::Out(_) if !posted() => self.point(None)?,
             Event::Press(_, x, y) => {
                 self.point(Some((x, y)))?;
                 let (a, b) = self.body.local((x, y));
@@ -567,16 +557,12 @@ impl Latest {
                     self.pats += 1;
                 }
                 self.held = Some(self.hot.map_or(Held::Window(x, y), Held::Thing));
-                if !trial {
-                    unsafe { SetCapture(h) };
-                }
+                hold(h);
                 self.light()?;
             }
             Event::Click(_, x, y) => {
                 let held = self.held;
-                if !trial {
-                    unsafe { _ = ReleaseCapture() };
-                }
+                release();
                 self.let_go(painter)?;
                 self.point(Some((x, y)))?;
                 if let (Some(Held::Thing(down)), Some(up)) = (held, self.hot)

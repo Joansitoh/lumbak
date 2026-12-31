@@ -120,8 +120,6 @@ pub struct Item {
     /// The same across restarts, for remembering which icons the user pinned. Two windows of one program may share it.
     pub id: String,
     pub tip: String,
-    /// The program shows something of its own when the pointer rests here: no tooltip of ours.
-    pub own_tip: bool,
     /// The same `Arc` as last time while the picture is the same.
     pub icon: Arc<Icon>,
     /// The program asked for it not to be shown (`NIS_HIDDEN`).
@@ -168,7 +166,7 @@ fn list(icons: &mut Vec<Entry>, px: u32) -> Vec<Item> {
     }
     let item = |i: &mut Entry| {
         let icon = i.icon_at(px)?;
-        Some(Item { key: i.key(), id: i.id(), tip: i.tip.clone(), own_tip: i.own_tip(), icon, hidden: i.hidden, hwnd: i.hwnd, callback: i.callback })
+        Some(Item { key: i.key(), id: i.id(), tip: i.tip.clone(), icon, hidden: i.hidden, hwnd: i.hwnd, callback: i.callback })
     };
     icons.iter_mut().filter(|i| i.guid.is_none_or(|g| !SYSTEM.contains(&g))).filter_map(item).collect()
 }
