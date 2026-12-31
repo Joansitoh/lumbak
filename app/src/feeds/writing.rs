@@ -164,6 +164,15 @@ mod tests {
                 t.bar.menu(&t.engine, &t.painter, (x, y), Some(&About { on, name: "", of: Of::Offers(&offers()) }))?;
                 assert!(t.bar.menu_shown());
                 looked_at(&t, &format!("writes-{look:?}-{position:?}"))?;
+                // The bar's own, asked for on the tray, has the way to the tray's settings; and nowhere else.
+                let mut has = |on| -> Result<bool> {
+                    t.bar.menu_away()?;
+                    let at = t.at(on);
+                    t.bar.menu(&t.engine, &t.painter, at, None)?;
+                    looked_at(&t, &format!("tray-menu-{look:?}-{position:?}-{on:?}"))?;
+                    Ok(t.bar.acts().iter().any(|(act, _)| *act == Act::TraySettings))
+                };
+                assert!(has(Hit::System)? && !has(Hit::Clock)?, "{look:?} {position:?}");
             }
         }
         Ok(())

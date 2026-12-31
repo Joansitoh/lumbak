@@ -116,6 +116,7 @@ impl App {
             (Act::Languages, _) => wins::launch("ms-settings:regionlanguage"),
             // A window of its own: open already, it comes to the front.
             (Act::Settings, _) => self.open_sheet(self.bars[i].screen.rect, self.tab)?,
+            (Act::TraySettings, _) => self.open_sheet(self.bars[i].screen.rect, Sheet::TRAY)?,
             (Act::Update, _) => update::press(),
             (Act::Word(what), app) => word_does(what, app.as_ref(), &self.apps),
             (Act::Lock, _) => {

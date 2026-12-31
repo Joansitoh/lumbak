@@ -4624,6 +4624,9 @@ From the nightlies before
 The time, the date and the calendar.
 시간, 날짜, 달력.
 
+Tray settings
+트레이 설정
+
 Tray and panel
 트레이와 패널
 

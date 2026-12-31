@@ -4624,6 +4624,9 @@ From the nightlies before
 The time, the date and the calendar.
 時刻、日付、カレンダー。
 
+Tray settings
+トレイの設定
+
 Tray and panel
 トレイとパネル
 

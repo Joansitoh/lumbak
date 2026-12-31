@@ -102,6 +102,8 @@ pub enum Act {
     /// What the user writes with from now on (`feeds::writing`); and Windows' settings for that.
     Write(usize),
     Languages,
+    /// The page of the settings that is of the tray.
+    TraySettings,
     /// And its sign goes off the bar.
     Unsaid,
     /// Of the menus of the menu bar.
@@ -386,6 +388,11 @@ impl Bar {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         let mut groups = groups(about.map(|a| a.of), self.chosen.lock_bar, self.chosen.end_task, self.is_dock());
+        // (Asked for on the tray, its own are by the settings.)
+        if about.is_none() && matches!(self.beneath(x, y), Some(Hit::System | Hit::Sign(_) | Hit::Arrow)) {
+            let after = groups.iter_mut().find_map(|g| g.iter().position(|item| item.act == Act::Settings).map(|n| (g, n + 1)));
+            after.into_iter().for_each(|(g, n)| g.insert(n, Item { act: Act::TraySettings, sign: "\u{E9E9}", name: crate::say("Tray settings", "Ajustes de la bandeja").into(), able: true }));
+        }
         if let Some((edge, whole)) = self.tab_edge() {
             let part = self.part_at(x, y).filter(|_| about.is_some());
             let back = part.map(|part| Item { act: Act::Unhook(part), sign: "\u{E72B}", name: crate::say("Back to the taskbar", "Volver a la barra de tareas").into(), able: true });

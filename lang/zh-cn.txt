@@ -4624,6 +4624,9 @@ From the nightlies before
 The time, the date and the calendar.
 时间、日期和日历。
 
+Tray settings
+托盘设置
+
 Tray and panel
 托盘和面板
 
