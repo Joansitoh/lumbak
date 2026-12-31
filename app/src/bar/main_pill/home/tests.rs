@@ -243,7 +243,7 @@ fn the_month_goes_to_the_clock() -> Result<()> {
     Ok(())
 }
 
-/// The wheel is the PC's volume over the pill, and nowhere in the panel it opens.
+/// The wheel is the PC's volume over the pill, shut or open, and nowhere in the panel it opens.
 #[test]
 fn the_open_panel_leaves_the_volume_alone() -> Result<()> {
     for (look, position) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
@@ -258,7 +258,9 @@ fn the_open_panel_leaves_the_volume_alone() -> Result<()> {
         let at = t.bar.panel_at(Panel::Home);
         let across = (0..20).flat_map(|n| (0..40).map(move |m| (at.x + at.w * (n as f32 + 0.5) / 20.0, at.y + at.h * (m as f32 + 0.5) / 40.0)));
         assert!(across.clone().any(|p| t.bar.hit(p.0, p.1) == Some(Hit::Pill)), "{of}");
-        assert!(!across.clone().any(|p| t.bar.is_loud_at(p)), "{of}");
+        assert!(!across.clone().any(|p| t.bar.is_loud_at(p) || t.bar.on_pill(p)), "{of}");
+        // (On a bar the panel is over it, and the pill is still there; an island is its panel.)
+        assert_eq!([t.bar.is_loud_at(pill), t.bar.on_pill(pill)], [look == Look::Base; 2], "{of}");
         t.bar.open(None)?;
         assert!(t.bar.is_loud_at(pill), "{of}");
     }

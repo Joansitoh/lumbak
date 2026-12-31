@@ -28,7 +28,7 @@ impl App {
             return Ok(());
         }
         // The card of what is playing goes to another that has something to play.
-        if self.mind.has_sources() && self.bars[i].on_card(at) {
+        if self.mind.has_sources() && self.bars[i].on_card(at) && !self.bars[i].on_pill(at) {
             if let Some(to) = self.mind.rolls(if side { notches } else { -notches }) {
                 self.mind.goes_to(to, &mut self.bars, &self.painter, &mut self.icons)?;
             }
@@ -134,8 +134,7 @@ impl App {
             return Ok(());
         }
         // Over the pill while it tells of what an app plays: that app's.
-        if self.bars[i].opened().is_none()
-            && matches!(self.bars[i].hit(at.0, at.1), Some(Hit::Pill | Hit::Home(_)))
+        if self.bars[i].on_pill(at)
             && let Some(app) = pill::plays(&self.mind.state, Instant::now()).and_then(|key| self.apps.all.iter().find(|b| wins::same_key(&b.app, &key) && !b.windows.is_empty())).filter(|b| !self.turned.is_silent(&b.app))
         {
             if let Some(volume) = self.turned.wheel(app, notches) {

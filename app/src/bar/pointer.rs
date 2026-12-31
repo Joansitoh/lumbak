@@ -16,11 +16,21 @@ impl Bar {
         if self.menu.is_none() { self.beneath(x, y) } else { None }
     }
 
+    /// Whether that point is on the main pill, open or not, and not in the panel it opens: where that is the pill itself, nowhere in it.
+    pub fn on_pill(&self, (x, y): (f32, f32)) -> bool {
+        let (px, py) = self.in_dock((x, y));
+        matches!(self.hit(x, y), Some(Hit::Pill | Hit::Home(_))) && match self.opened() {
+            None => true,
+            Some(Panel::Home) if !self.own_glass(Panel::Home) => false,
+            Some(_) => self.shapes()[Part::Pill as usize].has(px, py),
+        }
+    }
+
     /// Whether the wheel there is for how loud the PC is: over the main pill, the status pill and the tray. Not in the panel the main pill
-    /// opens, all of which is still the pill: who goes along it doesn't want another volume.
+    /// opens: who goes along it doesn't want another volume.
     pub fn is_loud_at(&self, (x, y): (f32, f32)) -> bool {
         match self.hit(x, y).map(|hit| if hit == Hit::Notes && self.joined() && self.opened().is_none() { Hit::System } else { self.meant(hit) }) {
-            Some(Hit::Pill) => self.opened() != Some(Panel::Home),
+            Some(Hit::Pill) => self.on_pill((x, y)),
             Some(Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout) => true,
             _ => false,
         }
