@@ -187,9 +187,9 @@ impl Sheet {
     pub const PAGES: usize = 13;
     /// Where among them the icons' is, the tray's, the widgets', and the AI accounts'.
     pub const ICONS: usize = 2;
-    pub const NOTICES: usize = 4;
-    pub const TRAY: usize = 6;
-    pub const WIDGETS: usize = 7;
+    pub const TRAY: usize = 5;
+    pub const WIDGETS: usize = 6;
+    pub const NOTICES: usize = 7;
     pub const ACCOUNTS: usize = 10;
     /// And the one with the language.
     pub const SYSTEM: usize = 11;

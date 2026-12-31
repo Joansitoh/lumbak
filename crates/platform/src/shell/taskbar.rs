@@ -85,6 +85,18 @@ pub fn explorer_tray() -> Option<HWND> {
     other
 }
 
+/// The desktop is another program's, and Explorer makes no taskbar: there is none to wait for, and the bar's room and the tray are ours
+/// to give. (While Explorer starts, at sign-in, nobody has the desktop.)
+fn another_shell() -> bool {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(GetShellWindow(), Some(&mut pid)) };
+    pid != 0 && crate::wins::process_exe(pid).is_some_and(|exe| !of_explorer(&exe))
+}
+
+fn of_explorer(exe: &str) -> bool {
+    exe.rsplit('\\').next().is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe"))
+}
+
 /// Main taskbar plus one secondary taskbar per extra monitor.
 pub(crate) fn taskbars() -> Vec<HWND> {
     let mut out: Vec<HWND> = explorer_tray().into_iter().collect();
@@ -123,6 +135,17 @@ fn appbar(msg: u32, state: u32) -> u32 {
         ..Default::default()
     };
     unsafe { SHAppBarMessage(msg, &mut data) as u32 }
+}
+
+fn autohide_now() -> u32 {
+    let mut now = 0;
+    bypass(|| now = appbar(ABM_GETSTATE, 0));
+    now
+}
+
+/// The auto-hide to put back: what was `left` written down by one that died, or what Explorer says `now` (None: it isn't there).
+fn before(left: Option<u32>, now: Option<u32>) -> u32 {
+    left.filter(|&left| left != UNSEEN).or(now).unwrap_or(UNSEEN)
 }
 
 /// Give the taskbar this auto-hide state; whether an Explorer was there to take it.
@@ -252,29 +275,27 @@ fn see_through(h: HWND, on: bool) {
 
 /// Take the taskbar's place. `Err`: nothing was hidden, because what must be put back couldn't be
 /// written down in `state_dir`, or there is no Explorer taskbar yet (ask again on `TaskbarCreated`).
-/// Again does nothing.
+/// Again does nothing. Under another shell nothing is hidden, and the strips are ours to keep free
+/// (`keep_work_areas`); should Explorer make its taskbar later, `sync_explorer` hides it.
 pub fn hide(state_dir: &Path) -> io::Result<()> {
     let _turn = Turn::take(TURN, Duration::from_secs(10)).ok_or(ErrorKind::TimedOut)?;
     if owned() {
         return Ok(());
     }
-    if explorer_tray().is_none() {
+    let explorer = explorer_tray().is_some();
+    if !explorer && !another_shell() {
         return Err(io::Error::new(ErrorKind::NotFound, "Explorer has no taskbar"));
     }
     // A leftover file means a previous run died: keep its saved state, it's the real original (what
     // Explorer says now is ours). Its strips, though, went with its windows.
-    let autohide = match read_state(state_dir) {
-        Ok(None) => {
-            let mut now = 0;
-            bypass(|| now = appbar(ABM_GETSTATE, 0));
-            now
-        }
-        left => {
-            let left = left.ok().flatten().unwrap_or_default();
-            release(&left.bars, &left.work);
-            left.autohide
-        }
+    let left = match read_state(state_dir) {
+        Ok(None) => None,
+        left => Some(left.ok().flatten().unwrap_or_default()),
     };
+    if let Some(left) = &left {
+        release(&left.bars, &left.work);
+    }
+    let autohide = before(left.map(|left| left.autohide), explorer.then(autohide_now));
     let state = State { owner: std::process::id(), autohide, bars: Vec::new(), work: Vec::new() };
     write_state(state_dir, &state)?;
     *held(&LIVE) = Some((state_dir.to_path_buf(), state));
@@ -325,11 +346,14 @@ pub fn sync_explorer(recreated: bool) {
     }
     if recreated {
         held(&BARS).clear();
-        bypass(|| {
-            if appbar(ABM_GETSTATE, 0) & ABS_AUTOHIDE == 0 {
-                appbar(ABM_SETSTATE, ABS_AUTOHIDE);
+        if explorer_tray().is_some() {
+            let now = autohide_now();
+            // (The first one it makes, under another shell until now.)
+            record(|s| s.autohide = before(Some(s.autohide), Some(now)));
+            if now & ABS_AUTOHIDE == 0 {
+                bypass(|| _ = appbar(ABM_SETSTATE, ABS_AUTOHIDE));
             }
-        });
+        }
     }
     if let Some(_turn) = Turn::take(TURN, Duration::from_secs(5))
         && owned()
@@ -374,7 +398,9 @@ fn put_back(dir: &Path, guards: Option<u32>) -> bool {
             return false;
         }
     }
-    if explorer_tray().is_none() {
+    // (Under another shell there never was a taskbar to put back: only the work areas.)
+    let unseen = matches!(&saved, Ok(Some(s)) if s.autohide == UNSEEN);
+    if !unseen && explorer_tray().is_none() {
         return false;
     }
     // Work areas are compared in real pixels, whatever process this runs in.
@@ -391,7 +417,7 @@ fn put_back(dir: &Path, guards: Option<u32>) -> bool {
     }
     release(&bars, state.as_ref().map_or(&[], |s| &s.work));
     see_through_all(false);
-    let back = state.is_none_or(|s| set_autohide(s.autohide));
+    let back = unseen || state.is_none_or(|s| set_autohide(s.autohide));
     for h in taskbars() {
         // Only touch it when needed so Explorer doesn't flicker.
         if !unsafe { IsWindowVisible(h).as_bool() } {
@@ -450,7 +476,7 @@ pub fn session_end(state_dir: &Path) {
         Ok(None) => return,
         saved => saved.ok().flatten().unwrap_or_default(),
     };
-    if set_autohide(state.autohide) {
+    if state.autohide == UNSEEN || set_autohide(state.autohide) {
         remove_state(state_dir);
     }
 }
@@ -475,6 +501,18 @@ mod tests {
     use super::*;
 
     const EDGES: [Edge; 4] = [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom];
+
+    #[test]
+    fn under_another_shell_there_is_no_autohide_until_explorer_comes() {
+        assert!(of_explorer(r"C:\Windows\Explorer.EXE") && !of_explorer(r"C:\Apps\myexplorer.exe") && !of_explorer(r"C:\explorer.exe\shell.exe"));
+        assert_eq!(before(None, None), UNSEEN);
+        assert_eq!(before(Some(UNSEEN), Some(ABS_ALWAYSONTOP)), ABS_ALWAYSONTOP);
+        // What one that died wrote down is the real one, whatever Explorer says now.
+        assert_eq!(before(Some(ABS_ALWAYSONTOP), Some(ABS_AUTOHIDE)), ABS_ALWAYSONTOP);
+        assert_eq!(before(Some(ABS_ALWAYSONTOP), None), ABS_ALWAYSONTOP);
+        let unseen = State { owner: 1, autohide: UNSEEN, ..State::default() };
+        assert_eq!(parse_state(&format_state(&unseen)), Some(unseen));
+    }
 
     #[test]
     fn a_strip_lies_along_each_side() {

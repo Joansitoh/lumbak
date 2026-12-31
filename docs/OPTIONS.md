@@ -183,7 +183,7 @@ Ten controls become two.
 ## Settings
 
 The owner turned down one short page: with several looks, each with options of its own, it needs places to go. So:
-one window, an app's, with its pages down the left side in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Notifications, Clock, Tray and panel, Widgets), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts), System and Performance; and over them a box to search them all. Style is the look picker, a picture of each, with the corners and the font under it. No search, no previews to keep in step with the bar: changing an
+one window, an app's, with its pages down the left side in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Clock, Tray and panel, Widgets, Notifications), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts), System and Performance; and over them a box to search them all. Style is the look picker, a picture of each, with the corners and the font under it. No search, no previews to keep in step with the bar: changing an
 option changes the bar behind the window at once. The ten-option count above was the owner's to raise, and they did: what
 the main pill tells, which widgets there are, what the load and the AI widget show, what the clock says, how apps are marked and clicked, which Start menu opens. The sliders are theirs too:
 the pills' corners, how much of its colour the bar has, and what is a matter of how much in the icons' look (the colour's strength, the background's corners, the border's width, the glow, the size). The order of the bar is arranged on the bar; System has the button that puts it back, and the language.

@@ -1,9 +1,9 @@
 //! Opening an app, a file or a page as a double click on it does, by Explorer's own hand: what a program opens itself is its child for
 //! Windows, so Task Manager had a game under lumbak and counted its memory as lumbak's.
-use windows::Win32::System::Com::{CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, IDispatch, IServiceProvider};
+use windows::Win32::System::Com::{CLSCTX_ALL, CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED, CoAllowSetForegroundWindow, CoCreateInstance, CoInitializeEx, IDispatch, IServiceProvider};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::{
-    IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SID_STopLevelBrowser, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellExecuteExW,
+    AO_NONE, ApplicationActivationManager, IApplicationActivationManager, IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SID_STopLevelBrowser, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellExecuteExW,
     ShellWindows,
 };
 use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, GetShellWindow, GetWindowThreadProcessId, SW_SHOWNORMAL};
@@ -39,7 +39,22 @@ fn by_explorer(what: &str, folder: &str) -> Result<()> {
     }
 }
 
+/// A Store app, by its id.
+fn start_app(id: &str) -> Result<u32> {
+    unsafe {
+        let manager: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)?;
+        _ = CoAllowSetForegroundWindow(&manager, None);
+        manager.ActivateApplication(&HSTRING::from(id), None, AO_NONE)
+    }
+}
+
 fn by_us(what: &str, folder: &str) {
+    // (Without Explorer the Apps folder opens no Store app, and Windows shows an error instead.)
+    if let Some(app) = what.strip_prefix(r"shell:AppsFolder\").filter(|app| app.contains('!'))
+        && start_app(app).is_ok()
+    {
+        return;
+    }
     let (file, folder) = (HSTRING::from(what), HSTRING::from(folder));
     let mut asked = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,

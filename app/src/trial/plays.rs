@@ -13,11 +13,11 @@
 //!                           did is said, for measuring (some 27 s a time; see `hand::pace`). No song and no notification is read
 //!   --fake-quick            the same of the quick settings: a made-up PC, its tiles on and off, their lists and pages, and
 //!                           the options that move them, one after another. Nothing in the panel reaches Windows (some
-//!                           57 s; with `--settings 3` the page of its options follows it; see `quick::pretend`)
+//!                           57 s; with `--settings 5` the page of its options follows it; see `quick::pretend`)
 //!   --fake-load             the same of the load's pill: made-up numbers, and all it can show, one after another. It
 //!                           opens and shuts its panel by clicks posted to itself, and at the end the widget is turned off and on
-//!                           (some 62 s; with `--settings 4` its page follows it, its card unfolded; see `load::pretend`)
-//!   --fake-ai               the same of the AI widget: made-up plans of many providers (some 57 s; with `--settings 9` the accounts' page follows it; see
+//!                           (some 62 s; with `--settings 6` its page follows it, its card unfolded; see `load::pretend`)
+//!   --fake-ai               the same of the AI widget: made-up plans of many providers (some 57 s; with `--settings 10` the accounts' page follows it; see
 //!                           `ai::pretend`). No sign-in is read and nobody is asked, as in any trial
 //!   --fake-mail             the same of the mailboxes: made-up ones are read, added and taken away, how many messages there are is said on
 //!                           stderr, the first bar shows them and opens two, and new ones tell of themselves (some 60 s). In any trial no real mailbox is read, nor its password
@@ -25,7 +25,7 @@
 //!                           company's page, which take a moment to answer all that is asked of them (what is to be written is in
 //!                           `fake_vault`). In any trial no real vault is opened, no browser either, and nothing is copied
 //!   --fake-devices          the same of the peripherals' widget: made-up devices whose batteries change, its panel opened and shut (some
-//!                           18 s, and it ends by itself; with `--settings 4` its page follows it; see `devices::pretend`). In any
+//!                           18 s, and it ends by itself; with `--settings 6` its page follows it; see `devices::pretend`). In any
 //!                           trial no real device is asked
 //!   --fake-talk             the same of the calls' widget: a made-up somebody calls and is answered, the call's keys are pressed, two
 //!                           more call, and its pill is clicked (some 15 s, and it ends by itself; see `talk::pretend`). In any

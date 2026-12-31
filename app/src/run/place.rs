@@ -91,7 +91,7 @@ pub fn with_windows(on: bool) {
 }
 
 /// Hide Windows' taskbar and take its place, or what isn't ours of it yet: the strips and the tray. On the `taskbar` thread. With
-/// no Explorer (at sign-in) nothing is taken, and it is tried again when Explorer says it is there, and each minute.
+/// no Explorer yet (at sign-in) nothing is taken, and it is tried again when Explorer says it is there, and each minute.
 pub fn take_over(dir: &std::path::Path, strips: Vec<Strip>) {
     // No guard, no hiding: nothing is taken that might not be given back.
     if TAKEN.get().is_none() {

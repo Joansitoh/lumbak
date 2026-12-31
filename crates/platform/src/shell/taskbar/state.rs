@@ -8,13 +8,16 @@ pub(super) struct State {
     /// The process that hid the taskbar. Its guard acts only on its own file: a new lumbak may have
     /// taken over (and rewritten it) by the time an old one's guard gets to it.
     pub(super) owner: u32,
-    /// `ABM_GETSTATE`'s answer before we touched it: the user's own auto-hide choice.
+    /// `ABM_GETSTATE`'s answer before we touched it: the user's own auto-hide choice. Or `UNSEEN`.
     pub(super) autohide: u32,
     /// Our windows registered as app bars.
     pub(super) bars: Vec<isize>,
     /// Work areas we set ourselves (`keep_work_areas`): Explorer doesn't take those back.
     pub(super) work: Vec<Forced>,
 }
+
+/// Explorer had no taskbar, so nothing of it was touched. (No bit of `ABM_GETSTATE`'s.)
+pub(super) const UNSEEN: u32 = 1 << 31;
 
 /// Monitor `monitor`'s work area was made to end at `edge` on side `at`.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -36,6 +36,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The network, the volume, the battery and the keyboard's language can be put in any order on the taskbar, among your tray icons and the buttons you have pinned there: drag them. In the Islands and Base styles.
 - The tray and the status panel have a page of their own in Settings, Tray and panel. It shows what is on the taskbar, what is behind the arrow and what is on the panel, Windows' own icons too: drag each one to where you want it, or take it off and put it back with a click. A right click on the tray takes you there.
 - In Settings, the name of a button with no words comes sooner and goes along from one to the next, and the light no longer runs after the pointer as you scroll.
+- In Settings, the pages of the taskbar go in the order of the taskbar itself, with the notifications last.
 - Nothing on the screen waits for the disk any more when you change an option or move an icon.
 - Lumbi, which was an alpha, is out for now, to come back when it does its job well. Its chats stay on your PC.
 - lumbak is now under the GNU GPL v3, with credit required: you can use it, change it and share it, always with its source code and saying where it comes from. What was published before stays under MIT.
@@ -63,6 +64,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- With another shell than Explorer, the icons of your programs are by the clock, maximized windows stop at the taskbar, and Store apps open.
 - The list of hidden tray icons, and the light under the buttons of the panels, are as round as you chose in the settings. They were always fully round.
 - The mouse wheel no longer changes the volume inside the panel that the main pill opens. Over the pill it does, as before.
 - With many notifications, the mouse wheel goes through all of them, and a button under the last one says how many more there are. Before, only those that fit could be seen.

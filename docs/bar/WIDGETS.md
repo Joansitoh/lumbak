@@ -38,7 +38,7 @@ remembered is a step every two seconds of each value read (`lumbak_core::load`, 
 pill shows; time nobody read is a hole in the line. The lines are painted when the panel opens and at each reading while it is open,
 and slide the step they moved; closed, nothing of the panel is left. A button in its head starts Task Manager and puts the panel away; its name comes over
 the panel in the glass that tells the names on the bar (`Hit::Tasks`). With `load_history` off the click on the pill starts it. `--fake-load` runs all of it with made-up numbers in some 62 s, and at its end
-turns the widget off and on; with `--settings 4` its page follows it, its card unfolded.
+turns the widget off and on; with `--settings 6` its page follows it, its card unfolded.
 
 ## How hot they are
 
@@ -111,7 +111,7 @@ every figure, ring and bar to what is left. One that isn't signed in is not told
   leaves word of each (`WM_AI`) and ends with the last. Off there is nothing: no thread, no timer. A provider that isn't added isn't read nor asked; only the
   one whose box is open in the settings is looked for on this PC, and nobody is asked for it.
 - *One that fails* keeps its last numbers, dim (the compositor's opacity: nothing is painted), with why under its name. It holds up nobody else.
-- `--fake-ai` plays all of it with made-up plans, sign-ins and keys in some 57 s; with `--settings 9` the accounts' page follows it, and a provider is added there
+- `--fake-ai` plays all of it with made-up plans, sign-ins and keys in some 57 s; with `--settings 10` the accounts' page follows it, and a provider is added there
   with a key, put in another place and taken away.
 - *No program is run* to ask but Claude's.
 
@@ -144,7 +144,7 @@ word for what is by Bluetooth, the standard reports, and a file for each maker's
 - *Only read*: a device gets the question its maker's protocol has for the battery, and nothing that changes it. What it answers is somebody else's data:
   every length is looked at. Names and serial numbers go to no log.
 - Two of one model are two lines of the panel. One with a cable that says no battery is in the panel, and on the pill only if none of them says any.
-- `--fake-devices` plays it with made-up ones in some 18 s and ends by itself; with `--settings 4` its page follows it. No trial asks a real one.
+- `--fake-devices` plays it with made-up ones in some 18 s and ends by itself; with `--settings 6` its page follows it. No trial asks a real one.
 
 ## The calls' pill
 
@@ -180,7 +180,7 @@ decides what one is, `app/src/feeds/talk.rs` keeps it and `app/src/bar/widget/ta
 - *Who calls* is a notification that says it is an incoming call (`Extra::rings`): its own buttons, pressed as in any other. Two of them,
   one said to be good and the other bad, are the green key and the red one; else they are told in the notification's own words. An app that rings
   without such a notification can't be seen. It goes with its notification, or after 2 min.
-- `--fake-talk` plays it in some 15 s and ends by itself; with `--settings 4` its page follows it. No trial hears, mutes or answers a real one.
+- `--fake-talk` plays it in some 15 s and ends by itself; with `--settings 6` its page follows it. No trial hears, mutes or answers a real one.
 
 ## A right click on a widget
 

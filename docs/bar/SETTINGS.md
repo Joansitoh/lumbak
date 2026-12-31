@@ -12,7 +12,7 @@ behind, blurred (always blurred: the liquid look belongs to a monitor's window).
 control drags it. Its cross, Esc or Alt+F4 close it, and then nothing of it is left. (Windows' own loops for moving a window and for its
 menu drop what is posted to our thread, so the window never enters them: the drag is ours.)
 
-Down its left side the pages in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Notifications, Clock, Tray and panel, Widgets), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts), and System and
+Down its left side the pages in groups: Personalization (Style, Colors and background, Icons), Taskbar (Bar and apps, Clock, Tray and panel, Widgets, Notifications), Menus (Start menu, Keyboard shortcuts), Artificial intelligence (AI accounts), and System and
 Performance (`--settings <n>` opens one by its place there, from 0). An option goes where one would look for it by what it changes, not by what part of the program does it: where the bar is, with the bar and
 not with its colors; all that is of notifications on one page. A page of more than one matter has a name over each.
 Over them there is a box to search all of it (`app/src/bar/sheet/seek.rs`): any letter typed on a page that takes none goes there, and so does Ctrl + F. What can be found is what the pages say of themselves as they are
