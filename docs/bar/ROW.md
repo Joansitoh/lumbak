@@ -208,6 +208,11 @@ waits to turn.
   app came goes to the same place. The input window is there for the card and cut to it: the edge of the screen is the app's. A pointer that
   was at rest where the card came calls nothing until it moves. Half a second after the card has gone, so have both windows.
   `--fake-fullscreen-notice` plays it, with no app.
+- *That card is a picture* (`compose::Still`) until the pointer is on it: a layered window of its own, as big as the card, with what the
+  compositor makes of the bar's tree, whose window stays hidden. Over a game any window of the compositor's has Windows stop handing its
+  frames straight to the monitor, and that held it up 17 to 25 ms as the card came and again as it went (at 240 Hz; one of the card's size,
+  half of that; blurred or not, the same). Under the picture it goes on as it was: one frame late at most. With the pointer on it the bar's
+  window shows, with the card in the same place, and the picture goes. It doesn't move, so its ring doesn't empty.
 - *What keeps it from coming* is what does anywhere, but for one: Windows turns do not disturb on by itself in a game and in a full-screen app (System >
   Notifications, on to begin with). It is on then and the profile the user chose is the one that lets all through (`notes::ruled`); and if it came with the
   app (`pill::Rule`, with a test), and not before, as the user's hours do, it is that rule, and the cards come.

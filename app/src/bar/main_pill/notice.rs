@@ -478,6 +478,7 @@ impl Bar {
             self.notice = Some(card);
             return Ok(());
         }
+        self.away.stale = true;
 
         let none = Extra::default();
         let (id, extra) = (n.note.id, n.extra.unwrap_or(&none));

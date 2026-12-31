@@ -35,6 +35,10 @@ pub(in crate::bar) struct Away {
     /// The notification's card came over a full-screen app: it stands by itself at the middle of the edge, over the bar's
     /// place, until it goes. There the bar comes in under it, and it doesn't move from under the pointer that called it.
     pub alone: bool,
+    /// While the bar's window isn't there, a picture of that card, which a game doesn't notice (`Still`); and whether what is on the card is
+    /// no longer what the picture is of.
+    picture: Option<Still>,
+    pub stale: bool,
     /// How big the one was that is on its way back past the edge, whose glass is the pill's.
     parting: Option<(f32, f32)>,
     /// Where the pointer was when it came: while it hasn't moved from there, nobody has put it on the card.
@@ -207,7 +211,12 @@ impl Bar {
         self.screen.turn(Shape { y: self.screen.deep() + self.px(SHADOW), ..self.screen.lay(at) })
     }
 
-    /// The card that has just been made comes by itself: from past the edge, if the pill it is isn't to be seen anywhere yet.
+    /// The card isn't seen itself, but in a picture.
+    pub(in crate::bar) fn pictured(&self) -> bool {
+        self.away.alone && !self.away.up
+    }
+
+    /// The card that has just been made comes by itself: from past the edge, if its glass is its own.
     pub(in crate::bar) fn come_alone(&mut self) -> Result<()> {
         let mut at = POINT::default();
         let known = unsafe { GetCursorPos(&mut at) }.is_ok();
@@ -217,8 +226,9 @@ impl Bar {
         match (self.notice_at(), self.notice_glass()) {
             // (In a flat look it comes from the side: `notice.rs`.)
             _ if self.flat() => Ok(()),
+            // (Of one that isn't seen but in a picture, that is of it in its place.)
+            (Some(at), own) if !self.away.up => own.unwrap_or(&self.pill).be(at),
             (Some(at), Some(own)) => own.be(self.past(at)),
-            (Some(at), None) if !self.away.up => self.pill.be(self.past(at)),
             _ => Ok(()),
         }
     }
@@ -264,10 +274,23 @@ impl Bar {
             self.away.alone = true;
             self.away.read = if visited { self.read_through() } else { None };
         }
-        // Shown first, then they come in. (A window looked at whole shows with the bar out, too, and a card by itself.)
-        if (!out || card || self.gazing()) && !self.away.up {
+        // Shown first, then they come in. (A window looked at whole shows with the bar out, too.)
+        if (!out || self.gazing()) && !self.away.up {
             self.away.up = true;
             self.screen.show(true);
+            if let Some(picture) = self.away.picture.take() {
+                picture.covered();
+            }
+        }
+        // (By itself a card is only a picture until the pointer is on it, or a game would be held up as it comes and as it goes.)
+        if !card {
+            self.away.picture = None;
+        } else if !self.away.up
+            && std::mem::take(&mut self.away.stale)
+            && let Some(at) = self.notice_at()
+        {
+            let before = self.away.picture.take();
+            self.away.picture = Some(if cfg!(test) { Still::default() } else { self.screen.still(at, Color { A: 255, ..TINT }, before)? });
         }
         if turned || (edge, card) != (self.away.edge, self.away.card) {
             (self.away.edge, self.away.card) = (edge, card);

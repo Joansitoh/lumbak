@@ -59,6 +59,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- A notification over a full-screen game no longer makes it stutter as it comes and goes. The game keeps the screen for itself, and the card looks the same.
 - An icon by the clock whose program shows a window of its own when you rest the pointer on it shows it again, and those that only write their text then have it up to date. Before, nothing came out.
 - On Windows 10, lumbak closed and started again on opening the Style, Start menu, Bar and apps or Keyboard shortcuts page of the settings, and Win+Tab could do the same. (#26)
 - What you open from lumbak is no longer counted as part of it in Task Manager, which showed a game's memory as lumbak's.

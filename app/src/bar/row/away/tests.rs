@@ -106,7 +106,7 @@ fn over_a_full_screen_app_the_card_is_alone() -> Result<()> {
         later(&mut t)?;
         let at = t.bar.notice_at().unwrap();
         let (from, long) = t.bar.run(at);
-        assert!(t.bar.out() && t.bar.away.up && whole(at), "{look:?} {edge:?} {at:?}");
+        assert!(t.bar.out() && t.bar.away.picture.is_some() && whole(at), "{look:?} {edge:?} {at:?}");
         assert!((from + long / 2.0 - t.bar.screen.long() / 2.0).abs() <= 1.0, "{look:?} {edge:?} {at:?}");
         let pill = Part::Pill as usize;
         for (n, other) in t.bar.shapes().into_iter().enumerate().filter(|(n, _)| *n != pill || look == Look::Base) {
@@ -118,7 +118,8 @@ fn over_a_full_screen_app_the_card_is_alone() -> Result<()> {
         let glass = if look == Look::Base { t.bar.past(at) } else { t.bar.pill.to() };
         assert!(t.bar.screen.lay(glass).y >= t.bar.screen.deep() && t.bar.run(glass) == (from, long), "{look:?} {edge:?}: straight back");
         t.bar.tidy();
-        assert!(!t.bar.away.up && !t.bar.unrowed());
+        later(&mut t)?;
+        assert!(!t.bar.away.up && t.bar.away.picture.is_none() && !t.bar.unrowed());
     }
     Ok(())
 }
@@ -218,6 +219,27 @@ fn a_pointer_at_rest_calls_nothing() -> Result<()> {
     t.bar.point(Some((x + 1.0, y)))?;
     later(&mut t)?;
     assert!(!t.bar.out() && t.bar.on_notice());
+    Ok(())
+}
+
+/// A game is held up by the bar's window and not by a picture: that is all there is of the card until the pointer is on it.
+#[test]
+fn a_card_by_itself_is_a_picture_until_the_pointer_is_on_it() -> Result<()> {
+    for look in [Look::Islands, Look::Base, Look::Windows10, Look::Macos] {
+        let mut t = taken(look, Edge::Bottom, 1.0)?;
+        comes(&mut t, 1, false)?;
+        later(&mut t)?;
+        assert!(!t.bar.away.up && t.bar.away.picture.is_some() && !t.bar.away.stale, "{look:?}");
+        t.bar.point(Some(on(t.bar.notice_at().unwrap())))?;
+        later(&mut t)?;
+        assert!(t.bar.away.up && t.bar.away.picture.is_none(), "{look:?}");
+    }
+    let mut t = taken(Look::Islands, Edge::Bottom, 1.0)?;
+    comes(&mut t, 1, false)?;
+    later(&mut t)?;
+    goes(&mut t)?;
+    later(&mut t)?;
+    assert!(!t.bar.away.up && t.bar.away.picture.is_none());
     Ok(())
 }
 

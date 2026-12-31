@@ -94,7 +94,9 @@ resized. That removes v1's "windows land in different refreshes" for good: every
 commit. Neither window appears in Alt+Tab, Win+Tab or "show desktop". When a monitor has nothing to show (the bar is
 out of the way), its showing window is hidden so Windows can hand the screen straight to the game or video.
 
-To prove: the pair costs nothing at rest, games keep their direct presentation, the region can follow a panel without a
+Over a game not even a card shows it: a notification there is a picture in a window of its own ([Out of the way](bar/ROW.md#out-of-the-way)).
+
+To prove: the pair costs nothing at rest, the region can follow a panel without a
 visible lag.
 
 ## The visual tree

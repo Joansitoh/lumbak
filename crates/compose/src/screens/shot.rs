@@ -1,8 +1,8 @@
-//! For tests: what the compositor makes of a tree of visuals, on no window, as a picture.
+//! What the compositor makes of a tree of visuals, on no window, as a picture: for [`Still`](crate::Still), and for tests.
 use crate::Holds;
 use crate::Screen;
 use windows::Foundation::TypedEventHandler;
-use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem};
+use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
 use windows::UI::Composition::{CompositionBorderMode, Visual};
@@ -97,13 +97,21 @@ pub(crate) fn seen(visual: &impl Interface, w: i32, h: i32, ms: u64) -> Result<S
     strip(visual, w, h, &[ms], |_| Ok(()))?.pop().ok_or_else(|| E_FAIL.into())
 }
 
-/// The same at each of `times`, one after the other, with something to do after each.
-fn strip(visual: &impl Interface, w: i32, h: i32, times: &[u64], mut then: impl FnMut(usize) -> Result<()>) -> Result<Vec<Shot>> {
-    unsafe {
+/// What takes the pictures, as they change, until it is dropped.
+pub(crate) struct Eye {
+    device: ID3D11Device,
+    ctx: ID3D11DeviceContext,
+    pub pool: Direct3D11CaptureFramePool,
+    session: GraphicsCaptureSession,
+}
+
+impl Eye {
+    /// On `visual`, `w` x `h` px. (It must have a size.)
+    pub fn on(visual: &impl Interface, w: i32, h: i32) -> Result<Self> {
         let (mut device, mut ctx) = (None, None);
-        D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut ctx))?;
+        unsafe { D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut ctx))? };
         let (device, ctx) = (device.ok_or(E_FAIL)?, ctx.ok_or(E_FAIL)?);
-        let winrt: windows::Graphics::DirectX::Direct3D11::IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?.cast()?;
+        let winrt: windows::Graphics::DirectX::Direct3D11::IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)? }.cast()?;
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, SizeInt32 { Width: w, Height: h })?;
         pool.FrameArrived(&TypedEventHandler::new(|_, _| Ok(())))?;
         // (On a window every curve is smooth; with none over it, only if it is said to be.)
@@ -111,6 +119,40 @@ fn strip(visual: &impl Interface, w: i32, h: i32, times: &[u64], mut then: impl 
         visual.SetBorderMode(CompositionBorderMode::Soft)?;
         let session = pool.CreateCaptureSession(&GraphicsCaptureItem::CreateFromVisual(&visual)?)?;
         session.StartCapture()?;
+        Ok(Eye { device, ctx, pool, session })
+    }
+
+    pub fn read(&self, frame: &Direct3D11CaptureFrame, w: i32, h: i32) -> Result<Shot> {
+        unsafe {
+            let t: ID3D11Texture2D = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
+            let mut d = D3D11_TEXTURE2D_DESC::default();
+            t.GetDesc(&mut d);
+            (d.Usage, d.BindFlags, d.CPUAccessFlags, d.MiscFlags) = (D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, 0);
+            let mut copy = None;
+            self.device.CreateTexture2D(&d, None, Some(&mut copy))?;
+            let copy = copy.ok_or(E_FAIL)?;
+            self.ctx.CopyResource(&copy, &t);
+            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+            self.ctx.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+            let bytes = std::slice::from_raw_parts(map.pData.cast::<u8>(), (map.RowPitch * d.Height) as usize);
+            let px = (0..h as usize).flat_map(|y| bytes[y * map.RowPitch as usize..][..w as usize * 4].as_chunks::<4>().0).copied().collect();
+            self.ctx.Unmap(&copy, 0);
+            Ok(Shot { w, h, px })
+        }
+    }
+}
+
+impl Drop for Eye {
+    fn drop(&mut self) {
+        _ = self.session.Close();
+        _ = self.pool.Close();
+    }
+}
+
+/// The same at each of `times`, one after the other, with something to do after each.
+fn strip(visual: &impl Interface, w: i32, h: i32, times: &[u64], mut then: impl FnMut(usize) -> Result<()>) -> Result<Vec<Shot>> {
+    unsafe {
+        let eye = Eye::on(visual, w, h)?;
         let (mut from, mut last, mut m) = (std::time::Instant::now(), None, MSG::default());
         // (One that comes is a change. Whoever waits this long wants all of them over, and with the PC busy the last may come
         // late: then it is waited for, but not for ever, as something may never be still.)
@@ -124,7 +166,7 @@ fn strip(visual: &impl Interface, w: i32, h: i32, times: &[u64], mut then: impl 
                 while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
                     DispatchMessageW(&m);
                 }
-                while let Ok(f) = pool.TryGetNextFrame() {
+                while let Ok(f) = eye.pool.TryGetNextFrame() {
                     came = std::time::Instant::now();
                     // (Counted from the first one: on a PC that is busy it takes its time.)
                     if last.replace(f).is_none() {
@@ -136,24 +178,9 @@ fn strip(visual: &impl Interface, w: i32, h: i32, times: &[u64], mut then: impl 
                 }
                 std::thread::sleep(std::time::Duration::from_millis(if times.len() > 1 { 1 } else { 5 }));
             }
-            let t: ID3D11Texture2D = last.as_ref().ok_or(E_FAIL)?.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
-            let mut d = D3D11_TEXTURE2D_DESC::default();
-            t.GetDesc(&mut d);
-            (d.Usage, d.BindFlags, d.CPUAccessFlags, d.MiscFlags) = (D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32, 0);
-            let mut copy = None;
-            device.CreateTexture2D(&d, None, Some(&mut copy))?;
-            let copy = copy.ok_or(E_FAIL)?;
-            ctx.CopyResource(&copy, &t);
-            let mut map = D3D11_MAPPED_SUBRESOURCE::default();
-            ctx.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
-            let bytes = std::slice::from_raw_parts(map.pData.cast::<u8>(), (map.RowPitch * d.Height) as usize);
-            let px = (0..h as usize).flat_map(|y| bytes[y * map.RowPitch as usize..][..w as usize * 4].as_chunks::<4>().0).copied().collect();
-            ctx.Unmap(&copy, 0);
-            shots.push(Shot { w, h, px });
+            shots.push(eye.read(last.as_ref().ok_or(E_FAIL)?, w, h)?);
             then(n)?;
         }
-        session.Close()?;
-        pool.Close()?;
         Ok(shots)
     }
 }

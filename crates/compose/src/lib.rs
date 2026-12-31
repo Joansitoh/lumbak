@@ -10,7 +10,7 @@ use moves::{beat, deck, flight, mote, puppet, rail, rise, roll, sash, slide, sta
 mod paint;
 use paint::{chart, flag, unpack, waves, words};
 mod screens;
-use screens::{mini, screen, shot, thumbs, window};
+use screens::{mini, screen, shot, still, thumbs, window};
 mod effect;
 mod holds;
 
@@ -40,6 +40,7 @@ pub use shot::{Shot, shot, shot_of, shots};
 pub use slide::Slide;
 pub use swell::{BIG, HOP, Swell};
 pub use stand::{Piece, Pin, Stand};
+pub use still::Still;
 pub use thumbs::Thumb;
 pub use tint::{Accent, Tint};
 pub use under::Under;

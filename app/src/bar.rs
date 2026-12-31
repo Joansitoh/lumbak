@@ -7,6 +7,7 @@ use icons::Key;
 pub use icons::Icons;
 use crate::accent;
 use lumbak_compose::{Accent, Context, Digits, Engine, Glass, Holds as _, Look, Painter, Plate, Result, Screen, Shape, Slide, Sound, Surface, Text, Thumb, Tint, arrive, arrive_still, fill, leave, logo, picture};
+use lumbak_compose::Still;
 use lumbak_core::edge::Edge;
 use lumbak_core::folders as folding;
 use lumbak_core::pill::{self, Face};

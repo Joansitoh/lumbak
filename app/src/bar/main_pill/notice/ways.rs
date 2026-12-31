@@ -97,7 +97,7 @@ impl Bar {
     fn toast_comes(&mut self, painter: &Painter, toast: &Toast) -> Result<()> {
         let Some(at) = self.notice_at() else { return Ok(()) };
         let tail = self.tail(painter, toast, at)?;
-        let from = self.past_side(toast, at);
+        let from = if self.pictured() { at } else { self.past_side(toast, at) };
         let Some(card) = &mut self.notice else { return Ok(()) };
         card.tail = tail;
         card.glass.as_ref().map_or(Ok(()), |glass| glass.be(from).and_then(|()| glass.appear()))
