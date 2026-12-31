@@ -131,6 +131,21 @@ fn an_icon_is_dragged_from_group_to_group() -> Result<()> {
     Ok(())
 }
 
+/// Its glass is as round as the settings have all that is ours, and so is the button in it.
+#[test]
+fn its_corners_are_the_settings() -> Result<()> {
+    for (look, edge) in [Look::Islands, Look::Base].into_iter().flat_map(|l| EDGES.map(|e| (l, e))) {
+        for (corners, round) in [(0, 0.0), (5, 5.0), (20, 20.0)] {
+            let mut t = Seen::with(Settings { look, position: edge, corners, ..Settings::default() }, 1.0)?;
+            t.bar.sign(&t.painter, [icons(0..2, 1.0), icons(2..8, 1.0), Vec::new()], "\u{E839}\u{E767}")?;
+            t.bar.drawer(&t.engine, &t.painter)?;
+            let d = t.bar.tray.drawer.as_ref().unwrap();
+            assert_eq!((d.at.r, d.glass.to().r), (round, round), "{look:?} {edge:?} {corners}");
+        }
+    }
+    Ok(())
+}
+
 /// For somebody to look at (`LUMBAK_SHOTS`): as it opens, in the mode, an icon on its way, and with none hidden.
 #[test]
 fn it_is_seen() -> Result<()> {

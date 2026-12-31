@@ -1,7 +1,7 @@
 //! The pill's panel: the day, what is playing, a timer, the last notifications and a month. It is a
 //! stack of pieces standing on the pill's foot, each painted when what it says changes, and moved
 //! by the compositor. What was painted is written down as it goes: the spots a click can land on.
-pub(in crate::bar) use pieces::{Part, Pieces, Spots, Told, Way, Whole, comes, goes, kept, on_card, spots_of, turned};
+pub(in crate::bar) use pieces::{Part, Pieces, Spots, Told, Way, Whole, comes, goes, kept, on_card, softened, spots_of, turned};
 use pieces::Loud;
 pub(in crate::bar) use dates::{Days, Head};
 pub use notes::Noted;
@@ -540,7 +540,7 @@ impl Bar {
 
         let grows = high > self.home.size.1;
         self.home.size = (wide, high);
-        self.spots = spots_of(&parts);
+        self.spots = spots_of(&parts, self.soft());
         if opening {
             self.home.relight(&parts, &self.spots, Swing::alone())?;
             // Nobody sees it: everything is in its place, and what is gone is dropped.

@@ -430,7 +430,7 @@ impl Bar {
         d.held = if d.sorts { d.held.max(drawer_rows(self.tray.room(Group::Drawer), self.columns())) } else { 0 };
         d.plan = self.plan_drawer(painter, d.sorts, d.held)?;
         let (wide, high) = d.plan.size;
-        let r = if self.flat() { self.curve(Kind::Drawer) } else { self.edge_of() + self.px(ROUND) };
+        let r = if self.flat() { self.curve(Kind::Drawer) } else { self.corner(self.edge_of() + self.px(ROUND)) };
         d.at = Shape { r, ..self.on_foot(self.floor(), d.middle, d.plan.size, self.px(AIR)) };
         if let Some(foot) = d.foot {
             d.at.y = (foot - high).max(self.px(AIR));

@@ -30,7 +30,8 @@ impl Bar {
         let same = (wide, high) == self.quick.size;
         let moves = !same || parts.iter().any(|p| !p.new && !in_hand(&p.key) && p.up != high - p.at.y);
         self.quick.size = (wide, high);
-        self.quick.spots = spots;
+        let soft = self.soft();
+        self.quick.spots = spots.into_iter().map(|(at, spot)| (crate::bar::main_pill::home::softened(at, soft), spot)).collect();
         // (Not at each step of a slider: it cuts the window's region again.)
         if shows && moves {
             self.lay()?;

@@ -381,7 +381,7 @@ impl Bar {
         }
         self.player_loud(painter, &mut player, now.sound, &parts)?;
 
-        self.spots = spots_of(&parts);
+        self.spots = spots_of(&parts, self.soft());
         // (Under all the rest: the cover and the names are its app.)
         if home.track.is_some() {
             let high = if sings { list.y } else { from_foot(LINE) - reach / 2.0 };

@@ -819,7 +819,8 @@ impl Bar {
         if self.quick.body.as_ref().is_some_and(|main| main.n == body.n) {
             self.vault_rolls(painter)?;
         }
-        self.quick.spots = self.subview_spots();
+        let soft = self.soft();
+        self.quick.spots = self.subview_spots().into_iter().map(|(at, spot)| (crate::bar::main_pill::home::softened(at, soft), spot)).collect();
         // (Another thing is under the pointer, which hasn't moved.)
         self.quick.point(None)?;
         self.point(Some((x, y)))?;

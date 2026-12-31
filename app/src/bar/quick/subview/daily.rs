@@ -203,7 +203,7 @@ impl Bar {
         }
         let Told { old, parts: rows, .. } = told;
         self.come(&rows, old, 0.0, was)?;
-        let spots = spots_of(&rows).into_iter().filter_map(|(at, spot)| things.list.shows(at, room).map(|at| (at, spot))).collect();
+        let spots = spots_of(&rows, self.soft()).into_iter().filter_map(|(at, spot)| things.list.shows(at, room).map(|at| (at, spot))).collect();
         things.rows = rows;
         Ok(spots)
     }
@@ -391,7 +391,7 @@ impl Bar {
         self.come(&parts, old, 0.0, was)?;
         // (Under all of it, what answers nothing: a click beside something of it isn't one on the panel.)
         let mut spots = vec![(Shape::of(wide, place.high, 0.0), Spot::Ground)];
-        spots.extend(spots_of(&parts));
+        spots.extend(spots_of(&parts, self.soft()));
         spots.push(writes);
         daily.parts = parts;
         spots.extend(self.lay_things(&mut daily.things, (day, &items), card, was)?);
@@ -476,7 +476,7 @@ impl Bar {
         list.roll.go(rolled(list.roll.to(), by, list.long, list.at.h))?;
         let mut parts = std::mem::take(&mut self.pieces_mut(place.panel).parts);
         let told = self.day_told(painter, &mut parts);
-        self.spots = spots_of(&parts);
+        self.spots = spots_of(&parts, self.soft());
         self.pieces_mut(place.panel).parts = parts;
         told?;
         // (Another thing is under the pointer, which hasn't moved.)

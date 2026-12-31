@@ -99,7 +99,7 @@ impl Bar {
         self.boxes(painter, home, &mut parts, opening)?;
         self.day_told(painter, &mut parts)?;
 
-        let spots = spots_of(&parts);
+        let spots = spots_of(&parts, self.soft());
         let pieces = self.aside_of(panel);
         let moved = grown != pieces.grown;
         let was = std::mem::replace(&mut pieces.size, (wide, high)).1;
@@ -221,7 +221,7 @@ impl Bar {
         let Told { old, mut parts, .. } = told;
         self.boxes(painter, home, &mut parts, opening)?;
         self.moves(painter, home, &mut parts, opening)?;
-        let (spots, way, stays) = (spots_of(&parts), turned(&old, home.shown, px(40.0)), home.track.is_some());
+        let (spots, way, stays) = (spots_of(&parts, self.soft()), turned(&old, home.shown, px(40.0)), home.track.is_some());
         deck.iter_mut().try_for_each(|deck| deck.rides(0.0, None))?;
         held.deck = deck;
         if opening {

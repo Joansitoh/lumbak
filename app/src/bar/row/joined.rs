@@ -446,7 +446,7 @@ impl Bar {
             None => parts.iter().try_for_each(|p| p.piece.put(p.x, high - p.y))?,
         }
         self.unfolds(&parts, &old, swing.is_none())?;
-        let spots = home::spots_of(&parts);
+        let spots = home::spots_of(&parts, self.soft());
         // (With another month its days are others.)
         let viewing = self.viewing();
         self.quick.spots.retain(|(_, spot)| (viewing || !matches!(spot, Spot::Plan(_))) && !spots.iter().any(|(_, own)| own == spot));

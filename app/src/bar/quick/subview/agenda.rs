@@ -178,7 +178,7 @@ impl Bar {
         let Told { old, parts, .. } = told;
         let way = home::turned(&old, shown, px(40.0));
         self.come(&parts, old, way, was)?;
-        let mut spots = spots_of(&parts);
+        let mut spots = spots_of(&parts, self.soft());
         spots.push(writes);
         spots.extend(self.lay_things(&mut board.things, (day, &items), card, was)?);
         (board.parts, board.told) = (parts, true);

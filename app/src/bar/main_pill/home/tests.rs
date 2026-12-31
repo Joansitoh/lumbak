@@ -267,6 +267,21 @@ fn the_open_panel_leaves_the_volume_alone() -> Result<()> {
     Ok(())
 }
 
+/// The light is as round as the settings have all that is ours, whatever it is on.
+#[test]
+fn what_lights_up_has_the_corners_of_the_settings() -> Result<()> {
+    for corners in [0, 5, 20] {
+        let mut t = Seen::with(Settings { corners, ..Settings::default() }, 1.0)?;
+        t.bar.say(&Face::Idle(Greeting::Morning), &mut Icons::new(), None)?;
+        t.bar.head(&t.painter, &day(12), &mut Icons::new())?;
+        t.bar.open(Some(Panel::Home))?;
+        let later = t.bar.spots.iter().find(|s| s.1 == Spot::Later).unwrap().0;
+        assert_eq!(later.r, later.h / 2.0 * f32::from(corners) / 20.0);
+        assert!(t.bar.spots.iter().all(|(at, _)| at.r <= at.h / 2.0 * f32::from(corners) / 20.0), "{corners}");
+    }
+    Ok(())
+}
+
 /// Another month is another piece, under the same arrows; the same one paints nothing.
 #[test]
 fn turning_the_clocks_month_paints_the_month_alone() -> Result<()> {

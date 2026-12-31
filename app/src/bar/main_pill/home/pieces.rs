@@ -216,9 +216,14 @@ impl Told<'_> {
     }
 }
 
-/// What a click can land on in those, from the panel's top.
-pub(in crate::bar) fn spots_of(parts: &[Part]) -> Spots {
-    parts.iter().flat_map(|p| p.spots.iter().map(|(s, spot)| (Shape { x: s.x + p.x, y: s.y + p.y, ..*s }, *spot))).collect()
+/// What a click can land on in those, from the panel's top. The light is as big as that, so it is as round as `soft` says (`Bar::soft`).
+pub(in crate::bar) fn spots_of(parts: &[Part], soft: f32) -> Spots {
+    parts.iter().flat_map(|p| p.spots.iter().map(|(s, spot)| (softened(Shape { x: s.x + p.x, y: s.y + p.y, ..*s }, soft), *spot))).collect()
+}
+
+/// No rounder than what is painted there: a whole pill's ends, by `soft`.
+pub(in crate::bar) fn softened(at: Shape, soft: f32) -> Shape {
+    Shape { r: at.r.min(at.h / 2.0 * soft), ..at }
 }
 
 /// Those of the last time; `opening`, without the cards that were unfolded: they begin again as the rest.

@@ -594,7 +594,7 @@ impl Bar {
                 part.answer = Some(Answer::new(painter, &part.piece.surface, *at, &reply.hint, (&plain, &glyph), scale, None)?);
             }
         }
-        card.spots = home::spots_of(&parts);
+        card.spots = home::spots_of(&parts, self.soft());
         card.pieces.relight(&parts, &card.spots, lumbak_compose::Swing::alone())?;
         card.pieces.size = (wide, high);
         self.notice = Some(card);
