@@ -230,8 +230,7 @@ impl Bar {
                                 Press::Over | Press::Times | Press::Take | Press::Add => &signs,
                                 _ => &board.keys,
                             };
-                            let (w, h) = pen.measure(says)?;
-                            pen.draw(dc, says, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)?;
+                            pen.centred(dc, says, at)?;
                         }
                     }
                     Ok(())
@@ -358,7 +357,7 @@ impl Bar {
                 // (The piece comes, and the word on it goes a while later.)
                 let (piece, says) = (board.stand.piece(1, 1)?, Surface::new(painter, w as u32, h as u32)?);
                 says.paint(|dc| self.dim.draw(dc, word, 0.0, 0.0, f32::MAX))?;
-                piece.surface.visual().Children()?.InsertAtTop(says.visual())?;
+                piece.surface.visual().hold(says.visual())?;
                 piece.put(x, -y - ((self.px(32.0) - h) / 2.0).round())?;
                 piece.surface.enter(0.0, 0.0)?;
                 says.fade_after(COPIED, 0.0)?;

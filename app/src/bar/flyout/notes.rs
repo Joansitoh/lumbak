@@ -304,12 +304,11 @@ impl Notes {
         let (roll, light, on_cross, on_part) = (view.roll()?, lights(&frame7::HOT)?, lights(&frame7::CHOSEN)?, lights(&notes7::PRESS)?);
         light.plates.iter().chain(&on_cross.plates).chain(&on_part.plates).try_for_each(|plate| roll.hold(plate.visual()))?;
         let side = px(page.cross);
-        let (cross, sign) = (Surface::new(painter, side as u32, side as u32)?, Text::plain_glyphs(painter, px(if page.counts { 9.0 } else { 12.0 }), page.ink)?);
-        cross.paint(|dc| amid(dc, &sign, "\u{E711}", (side, side)))?;
+        let cross = stamped(painter, &Text::plain_glyphs(painter, px(if page.counts { 9.0 } else { 12.0 }), page.ink)?, "\u{E711}", side)?;
         cross.visual().SetOpacity(0.0)?;
         roll.hold(cross.visual())?;
-        let thumb = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, page.thumb)?;
-        view.visual().Children()?.InsertAtTop(thumb.visual())?;
+        let thumb = Plate::new(painter, Shape::default(), page.thumb)?;
+        view.visual().hold(thumb.visual())?;
         let arrow = Text::plain_glyphs(painter, px(10.0), page.faint)?;
         let app = Text::plain(painter, px(page.size), page.heavy[0], page.app)?;
         let mut notes = Notes { scale, page, words: pens.text.tinted(page.ink), send: Text::plain_glyphs(painter, px(14.0), page.ink)?, edge: colours.0, app, pens, arrow, notes: Vec::new(), unfolded: Vec::new(), turned: false, items: Vec::new(), long: 0.0, things: Vec::new(), light, cross, crossed: None, on_cross, on_part, thumb, nothing, band, on_link, below, spots: Vec::new(), tall, high: 0.0, most, roll, view };
@@ -477,9 +476,7 @@ impl Notes {
         let x = if self.page.ten { ((w - side - gap - tw) / 2.0).round() } else { self.px(self.page.pad) };
         on.paint(|dc| {
             if let Some(icon) = icon {
-                let fit = (side / icon.w.max(icon.h) as f32).min(1.0);
-                let size = ((icon.w as f32 * fit).round(), (icon.h as f32 * fit).round());
-                picture(dc, &icon.bgra, (icon.w, icon.h), (x + ((side - size.0) / 2.0).round(), ((h - size.1) / 2.0).round()), size)?;
+                fitted(dc, icon, side, Shape { x, y: 0.0, w: side, h, r: 0.0 })?;
             }
             // (With no icon the name keeps its place: it may be on its way.)
             self.app.draw(dc, name, x + side + gap, ((h - th) / 2.0).round(), tw)?;
@@ -508,7 +505,7 @@ impl Notes {
         let w = on.size().0 as f32;
         let (room, parts) = (w - 2.0 * pad, self.parts(note, h)?);
         on.paint(|dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }, page.card)?;
+            fill(dc, Shape::of(w, h, 0.0), page.card)?;
             pens.title.write(dc, &note.title, (pad, pad), room - self.px(page.cross - page.pad), 2)?;
             pens.text.write(dc, &note.text, (pad, pad + title), room, 4)?;
             pens.small.draw(dc, &when(note.when), pad, pad + title + text + self.px(4.0), room)?;

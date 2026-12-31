@@ -16,7 +16,7 @@ impl Field {
     pub(super) fn new((x, top): (f32, f32), (w, h): (f32, f32), hint: &'static str, caret: Tint, kit: &Kit) -> Result<Field> {
         let line = Surface::new(kit.painter, w as u32, h as u32)?;
         let caret = Plate::new(kit.painter, Shape { x: 0.0, y: ((h - kit.px(16.0)) / 2.0).round(), w: kit.px(2.0), h: kit.px(16.0), r: kit.px(1.0) }, caret)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         line.place(x, top)?;
         let field = Field { said: String::new(), size: (w, h), hint, caret, line };
         if !hint.is_empty() {
@@ -33,7 +33,7 @@ impl Field {
         self.line.paint(|dc| {
             if self.hint.is_empty() {
                 // (Dark on light glass: what is typed is white.)
-                fill(dc, Shape { x: 0.0, y: 0.0, w, h, r }, if kit.bar.titled() { Color { A: 200, ..INK } } else { RAISED })?;
+                fill(dc, Shape::of(w, h, r), if kit.bar.titled() { Color { A: 200, ..INK } } else { RAISED })?;
             }
             glyph.draw(dc, "\u{E721}", ((left - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?;
             letters.draw(dc, what, left, ((h - high) / 2.0).round(), w - left - kit.px(14.0))
@@ -133,9 +133,7 @@ pub(super) fn small(at: Shape) -> Shape {
 /// An app's icon in a square of `side` px, never bigger than it is; without one, its initial on a plate.
 pub fn emblem(dc: &Context, icon: Option<&Icon>, app: &str, (x, y): (f32, f32), side: f32, letter: &Text) -> Result<()> {
     if let Some(p) = icon {
-        let k = (side / p.w.max(p.h) as f32).min(1.0);
-        let (w, h) = ((p.w as f32 * k).round(), (p.h as f32 * k).round());
-        return picture(dc, &p.bgra, (p.w, p.h), (x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round()), (w, h));
+        return fitted(dc, p, side, Shape { x, y, w: side, h: side, r: 0.0 });
     }
     fill(dc, Shape { x, y, w: side, h: side, r: (side * 0.28).round() }, Color { A: 60, ..WHITE })?;
     let name = app.rsplit(['\\', '/', '!']).next().unwrap_or(app);

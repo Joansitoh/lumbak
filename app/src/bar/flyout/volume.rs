@@ -60,7 +60,7 @@ impl Volume {
 
     fn new(painter: &Painter, scale: f32, accent: Tint, body: &Rise) -> Result<Self> {
         let px = |v: f32| (v * scale).round();
-        let nowhere = Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
+        let nowhere = Shape::default();
         let (sign, small) = (Text::plain_glyphs(painter, px(24.0), WHITE)?, Text::plain_glyphs(painter, px(12.0), WHITE)?);
         let mark = Plate::new(painter, nowhere, accent)?.hidden()?;
         let light = Light::new(painter, LIT)?;
@@ -74,7 +74,7 @@ impl Volume {
         let arrow = Surface::new(painter, px(32.0) as u32, px(32.0) as u32)?;
         arrow.paint(|dc| {
             let what = if body.hangs() { "\u{E70D}" } else { "\u{E70E}" };
-            amid(dc, &small, what, (px(32.0), px(32.0)))
+            small.centred(dc, what, Shape::of(px(32.0), px(32.0), 0.0))
         })?;
         arrow.place(px(WIDE - ARROW - 16.0), foot - px(NAME) - px(16.0))?;
         arrow.visual().SetOpacity(0.0)?;
@@ -141,7 +141,7 @@ impl Volume {
                 let (what, one) = (&mut [0; 4], glyph);
                 let what = &*one.encode_utf8(what);
                 // (All of them stand on their left end: the waves come and go, the speaker stays.)
-                amid(dc, &self.sign, what, (side, side))
+                self.sign.centred(dc, what, Shape::of(side, side, 0.0))
             })?;
             on.place(self.px(SPEAKER) - side / 2.0, self.foot() - self.px(SLIDER) - side / 2.0)?;
             body.hold(on.visual())?;

@@ -119,9 +119,9 @@ impl Answer {
         line.place(at.x + px(PAD), at.y)?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: ((at.h - px(CARET.1)) / 2.0).round(), w: px(CARET.0), h: px(CARET.1), r: px(1.0) }, if edge.is_some() { ink.into() } else { accent::LIVE })?;
         caret.visual().SetOpacity(0.0)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         let arrow = Surface::new(painter, side as u32, side as u32)?;
-        arrow.paint(|dc| amid(dc, glyph, SEND, (side, side)))?;
+        arrow.paint(|dc| glyph.centred(dc, SEND, Shape::of(side, side, 0.0)))?;
         arrow.place(at.x + at.w - side, at.y)?;
         arrow.visual().SetOpacity(DIM)?;
         let on = card.visual().Children()?;
@@ -161,7 +161,7 @@ impl Answer {
             let sorry = Surface::new(painter, w as u32, h as u32)?;
             sorry.paint(|dc| pen.draw(dc, word, 0.0, 0.0, f32::MAX))?;
             sorry.place(self.wide - w, (self.line.size().1 as f32 - h) / 2.0)?;
-            self.line.visual().Children()?.InsertAtTop(sorry.visual())?;
+            self.line.visual().hold(sorry.visual())?;
             sorry.enter(0.0, 0.0)?;
             wide -= w + (PAD * self.scale).round();
             self.sorry = Some(sorry);

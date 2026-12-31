@@ -3,6 +3,7 @@
 //! - The input window shows nothing and is cut to what can be clicked; clicks elsewhere reach what is below.
 //!
 //! Neither is ever resized: a pill grows into a panel inside them, in one commit.
+use crate::Holds;
 use crate::{Engine, Shape};
 use crate::cloth::Cloth;
 use crate::lens::Lens;
@@ -274,8 +275,8 @@ impl Screen {
     }
 
     /// Put `visual` over all there is on this screen: what is in the user's hand.
-    pub fn over(&self, visual: impl Param<Visual>) -> Result<()> {
-        self.root.Children()?.InsertAtTop(visual)
+    pub fn over(&self, visual: &impl Interface) -> Result<()> {
+        self.root.hold(visual)
     }
 
     /// What takes the pointer: these boxes, in px of the window. The rest of the screen is not ours.

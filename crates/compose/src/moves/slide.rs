@@ -170,6 +170,7 @@ impl Drop for Slide {
 
 #[cfg(test)]
 mod tests {
+    use crate::Holds;
     use super::*;
     use crate::{Engine, Glass};
     use std::rc::Rc;
@@ -222,9 +223,9 @@ mod tests {
                 px(x, y)
             })
         };
-        all.Children()?.InsertAtTop(&sheet(whole, 0, 0, 200)?)?;
+        all.hold(&sheet(whole, 0, 0, 200)?)?;
         let slide = Rc::new(Slide::of(&painter, edge, 400.0, 1.0)?);
-        all.Children()?.InsertAtTop(&slide.holder)?;
+        all.hold(&slide.holder)?;
         // The first shows green over red in its upper half, and in the lower one only what is behind it, a little greyer.
         let glass = |x: f32| Glass::on(comp, &all, box_of(x, 290.0));
         let half = two(290.0, 30.0);

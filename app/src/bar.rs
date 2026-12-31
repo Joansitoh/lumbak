@@ -6,7 +6,7 @@
 use icons::Key;
 pub use icons::Icons;
 use crate::accent;
-use lumbak_compose::{Accent, Context, Digits, Engine, Glass, Look, Painter, Plate, Result, Screen, Shape, Slide, Sound, Surface, Text, Thumb, Tint, arrive, arrive_still, fill, leave, logo, picture};
+use lumbak_compose::{Accent, Context, Digits, Engine, Glass, Holds as _, Look, Painter, Plate, Result, Screen, Shape, Slide, Sound, Surface, Text, Thumb, Tint, arrive, arrive_still, fill, leave, logo, picture};
 use lumbak_core::edge::Edge;
 use lumbak_core::folders as folding;
 use lumbak_core::pill::{self, Face};
@@ -111,10 +111,18 @@ fn tidy_soon() {
     TIDY.store(unsafe { SetTimer(None, TIDY.load(Relaxed), 500, None) }, Relaxed);
 }
 
-/// That, a sign or a word, painted in the middle of a box of that size.
-pub fn amid(dc: &Context, pen: &Text, what: &str, (wide, high): (f32, f32)) -> Result<()> {
-    let (w, h) = pen.measure(what)?;
-    pen.draw(dc, what, ((wide - w) / 2.0).round(), ((high - h) / 2.0).round(), f32::MAX)
+/// An app's icon as it was read, no bigger than `side`, in the middle of `at`.
+pub fn fitted(dc: &Context, p: &Icon, side: f32, at: Shape) -> Result<()> {
+    let scale = (side / p.w.max(p.h) as f32).min(1.0);
+    let (w, h) = ((p.w as f32 * scale).round(), (p.h as f32 * scale).round());
+    picture(dc, &p.bgra, (p.w, p.h), at.middle(w, h), (w, h))
+}
+
+/// A sign in the middle of a square `side` px across, by itself.
+pub fn stamped(painter: &Painter, pen: &Text, what: &str, side: f32) -> Result<Surface> {
+    let on = Surface::new(painter, side as u32, side as u32)?;
+    on.paint(|dc| pen.centred(dc, what, Shape::of(side, side, 0.0)))?;
+    Ok(on)
 }
 
 pub const WHITE: Color = Color { A: 255, R: 255, G: 255, B: 255 };

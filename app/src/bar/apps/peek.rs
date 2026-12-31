@@ -130,7 +130,7 @@ impl Bar {
                 Thumb::new(engine, &self.screen, *window, Shape { x: x + inset, y: y + title, w: card.0 - 2.0 * inset, h: card.1 - title - inset, r: self.round(9.0) }).ok()
             })
             .collect();
-        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: self.round(16.0) }, Color { A: if self.flat() { 9 } else { 28 }, ..WHITE })?;
+        let light = Plate::new(painter, Shape::of(0.0, 0.0, self.round(16.0)), Color { A: if self.flat() { 9 } else { 28 }, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         let light = if self.windows81() { self.card_plate(light)? } else { light };
         let (glass, way) = match before {
@@ -314,7 +314,7 @@ impl Bar {
                 dim
             }
             None => {
-                let all = Shape { x: 0.0, y: 0.0, w: (screen.right - screen.left) as f32, h: (screen.bottom - screen.top) as f32, r: 0.0 };
+                let all = Shape::of((screen.right - screen.left) as f32, (screen.bottom - screen.top) as f32, 0.0);
                 let dim = Plate::new(painter, all, Color { A: 120, R: 0, G: 0, B: 0 })?;
                 dim.visual().SetOpacity(0.0)?;
                 self.screen.under(dim.visual())?;
@@ -326,7 +326,7 @@ impl Bar {
         let at = Shape { x: (at.left - screen.left) as f32, y: (at.top - screen.top) as f32, w: (at.right - at.left) as f32, h: (at.bottom - at.top) as f32, r: 0.0 };
         let picture = Thumb::new(engine, &self.screen, of, at).ok();
         if let Some(p) = &picture {
-            dim.visual().Children()?.InsertAtTop(p.visual())?;
+            dim.visual().hold(p.visual())?;
             p.fade(Some(0.0), 1.0)?;
         }
         self.gaze = Some(Gaze { of, picture, dim });

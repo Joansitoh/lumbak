@@ -9,6 +9,7 @@
 //! coming in softly over the one before as steep as the edge is there, and that does what it takes a hundred rings to do with hard ends. An effect has all three,
 //! and a glass three of those: its two ends and what is between them. That is why all of it can be told anew at each frame: everything is
 //! tied by expressions to the numbers of the glass, as the rest of it is, and it looks the same still and on its way.
+use crate::Holds;
 use crate::effect;
 use crate::lens::REACH;
 use crate::paint::{Surface, picture};
@@ -257,7 +258,7 @@ impl Bend {
         let flat = comp.CreateSpriteVisual()?;
         tie(&flat.cast()?, "Offset", &format!("Vector3(q.rx - ({x}), q.ry - ({y}), 0)"))?;
         flat.SetBrush(&shown)?;
-        glass.Children()?.InsertAtTop(&flat)?;
+        glass.hold(&flat)?;
 
         // How much bigger a px gets at each level going out from the middle of an end, along; and from the middle, across. (Told of where it is seen
         // most.)
@@ -284,7 +285,7 @@ impl Bend {
                 tie(&pill.cast()?, "Size", &format!("Vector2({})", two(&format!("{to} - {from}"), high)))?;
                 cut(&pill.cast()?, &format!("{starts} - {from}"), &format!("{to} - {ends}"))?;
             }
-            glass.Children()?.InsertAtTop(&pill)?;
+            glass.hold(&pill)?;
             // Its two ends shrink around their own middle and what is between them only across: a line that goes under it stays straight. (That goes
             // under them to the next whole px of the monitor: where each had some of one there would be a line between two.) The last end is the first in a mirror.
             let (long, along) = (format!("({to} - {from})"), format!("({} + {from})", if of.stands { y } else { x }));
@@ -319,7 +320,7 @@ impl Bend {
                 part.SetScale(if of.stands { Vector3 { X: 1.0, Y: side, Z: 1.0 } } else { Vector3 { X: side, Y: 1.0, Z: 1.0 } })?;
                 tie(&part.cast()?, "Offset", &format!("Vector3({}, 0)", two(&starts, &format!("-{out}"))))?;
                 tie(&part.cast()?, "Size", &format!("Vector2({})", two(&size, &format!("{high} + 2 * {out}"))))?;
-                pill.Children()?.InsertAtTop(&part)?;
+                pill.hold(&part)?;
                 edges.push((n, edge));
             }
         }
@@ -328,7 +329,7 @@ impl Bend {
         dim.SetRelativeSizeAdjustment(whole)?;
         dim.SetBrush(&comp.CreateColorBrushWithColor(Color { A: 255, R: 18, G: 18, B: 18 })?)?;
         tie(&dim.cast()?, "Opacity", "0.114 * q.big")?;
-        glass.Children()?.InsertAtTop(&dim)?;
+        glass.hold(&dim)?;
 
         let light = comp.CreateContainerVisual()?;
         tie(&light.cast()?, "Size", "Vector2(p.w, p.h)")?;
@@ -338,14 +339,14 @@ impl Bend {
             if pills.len() > 1 {
                 cut(&one.cast()?, starts, &format!("{long} - {ends}"))?;
             }
-            light.Children()?.InsertAtTop(&one)?;
+            light.hold(&one)?;
         }
         // The shadow, a little lower than the glass.
         let reach = (REACH * s).round();
         let (shade, ink) = (comp.CreateContainerVisual()?, comp.CreateSpriteVisual()?);
         ink.SetRelativeSizeAdjustment(whole)?;
         ink.SetBrush(&tools.shade)?;
-        shade.Children()?.InsertAtTop(&ink)?;
+        shade.hold(&ink)?;
         tie(&shade.cast()?, "Size", &format!("Vector2(p.w + {0}, p.h + {0})", 2.0 * reach))?;
         tie(&shade.cast()?, "Offset", &format!("Vector3(p.x - {reach}, p.y - {reach} + {}, 0)", (4.0 * s).round()))?;
 
@@ -435,7 +436,7 @@ fn shine_on(comp: &Compositor, tie: &impl Fn(&CompositionObject, &str, &str) -> 
     glint.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
     glint.Shapes()?.Append(&shape)?;
     tie(&glint.cast()?, "Opacity", "l.lit")?;
-    light.Children()?.InsertAtTop(&glint)?;
+    light.hold(&glint)?;
     Ok(light)
 }
 
@@ -497,7 +498,7 @@ mod tests {
             part.SetSize(Vector2 { X: *w, Y: *h })?;
             part.SetOffset(Vector3 { X: *x, Y: *y, Z: 0.0 })?;
             part.SetBrush(&comp.CreateColorBrushWithColor(*tint)?)?;
-            source.Children()?.InsertAtTop(&part)?;
+            source.hold(&part)?;
         }
         let (p, state) = (comp.CreatePropertySet()?, comp.CreatePropertySet()?);
         [(h!("on"), 1.0), (h!("blur"), 1.0), (h!("lit"), 0.0), (h!("lx"), 0.0), (h!("ly"), 0.0)].into_iter().try_for_each(|(name, v)| state.InsertScalar(name, v))?;
@@ -516,7 +517,7 @@ mod tests {
         let body = comp.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: w, Y: h })?;
         body.SetOffset(Vector3 { X: 50.0, Y: 50.0, Z: 0.0 })?;
-        body.Children()?.InsertAtTop(if pointer.is_some() { &bend.light } else { &bend.glass })?;
+        body.hold(if pointer.is_some() { &bend.light } else { &bend.glass })?;
         screen.over(&body)?;
         shot(&screen, 200)
     }

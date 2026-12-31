@@ -155,7 +155,7 @@ impl Bar {
             let (wide, high) = (w.ceil() + px(20.0), px(24.0));
             end -= wide + px(if bell.is_some() { 2.0 } else { 6.0 });
             told.show(Key::Plan(What::Chip), (end, at.y + ((at.h - high) / 2.0).round()), (wide, high), word.clone(), &mut |dc, _| {
-                fill(dc, Shape { x: 0.0, y: 0.0, w: wide, h: high, r: high / 2.0 * soft }, Color { A: 70, ..self.accent(false) })?;
+                fill(dc, Shape::of(wide, high, high / 2.0 * soft), Color { A: 70, ..self.accent(false) })?;
                 self.dim.tinted(WHITE).draw(dc, &word, px(10.0), ((high - h) / 2.0).round(), f32::MAX)
             })?;
         }
@@ -191,12 +191,12 @@ impl Bar {
             let word = crate::say("Nothing this day", "Nada este día");
             told.show(Key::Plan(What::None), (0.0, 0.0), (inside, room), format!("{room}"), &mut |dc, _| {
                 let sign = self.title.measure("0")?.1 + px(14.0);
-                let ((w, h), (gw, gh)) = (self.dim.measure(word)?, self.glyph.measure("\u{E787}")?);
+                let (w, h) = self.dim.measure(word)?;
                 // (With no room for its sign over it, the word alone.)
                 let sign = if sign + h > room { 0.0 } else { sign };
                 let y = ((room - sign - h) / 2.0).round();
                 if sign > 0.0 {
-                    self.glyph.tinted(PALE).draw(dc, "\u{E787}", ((inside - gw) / 2.0).round(), y + ((sign - gh) / 2.0).round(), f32::MAX)?;
+                    self.glyph.tinted(PALE).centred(dc, "\u{E787}", Shape { x: 0.0, y, w: inside, h: sign, r: 0.0 })?;
                 }
                 self.dim.draw(dc, word, ((inside - w) / 2.0).round(), y + sign, inside)
             })?;
@@ -235,7 +235,7 @@ impl Bar {
         let wide = (if time.is_empty() { 0.0 } else { w.ceil() } + bell + px(12.0)).max(px(36.0));
         let does = if item.note { Does::Note(item.id) } else { Does::Done(item.id) };
         told.show(Key::Plan(What::Row(item.id, item.note, item.done)), (at.x, at.y), (at.w, at.h), format!("{}\n{wide}", item.text), &mut |dc, spots| {
-            spots.push((Shape { x: 0.0, y: 0.0, ..at }, Spot::Plan(does)));
+            spots.push((at.own(), Spot::Plan(does)));
             let room = at.w - px(36.0) - wide - px(8.0);
             if !item.note {
                 return self.ticked(dc, (&item.text, item.done), at.h, room);
@@ -318,7 +318,7 @@ impl Bar {
             let first = y + px(DAYS) + if under { 0.0 } else { px(MONTH) };
             let at = (edge + cell * across + ((cell - side) / 2.0).round(), first + week * down + ((week - side) / 2.0).round());
             told.show(Key::Chosen, at, (side, side), String::new(), &mut |dc, _| {
-                fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: px(13.0) * self.soft() }, Color { A: 2 * home::RAISED.A, ..WHITE })
+                fill(dc, Shape::of(side, side, px(13.0) * self.soft()), Color { A: 2 * home::RAISED.A, ..WHITE })
             })?;
         }
         // (It shows nothing itself: the day stands on it.)
@@ -345,7 +345,7 @@ impl Bar {
             Some(daily) => daily,
             None => {
                 let daily = self.day_on(painter, place)?;
-                part.piece.surface.visual().Children()?.InsertAtTop(daily.stand.visual())?;
+                part.piece.surface.visual().hold(daily.stand.visual())?;
                 Box::new(daily)
             }
         };
@@ -368,7 +368,7 @@ impl Bar {
         let stand = Stand::new(painter, self.home_wide().0)?;
         stand.visual().SetOpacity(1.0)?;
         let ground = Plate::new(painter, card, home::RAISED)?;
-        stand.visual().Children()?.InsertAtTop(ground.visual())?;
+        stand.visual().hold(ground.visual())?;
         let write = Written::new(painter, &stand, px(BOX), self.screen.scale, home::RAISED)?;
         let list = Rolls::new(painter, &stand, Shape { x: card.x + px(LIP), y: card.y + px(LIP), w: card.w - 2.0 * px(LIP), h: card.h - 2.0 * px(LIP), r: 0.0 })?;
         Ok(Daily { stand, write, things: Things::new(ground, list, (card.r - px(LIP)).max(0.0)), parts: Vec::new(), told: false })
@@ -390,7 +390,7 @@ impl Bar {
         let Told { old, parts, .. } = told;
         self.come(&parts, old, 0.0, was)?;
         // (Under all of it, what answers nothing: a click beside something of it isn't one on the panel.)
-        let mut spots = vec![(Shape { x: 0.0, y: 0.0, w: wide, h: place.high, r: 0.0 }, Spot::Ground)];
+        let mut spots = vec![(Shape::of(wide, place.high, 0.0), Spot::Ground)];
         spots.extend(spots_of(&parts));
         spots.push(writes);
         daily.parts = parts;

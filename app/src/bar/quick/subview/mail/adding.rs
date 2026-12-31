@@ -147,9 +147,8 @@ impl Bar {
         let badge = Shape { x, y: y + ((high - side) / 2.0).round().max(0.0), w: side, h: side, r: self.form_round(16.0) };
         laying.piece(Key::Mail(Bit::Card(of.into())), badge, |dc| {
             let glyph = if self.flat() { Text::plain_glyphs(painter, px(26.0), WHITE)? } else { Text::glyphs(painter, px(26.0), WHITE)? };
-            let (gw, gh) = glyph.measure(of)?;
-            fill(dc, Shape { x: 0.0, y: 0.0, ..badge }, RAISED)?;
-            glyph.draw(dc, of, ((side - gw) / 2.0).round(), ((side - gh) / 2.0).round(), f32::MAX)
+            fill(dc, badge.own(), RAISED)?;
+            glyph.centred(dc, of, badge.own())
         })?;
         let under = self.mail_says(laying, (x + beside, y + ((side - high) / 2.0).round().max(0.0), w - beside), name, &self.face)? + px(2.0);
         self.mail_says(laying, (x + beside, under, w - beside), says, &self.dim)?;

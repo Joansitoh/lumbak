@@ -20,13 +20,13 @@ impl Bar {
         let (back, pin) = (if shuts { ("\u{E711}", Spot::Shut) } else { ("\u{E76B}", Spot::Back) }, if free { "\u{E77A}" } else { "\u{E718}" });
         for (what, x, (says, spot), lit) in [(What::Back(shuts), px(BACK.0), back, false), (What::Pin(free), wide - px(BACK.0 + BACK.1), (pin, Spot::Pin), free)] {
             told.show(Key::Big(what), (x, px(BACK.0)), (px(BACK.1), px(BACK.1)), String::new(), &mut |dc, spots| {
-                let at = Shape { x: 0.0, y: 0.0, w: px(BACK.1), h: px(BACK.1), r: px(BACK.1 / 2.0) * soft };
+                let at = Shape::of(px(BACK.1), px(BACK.1), px(BACK.1 / 2.0) * soft);
                 fill(dc, at, Color { A: 96, R: 0, G: 0, B: 0 })?;
                 if lit {
                     fill(dc, at, Color { A: 52, ..WHITE })?;
                 }
                 spots.push((at, spot));
-                mark(dc, sign, at, says)
+                sign.centred(dc, says, at)
             })?;
         }
         Ok(())
@@ -63,7 +63,7 @@ impl Bar {
         let left = ((wide - play) / 2.0).round();
         told.show(Key::Big(What::Beside(now.previous, now.next)), (left + play / 2.0 - step - small / 2.0, middle - small / 2.0), (2.0 * step + small, small), String::new(), &mut |dc, spots| {
             for (x, can, what, spot) in [(0.0, now.previous, "\u{E892}", Spot::Previous), (2.0 * step, now.next, "\u{E893}", Spot::Next)] {
-                mark(dc, if can { key } else { gone }, round(x, small), what)?;
+                (if can { key } else { gone }).centred(dc, what, round(x, small))?;
                 if can {
                     spots.push((round(x, small), spot));
                 }
@@ -75,7 +75,7 @@ impl Bar {
             drop_of_glass(dc, round(0.0, play), accent, px(1.0))
         })?;
         let ink = &key.tinted(accent::ink(accent, accent::SIGNS));
-        told.show(Key::Big(What::Sign(playing, accent)), (left, middle - play / 2.0), (play, play), String::new(), &mut |dc, _| mark(dc, ink, round(0.0, play), if playing { "\u{E769}" } else { "\u{E768}" }))?;
+        told.show(Key::Big(What::Sign(playing, accent)), (left, middle - play / 2.0), (play, play), String::new(), &mut |dc, _| ink.centred(dc, if playing { "\u{E769}" } else { "\u{E768}" }, round(0.0, play)))?;
         if let Some((own, liked)) = home.own.and_then(|own| Some((own, own.like?))) {
             told.show(Key::Big(What::Own(liked, own.on)), (left + play / 2.0 + px(OWN) - small / 2.0, middle - small / 2.0), (small, small), String::new(), &mut |dc, spots| {
                 spots.push((round(0.0, small), Spot::Own));
@@ -92,8 +92,8 @@ impl Bar {
         let (inner, box_w, reach) = (px(WIDE) - 2.0 * edge, px(ENDS), px(REACH));
         told.show(Key::Big(What::Sound(id)), (edge, high - px(SOUND) - reach / 2.0), (inner, reach), muted.to_string(), &mut |dc, spots| {
             let ends = [0.0, inner - box_w].map(|x| Shape { x, y: 0.0, w: box_w, h: reach, r: reach / 2.0 * soft });
-            mark(dc, faint, Shape { w: px(18.0), ..ends[0] }, if muted { "\u{E74F}" } else { "\u{E993}" })?;
-            mark(dc, faint, Shape { x: inner - px(18.0), w: px(18.0), ..ends[1] }, "\u{E995}")?;
+            faint.centred(dc, if muted { "\u{E74F}" } else { "\u{E993}" }, Shape { w: px(18.0), ..ends[0] })?;
+            faint.centred(dc, "\u{E995}", Shape { x: inner - px(18.0), w: px(18.0), ..ends[1] })?;
             spots.push((Shape { x: -px(6.0), ..ends[0] }, Spot::Hush(id)));
             spots.push((Shape { x: box_w, y: 0.0, w: inner - 2.0 * box_w, h: reach, r: 0.0 }, Spot::App(id)));
             Ok(())
@@ -110,7 +110,7 @@ impl Bar {
                     let rail = Rail::new(painter, inner - 2.0 * box_w, self.px(4.0), self.px(KNOB), false, [WHITE.into(), Color { A: 46, ..WHITE }.into(), WHITE.into()])?;
                     rail.place(box_w, reach / 2.0)?;
                     rail.go(level, None, false)?;
-                    part.piece.surface.visual().Children()?.InsertAtTop(rail.visual())?;
+                    part.piece.surface.visual().hold(rail.visual())?;
                     if let Some(last) = player.loud.replace((rail, level)) {
                         self.bin(last);
                     }
@@ -142,11 +142,11 @@ impl Bar {
         let step = (inner - px(SIGN)) / (row.len() as f32 - 1.0).max(1.0);
         let start = if row.len() == 1 { edge + step / 2.0 } else { edge };
         for (n, (what, sign, spot, lit)) in row.into_iter().enumerate() {
-            let at = Shape { x: 0.0, y: 0.0, w: px(SIGN), h: px(SIGN), r: px(SIGN / 2.0) * soft };
+            let at = Shape::of(px(SIGN), px(SIGN), px(SIGN / 2.0) * soft);
             told.show(Key::Big(what), ((start + step * n as f32).round(), high - px(ROW) - px(SIGN / 2.0)), (at.w, at.h), String::new(), &mut |dc, spots| {
                 fill(dc, at, on(lit))?;
                 spots.push((at, spot));
-                mark(dc, if lit { &self.glyph } else { faint }, at, sign)
+                (if lit { &self.glyph } else { faint }).centred(dc, sign, at)
             })?;
         }
         Ok(())
@@ -161,16 +161,16 @@ impl Bar {
         let art = Art::of(app, picture, icon.is_some());
         if player.art.as_ref().is_none_or(|(was, ..)| *was != art) {
             let surface = Surface::new(painter, wide as u32, wide as u32)?;
-            let all = Shape { x: 0.0, y: 0.0, w: wide, h: wide, r: 0.0 };
+            let all = Shape::of(wide, wide, 0.0);
             surface.paint(|dc| art.paint(dc, all, icon, px(APP), &Text::glyphs(painter, px(72.0), Color { A: 150, ..WHITE })?))?;
             surface.fills()?;
             player.slot.hold(surface.visual())?;
             let little = Surface::new(painter, px(LITTLE.0) as u32, px(LITTLE.0) as u32)?;
-            let all = Shape { x: 0.0, y: 0.0, w: px(LITTLE.0), h: px(LITTLE.0), r: 0.0 };
+            let all = Shape::of(px(LITTLE.0), px(LITTLE.0), 0.0);
             little.paint(|dc| art.paint(dc, all, icon, px(LITTLE.0 * 0.6), &Text::glyphs(painter, px(24.0), Color { A: 150, ..WHITE })?))?;
             little.fills()?;
             little.visual().SetOpacity(if player.verses.is_some() { 1.0 } else { 0.0 })?;
-            surface.visual().Children()?.InsertAtTop(little.visual())?;
+            surface.visual().hold(little.visual())?;
             let shade = shade(home.cover.or(picture).map(|p| &**p).or(icon));
             if player.shade != shade {
                 player.shade = shade;

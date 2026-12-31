@@ -183,7 +183,7 @@ impl Flat {
         let ground = Dye { skin, colours, shade: None }.bar(engine, screen, below)?;
         let aero = if skin.aero() { Some(aero::Aero::new(engine, painter, screen, &ground, skin, (width, h))?) } else { None };
         let shade = if skin.aero() { Some(Shade::new(painter, px(SHADE.0), SHADE.1, px(6.0))?) } else { None };
-        let nowhere = Shape { x: 0.0, y: 0.0, w: 0.0, h, r: 0.0 };
+        let nowhere = Shape::of(0.0, h, 0.0);
         let plate = |at: Shape, tint: Color| -> Result<Plate> {
             let plate = Plate::new(painter, turned(at), tint)?;
             ground.hold(plate.visual())?;

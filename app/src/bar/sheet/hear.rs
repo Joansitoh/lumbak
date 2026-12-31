@@ -152,9 +152,7 @@ impl Sheet {
             Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => return self.let_go(painter, chosen),
             Event::Move(_, x, y) => match self.held {
                 // At once: a spring would lag behind the hand.
-                Some(Held::Window(from_x, from_y)) => {
-                    let at = self.window.at();
-                    self.window.put(at.left + (x - from_x) as i32, at.top + (y - from_y) as i32);
+                Some(Held::Window(from_x, from_y)) => {                    self.window.drag(x - from_x, y - from_y);
                 }
                 Some(Held::Slider(dial)) => return Ok(self.slide(dial, x, chosen)),
                 Some(Held::Colour(track)) => return self.drag_colour(track, x, y, chosen),

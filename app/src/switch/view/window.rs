@@ -186,7 +186,7 @@ impl Window {
                 let words = Surface::new(kit.painter, to.cell.w as u32, kit.px(plan::NAME) as u32)?;
                 title(&words, card, kit)?;
                 words.place(-(to.cell.w / 2.0).round(), 0.0)?;
-                label.words.visual().Parent()?.Children()?.InsertAtTop(words.visual())?;
+                label.words.visual().Parent()?.hold(words.visual())?;
                 words.cross(&label.words, CROSS)?;
                 label.title = card.title.clone();
                 kit.bar.bin(std::mem::replace(&mut label.words, words));

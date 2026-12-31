@@ -38,6 +38,15 @@ pub enum Event {
     Explorer(HWND),
 }
 
+impl Event {
+    /// The window it is of.
+    pub fn window(&self) -> HWND {
+        use Event::*;
+        let (Move(h, ..) | Out(h) | Press(h, ..) | Click(h, ..) | Middle(h, ..) | Wheel(h, ..) | Sideways(h, ..) | Menu(h, ..) | Asked(h) | Key(h, _) | Char(h, _) | Away(h) | Lost(h) | Display(h) | Colours(h) | Areas(h) | Explorer(h)) = self;
+        *h
+    }
+}
+
 thread_local! {
     pub static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
 }

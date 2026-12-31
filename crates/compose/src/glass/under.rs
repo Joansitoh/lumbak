@@ -1,8 +1,9 @@
 //! What lies under a painted picture and goes where it goes, whatever takes it there: a light under an app's icon, how far
 //! something has got. The compositor follows it; whoever moves the picture needs not know.
+use crate::Holds;
 use crate::{Painter, Surface};
 use windows::UI::Composition::{ContainerVisual, Visual};
-use windows::core::{Interface, Param, Result, h};
+use windows::core::{Interface, Result, h};
 
 /// Leaves the tree when dropped, with what it holds.
 pub struct Under {
@@ -33,8 +34,8 @@ impl Under {
         home.Children()?.InsertBelow(&self.visual, above.visual())
     }
 
-    pub fn hold(&self, what: impl Param<Visual>) -> Result<()> {
-        self.visual.Children()?.InsertAtTop(what)
+    pub fn hold(&self, what: &impl Interface) -> Result<()> {
+        self.visual.hold(what)
     }
 
     /// (With all it holds, which goes along.)

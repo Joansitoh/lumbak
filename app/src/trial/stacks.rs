@@ -136,13 +136,12 @@ fn place(bar: &Bar, spot: Spot) -> Option<(f32, f32)> {
 }
 
 fn click(bar: &Bar, at: Option<(f32, f32)>, right: bool) -> Result<()> {
-    let Some((x, y)) = at else {
+    let Some(at) = at else {
         eprintln!("  (that isn't there)");
         return Ok(());
     };
-    let at = LPARAM((y as isize) << 16 | x as isize & 0xFFFF);
     for (message, held) in if right { [(WM_MOUSEMOVE, 0), (WM_RBUTTONUP, 0)].to_vec() } else { [(WM_MOUSEMOVE, 0), (WM_LBUTTONDOWN, 1), (WM_LBUTTONUP, 0)].to_vec() } {
-        unsafe { PostMessageW(Some(bar.screen.input()), message, WPARAM(held), at)? };
+        super::send(bar.screen.input(), message, held, at);
     }
     Ok(())
 }

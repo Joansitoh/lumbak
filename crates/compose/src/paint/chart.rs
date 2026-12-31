@@ -1,5 +1,6 @@
 //! What tells how much of a hundred: a ring that fills, which is a shape of the compositor's and is never
 //! painted, and the line of how it has been, which is.
+use crate::Holds;
 use crate::paint::colour;
 use crate::{Context, Painter, Shape, Tint};
 use std::cell::Cell;
@@ -179,7 +180,7 @@ impl Reveal {
         let (comp, (w, h)) = (&painter.comp, painted.size());
         let visual = comp.CreateSpriteVisual()?;
         visual.SetSize(Vector2 { X: w as f32, Y: h as f32 })?;
-        visual.Children()?.InsertAtTop(painted.visual())?;
+        visual.hold(painted.visual())?;
         let clip = comp.CreateInsetClip()?;
         let hidden = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("{long} * (1 - l.v)")))?;
         hidden.SetReferenceParameter(h!("l"), &level.props)?;

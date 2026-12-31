@@ -8,7 +8,7 @@ impl Bar {
         let Some((open, entry, held)) = desk.open.and_then(|open| Some((open, desk.entry(open.at)?, desk.held(open.at.vault)?))) else { return Ok(0.0) };
         let (tag, id, at) = (open.at.tag, open.at.tag.wrapping_add(desk.epoch), open.at.entry);
         let (face, side, beside) = (self.form_pen(painter, TITLE)?, px(FACE), px(FACE + 12.0));
-        let circle = Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 };
+        let circle = Shape::of(side, side, side / 2.0);
         laying.piece(key(Bit::Round(tag)), Shape { x, y: px(IN), ..circle }, |dc| self.vault_face(painter, dc, circle, entry))?;
         let several = desk.mine().count() > 1;
         let what = match entry.kind {
@@ -119,7 +119,7 @@ impl Bar {
         laying.spots.push((at, Spot::Vault(act)));
         let pen = if sign == AWAY || sign == PLUS { self.quick.style.mark.tinted(WHITE) } else { self.glyph.clone() };
         laying.piece(key(Bit::Press(act, on)), at, |dc| {
-            amid(dc, &pen, sign, (at.w, at.h))
+            pen.centred(dc, sign, at.own())
         }).map(drop)
     }
 
@@ -138,10 +138,11 @@ impl Bar {
             laying.spots.push((at, Spot::Vault(Act::Copy(field))));
             laying.piece(key(Bit::Tick(copied.n)), at, |dc| {
                 let mark = self.quick.style.mark.tinted(WHITE);
-                amid(dc, &mark, TICK, (at.w, at.h))
+                mark.centred(dc, TICK, at.own())
             })?;
             let side = px(DIAL + 4.0);
-            self.vault_rest(painter, laying, copied, (at.x + ((at.w - side) / 2.0).round(), at.y + ((at.h - side) / 2.0).round(), side))?;
+            let mid = at.middle(side, side);
+            self.vault_rest(painter, laying, copied, (mid.0, mid.1, side))?;
         } else {
             self.vault_press(laying, (end, y, high), Act::Copy(field), COPY, false)?;
         }
@@ -221,7 +222,7 @@ impl Bar {
             let (side, left) = (px(CIRCLE), px(CIRCLE + 12.0));
             let ((_, nh), (_, sh)) = (self.face.measure("0")?, self.dim.measure("0")?);
             laying.piece(key(Bit::Vault(one.id, state.clone())), Shape { x, y: y + px(12.0), w, h: side.max(nh + sh), r: 0.0 }, |dc| {
-                self.form_circle(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, (&letter(&one.name), hue("", &one.name, HUES.len())), &self.face)?;
+                self.form_circle(dc, Shape::of(side, side, side / 2.0), (&letter(&one.name), hue("", &one.name, HUES.len())), &self.face)?;
                 let top = ((side - nh - sh) / 2.0).round();
                 self.face.draw(dc, &one.name, left, top.max(0.0), w - left)?;
                 self.dim.draw(dc, &state, left, top.max(0.0) + nh, w - left)
@@ -243,9 +244,8 @@ impl Bar {
             let at = Shape { x, y, w, h: px(super::super::form::PRESSED), r: self.form_round(12.0) };
             laying.spots.push((at, Spot::Vault(Act::Forget(one.id))));
             laying.piece(key(Bit::Press(Act::Forget(one.id), armed)), at, |dc| {
-                let (tw, th) = self.face.measure(text)?;
-                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, if armed { RED } else { RAISED })?;
-                self.face.draw(dc, text, ((w - tw) / 2.0).round(), ((at.h - th) / 2.0).round(), f32::MAX)
+                fill(dc, at.own(), if armed { RED } else { RAISED })?;
+                self.face.centred(dc, text, at.own())
             })?;
             y = self.form_card(painter, laying, key(Bit::Card(one.id)), (from, y + at.h + px(IN)))?;
         }

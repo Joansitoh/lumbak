@@ -111,7 +111,7 @@ struct Slider {
 
 impl Slider {
     fn new(painter: &Painter, scale: f32, accent: Tint, from: f32, long: f32, middle: f32) -> Result<Self> {
-        let plate = |tint| Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, tint);
+        let plate = |tint| Plate::new(painter, Shape::default(), tint);
         Ok(Slider { scale, from, long, middle, line: [plate(Color { A: 102, ..WHITE }.into())?, plate(accent)?], knob: plate(accent)? })
     }
 

@@ -205,8 +205,7 @@ impl Plan<'_> {
             Emblem::Brand(ai) => brand(dc, *ai, *at, *wide, *seen),
             Emblem::Glyph(sign) => {
                 let pen = self.texts[Pen::Glyph as usize].tinted(Color { A: (seen * 255.0) as u8, ..WHITE });
-                let (w, h) = pen.measure(sign)?;
-                pen.draw(dc, sign, at.0 + ((wide - w) / 2.0).round(), at.1 + ((wide - h) / 2.0).round(), f32::MAX)
+                pen.centred(dc, sign, Shape { x: at.0, y: at.1, w: *wide, h: *wide, r: 0.0 })
             }
         })?;
         self.over.iter().try_for_each(|(at, tint)| fill(dc, *at, *tint))

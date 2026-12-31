@@ -185,7 +185,7 @@ mod tests {
         let (w, h) = (18 * 100, 200);
         let place = |n: usize, light: usize, k: f32| Shape { x: n as f32 * 100.0 + if k == 1.0 { 75.0 } else { 8.0 } - if k == 1.0 { 0.0 } else { 4.0 }, y: light as f32 * 100.0 + 20.0, w: FLAG.0 * k, h: FLAG.1 * k, r: 3.0 * k };
         let px = offscreen(w, h, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, w: w as f32, h: 100.0, r: 0.0 }, tint(0x26_29_34))?;
+            fill(dc, Shape::of(w as f32, 100.0, 0.0), tint(0x26_29_34))?;
             fill(dc, Shape { x: 0.0, y: 100.0, w: w as f32, h: 100.0, r: 0.0 }, tint(0xE8EAF0))?;
             for (n, (language, _)) in FLAGS.iter().enumerate() {
                 for (light, k) in [(0, 1.0), (0, 3.0), (1, 1.0), (1, 3.0)] {

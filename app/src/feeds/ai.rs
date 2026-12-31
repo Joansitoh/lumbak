@@ -19,8 +19,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP};
+use windows::Win32::UI::WindowsAndMessaging::WM_KEYDOWN;
 
 /// From one ask to the next by itself; sooner than that a provider that asked for less isn't asked again.
 const EVERY: Duration = Duration::from_secs(5 * 60);
@@ -560,11 +559,10 @@ impl Ais {
         }
         let Some((does, bar)) = step.zip(bars.first_mut()) else { return Ok(more) };
         // By messages to our own window, on the pill and nowhere else.
-        let (h, (x, y)) = (bar.screen.input(), bar.widget_foot(Widget::Ai));
-        let post = |message, w: usize, l: isize| unsafe { _ = PostMessageW(Some(h), message, WPARAM(w), LPARAM(l)) };
+        let (h, at) = (bar.screen.input(), bar.widget_foot(Widget::Ai));
         match *does {
-            Does::Click => [WM_LBUTTONDOWN, WM_LBUTTONUP].into_iter().for_each(|m| post(m, 0, (y as isize) << 16 | x as isize)),
-            Does::Esc => post(WM_KEYDOWN, 0x1B, 0),
+            Does::Click => crate::trial::click(h, at),
+            Does::Esc => crate::trial::send(h, WM_KEYDOWN, 0x1B, (0.0, 0.0)),
             Does::Page(next) => self.turn(bar, painter, next)?,
             Does::Again => self.again(bar, painter)?,
             _ => {}

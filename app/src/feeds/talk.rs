@@ -6,7 +6,7 @@
 use crate::bar::talk::{Call, Key, Rings};
 use crate::bar::Bar;
 use crate::switch::Room;
-use lumbak_compose::{PAINTS, Result};
+use lumbak_compose::Result;
 use lumbak_core::settings::{Settings, Widget};
 use lumbak_core::sounds::Sound;
 use lumbak_core::state::State;
@@ -19,8 +19,8 @@ use lumbak_platform::{tray, wins};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, PostMessageW, PostThreadMessageW, SetTimer, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_QUIT};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer, WM_MOUSEMOVE};
 
 /// The longest name of who calls, in characters.
 const WHO: usize = 80;
@@ -281,9 +281,7 @@ fn write(pins: &mut State, owed: Vec<String>, keep: Option<&Path>) {
         return;
     }
     pins.talk_muted = owed;
-    if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
-        eprintln!("lumbak: what is muted of a call wasn't written down: {e}");
-    }
+    crate::acts::keep(keep, "what is muted of a call", |dir| pins.save(dir));
 }
 
 fn rings_of(note: &Note) -> Rings {
@@ -354,15 +352,14 @@ impl Talks {
         let Some(bar) = room.bars.first() else { return Ok(()) };
         // By messages to our own window, on the pill and nowhere else.
         let h = bar.screen.input();
-        let post = |message, w: usize, l: isize| unsafe { _ = PostMessageW(Some(h), message, WPARAM(w), LPARAM(l)) };
-        let click = |(x, y): (f32, f32)| [WM_LBUTTONDOWN, WM_LBUTTONUP].into_iter().for_each(|m| post(m, 0, (y as isize) << 16 | x as isize));
+        let click = |at| crate::trial::click(h, at);
         match *posts {
             Posts::Nothing => {}
             Posts::Click(key) => bar.talk_foot(key).into_iter().for_each(click),
             Posts::Pill => click(bar.talk_blank()),
             Posts::Over(on) => {
-                let (x, y) = if on { bar.talk_foot(Key::App).unwrap_or_default() } else { (0.0, 0.0) };
-                post(WM_MOUSEMOVE, 0, (y as isize) << 16 | x as isize);
+                let at = if on { bar.talk_foot(Key::App).unwrap_or_default() } else { (0.0, 0.0) };
+                crate::trial::send(h, WM_MOUSEMOVE, 0, at);
             }
         }
         Ok(())
@@ -372,13 +369,7 @@ impl Talks {
 /// The trial's thread: the steps of `RUN` one after another, each said on stderr with what was painted before it; and then
 /// this copy ends.
 fn pretend(play: fn(usize)) {
-    let from = Instant::now();
-    for (i, (what, _, posts, wait)) in RUN.iter().enumerate() {
-        eprintln!("talk {i} at {:.1} s: {what}, {posts:?}; {} paints so far", from.elapsed().as_secs_f32(), PAINTS.load(Relaxed));
-        play(i + 1);
-        std::thread::sleep(Duration::from_millis(*wait));
-    }
-    unsafe { _ = PostThreadMessageW(crate::MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+    crate::trial::steps_of("talk", RUN.iter().map(|(what, _, posts, wait)| (format!("{what}, {posts:?}"), *wait)), play);
 }
 
 #[cfg(test)]

@@ -208,7 +208,7 @@ impl Carousel {
 
     fn page(&self, open: &Open, card: &Card, (n, front): (usize, bool), reach: f32, kit: &mut Kit) -> Result<Page> {
         let size = self.sizes[n];
-        let whole = Shape { x: 0.0, y: 0.0, w: size.0, h: size.1, r: open.round(CORNERS, kit) };
+        let whole = Shape::of(size.0, size.1, open.round(CORNERS, kit));
         let leaf = self.deck.leaf(size, n as f32, reach)?;
         let face = kit.face(card, whole)?;
         // Windows' picture may be a px or two from what the window measures: what is around it goes by the picture. One that is
@@ -235,7 +235,7 @@ impl Carousel {
         let (glyph, r) = (&kit.bar.glyph, open.round(side / 2.0 / kit.px(1.0).max(1.0), kit));
         let (w, h) = glyph.measure("\u{E711}")?;
         close.paint(|dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r }, CROSSED)?;
+            fill(dc, Shape::of(side, side, r), CROSSED)?;
             glyph.draw(dc, "\u{E711}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), side.max(w))
         })?;
         close.place(x, y)?;
@@ -438,14 +438,14 @@ impl Carousel {
         row.paint(|_| Ok(()))?; // (it shows nothing itself)
         let mut dots = Vec::new();
         if let Some(digits) = &digits {
-            row.visual().Children()?.InsertAtTop(digits.visual())?;
+            row.visual().hold(digits.visual())?;
         } else {
             let r = open.round(DOT / 2.0, kit);
             for n in 0..many {
                 dots.push(Plate::new(kit.painter, dot_at(n, at, px, r), DOTS)?);
             }
             dots.push(Plate::new(kit.painter, dot_at(at, at, px, r), open.accent(kit, 255))?);
-            dots.iter().try_for_each(|dot| row.visual().Children()?.InsertAtTop(dot.visual()))?;
+            dots.iter().try_for_each(|dot| row.visual().hold(dot.visual()))?;
         }
         let glass = match self.foot.take() {
             Some(old) => {

@@ -18,6 +18,7 @@ pub mod water;
 mod swing;
 pub use swing::*;
 
+use crate::Holds;
 use crate::cloth::Cloth;
 use crate::coat::{Coat, Shade, Sheet, pour};
 use crate::bend::{Bend, Of};
@@ -45,6 +46,21 @@ pub struct Shape {
 }
 
 impl Shape {
+    /// That size, from the corner of what it is in.
+    pub fn of(w: f32, h: f32, r: f32) -> Self {
+        Shape { x: 0.0, y: 0.0, w, h, r }
+    }
+
+    /// It in what has its size: the same, from its own corner.
+    pub fn own(self) -> Self {
+        Shape { x: 0.0, y: 0.0, ..self }
+    }
+
+    /// Where the corner of a thing that big goes for it to be in the middle, in whole px.
+    pub fn middle(&self, w: f32, h: f32) -> (f32, f32) {
+        (self.x + ((self.w - w) / 2.0).round(), self.y + ((self.h - h) / 2.0).round())
+    }
+
     pub(crate) fn numbers(&self) -> [(&'static str, f32); 5] {
         [("x", self.x), ("y", self.y), ("w", self.w), ("h", self.h), ("r", self.r)]
     }
@@ -284,7 +300,7 @@ impl Glass {
         let own = self.body.Children()?;
         for part in [&self.behind, &self.colour] {
             own.Remove(part)?;
-            pane.Children()?.InsertAtTop(part)?;
+            pane.hold(part)?;
         }
         let lines = self.rim.Shapes()?;
         if lines.Size()? > 0 {
@@ -294,7 +310,7 @@ impl Glass {
             line.Shapes()?.Append(&stroke)?;
         }
         line.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
-        pane.Children()?.InsertAtTop(&line)?;
+        pane.hold(&line)?;
         own.InsertAtBottom(&pane)?;
         self.body.SetClip(None)?;
         _ = self.hooked.set(all);
@@ -427,9 +443,9 @@ impl Glass {
 
         let shade = make.shade.map(|shade| shade.under(&comp, &props, &body)).transpose()?;
         if let Some(shade) = &shade {
-            root.Children()?.InsertAtTop(shade)?;
+            root.hold(shade)?;
         }
-        root.Children()?.InsertAtTop(&body)?;
+        root.hold(&body)?;
         let moves = RefCell::new(at.numbers().map(|(_, v)| Motion::rest(v)));
         Ok(Glass { comp, cloth: make.cloth.cloned(), props, body, behind, colour, blur, slide: OnceCell::new(), veil: RefCell::default(), shade, liquid: RefCell::default(), rim, moves, to: Cell::new(at), swing: Cell::new(Swing::between(at, at)), still: make.still, out: Cell::new(false), lent: Cell::new(false), water: OnceCell::new(), hooked: OnceCell::new(), pane: OnceCell::new(), edge, row: edge.pair((at.w, at.h)).1, scale })
     }
@@ -440,7 +456,7 @@ impl Glass {
         let at = self.to();
         if self.slide.set(slide.clone()).is_ok() {
             self.body.Parent()?.Children()?.Remove(&self.body)?;
-            slide.holder().Children()?.InsertAtTop(&self.body)?;
+            slide.holder().hold(&self.body)?;
             self.carry(if slide.stands() { at.y } else { at.x })?;
         }
         Ok(())
@@ -512,7 +528,7 @@ impl Glass {
         layer.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
         slide.veil(&masked, &self.props, -(REACH * self.scale).round())?;
         layer.SetEffect(&masked)?;
-        layer.Children()?.InsertAtTop(ink)?;
+        layer.hold(ink)?;
         all.InsertAtTop(&layer)
     }
 

@@ -12,6 +12,7 @@ use paint::{chart, flag, unpack, waves, words};
 mod screens;
 use screens::{mini, screen, shot, thumbs, window};
 mod effect;
+mod holds;
 
 pub use chart::{Level, Reveal, Ring, arc, hand, line};
 pub use cloud::Cloud;
@@ -20,6 +21,7 @@ pub use deck::{Deck, Leaf, Pose};
 pub use flag::{FLAG, flag};
 pub use flight::{Flight, Wall};
 pub use ground::Ground;
+pub use holds::Holds;
 pub(crate) use glass::sprung;
 pub use glass::{Glass, Look, PACKS, Shape, Swing};
 pub use lit::Lit;
@@ -134,11 +136,11 @@ mod tests {
         let painter = Painter::new(&engine)?;
         for clip in [round, cut] {
             let (screen, box_) = (Screen::unseen(&engine, 100, 100, 1.0)?, Surface::new(&painter, 100, 100)?);
-            box_.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: 100.0, h: 100.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 }))?;
+            box_.paint(|dc| fill(dc, Shape::of(100.0, 100.0, 0.0), Color { A: 255, R: 255, G: 255, B: 255 }))?;
             let holder = engine.comp.CreateContainerVisual()?;
             holder.SetSize(windows_numerics::Vector2 { X: 100.0, Y: 100.0 })?;
             holder.SetClip(&clip(&engine.comp, 80.0, 60.0, 20.0)?)?;
-            holder.Children()?.InsertAtTop(box_.visual())?;
+            holder.hold(box_.visual())?;
             screen.over(&holder)?;
             let shot = shots(&painter, &[&screen], &[60])?.remove(0);
             let lit = |x, y| shot.at(x, y)[1] > 200;
@@ -154,7 +156,7 @@ mod tests {
     fn what_was_in_a_box_that_is_gone_is_still_good() -> Result<()> {
         let engine = Engine::new()?;
         let (painter, screen) = (Painter::new(&engine)?, Screen::unseen(&engine, 200, 200, 1.0)?);
-        let (at, tint) = (Shape { x: 0.0, y: 0.0, w: 40.0, h: 40.0, r: 4.0 }, Color { A: 255, R: 9, G: 9, B: 9 });
+        let (at, tint) = (Shape::of(40.0, 40.0, 4.0), Color { A: 255, R: 9, G: 9, B: 9 });
         let plate = || Plate::new(&painter, at, tint);
         let good = |what: &str, plate: Plate| {
             let used = plate.go(Shape { x: 5.0, ..at }).and_then(|()| plate.fade(1.0)).and_then(|()| screen.under(plate.visual()));
@@ -168,18 +170,18 @@ mod tests {
 
         let held = plate()?;
         let surface = Surface::new(&painter, 40, 40)?;
-        surface.visual().Children()?.InsertAtTop(held.visual())?;
+        surface.visual().hold(held.visual())?;
         drop(surface);
         good("a surface", held);
 
         let (held, box_) = (plate()?, plate()?);
-        box_.visual().Children()?.InsertAtTop(held.visual())?;
+        box_.visual().hold(held.visual())?;
         drop(box_);
         good("a plate", held);
 
         let held = plate()?;
         let stand = Stand::new(&painter, 40.0)?;
-        stand.visual().Children()?.InsertAtTop(held.visual())?;
+        stand.visual().hold(held.visual())?;
         let glass = Glass::new(&engine, &screen, at, tint)?;
         stand.on(&glass)?;
         drop(glass);

@@ -131,7 +131,7 @@ fn paint_sender(dc: &Context, icon: Option<&Icon>, glyph: &Text, at: Shape, rais
         // Whoever sent it has no picture anywhere: a bell, as Windows puts its own.
         None => {
             fill(dc, at, raised)?;
-            amid(dc, glyph, "\u{EA8F}", (at.w, at.h))
+            glyph.centred(dc, "\u{EA8F}", at.own())
         }
     }
 }
@@ -217,8 +217,7 @@ impl Card {
     /// The digit `n` of the code, in the middle of its plate.
     fn digit(&self, dc: &Context, n: usize, at: Shape) -> Result<()> {
         let what = self.code.as_deref().and_then(|code| code.get(n..n + 1)).unwrap_or_default();
-        let (w, h) = self.big.measure(what)?;
-        self.big.draw(dc, what, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
+        self.big.centred(dc, what, at)
     }
 
     /// The code has been copied: its digits turn green, one after another, over those there are.
@@ -231,7 +230,7 @@ impl Card {
                 self.digit(dc, n, at)
             })?;
             green.place(at.x, at.y)?;
-            body.piece.surface.visual().Children()?.InsertAtTop(green.visual())?;
+            body.piece.surface.visual().hold(green.visual())?;
             green.enter_after(NEXT * n as u32, 0.0, 0.0)?;
             self.green.push(green);
         }
@@ -439,7 +438,7 @@ impl Bar {
         let round = if self.toast().is_some() { 0.0 } else { self.corner(px(HIGH / 2.0)) };
         let (copy, done) = copy_words();
         told.show(Key::Copy(id, copied), at, (key, px(HIGH)), String::new(), &mut |dc, spots| {
-            let at = Shape { x: 0.0, y: 0.0, w: key, h: px(HIGH), r: round };
+            let at = Shape::of(key, px(HIGH), round);
             let accent = self.accent(false);
             let (ground, ink, says) = if copied { (GOOD, WHITE, done) } else { (accent, accent::ink(accent, accent::WORDS), copy) };
             fill(dc, at, ground)?;
@@ -517,7 +516,7 @@ impl Bar {
         // (A code is a card of another kind, as if it had more rows than any. And rows elsewhere are other rows.)
         let kind = if code.is_some() { usize::MAX } else { many * (foot as usize + 1) };
         told.show(Key::Note(id, kind), (0.0, 0.0), (wide, high), reply::says(extra), &mut |dc, spots| {
-            spots.push((Shape { x: 0.0, y: 0.0, w: wide, h: high, r: 0.0 }, Spot::Note(id)));
+            spots.push((Shape::of(wide, high, 0.0), Spot::Note(id)));
             for (n, at) in digits.iter().enumerate() {
                 fill(dc, *at, raised)?;
                 card.digit(dc, n, *at)?;
@@ -539,7 +538,7 @@ impl Bar {
             Ok(())
         })?;
         told.show(Key::Face(n.note.sender.clone()), (edge, if code.is_some() { foot } else { edge }), (side, side), format!("{side} {}", icon.is_some()), &mut |dc, _| {
-            paint_sender(dc, icon, &glyph, Shape { x: 0.0, y: 0.0, w: side, h: side, r: round((side * CURVE / SENDER).round()) }, raised)
+            paint_sender(dc, icon, &glyph, Shape::of(side, side, round((side * CURVE / SENDER).round())), raised)
         })?;
         let (tw, tall) = face.measure(title)?;
         let ends = small.measure(&end)?;
@@ -565,13 +564,13 @@ impl Bar {
         }
         let corner = (px(CORNER.1), px(CORNER.1));
         told.show(Key::Cross, if mac { corner } else { (wide - edge - cross, edge + ((block - cross) / 2.0).round()) }, (cross, cross), id.to_string(), &mut |dc, spots| {
-            spots.push((Shape { x: 0.0, y: 0.0, w: cross, h: cross, r: round(cross / 2.0) }, Spot::Dismiss(id)));
+            spots.push((Shape::of(cross, cross, round(cross / 2.0)), Spot::Dismiss(id)));
             if mac {
                 return Ok(()); // (what is seen of it is `Card::mark`)
             }
             let what = "\u{E711}";
             let glyph = &card.cross;
-            amid(dc, glyph, what, (cross, cross))
+            glyph.centred(dc, what, Shape::of(cross, cross, 0.0))
         })?;
         if code.is_some() {
             self.copy_key(&mut told, (id, copied), (wide - edge - key, foot), key, face)?;
@@ -634,8 +633,8 @@ impl Bar {
             let side = self.px(CORNER.0);
             let mark = Surface::new(painter, side as u32, side as u32)?;
             mark.paint(|dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, UNDER_CROSS)?;
-                amid(dc, &cross, "\u{E711}", (side, side))
+                fill(dc, Shape::of(side, side, side / 2.0), UNDER_CROSS)?;
+                cross.centred(dc, "\u{E711}", Shape::of(side, side, 0.0))
             })?;
             mark.visual().SetOpacity(0.0)?;
             Some(mark)

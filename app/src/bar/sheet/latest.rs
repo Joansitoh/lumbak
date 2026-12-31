@@ -198,7 +198,7 @@ fn plan<'a>(n: usize, on: usize, all: bool, texts: &'a [Text; 7], scale: f32, si
             let sign = "\u{E711}";
             let wide = plan.wide(Pen::Glyph, sign)?;
             plan.word(Pen::Glyph, sign, ((at.w - wide) / 2.0).round(), at.h / 2.0, f32::MAX)?;
-            plan.spots.push((Shape { x: 0.0, y: 0.0, ..at }, Act::Latest(Ask::Leave)));
+            plan.spots.push((at.own(), Act::Latest(Ask::Leave)));
         }
     }
     Ok(plan)
@@ -305,7 +305,7 @@ impl Body {
 
     fn leaf(&self, painter: &Painter, n: usize, on: usize, all: bool) -> Result<Frame> {
         let at = part_at(n, self.scale, self.size);
-        Frame::new(painter, plan(n, on, all, &self.texts, self.scale, self.size)?, at, &[Shape { x: 0.0, y: 0.0, ..at }])
+        Frame::new(painter, plan(n, on, all, &self.texts, self.scale, self.size)?, at, &[at.own()])
     }
 
     /// That page's own, in place of nothing.
@@ -553,9 +553,7 @@ impl Latest {
         match *e {
             Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => self.let_go(painter)?,
             Event::Move(_, x, y) => {
-                if let Some(Held::Window(from_x, from_y)) = self.held {
-                    let at = self.window.at();
-                    self.window.put(at.left + (x - from_x) as i32, at.top + (y - from_y) as i32);
+                if let Some(Held::Window(from_x, from_y)) = self.held {                    self.window.drag(x - from_x, y - from_y);
                 } else {
                     self.point(Some((x, y)))?;
                 }

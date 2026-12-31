@@ -101,10 +101,10 @@ impl Bar {
             pin.on(glass, up)?;
             pin.put(-long / 2.0)?;
             // It opens out of its middle.
-            let whole = Shape { x: 0.0, y: 0.0, w, h, r: thick / 2.0 };
+            let whole = Shape::of(w, h, thick / 2.0);
             let mark = Plate::new(painter, self.shut(whole), WHITE)?;
             mark.visual().SetOpacity(0.0)?;
-            pin.visual().Children()?.InsertAtTop(mark.visual())?;
+            pin.visual().hold(mark.visual())?;
             mark.go(whole)?;
             mark.fade(0.75)?;
             Ok(Grip { mark, _pin: pin })

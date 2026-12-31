@@ -324,7 +324,7 @@ impl Bar {
         let (mut gone, seen): (Vec<Piece>, _) = (Vec::new(), board.field.is_some() && !self.quick.unseen());
         if board.field.is_none() {
             let field = board.stand.piece(inner as u32, px(FIELD) as u32)?;
-            field.surface.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: inner, h: px(FIELD), r: px(self.rounded()) * soft }, self.raised()))?;
+            field.surface.paint(|dc| fill(dc, Shape::of(inner, px(FIELD), px(self.rounded()) * soft), self.raised()))?;
             field.put(edge, 0.0)?;
             board.field = Some(field);
         }
@@ -344,18 +344,18 @@ impl Bar {
                 continue;
             }
             let pen = if none { dim } else { face };
-            let (w, h) = pen.measure(&what)?;
+            let w = pen.measure(&what)?.0;
             let wide = if none { w.ceil() + 1.0 } else { (w.ceil() + 2.0 * px(PAD)).max(px(CAP)) };
             let piece = board.stand.piece(wide as u32, px(CAP) as u32)?;
             piece.surface.paint(|dc| {
                 if !none {
                     // (Its foot is a little darker, as that of a key.)
                     let r = px(10.0) * soft;
-                    fill(dc, Shape { x: 0.0, y: 0.0, w: wide, h: px(CAP), r }, Color { A: 26, ..WHITE })?;
-                    fill(dc, Shape { x: 0.0, y: 0.0, w: wide, h: px(CAP - 3.0), r }, Color { A: 30, ..WHITE })?;
+                    fill(dc, Shape::of(wide, px(CAP), r), Color { A: 26, ..WHITE })?;
+                    fill(dc, Shape::of(wide, px(CAP - 3.0), r), Color { A: 30, ..WHITE })?;
                 }
                 let high = if none { px(CAP) } else { px(CAP - 3.0) };
-                pen.draw(dc, &what, ((wide - w) / 2.0).round(), ((high - h) / 2.0).round(), f32::MAX)
+                pen.centred(dc, &what, Shape::of(wide, high, 0.0))
             })?;
             now.push((Cap { says: what, piece, wide, seen: 1.0 }, true));
         }

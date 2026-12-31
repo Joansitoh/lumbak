@@ -25,14 +25,14 @@ impl Bar {
         let time = Surface::new(painter, w as u32 + 2, h as u32)?;
         let light = || -> Result<Surface> {
             let light = sized(px(if chosen.strip.is_some() { mac::SLOT } else { SLOT } - 4.0), px(high - 8.0))?;
-            light.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: light.size().0 as f32, h: light.size().1 as f32, r: px(16.0) }, Color { A: 30, ..WHITE }))?;
+            light.paint(|dc| fill(dc, Shape::of(light.size().0 as f32, light.size().1 as f32, px(16.0)), Color { A: 30, ..WHITE }))?;
             light.visual().SetOpacity(0.0)?;
             Ok(light)
         };
         let (light, held) = (light()?, light()?);
         let flags = [Surface::new(painter, 1, 1)?, Surface::new(painter, 1, 1)?];
 
-        let nowhere = Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 };
+        let nowhere = Shape::of(1.0, 1.0, 0.0);
         // On one bar only the ground is glass: these are boxes on it.
         let glass = |screen: &Screen, at| if is_flat || is_base { Glass::bare(engine, screen, at) } else { Glass::new(engine, screen, at, if chosen.strip.is_some() { mac::CLEAR } else { TINT }) };
         let none = || glass(&screen, nowhere);
@@ -113,7 +113,7 @@ impl Bar {
         if is_flat {
             bar.clock.hold(bar.time.visual())?;
         } else {
-            bar.news.day.visual().Children()?.InsertAtTop(bar.time.visual())?;
+            bar.news.day.visual().hold(bar.time.visual())?;
             bar.news.day.on(&bar.clock, px(high))?;
         }
         Ok(bar)

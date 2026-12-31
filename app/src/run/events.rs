@@ -7,7 +7,7 @@ impl App {
         if self.charms.point(&e, &mut room!(self))? || self.view.point(&e, &mut room!(self))? || self.switcher.point(&e, &mut room!(self))? {
             return Ok(());
         }
-        let (Event::Move(h, ..) | Event::Out(h) | Event::Press(h, ..) | Event::Click(h, ..) | Event::Middle(h, ..) | Event::Wheel(h, ..) | Event::Sideways(h, ..) | Event::Key(h, _) | Event::Char(h, _) | Event::Away(h) | Event::Lost(h) | Event::Menu(h, ..) | Event::Asked(h) | Event::Display(h) | Event::Colours(h) | Event::Areas(h) | Event::Explorer(h)) = e;
+        let h = e.window();
         if pinned::hear(&e, &mut pinned_room!(self))? {
             return Ok(());
         }

@@ -93,8 +93,8 @@ impl Bar {
                 tabs.surface.paint(|dc| {
                     fill(dc, Shape { w: 2.0 * word, ..tab(false) }, RAISED)?;
                     two.iter().try_for_each(|(on, glyph, name)| {
-                        let (at, (gw, gh), (_, nh)) = (tab(*on), self.glyph.measure(glyph)?, pen.measure(name)?);
-                        self.glyph.draw(dc, glyph, at.x + air + ((self.px(16.0) - gw) / 2.0).round(), ((high - gh) / 2.0).round(), f32::MAX)?;
+                        let (at, nh) = (tab(*on), pen.measure(name)?.1);
+                        self.glyph.centred(dc, glyph, Shape { x: at.x + air, y: 0.0, w: self.px(16.0), h: high, r: 0.0 })?;
                         pen.draw(dc, name, at.x + air + sign, ((high - nh) / 2.0).round(), f32::MAX).map(|_| ())
                     })
                 })?;
@@ -128,7 +128,7 @@ impl Bar {
                 let dots = shelf.stand.piece((apart * pages as f32) as u32, apart as u32)?;
                 dots.surface.paint(|dc| (0..pages).try_for_each(|n| fill(dc, of(n, dot), Color { A: 70, ..WHITE })))?;
                 let light = Plate::new(painter, of(edit.page, 2.0 * dot), Color { A: 230, ..WHITE })?;
-                dots.surface.visual().Children()?.InsertAtTop(light.visual())?;
+                dots.surface.visual().hold(light.visual())?;
                 dots.put(right(pages).0, right(pages).1)?;
                 dots.surface.enter(0.0, 0.0)?;
                 edit.dots = Some((pages, dots, light));
@@ -188,9 +188,9 @@ impl Bar {
             };
             let (piece, (glyph, name)) = (shelf.stand.piece(least as u32, self.px(NAMED) as u32)?, told(kind));
             piece.surface.paint(|dc| {
-                let ((gw, gh), (nw, _)) = (sign.measure(glyph)?, self.dim.measure(name)?);
+                let nw = self.dim.measure(name)?.0;
                 fill(dc, Shape { x: aside, y: 0.0, ..at }, RAISED)?;
-                sign.draw(dc, glyph, ((least - gw) / 2.0).round(), ((side - gh) / 2.0).round(), f32::MAX)?;
+                sign.centred(dc, glyph, Shape::of(least, side, 0.0))?;
                 let plus = self.quick.cross().tinted(Color { A: 150, ..WHITE });
                 plus.draw(dc, "\u{E710}", aside + side - self.px(17.0), self.px(7.0), f32::MAX)?;
                 self.dim.draw(dc, name, ((least - nw) / 2.0).round().max(0.0), side + self.px(5.0), least).map(|_| ())
@@ -234,8 +234,8 @@ impl Bar {
             _ => pictures::plan(dc, &edit.first.at(blocks::COLUMNS), at, self.screen.scale),
         };
         let words = match edit.all[edit.at] {
-            Touch::Style(style) => [styled(style), pictures::styled_about(style, false)],
-            _ => [crate::say("Mine", "El mío"), pictures::styled_about(None, true)],
+            Touch::Style(style) => styled(style),
+            _ => [crate::say("Mine", "El mío"), crate::say("As you left it", "Como lo dejaste")],
         };
         let told = Told { sizes: &SHELF, wide: shelf.wide, swing: (!shelf.held).then_some(shelf.swing), all: &keys, now: edit.at, words, anew: !first && edit.painted != painted, paint: &drawn };
         let spots = self.tell_carousel(painter, shelf.stand, &mut edit.shows, &told, &mut shelf.gone)?;
@@ -270,15 +270,15 @@ impl Bar {
             shelf.gone.push(Box::new(old));
         }
         if edit.steps.len() > 1 {
-            let at = Shape { x: 0.0, y: 0.0, w: long, h: high, r: self.round(DOOR / 2.0) };
+            let at = Shape::of(long, high, self.round(DOOR / 2.0));
             match &edit.undo {
                 Some(undo) => shelf.place(undo, x, up)?,
                 None => {
                     let (undo, pen) = (shelf.stand.piece(long as u32, high as u32)?, self.dim.tinted(WHITE));
                     undo.surface.paint(|dc| {
-                        let ((gw, gh), (_, nh)) = (self.glyph.measure("\u{E7A7}")?, pen.measure(what)?);
+                        let nh = pen.measure(what)?.1;
                         fill(dc, at, RAISED)?;
-                        self.glyph.draw(dc, "\u{E7A7}", air + ((self.px(16.0) - gw) / 2.0).round(), ((high - gh) / 2.0).round(), f32::MAX)?;
+                        self.glyph.centred(dc, "\u{E7A7}", Shape { x: air, y: 0.0, w: self.px(16.0), h: high, r: 0.0 })?;
                         pen.draw(dc, what, air + sign, ((high - nh) / 2.0).round(), f32::MAX).map(|_| ())
                     })?;
                     undo.put(x, up)?;

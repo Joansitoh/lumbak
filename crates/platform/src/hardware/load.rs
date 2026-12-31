@@ -26,7 +26,7 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfEntry2, GetIfTable2, MIB_IF_ROW2};
 use windows::Win32::Storage::FileSystem::{
-    GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, QueryDosDeviceW,
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, QueryDosDeviceW,
 };
 use windows::Win32::System::Performance::{
     PERF_COUNTER_HEADER, PERF_COUNTER_IDENTIFIER, PERF_DATA_HEADER, PERF_MULTIPLE_INSTANCES, PerfAddCounters,
@@ -483,29 +483,7 @@ fn moved(before: &[Nic], now: &[Nic]) -> (u64, u64) {
 
 // ---- Disks
 
-#[derive(Clone, PartialEq, Debug)]
-pub struct Disk {
-    /// "C:".
-    pub name: String,
-    /// What the user called it. Often empty: Explorer then says "Local Disk".
-    pub label: String,
-    pub free: u64,
-    pub total: u64,
-}
-
-/// The space on every fixed drive (not CDs, network drives or card readers). A disk that sleeps may be woken, which
-/// takes seconds: call it from a worker thread.
-pub fn disks() -> Vec<Disk> {
-    let disk = |letter: char| {
-        let (free, total) = space(letter)?;
-        let mut label = [0u16; 261];
-        _ = unsafe { GetVolumeInformationW(&root(letter), Some(&mut label), None, None, None, None) };
-        Some(Disk { name: format!("{letter}:"), label: until_nul(&label), free, total })
-    };
-    fixed_drives().filter_map(disk).collect()
-}
-
-/// Free and total bytes of a drive, one call. None: it is gone, or locked. May take seconds too, as [`disks`].
+/// Free and total bytes of a drive, one call. None: it is gone, or locked. A disk that sleeps may be woken, which takes seconds: call it from a worker thread.
 pub fn space(letter: char) -> Option<(u64, u64)> {
     let (mut free, mut total) = (0, 0);
     unsafe { GetDiskFreeSpaceExW(&root(letter), None, Some(&mut total), Some(&mut free)) }.ok()?;

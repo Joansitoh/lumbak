@@ -38,9 +38,9 @@ impl Offer {
             signs.draw(dc, sign, px(PAD), ((h - across) / 2.0).round(), f32::MAX)?;
             words.draw(dc, says, px(PAD) + first + px(SIGN), ((h - tall) / 2.0).round(), f32::MAX)
         })?;
-        let mut glass = Glass::new(engine, &bar.screen, Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }, TINT)?;
+        let mut glass = Glass::new(engine, &bar.screen, Shape::of(w, h, 0.0), TINT)?;
         glass.hook()?;
-        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }, LIGHT)?.hidden()?;
+        let light = Plate::new(painter, Shape::of(w, h, 0.0), LIGHT)?.hidden()?;
         glass.hold(light.visual())?;
         glass.hold(word.visual())?;
         glass.hide()?;

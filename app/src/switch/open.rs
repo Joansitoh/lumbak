@@ -149,7 +149,7 @@ impl Open {
         let (corner, (w, h), title) = (Surface::new(kit.painter, 1, 1)?, self.head(cell, kit), self.list.title(card));
         let words = Surface::new(kit.painter, w, h)?;
         self.paint(&words, card, &title, cell, kit)?;
-        corner.visual().Children()?.InsertAtTop(words.visual())?;
+        corner.visual().hold(words.visual())?;
         let ((x, y, side), glyph) = (close_box(self.how.style, cell, kit.px(1.0)), &kit.bar.glyph);
         let close = Surface::new(kit.painter, side as u32, side as u32)?;
         let (gw, gh) = glyph.measure("\u{E711}")?;
@@ -162,9 +162,9 @@ impl Open {
         };
         if self.badged() {
             corner.visual().Children()?.Remove(words.visual())?;
-            corner.visual().Children()?.InsertAtTop(words.visual())?;
+            corner.visual().hold(words.visual())?;
         }
-        corner.visual().Children()?.InsertAtTop(close.visual())?;
+        corner.visual().hold(close.visual())?;
         corner.place(cell.x, cell.y)?;
         Ok(Seat { window: card.window, cell, title, words, close, face, corner })
     }
@@ -204,7 +204,7 @@ impl Open {
         let at = lay.cells.get(self.list.at()).copied().unwrap_or_default();
         let mark = Plate::new(kit.painter, shape(at, self.corner(kit)), if self.how.mac { Tint::Is(PLAIN) } else { self.accent(kit, MARK) })?;
         let mark = if self.how.band { mark.coated(&CHOSEN)? } else { mark };
-        page.surface.visual().Children()?.InsertAtTop(mark.visual())?;
+        page.surface.visual().hold(mark.visual())?;
         let mut held = Held { mark, seats: Vec::new(), told: Vec::new(), of: None, field: None, none: None, keys: None, page, stand, wide: lay.w };
         self.fill(&mut held, lay, false, kit)?;
         Ok(held)
@@ -222,7 +222,7 @@ impl Open {
                 }
                 None => {
                     let seat = self.seat(card, to, kit)?;
-                    held.page.surface.visual().Children()?.InsertAtTop(seat.corner.visual())?;
+                    held.page.surface.visual().hold(seat.corner.visual())?;
                     if seen {
                         seat.corner.enter(0.0, 0.0)?;
                     }
@@ -300,7 +300,7 @@ impl Open {
             }
         } else if held.field.is_none() {
             let field = Field::new(((held.wide - kit.px(FIELD.0)) / 2.0, top), (kit.px(FIELD.0), kit.px(FIELD.1)), "", self.accent(kit, 255), kit)?;
-            held.page.surface.visual().Children()?.InsertAtTop(field.line.visual())?;
+            held.page.surface.visual().hold(field.line.visual())?;
             if seen {
                 field.line.enter(0.0, -kit.px(8.0))?;
             }
@@ -313,7 +313,7 @@ impl Open {
         let nobody = self.list.cards().len() == 0 && self.how.style != AltTab::Carousel;
         if nobody && held.none.is_none() {
             let none = told(crate::say("No window has that name", "Ninguna ventana se llama así"), held.wide, top + kit.px(switch::FIND) + kit.px(switch::NONE) / 2.0, kit)?;
-            held.page.surface.visual().Children()?.InsertAtTop(none.visual())?;
+            held.page.surface.visual().hold(none.visual())?;
             none.enter(0.0, 0.0)?;
             held.none = Some(none);
         } else if let Some(gone) = held.none.take_if(|_| !nobody) {
@@ -525,7 +525,7 @@ impl Open {
         // (After the glass has its look: that may put a shadow at the bottom, and the dark goes under it.)
         let dim = if self.dim {
             let r = kit.bar.screen.rect;
-            let all = Shape { x: 0.0, y: 0.0, w: (r.right - r.left) as f32, h: (r.bottom - r.top) as f32, r: 0.0 };
+            let all = Shape::of((r.right - r.left) as f32, (r.bottom - r.top) as f32, 0.0);
             let dim = Plate::new(kit.painter, all, DIM)?;
             dim.visual().SetOpacity(0.0)?;
             kit.bar.screen.under(dim.visual())?;

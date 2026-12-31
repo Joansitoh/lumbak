@@ -43,7 +43,7 @@ impl Ring {
         let [out, inside] = Self::shapes((x, y), scale);
         let both = [Plate::new(painter, out, Color { A: 110, R: 0, G: 0, B: 0 })?, Plate::new(painter, inside, colour(tint))?];
         both[1].edge((3.0 * scale).round(), WHITE)?;
-        both.iter().try_for_each(|plate| under.visual().Children()?.InsertAtTop(plate.visual()))?;
+        both.iter().try_for_each(|plate| under.visual().hold(plate.visual()))?;
         Ok(Ring(both))
     }
 
@@ -98,7 +98,7 @@ impl Picker {
         inside.InsertAtTop(ground.visual())?;
         let shades = Surface::new(painter, square.w as u32, square.h as u32)?;
         let (w, h) = shades.size();
-        shades.paint(|dc| cover(dc, &shade(w, h), (w, h), Shape { x: 0.0, y: 0.0, ..square }))?;
+        shades.paint(|dc| cover(dc, &shade(w, h), (w, h), square.own()))?;
         shades.place(square.x, square.y)?;
         inside.InsertAtTop(shades.visual())?;
         let rings = [Ring::new(painter, spot(square, is_now.1, 1.0 - is_now.2), is, scale, &card)?, Ring::new(painter, spot(strip, is_now.0, 0.5), mixed((is_now.0, 1.0, 1.0)), scale, &card)?];
@@ -200,7 +200,7 @@ fn colour([r, g, b]: Rgb) -> Color {
 
 /// The ground of a card over the page, at `at` in the window, with a line along its edge.
 pub(super) fn ground(dc: &Context, at: Shape, line: f32) -> Result<()> {
-    fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 255, R: 78, G: 81, B: 92 })?;
+    fill(dc, at.own(), Color { A: 255, R: 78, G: 81, B: 92 })?;
     fill(dc, Shape { x: line, y: line, w: at.w - 2.0 * line, h: at.h - 2.0 * line, r: at.r - line }, CARD)
 }
 

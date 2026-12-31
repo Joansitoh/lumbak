@@ -529,7 +529,7 @@ impl Grid {
             let was = std::mem::replace(&mut tile.at, at);
             tile.frame.slide(at.x, at.y)?;
             if (was.w, was.h) != (at.w, at.h) {
-                tile.ground.go(Shape { x: 0.0, y: 0.0, ..at })?;
+                tile.ground.go(at.own())?;
                 if let Some([cross, grip]) = &tile.marks {
                     let side = cross.size().0 as f32;
                     cross.slide(at.w - side - (self.apart * IN / APART).round(), (self.apart * IN / APART).round())?;

@@ -275,7 +275,7 @@ impl Lens {
     pub(crate) fn only(&self, what: &ContainerVisual) -> Result<()> {
         self.solid.set(true);
         self.step();
-        self.source.Children()?.InsertAtTop(what)?;
+        crate::Holds::hold(&self.source, what)?;
         self.turn(true);
         Ok(())
     }

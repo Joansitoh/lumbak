@@ -438,7 +438,7 @@ impl Bar {
         }
         let mut group = self.group(painter, is, (Key::App, &call.app), (Said::Nothing, (0.0, 0.0)), &keys)?;
         time.visual().SetOpacity(if self.talk.out.is_some() { 1.0 } else { 0.0 })?;
-        group.name.visual().Children()?.InsertAtTop(time.visual())?;
+        group.name.visual().hold(time.visual())?;
         group.time = Some((time, call.began));
         Ok(group)
     }
@@ -474,15 +474,15 @@ impl Bar {
         // Until its picture comes, and if it has none.
         let icon = Surface::new(painter, side as u32, side as u32)?;
         icon.paint(|dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: self.round(6.0) }, REST)?;
-            amid(dc, &self.glyph, TAKE, (side, side))
+            fill(dc, Shape::of(side, side, self.round(6.0)), REST)?;
+            self.glyph.centred(dc, TAKE, Shape::of(side, side, 0.0))
         })?;
         let (x, y) = at(0.0, (side, side));
         icon.place(x, y)?;
         inside.InsertAtTop(icon.visual())?;
         let voice = Plate::new(painter, self.around((0.0, self.round(6.0) / side)), Color { A: 0, ..GREEN })?.hidden()?;
         voice.edge(self.px(VOICE.0), GREEN)?;
-        icon.visual().Children()?.InsertAtTop(voice.visual())?;
+        icon.visual().hold(voice.visual())?;
         let mut along = side;
         if size.0 > 0.0 {
             // (Under an icon, what is said is close enough with the air of its own box.)
@@ -511,7 +511,7 @@ impl Bar {
             along += self.pair((w, h)).0;
         }
         let pin = Pin::new(painter, self.pair((along, across)))?;
-        pin.visual().Children()?.InsertAtTop(name.visual())?;
+        pin.visual().hold(name.visual())?;
         pin.on(&self.widgets[OF as usize].glass, across)?;
         Ok(Group { is, app: app.to_string(), pin, name, icon, drawn: false, voice, said, time: None, keys: holder, round, whose: (whose, own), wide: along, cut })
     }
@@ -537,7 +537,7 @@ impl Bar {
             Ok::<_, windows::core::Error>(sheet)
         };
         let middle = |dc: &Context, sign: &str| {
-            amid(dc, &self.glyph, sign, (at.w, at.h))
+            self.glyph.centred(dc, sign, at.own())
         };
         let signs = match face {
             Face::Mutes(What::Microphone) => MICROPHONE.iter().map(|sign| sheet(&|dc| middle(dc, sign))).collect::<Result<Vec<_>>>()?,

@@ -136,7 +136,7 @@ fn it_is_drawn_where_it_says_it_is() -> Result<()> {
         let t = trial(edge, Look::Islands)?;
         let wall = Color { A: 255, R: 40, G: 70, B: 110 };
         let sheet = Surface::new(&t.painter, 1920, 1080)?;
-        sheet.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0, r: 0.0 }, wall))?;
+        sheet.paint(|dc| fill(dc, Shape::of(1920.0, 1080.0, 0.0), wall))?;
         t.bar.screen.under(sheet.visual())?;
         let seen = lumbak_compose::shot(&t.bar.screen, 2500)?;
         let bare = |x: f32, y: f32| {

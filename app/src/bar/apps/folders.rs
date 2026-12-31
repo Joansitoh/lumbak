@@ -215,7 +215,7 @@ impl Bar {
             _ => self.pane(engine, from, PANE, Kind::Drawer)?,
         };
         glass.appear()?;
-        let light = self.folder_light(painter, Shape { x: 0.0, y: 0.0, w: cw, h: ch, r: 0.0 })?;
+        let light = self.folder_light(painter, Shape::of(cw, ch, 0.0))?;
         light.visual().SetOpacity(0.0)?;
         glass.hold(light.visual())?;
         // (It all hangs from the glass's top left corner: as it grows it rides with it.)
@@ -323,7 +323,7 @@ impl Bar {
         glass.hold(line.visual())?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: ((head - size.1) / 2.0).round(), w: size.0, h: size.1, r: self.px(1.0) }, self.lit(false))?;
         caret.visual().SetOpacity(0.0)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         Ok((line, caret))
     }
 
@@ -464,7 +464,7 @@ impl Bar {
         }
         if let (Some(now), Some((new, at))) = (now, made) {
             new.place(at.0, at.1)?;
-            cell.face.visual().Children()?.InsertAtTop(new.visual())?;
+            cell.face.visual().hold(new.visual())?;
             new.pop()?;
             cell.badge = Some((now, new));
         }
@@ -587,7 +587,7 @@ impl Bar {
                 hand.paint(|dc| {
                     // (Windows' own bars drag the icon alone.)
                     if !self.flat() {
-                        fill(dc, Shape { x: 0.0, y: 0.0, w: 2.0 * half, h: 2.0 * half, r: self.round(ROUND) }, HELD)?;
+                        fill(dc, Shape::of(2.0 * half, 2.0 * half, self.round(ROUND)), HELD)?;
                     }
                     self.app_icon(dc, icons.dressed(app, side as u32), app, (corner, corner), side)
                 })?;

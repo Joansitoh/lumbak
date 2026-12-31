@@ -55,13 +55,13 @@ impl Tray {
         arrow.visual().SetOpacity(0.0)?;
         let all = edge.pair((px(cell), px(high)));
         let (left, right) = (Pin::new(painter, all)?, Pin::new(painter, all)?);
-        left.visual().Children()?.InsertAtTop(arrow.visual())?;
+        left.visual().hold(arrow.visual())?;
         Ok(Tray { signs: Default::default(), cells: Vec::new(), arrow, out: false, left, right, drawer: None, spread: false, held: None, landing: None })
     }
 
     /// Stand in the status pill, with the system's signs.
     pub(in crate::bar) fn on(&self, status: &Glass, system: &Surface, high: f32) -> Result<()> {
-        self.right.visual().Children()?.InsertAtTop(system.visual())?;
+        self.right.visual().hold(system.visual())?;
         self.left.on(status, high)?;
         self.right.on(status, high)
     }

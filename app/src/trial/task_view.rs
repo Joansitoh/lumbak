@@ -131,7 +131,7 @@ pub fn begin(bars: Vec<(isize, RECT)>) {
         for ask in [Ask::Right, Ask::Right, Ask::Down, Ask::Next, Ask::Back] {
             step("move", 260, &|| asks(ask));
         }
-        let pointer = |message: u32, x: i32, y: i32| unsafe { _ = PostMessageW(Some(HWND(bars[0].0 as _)), message, WPARAM(0), LPARAM((y as isize) << 16 | x as isize)) };
+        let pointer = |message: u32, x: i32, y: i32| super::send(HWND(bars[0].0 as _), message, 0, (x as f32, y as f32));
         let (w, h) = (bars[0].1.right - bars[0].1.left, bars[0].1.bottom - bars[0].1.top);
         step("pointer", 300, &|| {
             for n in 0..=60 {

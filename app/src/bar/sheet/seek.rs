@@ -223,10 +223,10 @@ impl Line {
         let (px, at) = (|v: f32| (v * scale).round(), place(scale, mac));
         let line = Surface::new(painter, (at.w - px(50.0)) as u32, at.h as u32)?;
         line.place(at.x + px(if mac { 32.0 } else { 38.0 }), at.y)?;
-        side.visual().Children()?.InsertAtTop(line.visual())?;
+        side.visual().hold(line.visual())?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: px(8.0), w: px(2.0), h: at.h - 2.0 * px(8.0), r: px(1.0) }, accent::LIVE)?;
         caret.visual().SetOpacity(0.0)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         let line = Line { line, caret, pen: Text::new(painter, px(13.0), 400, WHITE)?, scale };
         line.say(&Field::default(), false)?;
         Ok(line)
@@ -325,7 +325,7 @@ impl Sheet {
         let back = &self.body.page.leaf.back;
         let lit = Plate::new(painter, Shape { x: edge, y: top, w: back.size().0 as f32 - 2.0 * edge, h: end - top, r: self.body.px(16.0) }, Color { A: 70, ..accent::now() })?;
         lit.visual().SetOpacity(0.0)?;
-        back.visual().Children()?.InsertAtTop(lit.visual())?;
+        back.visual().hold(lit.visual())?;
         lit.pulse(2, 0.0)?;
         self.lit = Some(lit);
         Ok(())

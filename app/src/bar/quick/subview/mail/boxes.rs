@@ -63,7 +63,7 @@ impl Bar {
                 laying.spots.push((at, Spot::Mail(Act::Box(n))));
             }
             laying.piece(Key::Mail(Bit::Box(one.address.clone(), says.into())), at, |dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                fill(dc, at.own(), RAISED)?;
                 let circle = Shape { x: px(IN), y: ((at.h - side) / 2.0).round(), w: side, h: side, r: side / 2.0 };
                 // (One of nobody known has its letter.)
                 match marks::of(one.mark).filter(|_| one.mark != marks::ANY) {
@@ -78,7 +78,7 @@ impl Bar {
             laying.spots.push((away, Spot::Mail(Act::Bin(n))));
             laying.piece(Key::Mail(Bit::Bin(one.address.clone(), armed)), away, |dc| {
                 if armed {
-                    fill(dc, Shape { x: 0.0, y: 0.0, ..away }, RED)?;
+                    fill(dc, away.own(), RED)?;
                 }
                 sign(dc, &self.glyph, self.screen.scale, 0.0, 0.0, BIN).map(drop)
             })?;

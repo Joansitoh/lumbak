@@ -324,7 +324,7 @@ fn does(act: Act, room: &mut Room) -> Result<()> {
 
 /// What happened to the card, if it was to it. False: it was to something else.
 pub fn hear(e: &Event, room: &mut Room) -> Result<bool> {
-    let (Event::Move(h, ..) | Event::Out(h) | Event::Press(h, ..) | Event::Click(h, ..) | Event::Middle(h, ..) | Event::Wheel(h, ..) | Event::Sideways(h, ..) | Event::Key(h, _) | Event::Char(h, _) | Event::Away(h) | Event::Lost(h) | Event::Menu(h, ..) | Event::Asked(h)) = *e else { return Ok(false) };
+    let h = e.window();
     let (trial, fading) = (room.trial, room.mind.pinned.goes.runs());
     let Some(free) = room.mind.pinned.bar.as_mut().filter(|bar| bar.screen.input() == h) else { return Ok(false) };
     match *e {

@@ -29,6 +29,6 @@ pub(super) fn read_face(tell: fn(), side: u32) {
 
 /// Somebody, for who has chosen no picture, in the box of that side.
 pub(super) fn somebody(dc: &Context, side: f32, of: [Color; 2]) -> Result<()> {
-    shaded(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: 0.0 }, &[(0.0, of[0]), (1.0, of[1])])?;
+    shaded(dc, Shape::of(side, side, 0.0), &[(0.0, of[0]), (1.0, of[1])])?;
     logo(dc, "M12 4.5A4.2 4.2 0 0 1 12 12.9A4.2 4.2 0 0 1 12 4.5zM3.5 24C3.5 17.8 7.2 14.6 12 14.6C16.8 14.6 20.5 17.8 20.5 24z", (0.0, 0.0), side, Color { A: 235, ..WHITE })
 }

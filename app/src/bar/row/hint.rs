@@ -73,7 +73,7 @@ impl Bar {
         let px = |v: f32| v * self.screen.scale;
         let there = |s: Shape| Shape { x: s.x + left, y: s.y + top, ..s };
         let (size, accent) = ((px(SMALL.0), px(SMALL.1)), self.accent(false));
-        let all = there(Shape { x: 0.0, y: 0.0, w: size.0, h: size.1, r: px(8.0) });
+        let all = there(Shape::of(size.0, size.1, px(8.0)));
         fill(dc, all, Color { A: 14, ..WHITE })?;
         ring(dc, all, Color { A: 64, ..WHITE }, px(1.5))?;
         for edge in Edge::ALL {
@@ -119,7 +119,7 @@ impl Bar {
         let h = (top + under + named.1 + px(3.0) + told.1 + px(PAD) - px(2.0)).ceil();
         let at = Shape { x: ((size.0 - w) / 2.0).round(), y: (size.1 * UP - h / 2.0).round(), w, h, r: corner };
 
-        let dim = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: size.0, h: size.1, r: 0.0 }, DARK)?;
+        let dim = Plate::new(painter, Shape::of(size.0, size.1, 0.0), DARK)?;
         dim.visual().SetOpacity(0.0)?;
         self.screen.under(dim.visual())?;
         dim.fade(1.0)?;

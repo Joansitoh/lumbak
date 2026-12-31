@@ -28,7 +28,7 @@ impl Bar {
             let on = self.quick.mail.only.as_ref() == Some(&one.address);
             laying.spots.push((at, Spot::Mail(Act::Only(n))));
             laying.piece(Key::Mail(Bit::Only(one.address.clone(), on, named)), at, |dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, if on { self.accent(false) } else { RAISED })?;
+                fill(dc, at.own(), if on { self.accent(false) } else { RAISED })?;
                 let left = if named { px(7.0) } else { ((high - side) / 2.0).round() };
                 self.mail_mark(dc, (one.mark, &one.address), Shape { x: left, y: ((high - side) / 2.0).round(), w: side, h: side, r: side / 2.0 }, on)?;
                 if named {
@@ -167,7 +167,7 @@ impl Bar {
                         }
                         subject.draw(dc, &m.subject, about.x, about.y, room)
                     })?;
-                    part.piece.surface.visual().Children()?.InsertAtTop(words.visual())?;
+                    part.piece.surface.visual().hold(words.visual())?;
                     part.inside = Inside::Row(words, true);
                 }
                 (y, n) = (y + px(MESSAGE), n + 1);
@@ -190,9 +190,8 @@ impl Bar {
             let (at, ink) = (Shape { x, y, w: px(STEP), h, r }, Color { A: if act.is_some() { 255 } else { 70 }, ..WHITE });
             laying.spots.extend(act.map(|act| (at, Spot::Mail(act))));
             laying.piece(Key::Mail(bit), at, |dc| {
-                let (w, high) = self.quick.style.mark.measure(sign)?;
-                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-                self.quick.style.mark.tinted(ink).draw(dc, sign, ((at.w - w) / 2.0).round(), ((h - high) / 2.0).round(), f32::MAX)
+                fill(dc, at.own(), RAISED)?;
+                self.quick.style.mark.tinted(ink).centred(dc, sign, at.own())
             })?;
             Ok(())
         };
@@ -208,7 +207,7 @@ impl Bar {
             let at = Shape { x: end - px(2.0 * STEP + 12.0) - w, y, w, h, r };
             laying.spots.push((at, Spot::Mail(Act::Web)));
             laying.piece(Key::Mail(Bit::Web(text.clone())), at, |dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                fill(dc, at.own(), RAISED)?;
                 self.face.draw(dc, &text, px(12.0), ((h - high) / 2.0).round(), f32::MAX)?;
                 mark.draw(dc, AWAY, at.w - px(12.0) - mw, ((h - mh) / 2.0).round(), f32::MAX)
             })?;

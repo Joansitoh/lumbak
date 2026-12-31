@@ -23,7 +23,7 @@ struct Making<'a> {
 
 fn put(on: &View, what: &Surface, x: f32, y: f32) -> Result<()> {
     what.place(x, y)?;
-    on.visual().Children()?.InsertAtTop(what.visual())
+    on.visual().hold(what.visual())
 }
 
 impl Making<'_> {
@@ -41,13 +41,13 @@ impl Making<'_> {
 
     fn plate(&mut self, on: &View, at: Shape, tint: Color) -> Result<&Plate> {
         let plate = Plate::new(self.painter, at, tint)?;
-        on.visual().Children()?.InsertAtTop(plate.visual())?;
+        on.visual().hold(plate.visual())?;
         Ok(self.plates.push_mut(plate))
     }
 
     fn lights(&self, on: &View, coat: &'static Coat) -> Result<Light> {
         let light = light(self.painter, self.scale, coat)?;
-        light.plates.iter().try_for_each(|p| on.visual().Children()?.InsertAtTop(p.visual()))?;
+        light.plates.iter().try_for_each(|p| on.visual().hold(p.visual()))?;
         Ok(light)
     }
 
@@ -152,7 +152,7 @@ impl Making<'_> {
         let line = Surface::new(painter, (field.w - self.px(8.0) - self.px(BOX)) as u32, field.h as u32)?;
         put(still, &line, field.x + self.px(8.0), field.y)?;
         let caret = Plate::new(painter, Shape { x: -self.px(3.0), y: self.px(4.0), w: self.px(1.0), h: field.h - 2.0 * self.px(4.0), r: 0.0 }, INK)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         Ok((field, hint, ends, line, caret))
     }
 
@@ -167,7 +167,7 @@ impl Making<'_> {
         let whole = Shape { w: more.x + more.w - shut.x, ..shut };
         for (at, coat) in if cut.band { vec![(whole, &DOOR)] } else { vec![(shut, &AMBER), (lock, &STEEL), (more, &STEEL)] } {
             let button = Plate::new(self.painter, at, CLEAR)?.coated(coat)?;
-            still.visual().Children()?.InsertAtTop(button.visual())?;
+            still.visual().hold(button.visual())?;
             self.plates.push(button);
         }
         let pressed = self.lights(still, &PRESS)?;
@@ -176,12 +176,11 @@ impl Making<'_> {
         }
         let on = Surface::new(self.painter, whole.w as u32, whole.h as u32)?;
         on.paint(|dc| {
-            let ((sw, sh), side) = (word.measure(says_shut)?, self.px(10.0));
-            word.draw(dc, says_shut, ((shut.w - sw) / 2.0).round(), ((shut.h - sh) / 2.0).round(), f32::MAX)?;
+            let side = self.px(10.0);
+            word.centred(dc, says_shut, shut.own())?;
             let sign = sign.tinted(WHITE);
             for (at, what) in [(shut, "\u{E7E8}"), (lock, "\u{E72E}")].into_iter().filter(|_| !cut.band) {
-                let (gw, gh) = sign.measure(what)?;
-                sign.draw(dc, what, at.x - shut.x + ((at.w - gw) / 2.0).round(), ((at.h - gh) / 2.0).round(), f32::MAX)?;
+                sign.centred(dc, what, Shape { x: at.x - shut.x, y: 0.0, ..at })?;
             }
             logo(dc, "M8 5L15 12L8 19z", (more.x - shut.x + ((more.w - side) / 2.0).round(), ((shut.h - side) / 2.0).round()), side, WHITE)
         })?;
@@ -195,8 +194,8 @@ impl Making<'_> {
         let framed = Shape { x: left + ((self.w - left - self.px(FRAMED)) / 2.0).round(), y: if self.body.hangs() { self.px(8.0) } else { -self.px(OUT) }, w: self.px(FRAMED), h: self.px(FRAMED), r: self.px(4.0) };
         let over = View::new(painter, framed.w, framed.h)?;
         over.place(framed.x, framed.y)?;
-        let glass = Plate::new(painter, Shape { x: 0.0, y: 0.0, ..framed }, CLEAR)?.coated(self.cut.frame)?;
-        over.visual().Children()?.InsertAtTop(glass.visual())?;
+        let glass = Plate::new(painter, framed.own(), CLEAR)?.coated(self.cut.frame)?;
+        over.visual().hold(glass.visual())?;
         self.plates.push(glass);
         let face = Surface::new(painter, side as u32, side as u32)?;
         face.paint(|dc| somebody(dc, side, [ink(255, 0xB4DDF4), ink(255, 0x2F7DBE)]))?;
@@ -280,7 +279,7 @@ impl Bar {
         let on = Surface::new(painter, w.min(room) as u32, h as u32)?;
         on.paint(|dc| word.draw(dc, says, 0.0, 0.0, room))?;
         on.place(at.x + inset, at.y + ((at.h - h) / 2.0).round())?;
-        side.visual().Children()?.InsertAtTop(on.visual())?;
+        side.visual().hold(on.visual())?;
         Ok(on)
     }
 
@@ -296,7 +295,7 @@ impl Bar {
         on.paint(|dc| picture(dc, &p.bgra, (p.w, p.h), (0.0, 0.0), (side, side)))?;
         let inset = seven.px((FRAMED - FACE) / 2.0);
         on.place(inset, inset)?;
-        seven.over.visual().Children()?.InsertAtTop(on.visual())?;
+        seven.over.visual().hold(on.visual())?;
         if late {
             on.enter(0.0, 0.0)?;
         }

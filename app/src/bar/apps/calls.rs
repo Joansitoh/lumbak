@@ -193,7 +193,7 @@ impl Bar {
             let at = (if self.screen.edge == Edge::Right { end - x } else { x }, y);
             let foot = self.tiles[n].size().1 as f32 - new.size().1 as f32;
             new.place(at.0.min(end).max(0.0), at.1.min(foot).max(0.0))?; // (one may be wider than a small icon's tile)
-            worn.tile.Children()?.InsertAtTop(new.visual())?;
+            worn.tile.hold(new.visual())?;
             match &old {
                 Some(old) => new.cross(old, TURN)?,
                 None if !there => new.pop()?,
@@ -215,7 +215,7 @@ impl Bar {
         let high = self.px(if least { LEAST } else { SMALL_PICTURE });
         let past = self.px(PAST[usize::from(lies != Some(Lies::Line))]);
         let pen = Text::plain(painter, if least { 8.5 } else { 11.0 } * self.screen.scale, 600, WHITE)?;
-        let (tw, th) = pen.measure(&badge.number)?;
+        let tw = pen.measure(&badge.number)?.0;
         let (wide, high) = match badge {
             Badge { picture: Some(_), .. } => (high, high),
             Badge { number, .. } if number.is_empty() => (self.px(if least { DOT } else { SMALL_DOT }), self.px(if least { DOT } else { SMALL_DOT })),
@@ -232,7 +232,7 @@ impl Bar {
                     fill(dc, round(0.0), Color { A: 230, ..WHITE })?;
                 }
                 fill(dc, round(line), RED)?;
-                pen.draw(dc, &badge.number, ((wide - tw) / 2.0).round(), ((high - th) / 2.0).round(), f32::MAX)
+                pen.centred(dc, &badge.number, Shape::of(wide, high, 0.0))
             }
         })?;
         Ok((on, (x + side + past - wide, y + side + past - high)))
@@ -243,7 +243,7 @@ impl Bar {
         if self.flat() {
             return self.small_badge(painter, badge, (x, y), side);
         }
-        let (right, whole) = (x + side, |w: f32, h: f32| Shape { x: 0.0, y: 0.0, w, h, r: w.min(h) / 2.0 });
+        let (right, whole) = (x + side, |w: f32, h: f32| Shape::of(w, h, w.min(h) / 2.0));
         if badge.number.is_empty() {
             let side = self.px(if badge.picture.is_some() { PICTURE } else { DOT });
             let on = Surface::new(painter, side as u32, side as u32)?;
@@ -256,12 +256,12 @@ impl Bar {
         }
         // (Half a px would do at 125 %, but what is painted between two px blurs.)
         let pen = Text::new(painter, WORDS * self.screen.scale, 700, WHITE)?;
-        let ((tw, th), high) = (pen.measure(&badge.number)?, self.px(HIGH));
+        let (tw, high) = (pen.measure(&badge.number)?.0, self.px(HIGH));
         let wide = (tw + 2.0 * self.px(ENDS)).max(high);
         let on = Surface::new(painter, wide as u32, high as u32)?;
         on.paint(|dc| {
             fill(dc, whole(wide, high), RED)?;
-            pen.draw(dc, &badge.number, ((wide - tw) / 2.0).round(), ((high - th) / 2.0).round(), f32::MAX)
+            pen.centred(dc, &badge.number, Shape::of(wide, high, 0.0))
         })?;
         Ok((on, (right + self.px(OUT) - high + ((wide - high) / 2.0).round(), y - self.px(OUT))))
     }
@@ -303,7 +303,7 @@ impl Bar {
     /// `what` is in the tile of app `n`: over what is painted there, or `under` it.
     fn hang(&self, painter: &Painter, worn: &mut Worn, n: usize, what: &Plate, under: bool) -> Result<()> {
         if !under {
-            return worn.tile.Children()?.InsertAtTop(what.visual());
+            return worn.tile.hold(what.visual());
         }
         if worn.under.is_none() {
             worn.under = Some(Under::new(painter, &self.tiles[n])?);

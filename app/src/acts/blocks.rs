@@ -39,9 +39,7 @@ pub fn look(bars: &mut [Bar], room: Room) -> Result<()> {
     let Room { painter, start, icons, mind, loads, ais, devices, chosen, keep } = room;
     if let Some(new) = bars.iter_mut().find_map(Bar::arranged) {
         chosen.arrange(new);
-        if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
-            eprintln!("lumbak: the settings weren't saved: {e}");
-        }
+        super::keep(keep, "the settings", |dir| chosen.save(dir));
         bars.iter_mut().try_for_each(|bar| bar.set(chosen))?;
     }
     let mut lines = false;

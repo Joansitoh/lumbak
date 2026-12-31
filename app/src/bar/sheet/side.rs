@@ -114,6 +114,6 @@ pub(super) fn names(painter: &Painter, texts: &[Text; 7], (scale, mac): (f32, bo
         }
         down.paint_words(dc)
     })?;
-    side.visual().Children()?.InsertAtTop(names.visual())?;
+    side.visual().hold(names.visual())?;
     Ok(names)
 }

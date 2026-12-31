@@ -136,7 +136,7 @@ impl Body {
         window.hold(stage.visual())?;
         let leaf = |n| Body::leaf(painter, n, step, chosen, &texts, scale, size);
         let leaves = [leaf(0)?, leaf(1)?, leaf(2)?];
-        stage.visual().Children()?.InsertAtTop(leaves[STEP].back.visual())?;
+        stage.visual().hold(leaves[STEP].back.visual())?;
         window.hold(leaves[STRIP].back.visual())?;
         window.hold(leaves[2].back.visual())?;
         if moves {
@@ -150,7 +150,7 @@ impl Body {
     fn at(n: usize, scale: f32, (w, h): (f32, f32)) -> Shape {
         let px = |v: f32| (v * scale).round();
         match n {
-            STEP => Shape { x: 0.0, y: 0.0, w, h: h - px(FOOT), r: 0.0 },
+            STEP => Shape::of(w, h - px(FOOT), 0.0),
             STRIP => Shape { x: 0.0, y: h - px(FOOT), w, h: px(FOOT), r: 0.0 },
             _ => Shape { x: w - px(CORNER + TOP.0), y: px(CORNER), w: px(TOP.0), h: px(TOP.1), r: px(10.0) },
         }
@@ -166,14 +166,14 @@ impl Body {
                 let sign = "\u{E711}";
                 let wide = plan.wide(Pen::Glyph, sign)?;
                 plan.word(Pen::Glyph, sign, ((at.w - wide) / 2.0).round(), at.h / 2.0, f32::MAX)?;
-                plan.spots.push((Shape { x: 0.0, y: 0.0, ..at }, Act::Tour(Ask::Leave)));
+                plan.spots.push((at.own(), Act::Tour(Ask::Leave)));
             }
         }
         Ok(plan)
     }
 
     fn areas(n: usize, step: Step, plan: &Plan, at: Shape) -> Vec<Shape> {
-        let whole = Shape { x: 0.0, y: 0.0, ..at };
+        let whole = at.own();
         if n != STEP {
             return vec![whole];
         }
@@ -327,7 +327,7 @@ impl Welcome {
 
     fn appear(&mut self, painter: &Painter, at: Foothold) -> Result<()> {
         let puppet = tour::character(painter, BIG * self.body.scale, at, self.body.moves)?;
-        self.body.stage.visual().Children()?.InsertAtTop(puppet.visual())?;
+        self.body.stage.visual().hold(puppet.visual())?;
         if self.body.moves {
             puppet.watch(self.pointer.map(|at| self.body.local(at)))?;
         }
@@ -402,7 +402,7 @@ impl Welcome {
         let over = Surface::new(painter, 1, 1)?;
         over.place(x, y)?;
         puppet.uproot()?;
-        over.visual().Children()?.InsertAtTop(puppet.visual())?;
+        over.visual().hold(puppet.visual())?;
         screen.over(over.visual())?;
         let [on, into] = landing(bar.landing(), screen.scale, screen.edge, screen.size().0).map(|at| Foothold { mid: at.mid - x, foot: at.foot - y, ..at });
         // (Going up, or aside, a high one would leave the screen.)
@@ -568,9 +568,7 @@ impl Welcome {
         match *e {
             Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => self.let_go(painter, chosen)?,
             Event::Move(_, x, y) => {
-                if let Some(Held::Window(from_x, from_y)) = self.held {
-                    let at = self.window.at();
-                    self.window.put(at.left + (x - from_x) as i32, at.top + (y - from_y) as i32);
+                if let Some(Held::Window(from_x, from_y)) = self.held {                    self.window.drag(x - from_x, y - from_y);
                 } else {
                     self.point(Some((x, y)))?;
                 }

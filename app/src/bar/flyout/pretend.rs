@@ -9,8 +9,8 @@ use lumbak_platform::outputs::Output;
 use lumbak_platform::radios::{Radios, State};
 use std::cell::Cell;
 use std::time::Duration;
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::{WM_CHAR, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL};
 
 /// Where what is in the flyout that is open, or in the pill's panel, can be clicked, for [`pretend`].
 static SPOTS: std::sync::Mutex<Vec<(Spot, f32, f32)>> = std::sync::Mutex::new(Vec::new());
@@ -151,9 +151,8 @@ impl Hand {
         eprintln!("step {:.1} s: {what} (painted {} before it)", self.begun.elapsed().as_secs_f32(), now - self.before.replace(now));
     }
 
-    fn send(&self, message: u32, what: usize, (x, y): (f32, f32)) {
-        let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
-        unsafe { _ = PostMessageW(Some(HWND(self.bar as _)), message, WPARAM(what), at) };
+    fn send(&self, message: u32, what: usize, at: (f32, f32)) {
+        crate::trial::send(HWND(self.bar as _), message, what, at);
     }
 
     fn click(&self, at: (f32, f32)) {

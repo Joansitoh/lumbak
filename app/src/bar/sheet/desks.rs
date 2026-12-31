@@ -35,7 +35,7 @@ impl Plan<'_> {
     /// A small screen at `at` with what `draw` puts on it.
     pub(super) fn desk(&mut self, seen: f32, at: Shape, draw: impl FnOnce(&mut Self, Shape)) {
         let first = self.fills.len();
-        draw(self, Shape { x: 0.0, y: 0.0, ..at });
+        draw(self, at.own());
         let fills = self.fills.split_off(first);
         self.desks.push(Laid { at: Shape { r: self.px(5.0), ..at }, fills, light: light(self.desks.len()), seen });
     }

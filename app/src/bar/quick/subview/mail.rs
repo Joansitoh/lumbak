@@ -569,11 +569,11 @@ impl Bar {
     /// How many are unread, in a tile's corner: that point is the end and the top of it.
     pub(in crate::bar::quick) fn mail_badge(&self, dc: &Context, many: &str, (end, top): (f32, f32)) -> Result<()> {
         let text = self.quick.style.little.tinted(accent::ink(self.accent(false), accent::WORDS));
-        let ((w, h), high) = (text.measure(many)?, self.px(16.0));
-        let wide = (w + self.px(8.0)).max(high);
-        let round = if self.flat() { 0.0 } else { high / 2.0 };
-        fill(dc, Shape { x: end - wide, y: top, w: wide, h: high, r: round }, self.accent(false))?;
-        text.draw(dc, many, end - wide + ((wide - w) / 2.0).round(), top + ((high - h) / 2.0).round(), f32::MAX)
+        let high = self.px(16.0);
+        let wide = (text.measure(many)?.0 + self.px(8.0)).max(high);
+        let at = Shape { x: end - wide, y: top, w: wide, h: high, r: if self.flat() { 0.0 } else { high / 2.0 } };
+        fill(dc, at, self.accent(false))?;
+        text.centred(dc, many, at)
     }
 
     /// Under the head, what doesn't roll: each list, and what glides behind the one that shows; or what there is to do with a message. And the arrows of the head turn while it
@@ -598,26 +598,20 @@ impl Bar {
         let unread = crate::say("Unread", "Sin leer");
         let lists = [(Which::All, crate::say("All", "Todos").to_string()), (Which::Unread, if told.unread > 0 { format!("{unread}  {}", many(told.unread)) } else { unread.into() })];
         let mut x = 0.0;
-        let mut places = [Shape { x: 0.0, y: 0.0, w: 0.0, h: high, r: high / 2.0 * soft }; 2];
+        let mut places = [Shape::of(0.0, high, high / 2.0 * soft); 2];
         for (place, (_, name)) in places.iter_mut().zip(&lists) {
             (place.x, place.w) = (x, self.face.measure(name)?.0 + px(24.0));
             x += place.w + px(6.0);
         }
         let now = places[usize::from(desk.which() == Which::Unread)];
         let part = laying.piece(Key::Mail(Bit::Chosen), Shape { x: left, y, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
-        if let Inside::Dots(plate) = &part.inside {
-            plate.go(now)?;
-        } else {
-            let plate = Plate::new(painter, now, Color { A: 46, ..WHITE })?;
-            part.piece.surface.visual().Children()?.InsertAtTop(plate.visual())?;
-            part.inside = Inside::Dots(plate);
-        }
+        part.glides(painter, now, Color { A: 46, ..WHITE })?;
         self.mail_owners(laying, left + x, told)?;
         for (place, (which, name)) in places.into_iter().zip(lists) {
             let at = Shape { x: left + place.x, y, ..place };
             laying.spots.push((at, Spot::Mail(Act::Which(which))));
             laying.piece(Key::Mail(Bit::List(which, name.clone())), at, |dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                fill(dc, at.own(), RAISED)?;
                 self.face.draw(dc, &name, px(12.0), ((high - self.face.measure(&name)?.1) / 2.0).round(), f32::MAX)
             })?;
         }

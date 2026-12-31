@@ -32,9 +32,7 @@ pub fn named(bar: &mut Bar, painter: &Painter, start: &mut bar::Start, pins: &mu
     let Some((folder, name)) = said else { return Ok(()) };
     if if on_start { state::on_start(pins, |own| folders::rename(own, &folder, &name)) } else { folders::rename(pins, &folder, &name) } {
         bar::own_icons::renamed(pins);
-        if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
-            eprintln!("lumbak: the folder's name wasn't saved: {e}");
-        }
+        acts::keep(keep, "the folder's name", |dir| pins.save(dir));
     }
     if on_start {
         start.on_bar(pins);
@@ -206,10 +204,7 @@ pub fn pretend(bar: HWND) {
     let short = |key: &str| key.rsplit(['\\', '/']).next().unwrap_or(key).split(['_', '!']).next().unwrap_or_default().to_string();
     lumbak_core::aside::spawn(move || {
         let (started, wait) = (Instant::now(), crate::trial::windows::pause);
-        let send = move |message, (x, y): Point| {
-            let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
-            unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(0), at) };
-        };
+        let send = move |message, at: Point| crate::trial::send(HWND(bar as _), message, 0, at);
         let key = move |message, code: usize| unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(code), LPARAM(0)) };
         let places = || {
             post(WM_PLACES);

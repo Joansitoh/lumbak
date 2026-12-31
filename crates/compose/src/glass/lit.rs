@@ -1,8 +1,9 @@
 //! A small desk with a soft light in some place of it, behind what is on it: the compositor's own, with nothing painted for it.
+use crate::Holds;
 use crate::{Painter, Shape};
 use windows::UI::Color;
-use windows::UI::Composition::{ContainerVisual, Visual};
-use windows::core::{Param, Result};
+use windows::UI::Composition::ContainerVisual;
+use windows::core::{Interface, Result};
 use windows_numerics::{Vector2, Vector3};
 
 pub struct Lit {
@@ -42,8 +43,8 @@ impl Lit {
     }
 
     /// `what` over the light.
-    pub fn hold(&self, what: impl Param<Visual>) -> Result<()> {
-        self.visual.Children()?.InsertAtTop(what)
+    pub fn hold(&self, what: &impl Interface) -> Result<()> {
+        self.visual.hold(what)
     }
 }
 

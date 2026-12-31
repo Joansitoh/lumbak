@@ -63,12 +63,12 @@ impl Bar {
         let (side, back) = (px(WAITS), desk.works());
         let at = Shape { x, y: px(IN), w: side, h: side, r: 0.0 };
         let part = laying.piece(key(Bit::Turns), at, |dc| {
-            amid(dc, &self.glyph, BROWSER, (side, side))
+            self.glyph.centred(dc, BROWSER, Shape::of(side, side, 0.0))
         })?;
         if part.new {
             // (It turns by the compositor, for as long as it is waited for and no longer.)
             let ring = Ring::turning(painter, side, px(THICK), self.lit(false), Color { A: 0, ..WHITE }, company::WAITS as u32 * 1000)?;
-            part.piece.surface.visual().Children()?.InsertAtTop(ring.visual())?;
+            part.piece.surface.visual().hold(ring.visual())?;
             part.inside = Inside::Ring { _left: None, _ring: ring };
         }
         let texts = if back {

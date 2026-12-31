@@ -290,7 +290,7 @@ impl Bar {
             Ok(())
         })?;
         let light = Plate::new(painter, self.turn_button(true, self.inner()), Color { A: 22, ..WHITE })?.hidden()?;
-        row.piece.surface.visual().Children()?.InsertAtTop(light.visual())?;
+        row.piece.surface.visual().hold(light.visual())?;
         row.has = Has::Foot(light, None);
         Ok(row)
     }

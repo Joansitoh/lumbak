@@ -296,7 +296,7 @@ impl Bar {
         let signs = [put(face.sign, 0.0), put(named, 0.0)];
         let rest = |dc: &Context| -> Result<()> {
             dim.draw(dc, &state, face.state.x + beside, face.state.y, face.state.w - beside)?;
-            let mid = style::arrow_at(style, tiles, Shape { x: 0.0, y: 0.0, ..at });
+            let mid = style::arrow_at(style, tiles, at.own());
             if let Some(of) = lock {
                 let (x, y) = if beside > 0.0 { (face.state.x, face.state.y + (told.1 - lh) / 2.0) } else { (at.w - mid.0 - lw / 2.0, mid.1 - lh / 2.0) };
                 mark.tinted(dim.colour()).draw(dc, of, x.round(), y.round(), f32::MAX)?;

@@ -47,7 +47,7 @@ impl Volume {
     fn new(painter: &Painter, scale: f32, outputs: Option<&[(&str, &str, bool)]>, body: &Rise) -> Result<Volume> {
         let px = |v: f32| (v * scale).round();
         let left = if outputs.is_some() { px(LIST) } else { 0.0 };
-        let mark = outputs.map(|_| Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: px(3.0) }, WHITE)?.coated(&CHOSEN)?.hidden()).transpose()?;
+        let mark = outputs.map(|_| Plate::new(painter, Shape::of(0.0, 0.0, px(3.0)), WHITE)?.coated(&CHOSEN)?.hidden()).transpose()?;
         mark.iter().try_for_each(|mark| body.hold(mark.visual()))?;
         let hover = Hover::new(painter, scale, body, outputs.is_none())?;
         // What never changes: the picture, the slider's groove, the wedge and its three marks.
@@ -138,10 +138,7 @@ impl Volume {
             return Ok(None);
         }
         let side = self.px(28.0);
-        let on = Surface::new(painter, side as u32, side as u32)?;
-        let mut one = [0; 4];
-        let what = &*glyph.encode_utf8(&mut one);
-        on.paint(|dc| amid(dc, &self.sign, what, (side, side)))?;
+        let on = stamped(painter, &self.sign, &glyph.to_string(), side)?;
         on.place(self.left + self.px(MIDDLE) - side / 2.0, self.px(SPEAKER) - side / 2.0)?;
         body.hold(on.visual())?;
         change(&mut self.speaker, glyph, on, new).map(Some)

@@ -75,7 +75,7 @@ pub fn underline(at: Shape) -> Shape {
 pub fn light(painter: &Painter, scale: f32, coat: &'static Coat) -> Result<Light> {
     let mut light = Light::new(painter, CLEAR)?;
     for plate in &mut light.plates {
-        let at = Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: (ROUND * scale).round() };
+        let at = Shape::of(0.0, 0.0, (ROUND * scale).round());
         *plate = Plate::new(painter, at, CLEAR)?.coated(coat)?.hidden()?;
     }
     Ok(light)

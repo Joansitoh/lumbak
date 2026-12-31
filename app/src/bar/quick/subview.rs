@@ -426,7 +426,7 @@ impl Bar {
         } else {
             let part = laying.piece(Key::Body(tile), Shape { x: 0.0, y: top, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
             if anew {
-                part.piece.surface.visual().Children()?.InsertAtTop(body.view.visual())?;
+                part.piece.surface.visual().hold(body.view.visual())?;
             }
         }
         // A button of the head, as those of the panel's foot.
@@ -643,7 +643,7 @@ impl Bar {
             }
             let high = items.iter().map(|item| px(if matches!(item, Item::App(_)) { MIXED } else { LISTED })).sum::<f32>() + 2.0 * px(LIP);
             // (Under its rows, as high as they are: one more or one less and it grows or shrinks.)
-            let card = Shape { x: 0.0, y: 0.0, w: inner, h: high, r: px(self.rounded()) * soft };
+            let card = Shape::of(inner, high, px(self.rounded()) * soft);
             let part = laying.piece(Key::Card(body.of, over.unwrap_or_default(), items[0].leaves()), Shape { x: edge, y, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
             match &part.inside {
                 Inside::Card(plate) if plate.to() == card => {}
@@ -654,7 +654,7 @@ impl Bar {
                         self.light_in(&plate)?;
                     }
                     let all = part.piece.surface.visual();
-                    all.Children()?.InsertAtTop(plate.visual())?;
+                    all.hold(plate.visual())?;
                     part.inside = Inside::Card(plate);
                 }
             }
@@ -677,7 +677,7 @@ impl Bar {
                         if row.chosen {
                             laying.piece(Key::Mark(body.of), at, |dc| {
                                 let (gw, gh) = glyph.measure("\u{E73E}")?;
-                                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                                fill(dc, at.own(), RAISED)?;
                                 glyph.draw(dc, "\u{E73E}", at.w - px(12.0) - gw, ((at.h - gh) / 2.0).round(), f32::MAX)
                             })?;
                         }
@@ -702,7 +702,7 @@ impl Bar {
                                     face.draw(dc, &row.name, px(12.0), ((at.h - face.measure(&row.name)?.1) / 2.0).round(), at.w - px(12.0 + 40.0))
                                 })?;
                                 words.visual().SetOpacity(seen)?;
-                                part.piece.surface.visual().Children()?.InsertAtTop(words.visual())?;
+                                part.piece.surface.visual().hold(words.visual())?;
                                 *inside = Inside::Row(words, lit);
                             }
                         }
@@ -773,7 +773,7 @@ impl Bar {
                 let mut said = vec![piece];
                 // With no AI to tell of, the way to connect one.
                 if widget == Widget::Ai && lacks.is_some() {
-                    let (at, text) = (Shape { x: 0.0, y: 0.0, w: inner, h: self.px(form::PRESSED), r: self.form_round(12.0) }, sheet::widgets::connect());
+                    let (at, text) = (Shape::of(inner, self.px(form::PRESSED), self.form_round(12.0)), sheet::widgets::connect());
                     let piece = lines.stand.piece(at.w as u32, at.h as u32)?;
                     piece.surface.paint(|dc| {
                         let (w, h) = self.face.measure(text)?;

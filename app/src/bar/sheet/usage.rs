@@ -203,7 +203,7 @@ fn draw(painter: &Painter, at: Shape, texts: &[Text; 7], scale: f32, under: &Sur
     let lines = Surface::new(painter, at.w as u32, at.h as u32)?;
     lines.place(at.x, at.y)?;
     let minute = crate::program::own::history(|history| lines.paint(|dc| paint(dc, history, at.w, &texts[Pen::Dim as usize], scale)).map(|_| history.minute()))?;
-    under.visual().Children()?.InsertAtTop(lines.visual())?;
+    under.visual().hold(lines.visual())?;
     Ok((lines, minute))
 }
 

@@ -205,22 +205,6 @@ pub fn network_glyph(n: &Network) -> char {
     }
 }
 
-pub fn network_tooltip(n: &Network) -> String {
-    let line = match n.kind {
-        NetworkKind::None => return "Not connected".into(),
-        NetworkKind::Ethernet => "Connected by cable",
-        NetworkKind::Cellular => "Connected over mobile data",
-        NetworkKind::Wifi { bars } => match bars {
-            0 | 1 => "Wi-Fi, weak signal",
-            2 => "Wi-Fi, fair signal",
-            3 => "Wi-Fi, good signal",
-            _ => "Wi-Fi, excellent signal",
-        },
-    };
-    let name = if n.name.is_empty() { String::new() } else { format!("{}\n", n.name) };
-    format!("{name}{line}{}", if n.internet { "" } else { "\nNo Internet access" })
-}
-
 // ---- Battery
 
 /// The battery now; None on a PC without one. Quick, and no COM in it.
@@ -242,8 +226,8 @@ fn battery_of(b: &SYSTEM_POWER_STATUS) -> Option<Battery> {
 /// The charge moves a percent, the PC is plugged in or out. The older broadcast
 /// (PBT_APMPOWERSTATUSCHANGE) no longer comes for the charge: v1 kept 100 % for hours after unplugging.
 /// By callback, so no window is needed.
-// ponytail: charging that starts or stops while plugged in is told with the next percent. Only the tooltip
-// says it (the glyph's bolt is `plugged`); WinRT's PowerManager has an event for it if it matters.
+// ponytail: charging that starts or stops while plugged in is told with the next percent. Nothing
+// shows it (the glyph's bolt is `plugged`); WinRT's PowerManager has an event for it if it matters.
 fn watch_battery() -> bool {
     unsafe extern "system" fn on_power(_: *const core::ffi::c_void, _: u32, _: *const core::ffi::c_void) -> u32 {
         tell(What::Battery);
@@ -261,22 +245,12 @@ fn watch_battery() -> bool {
     })
 }
 
-/// Filled by tens, with a bolt while plugged in (charging or full: the tooltip says which).
+/// Filled by tens, with a bolt while plugged in.
 pub fn battery_glyph(b: &Battery) -> char {
     let tens = (b.percent.min(100) as u32 + 5) / 10;
     // Two runs of eleven glyphs: EBA0 (empty) to EBAA (full), and EBAB to EBB5 with the bolt.
     let first = if b.plugged { 0xEBAB } else { 0xEBA0 };
     char::from_u32(first + tens).unwrap_or('\u{EC02}')
-}
-
-pub fn battery_tooltip(b: &Battery) -> String {
-    let state = match (b.charging, b.plugged) {
-        (true, _) => " (charging)",
-        (false, true) if b.percent >= 99 => " (fully charged)",
-        (false, true) => " (plugged in, not charging)",
-        (false, false) => "",
-    };
-    format!("Battery: {}%{state}", b.percent)
 }
 
 // ---- Sound
@@ -421,10 +395,6 @@ pub fn sound_glyph(s: &Sound) -> char {
     }
 }
 
-pub fn sound_tooltip(s: &Sound) -> String {
-    if s.muted { "Volume: muted".into() } else { format!("Volume: {}%", percent(s)) }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -457,9 +427,6 @@ mod tests {
         assert_eq!(network_glyph(&n(NetworkKind::Ethernet, true)), '\u{E839}');
         assert_eq!(network_glyph(&n(NetworkKind::Ethernet, false)), '\u{F384}');
         assert_eq!(network_glyph(&Network::default()), '\u{F384}');
-        assert_eq!(network_tooltip(&Network::default()), "Not connected");
-        assert_eq!(network_tooltip(&n(NetworkKind::Wifi { bars: 4 }, true)), "Home\nWi-Fi, excellent signal");
-        assert_eq!(network_tooltip(&n(NetworkKind::Ethernet, false)), "Home\nConnected by cable\nNo Internet access");
     }
 
     #[test]
@@ -483,10 +450,6 @@ mod tests {
         assert_eq!([0, 4, 5, 50, 94, 95, 100].map(glyph), ['\u{EBA0}', '\u{EBA0}', '\u{EBA1}', '\u{EBA5}', '\u{EBA9}', '\u{EBAA}', '\u{EBAA}']);
         assert_eq!(battery_glyph(&b(0, true, true)), '\u{EBAB}');
         assert_eq!(battery_glyph(&b(100, true, false)), '\u{EBB5}');
-        assert_eq!(battery_tooltip(&b(87, true, true)), "Battery: 87% (charging)");
-        assert_eq!(battery_tooltip(&b(100, true, false)), "Battery: 100% (fully charged)");
-        assert_eq!(battery_tooltip(&b(80, true, false)), "Battery: 80% (plugged in, not charging)");
-        assert_eq!(battery_tooltip(&b(42, false, false)), "Battery: 42%");
     }
 
     #[test]
@@ -496,7 +459,5 @@ mod tests {
             '\u{E992}', '\u{E992}', '\u{E993}', '\u{E993}', '\u{E994}', '\u{E994}', '\u{E995}', '\u{E995}'
         ]);
         assert_eq!(sound_glyph(&Sound { volume: 0.5, muted: true }), '\u{E74F}');
-        assert_eq!(sound_tooltip(&Sound { volume: 0.454, muted: false }), "Volume: 45%");
-        assert_eq!(sound_tooltip(&Sound { volume: 0.454, muted: true }), "Volume: muted");
     }
 }

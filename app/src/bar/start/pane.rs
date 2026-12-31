@@ -20,7 +20,7 @@ pub(in crate::bar) struct Light {
 impl Light {
     pub fn new(painter: &Painter, tint: Color) -> Result<Self> {
         let plate = || -> Result<Plate> {
-            let plate = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, tint)?;
+            let plate = Plate::new(painter, Shape::default(), tint)?;
             plate.visual().SetOpacity(0.0)?;
             Ok(plate)
         };
@@ -67,8 +67,8 @@ impl Pane {
         view.place(x, y)?;
         let (roll, light) = (view.roll()?, Light::new(painter, lit)?);
         light.plates.iter().try_for_each(|p| roll.hold(p.visual()))?;
-        let thumb = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, THUMB)?;
-        view.visual().Children()?.InsertAtTop(thumb.visual())?;
+        let thumb = Plate::new(painter, Shape::default(), THUMB)?;
+        view.visual().hold(thumb.visual())?;
         Ok(Pane { x, y, room, places: Vec::new(), long: 0.0, things: Vec::new(), light, thumb, thin, roll, view })
     }
 

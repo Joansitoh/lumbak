@@ -23,10 +23,10 @@ use pieces::{Face, Field, lit, shape, small, told};
 pub use pieces::emblem;
 use open::{Held, Open, View, close_box};
 use crate::accent;
-use crate::bar::{Bar, COMES, GOES, Icons, WHITE};
+use crate::bar::{Bar, COMES, GOES, Icons, WHITE, fitted};
 use crate::{Event, trial::switch as fake_switch};
 use carousel::Carousel;
-use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Painter, Piece, Plate, Result, Shape, Stand, Surface, Swing, Text, Thumb, Tint, fill, leave, picture};
+use lumbak_compose::{Coat, Context, DOWN, Engine, Glass, Holds as _, Painter, Piece, Plate, Result, Shape, Stand, Surface, Swing, Text, Thumb, Tint, fill, leave};
 use lumbak_core::choose::{self, Card, List};
 use lumbak_core::mac;
 use lumbak_core::settings::{AltTab, AltTabBehind, Look, Settings};
@@ -427,7 +427,7 @@ impl Switcher {
             // all that nobody can see.
             // (No recording of the screen has it: that is of what is drawn, not of what the card shows.)
             let r = bar.screen.rect;
-            let clears = Plate::new(room.painter, Shape { x: 0.0, y: 0.0, w: (r.right - r.left) as f32, h: (r.bottom - r.top) as f32, r: 0.0 }, Color { A: 1, R: 0, G: 0, B: 0 })?;
+            let clears = Plate::new(room.painter, Shape::of((r.right - r.left) as f32, (r.bottom - r.top) as f32, 0.0), Color { A: 1, R: 0, G: 0, B: 0 })?;
             bar.screen.over(clears.visual())?;
             clears.show(0.0, CLEARS)?;
             bar.lend(false, false)?;

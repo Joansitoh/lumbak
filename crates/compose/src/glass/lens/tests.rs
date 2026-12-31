@@ -1,3 +1,4 @@
+use crate::Holds;
 use super::*;
 use crate::{Engine, Glass, Look, Painter, Screen, Shot, Slide, Stem, Swing, Water, shot};
 use lumbak_core::melt::Rest;
@@ -16,7 +17,7 @@ pub(crate) fn stripes(comp: &Compositor) -> Result<ContainerVisual> {
         v.SetOffset(Vector3 { X: at[0] as f32, Y: at[1] as f32, Z: 0.0 })?;
         v.SetSize(Vector2 { X: at[2] as f32, Y: at[3] as f32 })?;
         v.SetBrush(&comp.CreateColorBrushWithColor(Color { A: 255, R: r, G: g, B: b })?)?;
-        all.Children()?.InsertAtTop(&v)
+        all.hold(&v)
     };
     let tints = [[230, 90, 60], [240, 240, 240], [60, 180, 80], [30, 35, 40], [60, 150, 230], [240, 200, 40]];
     (0..16).try_for_each(|n| part([n * 40, 0, 40, SIZE.1], tints[n as usize % 6]))?;
@@ -48,7 +49,7 @@ fn liquid(engine: &Engine, screen: &Screen, glass: &Glass) -> Result<()> {
     wall_down(screen)?;
     let lens = screen.lens(&engine.cloth)?;
     if lens.source.Children()?.Count()? == 0 {
-        lens.source.Children()?.InsertAtTop(&stripes(&engine.comp)?)?;
+        lens.source.hold(&stripes(&engine.comp)?)?;
     }
     lens.turn(true);
     Ok(())
@@ -151,7 +152,7 @@ fn looks_the_same(edge: Edge, scale: f32) -> Result<()> {
             glass.go_as(to, Swing::alone().after(5.0))?;
             let goes = shot(&screen, 400)?;
             goes.keep(&format!("way-{edge:?}-{name}-{n}"))?;
-            let (most, all) = apart(&still, &goes, Shape { x: 0.0, y: 0.0, w: SIZE.0 as f32, h: SIZE.1 as f32, r: 0.0 });
+            let (most, all) = apart(&still, &goes, Shape::of(SIZE.0 as f32, SIZE.1 as f32, 0.0));
             // (What is behind is blurred with more around it: a hair apart in all of it.)
             assert!(most <= 8 && all < 0.4, "{edge:?} at {scale}, {name}, on its way to {to:?}: {most} {all}");
         }
@@ -182,7 +183,7 @@ fn never_dips(name: &str, from: Shape, to: Shape, then: Option<Shape>) -> Result
             v.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 })?;
             v.SetSize(Vector2 { X: w, Y: h })?;
             v.SetBrush(&engine.comp.CreateColorBrushWithColor(Color { A: 255, R: r, G: g, B: b })?)?;
-            all.Children()?.InsertAtTop(&v)?;
+            all.hold(&v)?;
         }
         all.SetComment(h!("wall"))?;
         Ok(all)
@@ -282,7 +283,7 @@ fn its_corners_are_alike() -> Result<()> {
         let (all, v) = (engine.comp.CreateContainerVisual()?, engine.comp.CreateSpriteVisual()?);
         v.SetSize(Vector2 { X: SIZE.0 as f32, Y: SIZE.1 as f32 })?;
         v.SetBrush(&engine.comp.CreateColorBrushWithColor(Color { A: 255, R: 90, G: 110, B: 130 })?)?;
-        all.Children()?.InsertAtTop(&v)?;
+        all.hold(&v)?;
         Ok(all)
     };
     for (edge, at) in [(Edge::Bottom, LOW), (Edge::Bottom, PANEL), (Edge::Left, Shape { x: 60.0, y: 60.0, w: 40.0, h: 260.0, r: 20.0 })] {

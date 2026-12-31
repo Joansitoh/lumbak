@@ -82,7 +82,7 @@ mod tests {
         let engine = Engine::new()?;
         let painter = Painter::new(&engine)?;
         painter.recolour([grey(1), grey(2), grey(3)])?;
-        let at = Shape { x: 0.0, y: 0.0, w: 9.0, h: 9.0, r: 2.0 };
+        let at = Shape::of(9.0, 9.0, 2.0);
         for tint in [Tint::Live(Accent::Own, 255), Tint::Live(Accent::Own, 255), Tint::Live(Accent::Own, 96), grey(7).into()] {
             let plate = Plate::new(&painter, at, tint)?;
             // (Another of a plate is of the accent as much as it is, or has a brush of its own.)

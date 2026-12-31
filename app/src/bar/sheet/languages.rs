@@ -121,15 +121,15 @@ impl List {
         card.paint(|dc| ground(dc, at, scale.round()))?;
         let view = View::new(painter, w, h)?;
         view.place(pad, pad)?;
-        card.visual().Children()?.InsertAtTop(view.visual())?;
+        card.visual().hold(view.visual())?;
         let mut plan = Plan::new(texts, scale);
         plan.languages(&all, chosen, w)?;
         let whole = px(HIGH) * all.len() as f32;
         let leaf = Leaf::new(painter, plan, w, whole)?;
         let roll = view.roll()?;
         roll.hold(leaf.back.visual())?;
-        let thumb = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 90, ..WHITE })?;
-        card.visual().Children()?.InsertAtTop(thumb.visual())?;
+        let thumb = Plate::new(painter, Shape::default(), Color { A: 90, ..WHITE })?;
+        card.visual().hold(thumb.visual())?;
         window.hold(card.visual())?;
         let on = all.iter().position(|c| c.language == chosen).unwrap_or(0);
         let mut list = List { all, at, scale, on, down: None, most: (whole - h).max(0.0), leaf, roll, thumb, view, card };
@@ -153,7 +153,7 @@ impl List {
     fn row_at(&self, x: f32, y: f32) -> Option<usize> {
         let (pad, size) = ((PAD * self.scale).round(), self.view.visual().Size().ok()?);
         let (x, y) = (x - self.at.x - pad, y - self.at.y - pad);
-        let seen = Shape { x: 0.0, y: 0.0, w: size.X, h: size.Y, r: 0.0 };
+        let seen = Shape::of(size.X, size.Y, 0.0);
         let n = ((y + self.roll.to()) / (HIGH * self.scale).round()) as usize;
         (seen.has(x, y) && n < self.all.len()).then_some(n)
     }
@@ -305,10 +305,7 @@ impl Sheet {
     /// The next thing a trial's hand does with it, by messages to the window itself, as a real one's come.
     pub fn play_languages(&mut self) {
         for hand in std::mem::take(&mut *HANDS.lock().unwrap_or_else(|held| held.into_inner())) {
-            let send = |message, what: usize, (x, y): (f32, f32)| {
-                let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
-                unsafe { _ = PostMessageW(Some(self.window.hwnd()), message, WPARAM(what), at) };
-            };
+            let send = |message, what: usize, at: (f32, f32)| crate::trial::send(self.window.hwnd(), message, what, at);
             let body = &self.body;
             let button = || body.page.leaf.spots.iter().find(|spot| spot.1 == Act::Languages).map(|(at, _)| (at.x + at.w / 2.0 + body.px(SIDE), at.y + at.h / 2.0 + body.px(HEAD) - body.page.roll.to()));
             let of = |language| {
@@ -334,8 +331,7 @@ impl Sheet {
             };
             send(WM_MOUSEMOVE, 0, point);
             if matches!(hand, Hand::Click(_)) {
-                send(WM_LBUTTONDOWN, 1, point);
-                send(WM_LBUTTONUP, 0, point);
+                crate::trial::click(self.window.hwnd(), point);
             }
         }
     }

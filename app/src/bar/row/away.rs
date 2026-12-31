@@ -301,7 +301,7 @@ impl Bar {
     /// The strip the pills are on, if they are apart from each other and no window goes there.
     fn strip(&self) -> Shape {
         if self.flat() || self.tab_edge().is_some_and(|(_, whole)| !whole) || self.away.auto || self.out() {
-            return Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
+            return Shape::default();
         }
         let y = self.screen.deep() - self.px(self.lift + self.high() + self.margin());
         self.screen.turn(Shape { x: 0.0, y, w: self.screen.long(), h: self.px(self.high() + 2.0 * self.margin()), r: 0.0 })

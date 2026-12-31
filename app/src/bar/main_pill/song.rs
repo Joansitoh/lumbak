@@ -42,7 +42,7 @@ impl Along {
     /// And at the other end what is left of it.
     pub fn with_left(mut self, painter: &Painter, under: &Surface, scale: f32, text: &Text) -> Result<Self> {
         let left = Digits::new(painter, text, "0123456789:-", 9)?;
-        under.visual().Children()?.InsertAtTop(left.visual())?;
+        under.visual().hold(left.visual())?;
         self.left = Some((left, under.size().0 as f32, (REACH * scale / 2.0).round() + (TIMES * scale).round()));
         Ok(self)
     }

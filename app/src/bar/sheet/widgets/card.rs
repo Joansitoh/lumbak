@@ -41,13 +41,12 @@ impl Card {
         under.visual().Children()?.InsertAtBottom(inside)?;
         let arrow = Surface::new(painter, side as u32, side as u32)?;
         arrow.paint(|dc| {
-            let (w, h) = sign.measure("\u{E70D}")?;
-            sign.draw(dc, "\u{E70D}", ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
+            sign.centred(dc, "\u{E70D}", Shape::of(side, side, 0.0))
         })?;
         arrow.place(at.w - px(18.0) - side, (title - side) / 2.0)?;
         let head = Leaf::new(painter, head, at.w, title)?;
-        inside.Children()?.InsertAtTop(head.back.visual())?;
-        if !of.fixed() { inside.Children()?.InsertAtTop(arrow.visual())?; }
+        inside.hold(head.back.visual())?;
+        if !of.fixed() { inside.hold(arrow.visual())?; }
         let mut card = Card { of, ground, head, arrow, rows: None };
         if let Some(rows) = rows {
             card.unfold(painter, rows, at)?;

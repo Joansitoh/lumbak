@@ -5,6 +5,7 @@
 //!
 //! In a glass that hangs from the top edge (or is beside a bar at a side) the foot is what moves, so it isn't followed:
 //! the pieces count from where it will be, which the stand is [told](Stand::tall).
+use crate::Holds;
 use crate::glass::{Glass, Swing};
 use crate::{Painter, Surface};
 use lumbak_core::edge::Edge;
@@ -113,7 +114,7 @@ impl Stand {
 
     fn hung(&self, from: &SpriteVisual, w: u32, h: u32) -> Result<Piece> {
         let surface = Surface::of(&self.comp, &self.surfaces, w, h)?;
-        from.Children()?.InsertAtTop(surface.visual())?;
+        from.hold(surface.visual())?;
         Ok(Piece { surface, x: RefCell::new((0.0, Motion::rest(0.0))), up: RefCell::new((0.0, Motion::rest(0.0))), times: RefCell::new(Motion::rest(1.0)) })
     }
 

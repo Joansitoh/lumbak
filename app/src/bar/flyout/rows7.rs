@@ -192,8 +192,7 @@ fn tick(dc: &Context, at: Shape, sign: &Text, on: bool) -> Result<()> {
         return Ok(());
     }
     let what = "\u{E73E}";
-    let (w, h) = sign.measure(what)?;
-    sign.draw(dc, what, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
+    sign.centred(dc, what, at)
 }
 
 struct Pens {

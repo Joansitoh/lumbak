@@ -320,7 +320,7 @@ impl Bar {
             let piece = self.widgets[of as usize].stand.piece(w as u32, h as u32)?;
             let sign = Surface::new(painter, w as u32, h as u32)?;
             sign.paint(|dc| home::sign(dc, &self.glyph, self.screen.scale, 0.0, 0.0, button_of(of).1).map(drop))?;
-            let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w, h, r: self.round(BUTTON.1 / 2.0) }, Color { A: 22, ..WHITE })?.hidden()?;
+            let light = Plate::new(painter, Shape::of(w, h, self.round(BUTTON.1 / 2.0)), Color { A: 22, ..WHITE })?.hidden()?;
             let inside = piece.surface.visual().Children()?;
             inside.InsertAtTop(sign.visual())?;
             inside.InsertAtTop(light.visual())?;

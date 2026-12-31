@@ -2,6 +2,7 @@
 //! in front, and each [`Leaf`] has its own; how far apart the two are is all it takes to place a leaf, to size it, to
 //! darken it and to fade it, by the curves of `lumbak_core::deck`. So going on to the next is one spring, whatever there is
 //! in it, and nothing of ours runs meanwhile.
+use crate::Holds;
 use crate::coat::tie;
 use crate::{Painter, Shade, Shape, Swing};
 use lumbak_core::deck::{DARK, DEPTH, SEEN, WAY, out};
@@ -10,7 +11,7 @@ use std::cell::RefCell;
 use std::time::Instant;
 use windows::Foundation::TimeSpan;
 use windows::UI::Composition::{CompositionPropertySet, Compositor, ContainerVisual, Visual};
-use windows::core::{HSTRING, Interface, Param, Result, h};
+use windows::core::{HSTRING, Interface, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 /// How far a leaf is from the front, in an expression: `c` has the leaf's numbers and `d` the deck's.
@@ -144,7 +145,7 @@ impl Deck {
         for (name, v) in [("x", 0.0), ("y", 0.0), ("w", w), ("h", h)] {
             props.InsertScalar(&HSTRING::from(name), v)?;
         }
-        holder.Children()?.InsertAtTop(&inside)?;
+        holder.hold(&inside)?;
         holder.SetSize(Vector2 { X: w, Y: h })?;
         holder.SetCenterPoint(Vector3 { X: w / 2.0, Y: h / 2.0, Z: 0.0 })?;
         let leaf = Leaf { comp: comp.clone(), holder, inside, props, deck: self.props.clone(), n, reach };
@@ -185,8 +186,8 @@ impl Leaf {
     }
 
     /// Put `content` in it, over what is there.
-    pub fn hold(&self, content: impl Param<Visual>) -> Result<()> {
-        self.inside.Children()?.InsertAtTop(content)
+    pub fn hold(&self, content: &impl Interface) -> Result<()> {
+        self.inside.hold(content)
     }
 
     /// With that shadow around `at`, a box in it.
@@ -284,7 +285,7 @@ mod tests {
     fn table(at: usize) -> Result<Table> {
         let engine = Engine::new()?;
         let (painter, screen) = (Painter::new(&engine)?, Screen::unseen(&engine, 800, 300, 1.0)?);
-        let all = Shape { x: 0.0, y: 0.0, w: 800.0, h: 300.0, r: 0.0 };
+        let all = Shape::of(800.0, 300.0, 0.0);
         let white = Plate::new(&painter, all, Color { A: 255, R: 255, G: 255, B: 255 })?;
         screen.under(white.visual())?;
         std::mem::forget(white); // (it leaves when dropped)
@@ -293,7 +294,7 @@ mod tests {
         let mut leaves = Vec::new();
         for n in 0..WIDE.len() {
             let leaf = deck.leaf(SIZE, n as f32, reach(&WIDE, at, n))?;
-            let whole = Shape { x: 0.0, y: 0.0, w: SIZE.0, h: SIZE.1, r: 0.0 };
+            let whole = Shape::of(SIZE.0, SIZE.1, 0.0);
             let [face, dark] = [Color { A: 255, R: 50 * n as u8 + 50, G: 200, B: 0 }, Color { A: 255, R: 0, G: 0, B: 0 }].map(|tint| Plate::new(&painter, whole, tint));
             let plates = [face?, dark?];
             plates.iter().try_for_each(|plate| leaf.hold(plate.visual()))?;

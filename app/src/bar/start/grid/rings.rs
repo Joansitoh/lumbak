@@ -116,8 +116,8 @@ impl Bar {
                 let left = if gauge.part.is_some() || !gauge.sign.is_empty() { side + by } else { 0.0 };
                 one.piece.surface.resize(cell as u32, side as u32)?;
                 one.piece.surface.paint(|dc| {
-                    let ((_, th), (_, dh), (gw, gh)) = (self.face.measure("0")?, self.dim.measure("0")?, self.glyph.measure(gauge.sign)?);
-                    self.glyph.draw(dc, gauge.sign, ((side - gw) / 2.0).round(), ((side - gh) / 2.0).round(), f32::MAX)?;
+                    let (th, dh) = (self.face.measure("0")?.1, self.dim.measure("0")?.1);
+                    self.glyph.centred(dc, gauge.sign, Shape::of(side, side, 0.0))?;
                     let y = ((side - th - dh) / 2.0).round();
                     self.face.draw(dc, &gauge.words[0], left, y, cell - left - self.px(4.0))?;
                     self.dim.draw(dc, &gauge.words[1], left, y + th, cell - left - self.px(4.0))
@@ -129,7 +129,7 @@ impl Bar {
                     if one.ring.as_ref().is_none_or(|r| r.0 != gauge.low) {
                         let tint = if gauge.low { LOW.into() } else { self.lit(true) };
                         let ring = Ring::new(painter, &one.level, side, THICK * self.screen.scale, tint, REST.into())?;
-                        one.piece.surface.visual().Children()?.InsertAtTop(ring.visual())?;
+                        one.piece.surface.visual().hold(ring.visual())?;
                         if let Some(gone) = one.ring.replace((gauge.low, ring)) {
                             gone.1.leave()?;
                             self.bin(gone);

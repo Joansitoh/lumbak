@@ -55,11 +55,11 @@ impl Making<'_> {
     /// A sign in its ring. (That is a disc on another: a plate's own line is cut where a circle touches its box.)
     fn ringed(&self, pen: &Text, sign: &str, over: &Roll, at: Shape) -> Result<Surface> {
         let (side, line) = (at.w, self.px(2.0));
-        let (on, (sw, sh)) = (Surface::new(self.painter, side as u32, side as u32)?, pen.measure(sign)?);
+        let on = Surface::new(self.painter, side as u32, side as u32)?;
         on.paint(|dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, WHITE)?;
+            fill(dc, at.own(), WHITE)?;
             fill(dc, Shape { x: line, y: line, w: side - 2.0 * line, h: side - 2.0 * line, r: at.r - line }, self.ground)?;
-            pen.draw(dc, sign, ((side - sw) / 2.0).round(), ((side - sh) / 2.0).round(), f32::MAX)
+            pen.centred(dc, sign, at.own())
         })?;
         on.place(at.x, at.y)?;
         over.hold(on.visual())?;
@@ -76,7 +76,7 @@ impl Making<'_> {
         roll.put(-wide)?;
         let ground = tint::readable(tint::mix([self.ground.R, self.ground.G, self.ground.B], [255; 3], 0.12));
         let inside = wide - 2.0 * self.px(SIDE);
-        let sheet = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: wide, h, r: 0.0 }, accent::colour(ground))?;
+        let sheet = Plate::new(painter, Shape::of(wide, h, 0.0), accent::colour(ground))?;
         let field = Plate::new(painter, Shape { x: self.px(SIDE), y: self.px(FIELD.0), w: inside, h: self.px(FIELD.1), r: 0.0 }, SHADE)?;
         field.edge(self.px(2.0), WHITE)?;
         roll.hold(sheet.visual())?;
@@ -89,7 +89,7 @@ impl Making<'_> {
         line.place(self.px(SIDE) + self.px(10.0), self.px(FIELD.0))?;
         roll.hold(line.visual())?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: self.px(9.0), w: self.px(1.0).max(1.0), h: self.px(18.0), r: 0.0 }, WHITE)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         // (Where it is on the screen; on the pane it starts at its side.)
         let mut found = Strip::new(painter, Shape { x: 0.0, y: self.px(FOUND), w: wide, h: h - self.px(FOUND), r: 0.0 }, 0.0, 0.0, (LIT, 0.0))?;
         roll.hold(found.view.visual())?;
@@ -158,7 +158,7 @@ impl Bar {
         let search = making.search(&body)?;
         let corner = making.corner(&pins)?;
         making.still.extend(signs);
-        let doors = [more, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, leaves, seek];
+        let doors = [more, Shape::default(), leaves, seek];
         let mut eight = Eight {
             at, scale, user: String::new(), field: Field::default(), hurry: false, near: None, on: None, keyed: false, corner, pens, rows, pins, apps, found: search.found, below: false, seeks: false, doors, lit,
             arrow, who: None, line: search.line, caret: search.caret, ways: None, _still: (search.plates, making.still), aside: search.roll, _pane: search.view, pages, over, _all: all, body,
@@ -203,11 +203,11 @@ impl Bar {
         words.place(at.x, at.y)?;
         let picture = Surface::new(painter, face as u32, face as u32)?;
         picture.paint(|dc| match &read.face {
-            Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), Shape { x: 0.0, y: 0.0, w: face, h: face, r: 0.0 }),
+            Some(p) => lumbak_compose::cover(dc, &p.bgra, (p.w, p.h), Shape::of(face, face, 0.0)),
             None => somebody(dc, face, [NOBODY; 2]),
         })?;
         picture.place(wide - face, 0.0)?;
-        words.visual().Children()?.InsertAtTop(picture.visual())?;
+        words.visual().hold(picture.visual())?;
         eight.over.hold(words.visual())?;
         if eight.who.is_some() {
             words.enter(0.0, 0.0)?;

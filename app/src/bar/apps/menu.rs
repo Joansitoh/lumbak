@@ -473,7 +473,7 @@ impl Bar {
         })?;
         let light = Plate::new(painter, rows[0].0, if mac { Tint::Live(lumbak_compose::Accent::Own, LIT) } else { Color { A: LIGHT, ..ink }.into() })?;
         light.visual().SetOpacity(0.0)?;
-        ground.as_ref().unwrap_or(&page).surface.visual().Children()?.InsertAtTop(light.visual())?;
+        ground.as_ref().unwrap_or(&page).surface.visual().hold(light.visual())?;
         let list = List { rows, light: Lamp::One(light, if mac { 1.0 } else { RESTING }), _page: page, _ground: ground, stand };
         self.menu_comes((x, y), about, (w, h, self.round(edge + curve)), list, |bar, from| bar.pane(engine, from, PANE, Kind::Menu))
     }
@@ -706,7 +706,7 @@ mod tests {
 
     #[test]
     fn the_keys_go_around_and_past_what_cannot_be_done() {
-        let row = |able| (Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, Act::New, able);
+        let row = |able| (Shape::of(1.0, 1.0, 0.0), Act::New, able);
         let rows = [row(false), row(true), row(false), row(true)];
         assert_eq!(step(&rows, None, true), Some(1));
         assert_eq!(step(&rows, Some(1), true), Some(3));

@@ -138,7 +138,7 @@ impl Card {
         inside.SetClip(&inside.Compositor()?.CreateInsetClip()?)?;
         under.visual().Children()?.InsertAtBottom(inside)?;
         let head = Leaf::new(painter, head, at.w, high)?;
-        inside.Children()?.InsertAtTop(head.back.visual())?;
+        inside.hold(head.back.visual())?;
         let mut card = Card { ground, head, high, rows: None };
         if let Some(rows) = rows {
             card.unfold(painter, rows, at)?;
@@ -206,7 +206,7 @@ impl Plan<'_> {
     /// What a swatch looks like in its place.
     pub(super) fn swatch(&mut self, what: Swatch, at: Shape) -> Result<()> {
         let side = self.px(16.0);
-        let (x, y) = (at.x + ((at.w - side) / 2.0).round(), at.y + ((at.h - side) / 2.0).round());
+        let (x, y) = at.middle(side, side);
         match what {
             Swatch::Own => {
                 let (dot, step) = (self.px(7.0), side - self.px(7.0));
@@ -553,10 +553,7 @@ impl Sheet {
     pub fn play(&mut self) -> Result<()> {
         for hand in own_icons::hands() {
             let (body, h) = (&self.body, self.window.hwnd());
-            let send = |message, what: usize, (x, y): (f32, f32)| {
-                let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
-                unsafe { _ = PostMessageW(Some(h), message, WPARAM(what), at) };
-            };
+            let send = |message, what: usize, at: (f32, f32)| crate::trial::send(h, message, what, at);
             // A thing of the page in the window, and so much of the way across something.
             let of = |act: Act| {
                 let there = body.page.leaf.spots.iter().find(|spot| spot.1 == act);

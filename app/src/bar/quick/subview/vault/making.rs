@@ -251,7 +251,7 @@ impl Bar {
             let at = Shape { x: x + (wide + px(6.0)) * n as f32, y, w: wide, h: px(AMONG), r: self.form_round(12.0) };
             laying.spots.push((at, Spot::Vault(Act::Set(Set::Kind(n)))));
             laying.piece(key(Bit::Press(Act::Set(Set::Kind(n)), on)), at, |dc| {
-                let own = Shape { x: 0.0, y: 0.0, ..at };
+                let own = at.own();
                 fill(dc, own, Color { A: if on { 52 } else { 12 }, ..WHITE })?;
                 let pen = if on { self.face.tinted(COLOURS[n]) } else { self.dim.clone() };
                 let (tw, th) = pen.measure(name)?;
@@ -339,14 +339,8 @@ impl Bar {
         let (high, wide) = (self.px(AMONG), (w / all.len() as f32).floor());
         let place = |n: usize| Shape { x: wide * n as f32, y: 0.0, w: wide, h: high, r: self.form_round(12.0) };
         let chosen = place(all.iter().position(|one| one.2).unwrap_or(0));
-        let part = laying.piece(key(Bit::Among(n)), Shape { x, y, w, h: high, r: 0.0 }, |dc| fill(dc, Shape { x: 0.0, y: 0.0, w, h: high, r: self.form_round(12.0) }, RAISED))?;
-        if let Inside::Dots(plate) = &part.inside {
-            plate.go(chosen)?;
-        } else {
-            let plate = Plate::new(painter, chosen, Color { A: 46, ..WHITE })?;
-            part.piece.surface.visual().Children()?.InsertAtTop(plate.visual())?;
-            part.inside = Inside::Dots(plate);
-        }
+        let part = laying.piece(key(Bit::Among(n)), Shape { x, y, w, h: high, r: 0.0 }, |dc| fill(dc, Shape::of(w, high, self.form_round(12.0)), RAISED))?;
+        part.glides(painter, chosen, Color { A: 46, ..WHITE })?;
         let pen = self.dim.tinted(WHITE);
         for (at, (name, act, _)) in all.iter().enumerate() {
             let shape = Shape { x: x + wide * at as f32, y, ..place(0) };

@@ -274,11 +274,11 @@ impl Bar {
         let view = View::new(painter, at.w, at.h)?;
         view.place(at.x, open.top - open.edge)?;
         let all = view.visual().Children()?;
-        let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
-        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, LIGHT)?.hidden()?;
+        let ground = Plate::new(painter, at.own(), RAISED)?;
+        let light = Plate::new(painter, Shape::default(), LIGHT)?.hidden()?;
         all.InsertAtTop(ground.visual())?;
         all.InsertAtTop(light.visual())?;
-        open.plate.surface.visual().Children()?.InsertAtTop(view.visual())?;
+        open.plate.surface.visual().hold(view.visual())?;
         arrive(view.visual())?;
         let (name, sign) = (Text::new(painter, self.px(16.0), 600, WHITE)?, Text::glyphs(painter, self.px(SIGN), WHITE)?);
         Ok(Side { at, key: Key::Nothing, what: String::new(), waits: false, icon: None, lines: [None, None, None], rows: Vec::new(), hot: None, keyed: false, name, sign, light, _ground: ground, view })
@@ -344,7 +344,7 @@ impl Bar {
                 })
             })?;
             face.place(0.0, y)?;
-            side.view.visual().Children()?.InsertAtTop(face.visual())?;
+            side.view.visual().hold(face.visual())?;
             face.enter(0.0, 0.0)?;
             side.lines[n] = Some((text, y, face));
         }
@@ -414,20 +414,18 @@ impl Bar {
         let pen_of = |key: &str| if key.is_ascii() { &self.dim } else { &keycap };
         let face = Surface::new(painter, at.w as u32, at.h as u32)?;
         face.paint(|dc| {
-            let (gw, gh) = self.glyph.measure(sign)?;
-            self.glyph.draw(dc, sign, self.px(10.0) + ((self.px(16.0) - gw) / 2.0).round(), ((at.h - gh) / 2.0).round(), f32::MAX)?;
+            self.glyph.centred(dc, sign, Shape { x: self.px(10.0), y: 0.0, w: self.px(16.0), h: at.h, r: 0.0 })?;
             let mut right = at.w - gap;
             for (key, long) in caps.iter().rev() {
                 right -= long;
                 fill(dc, Shape { x: right, y: ((at.h - cap) / 2.0).round(), w: *long, h: cap, r: self.round(5.0) }, LIGHT)?;
-                let (kw, kh) = pen_of(key).measure(key)?;
-                pen_of(key).draw(dc, key, right + ((long - kw) / 2.0).round(), ((at.h - kh) / 2.0).round(), f32::MAX)?;
+                pen_of(key).centred(dc, key, Shape { x: right, y: 0.0, w: *long, h: at.h, r: 0.0 })?;
                 right -= gap;
             }
             pen.draw(dc, words, x, ((at.h - h) / 2.0).round(), right - x)
         })?;
         face.place(at.x, at.y)?;
-        side.view.visual().Children()?.InsertAtTop(face.visual())?;
+        side.view.visual().hold(face.visual())?;
         face.enter(0.0, 0.0)?;
         Ok(Row { what, at, face, done })
     }
@@ -443,10 +441,9 @@ impl Bar {
             Some(sign) => {
                 let (face, mut of) = (Surface::new(painter, big as u32, big as u32)?, [0; 4]);
                 let of = &*sign.encode_utf8(&mut of);
-                let (w, h) = side.sign.measure(of)?;
                 face.paint(|dc| {
-                    fill(dc, Shape { x: 0.0, y: 0.0, w: big, h: big, r: self.round(12.0) }, LIGHT)?;
-                    side.sign.draw(dc, of, ((big - w) / 2.0).round(), ((big - h) / 2.0).round(), f32::MAX)
+                    fill(dc, Shape::of(big, big, self.round(12.0)), LIGHT)?;
+                    side.sign.centred(dc, of, Shape::of(big, big, 0.0))
                 })?;
                 face
             }
@@ -457,7 +454,7 @@ impl Bar {
             }
         };
         icon.place(((side.at.w - big) / 2.0).round(), self.px(12.0))?;
-        side.view.visual().Children()?.InsertAtTop(icon.visual())?;
+        side.view.visual().hold(icon.visual())?;
         icon.enter(0.0, 0.0)?;
         (side.icon, side.waits) = (Some(icon), false);
         Ok(())

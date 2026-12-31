@@ -42,7 +42,7 @@ impl Bar {
         let (side, art) = (px(COVER), Art::of(&track.app, home.cover, icon.is_some()));
         if covers {
             told.show_on(on, Key::Cover(art.clone()), (edge + px(AIR), y + px(AIR)), (side, side), String::new(), &mut |dc, _| {
-                art.paint(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: px(12.0) * soft }, icon, px(APP), &Text::glyphs(painter, px(34.0), Color { A: 190, ..WHITE })?)
+                art.paint(dc, Shape::of(side, side, px(12.0) * soft), icon, px(APP), &Text::glyphs(painter, px(34.0), Color { A: 190, ..WHITE })?)
             })?;
         }
         let (x, long) = self.song_beside(inner);
@@ -71,7 +71,7 @@ impl Bar {
             // (What moves on it is on it: `Along`.)
             told.show_on(on, Key::Along, (x, y + px(LINE) - middle), (long, middle + px(TIMES) + lh), played.seeks.to_string(), &mut |_, spots| {
                 if played.seeks {
-                    spots.push((Shape { x: 0.0, y: 0.0, w: long, h: px(REACH), r: 0.0 }, Spot::Seek));
+                    spots.push((Shape::of(long, px(REACH), 0.0), Spot::Seek));
                 }
                 Ok(())
             })?;

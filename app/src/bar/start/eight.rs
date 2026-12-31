@@ -269,7 +269,7 @@ impl Bar {
             let mut thing = self.eight_thing(painter, start, &eight.pens, place)?;
             self.eight_dress(painter, start, &mut thing, false)?;
             if let Some(ground) = &thing.ground {
-                let (was, whole) = (Shape { x: 0.0, y: 0.0, ..old.at }, Shape { x: 0.0, y: 0.0, ..place.at });
+                let (was, whole) = (old.at.own(), place.at.own());
                 for plate in [Some(&ground.plate), ground.shine.as_ref()].into_iter().flatten() {
                     plate.put(was)?;
                     plate.go(whole)?;
@@ -366,7 +366,7 @@ impl Bar {
         match place.key {
             // (Its face is only what holds the rest: nothing is painted on it.)
             Key::Pin(_) | Key::In(_) => {
-                let (mut thing, inset, whole) = (made(1.0, 1.0)?, self.px(10.0), Shape { x: 0.0, y: 0.0, ..at });
+                let (mut thing, inset, whole) = (made(1.0, 1.0)?, self.px(10.0), at.own());
                 let (name, room) = (start.pin(place.key).map_or("", |p| &p.1), at.w - 2.0 * inset);
                 let high = pens.name.high(name, room, 2)?;
                 let says = Surface::new(painter, room as u32, high as u32)?;
@@ -393,7 +393,7 @@ impl Bar {
                     if page { pens.faint.draw(dc, kind, x, y + high, room) } else { Ok(()) }
                 })?;
                 let ground = Plate::new(painter, Shape { x: 0.0, y: ((at.h - plate) / 2.0).round(), w: plate, h: plate, r: 0.0 }, tint)?;
-                thing.face.visual().Children()?.InsertAtTop(ground.visual())?;
+                thing.face.visual().hold(ground.visual())?;
                 thing.ground = Some(Ground { plate: ground, shine: None, says: None });
                 Ok(thing)
             }
@@ -426,7 +426,7 @@ impl Bar {
             ground.plate.tint(tint)?;
             icon.enter(0.0, 0.0)?;
         }
-        thing.face.visual().Children()?.InsertAtTop(icon.visual())?;
+        thing.face.visual().hold(icon.visual())?;
         thing.icon = Some(icon);
         Ok(())
     }
@@ -473,7 +473,7 @@ impl Bar {
         let view = View::new(painter, w, h)?;
         view.place(at.x, at.y)?;
         eight.body.hold(view.visual())?;
-        let (on, ground, light) = (view.visual().Children()?, Plate::new(painter, Shape { x: 0.0, y: 0.0, ..at }, self.plain(Kind::Menu))?, Light::new(painter, SHADE)?);
+        let (on, ground, light) = (view.visual().Children()?, Plate::new(painter, at.own(), self.plain(Kind::Menu))?, Light::new(painter, SHADE)?);
         on.InsertAtTop(ground.visual())?;
         light.plates.iter().try_for_each(|p| on.InsertAtTop(p.visual()))?;
         for (i, words) in all.iter().enumerate() {

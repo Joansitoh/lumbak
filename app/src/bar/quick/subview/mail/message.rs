@@ -60,7 +60,7 @@ impl Bar {
     pub(super) fn mail_message(&self, painter: &Painter, laying: &mut Laying, open: &Open) -> Result<f32> {
         let (px, (x, w), m) = (|v: f32| self.px(v), self.form_inside(), &open.m);
         let (face, big, dim) = (self.form_pen(painter, FROM)?, self.form_pen(painter, ABOUT)?, &self.dim);
-        let (circle, beside) = (Shape { x: 0.0, y: 0.0, w: px(FACE), h: px(FACE), r: px(FACE) / 2.0 }, px(FACE + 12.0));
+        let (circle, beside) = (Shape::of(px(FACE), px(FACE), px(FACE) / 2.0), px(FACE + 12.0));
         laying.piece(Key::Mail(Bit::Round(m.which.clone())), Shape { x, y: px(IN), ..circle }, |dc| self.form_circle(dc, circle, (&m.letter, m.hue), &self.form_pen(painter, 13.0 / LESS[0])?))?;
         // (With no name, the address is what is in its place.)
         let address = if m.address == m.from { "" } else { &m.address };

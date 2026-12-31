@@ -1,4 +1,5 @@
 //! For tests: what the compositor makes of a tree of visuals, on no window, as a picture.
+use crate::Holds;
 use crate::Screen;
 use windows::Foundation::TypedEventHandler;
 use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem};
@@ -68,7 +69,7 @@ pub fn shots(painter: &crate::Painter, screens: &[&Screen], times: &[u64]) -> Re
         let sprite = comp.CreateSpriteVisual()?;
         sprite.SetSize(size)?;
         sprite.SetBrush(&comp.CreateSurfaceBrushWithSurface(&live)?)?;
-        all.Children()?.InsertAtTop(&sprite)?;
+        all.hold(&sprite)?;
     }
     strip(&all, w, h, times, |_| Ok(()))
 }

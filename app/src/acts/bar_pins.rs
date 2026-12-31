@@ -62,8 +62,8 @@ pub fn come(pins: &mut State, keep: Option<&Path>) -> bool {
     let told = came.map_or(Told::NotRead, |theirs| Told::Brought(state::bring(pins, &theirs)));
     TOLD.set(told);
     let any = matches!(told, Told::Brought(1..));
-    if any && let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| pins.save(dir))) {
-        eprintln!("lumbak: what is pinned wasn't saved: {}", e.kind());
+    if any {
+        acts::keep(keep, "what is pinned", |dir| pins.save(dir));
     }
     any
 }

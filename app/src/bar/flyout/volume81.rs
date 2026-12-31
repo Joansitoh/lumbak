@@ -95,10 +95,7 @@ impl Volume {
             return Ok(None);
         }
         let side = self.px(36.0);
-        let on = Surface::new(painter, side as u32, side as u32)?;
-        let mut one = [0; 4];
-        let what = &*glyph.encode_utf8(&mut one);
-        on.paint(|dc| amid(dc, &self.sign, what, (side, side)))?;
+        let on = stamped(painter, &self.sign, &glyph.to_string(), side)?;
         on.place(self.px(WIDE / 2.0) - side / 2.0, self.px(SPEAKER) - side / 2.0)?;
         body.hold(on.visual())?;
         change(&mut self.speaker, glyph, on, new).map(Some)

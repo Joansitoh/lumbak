@@ -6,6 +6,7 @@
 //!
 //! (Measured: an animation started for each new step costs more than twice what the numbers do. So
 //! only the clock is one, started when the sound is.)
+use crate::Holds;
 use crate::{Painter, Shape, Surface, fill};
 use lumbak_core::waves::{BARS, Levels};
 use std::cell::{Cell, RefCell};
@@ -195,7 +196,7 @@ impl Waves {
             let e = comp.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("{} + {} * {level}", thick + 2.0 * AIR, high - thick)))?;
             e.SetReferenceParameter(h!("s"), &sound.props)?;
             one.StartAnimation(h!("Size.Y"), &e)?;
-            row.Children()?.InsertAtTop(&one)?;
+            row.hold(&one)?;
         }
         Ok(Waves { row, size, _dot: dot, colour, tint: Cell::new(tint) })
     }

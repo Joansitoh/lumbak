@@ -32,9 +32,9 @@ pub fn tell(bar: &Bar) {
 /// pointer's. Each step is said on stderr with its time, how much was painted in it and where the thing is. `ask` has the loop call [`tell`].
 pub fn pretend(bar: windows::Win32::Foundation::HWND, edge: Edge, ask: fn()) {
     use std::time::Duration;
-    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::Foundation::HWND;
     use crate::WM_MOUSELEAVE;
-    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP};
+    use windows::Win32::UI::WindowsAndMessaging::{WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP};
     let named = |on| match on {
         Hit::Start => "Start",
         Hit::App(_) => "an app",
@@ -53,10 +53,7 @@ pub fn pretend(bar: windows::Win32::Foundation::HWND, edge: Edge, ask: fn()) {
     let bar = bar.0 as isize;
     lumbak_core::aside::spawn(move || {
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
-        let send = |message, what: usize, (x, y): (f32, f32)| {
-            let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
-            unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(what), at) };
-        };
+        let send = |message, what: usize, at: (f32, f32)| crate::trial::send(HWND(bar as _), message, what, at);
         let painted = || lumbak_compose::PAINTS.load(std::sync::atomic::Ordering::Relaxed);
         let from = std::time::Instant::now();
         let step = |what: String| eprintln!("{:5.1} s: {what}", from.elapsed().as_secs_f32());

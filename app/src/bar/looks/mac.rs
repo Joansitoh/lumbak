@@ -487,8 +487,8 @@ pub fn with_apps(bars: &[Bar], on: impl Fn(&Bar) -> bool) -> usize {
 /// painted in each is said on stderr: once the icons are there, nothing.
 pub fn pretend(dock: &Bar) {
     use std::time::Duration;
-    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_MOUSEMOVE};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::WM_MOUSEMOVE;
     // (The middle of the monitor's side: how long the Dock is isn't known until its apps have come.)
     let (long, foot) = (dock.screen.long(), { let at = dock.screen.lay(dock.shapes()[2]); at.y + at.h / 2.0 });
     let at = |part: f32| dock.screen.turn(Shape { x: long * part, y: foot, w: 1.0, h: 1.0, r: 0.0 });
@@ -496,7 +496,7 @@ pub fn pretend(dock: &Bar) {
     let window = dock.screen.input().0 as isize;
     lumbak_core::aside::spawn(move || {
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
-        let send = |message, (x, y): (f32, f32)| unsafe { _ = PostMessageW(Some(HWND(window as _)), message, WPARAM(0), LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF))) };
+        let send = |message, at: (f32, f32)| crate::trial::send(HWND(window as _), message, 0, at);
         wait(3000); // the apps have come
         for (pace, what) in [(16, "slowly"), (4, "fast"), (16, "slowly"), (4, "fast")] {
             let before = lumbak_compose::PAINTS.load(std::sync::atomic::Ordering::Relaxed);

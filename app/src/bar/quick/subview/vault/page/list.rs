@@ -121,13 +121,7 @@ impl Bar {
         let is_near = |from: f32, to: f32| to > near.from && from < near.to;
         let behind = Shape { x: 0.0, y: one, w: w - px(8.0), h: px(ENTRY) - px(2.0), r: self.form_round(CORNER - 4.0) };
         let part = laying.piece(key(Bit::Chosen), Shape { x: x + px(4.0), y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
-        if let Inside::Dots(plate) = &part.inside {
-            plate.go(behind)?;
-        } else {
-            let plate = Plate::new(painter, behind, Color { A: 26, ..WHITE })?;
-            part.piece.surface.visual().Children()?.InsertAtTop(plate.visual())?;
-            part.inside = Inside::Dots(plate);
-        }
+        part.glides(painter, behind, Color { A: 26, ..WHITE })?;
         for (group, from, end) in groups {
             if !is_near(from, end) {
                 continue;
@@ -238,7 +232,7 @@ impl Bar {
             let ring = Ring::new(painter, &level, side, self.px(THICK), tint, Color { A: 40, ..WHITE }.into())?;
             level.put(share)?;
             level.drain_from(share, left)?;
-            part.piece.surface.visual().Children()?.InsertAtTop(ring.visual())?;
+            part.piece.surface.visual().hold(ring.visual())?;
             part.inside = Inside::Ring { _left: Some(level), _ring: ring };
         }
         Ok(())
@@ -270,7 +264,6 @@ impl Bar {
         let at = Shape { x: circle.x + circle.w - side + self.px(3.0), y: circle.y + circle.h - side + self.px(2.0), w: side, h: side, r: self.form_round(5.0) };
         fill(dc, at, WHITE)?;
         let pen = self.quick.style.little.tinted(Color { A: 255, R: 24, G: 24, B: 24 });
-        let (w, h) = pen.measure(&letter)?;
-        pen.draw(dc, &letter, at.x + ((side - w) / 2.0).round(), at.y + ((side - h) / 2.0).round(), f32::MAX)
+        pen.centred(dc, &letter, Shape { x: at.x, y: at.y, w: side, h: side, r: 0.0 })
     }
 }

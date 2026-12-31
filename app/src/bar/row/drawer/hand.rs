@@ -63,10 +63,9 @@ impl Bar {
                 let icon = &self.tray.of(from.group)[from.at].icon;
                 let (side, small) = (2.0 * half, self.px(SMALL));
                 let hand = Surface::new(painter, side as u32, side as u32)?;
-                let (w, h) = ((icon.w as f32).min(small), (icon.h as f32).min(small));
                 hand.paint(|dc| {
-                    fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: self.round(ROUND) }, HELD)?;
-                    picture(dc, &icon.bgra, (icon.w, icon.h), (((side - w) / 2.0).round(), ((side - h) / 2.0).round()), (w, h))
+                    fill(dc, Shape::of(side, side, self.round(ROUND)), HELD)?;
+                    fitted(dc, icon, small, Shape::of(side, side, 0.0))
                 })?;
                 hand.place(hx, hy)?;
                 self.screen.over(hand.visual())?;

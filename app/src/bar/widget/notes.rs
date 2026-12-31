@@ -236,14 +236,14 @@ impl Bar {
             surface.paint(|dc| match picture {
                 Some(icon) => home::image(dc, icon, 0.0, 0.0, side),
                 None => {
-                    amid(dc, &self.glyph, "\u{EA8F}", (side, side))
+                    self.glyph.centred(dc, "\u{EA8F}", Shape::of(side, side, 0.0))
                 }
             })?;
             others = true;
             let mut new = Shows { app: app.to_string(), surface, known: picture.is_some(), at: None };
             // (The bell it had is seen until it is under it.)
             if let Some((bell, (at, true))) = was.and_then(|bell| bell.at.map(|at| (bell.surface, at))) {
-                pile.pin.visual().Children()?.InsertAtTop(new.surface.visual())?;
+                pile.pin.visual().hold(new.surface.visual())?;
                 new.surface.place(at.0, at.1)?;
                 new.surface.cross(&bell, TURNS)?;
                 new.at = Some((at, true));
@@ -254,7 +254,7 @@ impl Bar {
         let last = if pile.badge.is == is { None } else { Some(std::mem::replace(&mut pile.badge, self.new_badge(painter, is)?)) };
         let badge = &mut pile.badge;
         if let Some((last, at)) = last.as_ref().and_then(|last| Some((last, last.at?))) {
-            pile.pin.visual().Children()?.InsertAtTop(badge.on.visual())?;
+            pile.pin.visual().hold(badge.on.visual())?;
             badge.on.place(at.0, at.1)?;
             badge.on.cross(&last.on, TURNS)?;
             badge.at = Some(at);
@@ -317,7 +317,7 @@ impl Bar {
         let h = self.px(BADGE);
         let w = (count.wide(["", "0", "00", "00+"][is.2.min(3)]) + 2.0 * self.px(AIR)).ceil().max(h);
         let on = Surface::new(painter, w as u32, h as u32)?;
-        let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, w, h, r: h / 2.0 }, if is.1 { self.lit(false) } else { QUIET.into() })?;
+        let ground = Plate::new(painter, Shape::of(w, h, h / 2.0), if is.1 { self.lit(false) } else { QUIET.into() })?;
         let inside = on.visual().Children()?;
         inside.InsertAtTop(ground.visual())?;
         inside.InsertAtTop(count.visual())?;

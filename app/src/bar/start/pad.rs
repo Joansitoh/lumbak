@@ -266,14 +266,13 @@ impl Bar {
         let (sign, big) = (Surface::new(painter, px(SIGN + 4.0) as u32, head as u32)?, Text::glyphs(painter, px(SIGN), DIM)?);
         sign.place(side - px(2.0), 0.0)?;
         sign.paint(|dc| {
-            let (gw, gh) = big.measure(what)?;
-            big.draw(dc, what, ((px(SIGN + 4.0) - gw) / 2.0).round(), ((head - gh) / 2.0).round(), f32::MAX)
+            big.centred(dc, what, Shape::of(px(SIGN + 4.0), head, 0.0))
         })?;
         let left = side + px(SIGN + 14.0);
         let line = Surface::new(painter, (wide - left - head) as u32, head as u32)?;
         line.place(left, 0.0)?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: px(13.0), w: px(2.0).max(1.0), h: head - 2.0 * px(13.0), r: 0.0 }, WHITE)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         let button = Surface::new(painter, head as u32, head as u32)?;
         button.place(wide - side - (px(EVERY) + head) / 2.0, 0.0)?;
         on.InsertAtTop(rule.visual())?;
@@ -360,7 +359,7 @@ impl Bar {
         face.place(at.x, at.y)?;
         face.paint(|dc| {
             if at.y > 0.0 {
-                fill(dc, Shape { x: 0.0, y: 0.0, w: at.w, h: 1.0, r: 0.0 }, LINE)?;
+                fill(dc, Shape::of(at.w, 1.0, 0.0), LINE)?;
             }
             let ends = more.map(|more| if more { say("Show more", "Mostrar más") } else { say("Show less", "Mostrar menos") });
             let (wide, high) = bold.measure(ends.unwrap_or("A"))?;
@@ -622,7 +621,7 @@ impl Bar {
 
     /// Behind the sign of what is no app: a plate as an app's icon is.
     pub(super) fn pad_plate(&self, dc: &Context, side: f32) -> Result<()> {
-        fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: (side * 0.23).round() }, PLATE)
+        fill(dc, Shape::of(side, side, (side * 0.23).round()), PLATE)
     }
 }
 

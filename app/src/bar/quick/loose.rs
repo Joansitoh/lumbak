@@ -53,7 +53,7 @@ impl Bar {
         let stand = laying.stand;
         let part = laying.piece(Key::Pane(of), Shape { w: 1.0, h: 1.0, ..at }, |_| Ok(()))?;
         part.at = at;
-        let own = Shape { x: 0.0, y: 0.0, ..at };
+        let own = at.own();
         if let Inside::Pane(glass) = &part.inside {
             return if glass.to() == own { Ok(()) } else { glass.go_as(own, Swing::alone()) };
         }
@@ -99,7 +99,7 @@ impl Bar {
             style.glyph.draw(dc, much, (rail.count.0 - w / 2.0).round(), (rail.count.1 - h / 2.0).round(), f32::MAX)?;
             let Some(round) = round else { return Ok(()) };
             fill(dc, round, Color { A: 40, ..WHITE })?;
-            sign_in(dc, &style.slide, round, "\u{E7F6}")
+            style.slide.centred(dc, "\u{E7F6}", round)
         })?;
         if let Some(round) = round {
             laying.spots.push((Shape { x: at.x + round.x, y: at.y + round.y, ..round }, Spot::View(Tile::Sound)));
@@ -163,7 +163,7 @@ impl Bar {
             let surface = Surface::new(painter, w as u32, h as u32)?;
             surface.place(x, y)?;
             surface.paint(|dc| match n {
-                0 => art.paint(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: px(12.0) * self.soft() }, song.and_then(|song| song.icon.as_ref()), px(30.0), &style.glyph.tinted(PALE)),
+                0 => art.paint(dc, Shape::of(side, side, px(12.0) * self.soft()), song.and_then(|song| song.icon.as_ref()), px(30.0), &style.glyph.tinted(PALE)),
                 1 => {
                     let high = style.name.measure(title)?.1;
                     style.name.draw(dc, title, 0.0, 0.0, room)?;
@@ -173,12 +173,12 @@ impl Bar {
                     let signs = Text::glyphs(painter, px(20.0), Color { A: if song.is_some() { 255 } else { 90 }, ..WHITE })?;
                     for (n, what) in ["\u{EB9E}", if paused { "\u{F5B0}" } else { "\u{F8AE}" }, "\u{EB9D}"].into_iter().enumerate() {
                         let mid = self.key_at(w, n);
-                        sign_in(dc, &signs, Shape { x: mid - h / 2.0, y: 0.0, w: h, h, r: 0.0 }, what)?;
+                        signs.centred(dc, what, Shape { x: mid - h / 2.0, y: 0.0, w: h, h, r: 0.0 })?;
                     }
                     Ok(())
                 }
             })?;
-            part.piece.surface.visual().Children()?.InsertAtTop(surface.visual())?;
+            part.piece.surface.visual().hold(surface.visual())?;
             if let Some((old, _)) = said.replace((surface, new)) {
                 old.leave()?;
                 gone.push(old);
@@ -214,10 +214,4 @@ impl Bar {
         told?.into_iter().for_each(|old| self.bin(old));
         Ok(())
     }
-}
-
-/// A sign in the middle of that box.
-fn sign_in(dc: &Context, pen: &Text, at: Shape, what: &str) -> Result<()> {
-    let (w, h) = pen.measure(what)?;
-    pen.draw(dc, what, (at.x + (at.w - w) / 2.0).round(), (at.y + (at.h - h) / 2.0).round(), f32::MAX)
 }

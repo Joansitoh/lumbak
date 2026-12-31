@@ -1,5 +1,6 @@
 //! A list longer than its place: a window that cuts what is out of it, and the strips that roll behind it.
 //! Windows moves a strip; nothing is painted for it.
+use crate::Holds;
 use crate::glass::{Swing, move_all};
 use crate::{Painter, Shape, Surface, effect, fill};
 use lumbak_core::spring::Motion;
@@ -8,8 +9,8 @@ use std::time::Instant;
 use windows::Foundation::TimeSpan;
 use crate::rise::slowly;
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionGraphicsDevice, CompositionPropertySet, CompositionStretch, CompositionSurfaceBrush, Compositor, InsetClip, LayerVisual, SpriteVisual, Visual};
-use windows::core::{HSTRING, Param, Result, h};
+use windows::UI::Composition::{CompositionGraphicsDevice, CompositionPropertySet, CompositionStretch, CompositionSurfaceBrush, Compositor, InsetClip, LayerVisual, SpriteVisual};
+use windows::core::{Interface, HSTRING, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 /// The place: what is held in it shows only within its size.
@@ -82,8 +83,8 @@ impl View {
         let visual = self.comp.CreateSpriteVisual()?;
         visual.SetSize(self.size)?;
         match &*self.fade.borrow() {
-            Some(fade) => fade.layer.Children()?.InsertAtTop(&visual)?,
-            None => self.visual.Children()?.InsertAtTop(&visual)?,
+            Some(fade) => fade.layer.hold(&visual)?,
+            None => self.visual.hold(&visual)?,
         }
         Ok(Roll { visual, to: Cell::new(0.0), way_to: Cell::new(Motion::rest(0.0)), aside: false })
     }
@@ -183,8 +184,8 @@ impl Roll {
     }
 
     /// Puts `content` on it, over what it holds; its offset counts from the strip's top left corner.
-    pub fn hold(&self, content: impl Param<Visual>) -> Result<()> {
-        self.visual.Children()?.InsertAtTop(content)
+    pub fn hold(&self, content: &impl Interface) -> Result<()> {
+        self.visual.hold(content)
     }
 
     /// How far down it is, or is going: the px of it over the view's top.
@@ -265,9 +266,9 @@ mod tests {
         let root = painter.comp.CreateContainerVisual()?;
         root.SetSize(Vector2 { X: 60.0, Y: 200.0 })?;
         let view = View::new(&painter, 60.0, 200.0)?;
-        root.Children()?.InsertAtTop(view.visual())?;
+        root.hold(view.visual())?;
         let roll = view.roll()?;
-        let white = Plate::new(&painter, Shape { x: 0.0, y: 0.0, w: 60.0, h: 300.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 })?;
+        let white = Plate::new(&painter, Shape::of(60.0, 300.0, 0.0), Color { A: 255, R: 255, G: 255, B: 255 })?;
         roll.hold(white.visual())?;
         view.cut(50.0, 0)?;
         for (down, long, (top, foot)) in [(0.0, 300.0, (true, false)), (70.0, 300.0, (false, false)), (150.0, 300.0, (false, true)), (0.0, 150.0, (true, true))] {
@@ -280,7 +281,7 @@ mod tests {
         }
         // Another strip in its place: it goes by that one.
         let next = view.roll()?;
-        let white = Plate::new(&painter, Shape { x: 0.0, y: 0.0, w: 60.0, h: 300.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 })?;
+        let white = Plate::new(&painter, Shape::of(60.0, 300.0, 0.0), Color { A: 255, R: 255, G: 255, B: 255 })?;
         next.hold(white.visual())?;
         roll.put(150.0)?;
         view.fades(&next, 300.0, 150.0, 20.0)?;
@@ -298,7 +299,7 @@ mod tests {
         let view = View::new(&painter, 300.0, 200.0)?;
         view.place(10.0, -210.0)?;
         let (old, new) = (view.roll()?, view.roll()?);
-        let caret = Plate::new(&painter, Shape { x: 0.0, y: 0.0, w: 2.0, h: 20.0, r: 1.0 }, windows::UI::Color::default())?;
+        let caret = Plate::new(&painter, Shape::of(2.0, 20.0, 1.0), windows::UI::Color::default())?;
         caret.blink()?;
         new.hold(caret.visual())?;
         let row = Surface::new(&painter, 300, 44)?;

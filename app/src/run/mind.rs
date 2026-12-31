@@ -79,9 +79,7 @@ impl Mind {
     pub fn do_this(&mut self, does: impl FnOnce(&mut Todo)) {
         does(&mut self.todo);
         plan::with(|plan| plan.todo = self.todo.things.clone());
-        if let Some(Err(e)) = self.todo_in.as_deref().map(|dir| std::fs::create_dir_all(dir).and_then(|_| self.todo.save(dir))) {
-            eprintln!("lumbak: what there is to do wasn't saved: {e}");
-        }
+        acts::keep(self.todo_in.as_deref(), "what there is to do", |dir| self.todo.save(dir));
     }
 
     /// The pill of every bar says what is most pressing now, an open panel shows what there is,

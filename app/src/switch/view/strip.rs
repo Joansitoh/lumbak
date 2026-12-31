@@ -142,9 +142,9 @@ impl Strip {
         card.place(cell.x, cell.y)?;
         self.page.visual().Children()?.InsertBelow(card.visual(), self.new.visual())?;
         let words = Surface::new(kit.painter, 1, 1)?;
-        card.visual().Children()?.InsertAtTop(words.visual())?;
+        card.visual().hold(words.visual())?;
         let mini = Mini::new(kit.engine, &kit.bar.screen, shape(p, r))?;
-        card.visual().Children()?.InsertAtTop(mini.visual())?;
+        card.visual().hold(mini.visual())?;
         let mut card = Small { id: self.desks.all[n].id, card, said: Default::default(), words, mini, walled: false, windows: Vec::new(), plates: None, painted: Vec::new(), given: false };
         self.say(&mut card, n, kit)?;
         self.wall(&card, n);
@@ -161,7 +161,7 @@ impl Strip {
         }
         let words = named(&says.0, wide, high, says.1, kit)?;
         words.place(0.0, card.card.size().1 as f32 - high)?;
-        card.card.visual().Children()?.InsertAtTop(words.visual())?;
+        card.card.visual().hold(words.visual())?;
         words.cross(&card.words, super::CROSS)?;
         kit.bar.bin(std::mem::replace(&mut card.words, words));
         card.said = says;
@@ -208,7 +208,7 @@ impl Strip {
     fn anew(&mut self, n: usize, kit: &mut Kit) -> Result<()> {
         let card = &mut self.cards[n];
         let mini = Mini::new(kit.engine, &kit.bar.screen, shape(self.plan.picture, kit.bar.round(ROUND - plan::CARD + 2.0)))?;
-        card.card.visual().Children()?.InsertAtTop(mini.visual())?;
+        card.card.visual().hold(mini.visual())?;
         let gone = (std::mem::replace(&mut card.mini, mini), card.plates.take(), std::mem::take(&mut card.painted));
         kit.bar.bin(gone);
         (card.walled, card.given, card.windows) = (false, false, Vec::new());
@@ -243,7 +243,7 @@ impl Strip {
                 if let Some(card) = self.cards.iter_mut().find(|card| card.id == id && !card.walled) {
                     let (w, h) = (self.plan.picture.w, self.plan.picture.h);
                     let wall = Surface::new(kit.painter, w as u32, h as u32)?;
-                    wall.paint(|dc| cover(dc, &image.bgra, (image.w, image.h), Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }))?;
+                    wall.paint(|dc| cover(dc, &image.bgra, (image.w, image.h), Shape::of(w, h, 0.0)))?;
                     card.mini.ground(wall.visual())?;
                     wall.enter(0.0, 0.0)?;
                     card.walled = true;

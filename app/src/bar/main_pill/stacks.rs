@@ -271,7 +271,7 @@ impl Bar {
         let (w, h) = sign.measure(arrow)?;
         let wide = w.ceil() + 2.0 * px(PAD);
         told.show(Key::Whole(id, open), (right - wide, low - px(ASIDE.1) - px(HIGH)), (wide, px(HIGH)), arrow.to_string(), &mut |dc, spots| {
-            let key = Shape { x: 0.0, y: 0.0, w: wide, h: px(HIGH), r: self.round(HIGH / 2.0) };
+            let key = Shape::of(wide, px(HIGH), self.round(HIGH / 2.0));
             fill(dc, key, home::RAISED)?;
             spots.push((key, Spot::Whole(id)));
             sign.draw(dc, arrow, px(PAD), ((px(HIGH) - h) / 2.0).round(), f32::MAX)
@@ -293,7 +293,7 @@ impl Bar {
         let at = (right - wide, low - px(ASIDE.1) - px(HIGH));
         let id = pile.ids[0];
         told.show(Key::More(pile.who.clone(), says.clone(), pile.open), at, (wide, px(HIGH)), format!("{id} {opens} {wide} {arrow}"), &mut |dc, spots| {
-            let (key, middle) = (Shape { x: 0.0, y: 0.0, w: wide, h: px(HIGH), r: self.round(HIGH / 2.0) }, |high: f32| ((px(HIGH) - high) / 2.0).round());
+            let (key, middle) = (Shape::of(wide, px(HIGH), self.round(HIGH / 2.0)), |high: f32| ((px(HIGH) - high) / 2.0).round());
             if !opens {
                 return self.dim.draw(dc, &says, px(PAD), middle(h), words);
             }

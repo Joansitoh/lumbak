@@ -39,7 +39,7 @@ impl Hud {
         let page = Surface::new(painter, px(SIZE.0) as u32, px(SIZE.1) as u32)?;
         let rail = Rail::new(painter, px(SIZE.0) - 2.0 * px(PAD + SIGN), px(THICK), px(THICK) / 2.0, false, [WHITE.into(), Color { A: 56, ..WHITE }.into(), WHITE.into()])?;
         rail.place(px(PAD + SIGN), px(LINE))?;
-        page.visual().Children()?.InsertAtTop(rail.visual())?;
+        page.visual().hold(rail.visual())?;
         Ok(Hud { page, rail, glass: None, shown: false, says: None })
     }
 
@@ -128,11 +128,7 @@ impl Bar {
             let line = self.px(LINE);
             let faint = self.glyph.tinted(Color { A: 170, ..WHITE });
             match icon {
-                Some(p) if !muted => {
-                    let scale = (side / p.w.max(p.h) as f32).min(1.0);
-                    let (w, h) = ((p.w as f32 * scale).round(), (p.h as f32 * scale).round());
-                    picture(dc, &p.bgra, (p.w, p.h), (pad + ((side - w) / 2.0).round(), (line - h / 2.0).round()), (w, h))?;
-                }
+                Some(p) if !muted => home::image(dc, p, pad, (line - side / 2.0).round(), side)?,
                 _ => faint.draw(dc, quiet, pad, (line - faint.measure(quiet)?.1 / 2.0).round(), f32::MAX)?,
             }
             let (w, h) = faint.measure(loudest)?;

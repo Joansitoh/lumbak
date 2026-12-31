@@ -244,6 +244,19 @@ struct Part {
     new: bool,
 }
 
+impl Part {
+    /// The plate on it glides to `at`; if it has none yet, it has one there, of that colour. Whether it is new.
+    fn glides(&mut self, painter: &Painter, at: Shape, tint: Color) -> Result<bool> {
+        if let Inside::Dots(plate) = &self.inside {
+            return plate.go(at).map(|()| false);
+        }
+        let plate = Plate::new(painter, at, tint)?;
+        self.piece.surface.visual().hold(plate.visual())?;
+        self.inside = Inside::Dots(plate);
+        Ok(true)
+    }
+}
+
 /// The panel: its pieces as last shown, standing on the status pill's foot.
 pub(super) struct Pieces {
     pub stand: Stand,
@@ -307,12 +320,12 @@ impl Pieces {
     }
 
     pub fn new(painter: &Painter, scale: f32, flat: bool) -> Result<Self> {
-        let (stand, nowhere) = (Stand::new(painter, (WIDE * scale).round())?, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 });
+        let (stand, nowhere) = (Stand::new(painter, (WIDE * scale).round())?, Shape::default());
         let light = Plate::new(painter, nowhere, Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         // (The chosen one comes when it is told how things are.)
         let style = Rc::new(Style::new(painter, style::Wants::new(&Default::default(), flat, scale), (1.0, 1.0))?);
-        stand.visual().Children()?.InsertAtTop(light.visual())?;
+        stand.visual().hold(light.visual())?;
         Ok(Pieces { stand, spots: Vec::new(), parts: Vec::new(), size: (1.0, 1.0), held: None, light, hot: None, view: None, viewed: None, came: None, body: None, sides: [None, None], mail: mail::Desk::default(), vault: vault::Desk::default(), desk: Default::default(), heads: Vec::new(), telling: false, calc: Calc::default(), briefs: Default::default(), editing: false, shelf: 0, racked: 0, rolled: 0.0, taken: None, mine: Default::default(), cells: Vec::new(), page: 0, shown: 0, low: None, song: None, shed: Default::default(), cloud: None, style, inked: None })
     }
 

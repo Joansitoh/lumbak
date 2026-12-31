@@ -150,9 +150,8 @@ pub fn pause(ms: u64) {
 struct Hand(HWND);
 
 impl Hand {
-    fn post(&self, message: u32, (x, y): (f32, f32)) {
-        let at = (y as i16 as u16 as isize) << 16 | x as i16 as u16 as isize;
-        _ = unsafe { PostMessageW(Some(self.0), message, WPARAM(0), LPARAM(at)) };
+    fn post(&self, message: u32, at: (f32, f32)) {
+        super::send(self.0, message, 0, at);
     }
 
     fn click(&self, at: (f32, f32)) {

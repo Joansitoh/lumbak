@@ -53,24 +53,17 @@ impl Art {
             (Art::App(_), Some(icon)) => {
                 let (r, g, b) = plate(main_colour(&icon.bgra).unwrap_or((128, 128, 128)));
                 fill(dc, at, Color { A: 255, R: r, G: g, B: b })?;
-                let scale = (side / icon.w.max(icon.h) as f32).min(1.0);
-                let (w, h) = ((icon.w as f32 * scale).round(), (icon.h as f32 * scale).round());
-                picture(dc, &icon.bgra, (icon.w, icon.h), middle(at, (w, h)), (w, h))
+                fitted(dc, icon, side, at)
             }
             _ => {
                 fill(dc, at, Color { A: 26, ..WHITE })?;
-                let (x, y) = middle(at, note.measure(NOTE)?);
-                note.draw(dc, NOTE, x, y, f32::MAX)
+                note.centred(dc, NOTE, at)
             }
         }
     }
 }
 
 const NOTE: &str = "\u{E8D6}";
-
-fn middle(at: Shape, (w, h): (f32, f32)) -> (f32, f32) {
-    (at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round())
-}
 
 #[cfg(test)]
 mod tests {

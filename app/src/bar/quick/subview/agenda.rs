@@ -90,16 +90,16 @@ impl Bar {
         let (stand, round) = (Stand::new(painter, self.px(self.quick_wide()))?, px(self.rounded()) * soft);
         let card = |at: Shape| -> Result<Plate> {
             let card = Plate::new(painter, at, self.raised())?;
-            stand.visual().Children()?.InsertAtTop(card.visual())?;
+            stand.visual().hold(card.visual())?;
             Ok(card)
         };
         let month = card(Shape { x: px(EDGE), y: 0.0, w: half, h: long, r: round })?;
         self.light_in(&month)?;
-        let nothing = Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: round };
+        let nothing = Shape::of(0.0, 0.0, round);
         // (Stands out twice as much as the card it is on.)
         let (raised, day, todo) = (self.raised(), card(nothing)?, card(nothing)?.hidden()?);
         let chosen = Plate::new(painter, nothing, Color { A: raised.A.saturating_mul(2), ..raised })?.hidden()?;
-        stand.visual().Children()?.InsertAtTop(chosen.visual())?;
+        stand.visual().hold(chosen.visual())?;
         let write = Written::new(painter, &stand, px(BOX), self.screen.scale, self.raised())?;
         // (As high as the day's card can be: what doesn't show is cut.)
         let (x, y, w) = if halves { (px(EDGE) + half + px(BETWEEN), px(IN + TOP), self.px(OPEN) - 2.0 * px(EDGE) - half - px(BETWEEN)) } else { (px(EDGE), long + px(IN) + px(TOP), half) };

@@ -35,7 +35,7 @@ impl List {
         let back = Surface::new(painter, 1, 1)?;
         back.place(px(EDGE), px(STAGE.0))?;
         let view = View::new(painter, size.0, size.1)?;
-        back.visual().Children()?.InsertAtTop(view.visual())?;
+        back.visual().hold(view.visual())?;
         let (roll, mut all, mut y) = (view.roll()?, Vec::new(), 0.0);
         for (kind, text) in lines() {
             y += if kind == Kind::Head && y > 0.0 { px(18.0) } else { 0.0 };
@@ -48,7 +48,7 @@ impl List {
             y += h;
         }
         let thumb = Plate::new(painter, Shape::default(), Color { A: 70, ..WHITE })?;
-        back.visual().Children()?.InsertAtTop(thumb.visual())?;
+        back.visual().hold(thumb.visual())?;
         let mut list = List { back, view, roll, lines: all, thumb, size, high: y + px(8.0), scale };
         list.show(painter, ink)?;
         list.thumb.put(list.thumb_at())?;

@@ -127,7 +127,7 @@ fn filmed(language: Language, scale: f32, dark: bool) -> Result<()> {
     for (hot, still) in HOT.into_iter().flat_map(|hot| [(hot, false), (hot, true)]) {
         let window = Window::new(&engine, Some(heard), "", RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, PANE)?;
         let (w, h) = window.fit(SIZE.0 * scale / window.scale(), 420.0 * scale / window.scale());
-        let under = Plate::new(&painter, Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }, if dark { Color { A: 255, R: 20, G: 22, B: 30 } } else { Color { A: 255, R: 78, G: 79, B: 84 } })?;
+        let under = Plate::new(&painter, Shape::of(w, h, 0.0), if dark { Color { A: 255, R: 20, G: 22, B: 30 } } else { Color { A: 255, R: 78, G: 79, B: 84 } })?;
         window.hold(under.visual())?;
         lumbak_compose::STILL.set(still);
         let on = HOT.iter().position(|one| *one == hot).unwrap_or(0);

@@ -154,7 +154,7 @@ impl Dial {
                 return frame7::face(dc, side);
             }
             let ring = scale.max(1.0);
-            fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: half }, faint)?;
+            fill(dc, Shape::of(side, side, half), faint)?;
             fill(dc, Shape { x: ring, y: ring, w: side - 2.0 * ring, h: side - 2.0 * ring, r: half }, WHITE)?;
             // The hours: a dot each, the quarters' bigger.
             (0..12).try_for_each(|n| {
@@ -283,8 +283,7 @@ impl Calendar {
         let side = px(page.head);
         let mut arrow = |(n, what): (f32, &str), spot: Spot| -> Result<Surface> {
             let at = Shape { x: px(left) + px(cell.0) * n + ((px(cell.0) - side) / 2.0).round(), y: px(page.month), w: side, h: side, r: 0.0 };
-            let on = Surface::new(painter, side as u32, side as u32)?;
-            on.paint(|dc| amid(dc, &sign, what, (side, side)))?;
+            let on = stamped(painter, &sign, what, side)?;
             on.place(at.x, at.y)?;
             body.hold(on.visual())?;
             spots.push((at, spot));
@@ -298,8 +297,7 @@ impl Calendar {
             (0..7u32).try_for_each(|i| {
                 // (Windows counts them from Monday.)
                 let name = locale(crate::lang::locale(), LOCALE_SSHORTESTDAYNAME1 + (i + from) % 7);
-                let (w, h) = small.measure(&name)?;
-                small.draw(dc, &name, px(left) + px(cell.0) * i as f32 + ((px(cell.0) - w) / 2.0).round(), ((px(page.row) - h) / 2.0).round(), f32::MAX)
+                small.centred(dc, &name, Shape { x: px(left) + px(cell.0) * i as f32, y: 0.0, w: px(cell.0), h: px(page.row), r: 0.0 })
             })
         })?;
         names.place(0.0, px(page.names))?;
@@ -333,13 +331,12 @@ impl Calendar {
                         fill(dc, Shape { x: x + gap, y: y + gap, w: w - 2.0 * gap, h: h - 2.0 * gap, r: 0.0 }, TODAY)?;
                     }
                     let (says, pen) = (day.date.day.to_string(), if day.today { &lit } else if day.outside { &outside } else { &self.word });
-                    let (tw, th) = pen.measure(&says)?;
-                    pen.draw(dc, &says, x + ((w - tw) / 2.0).round(), y + ((h - th) / 2.0).round(), f32::MAX)?;
+                    pen.centred(dc, &says, Shape { x, y, w, h, r: 0.0 })?;
                 }
             }
             Ok(())
         })?;
-        self.view.visual().Children()?.InsertAtTop(on.visual())?;
+        self.view.visual().hold(on.visual())?;
         Ok(on)
     }
 

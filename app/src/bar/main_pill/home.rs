@@ -277,8 +277,8 @@ pub(in crate::bar) fn chip(dc: &Context, face: &Text, scale: f32, soft: f32, x: 
 
 pub(in crate::bar) fn sign(dc: &Context, glyph: &Text, scale: f32, x: f32, y: f32, what: &str) -> Result<Shape> {
     let px = |v: f32| (v * scale).round();
-    let (at, (gw, gh)) = (Shape { x, y, w: px(34.0), h: px(32.0), r: px(16.0) }, glyph.measure(what)?);
-    glyph.draw(dc, what, x + ((at.w - gw) / 2.0).round(), y + ((at.h - gh) / 2.0).round(), f32::MAX)?;
+    let at = Shape { x, y, w: px(34.0), h: px(32.0), r: px(16.0) };
+    glyph.centred(dc, what, at)?;
     Ok(at)
 }
 
@@ -401,10 +401,9 @@ fn fits(room: f32, rest: f32, notes: &[f32], title: f32, month: f32) -> (usize, 
     }
 }
 
+/// An app's icon in that square.
 pub(in crate::bar) fn image(dc: &Context, p: &Icon, x: f32, y: f32, side: f32) -> Result<()> {
-    let scale = (side / p.w.max(p.h) as f32).min(1.0);
-    let (w, h) = ((p.w as f32 * scale).round(), (p.h as f32 * scale).round());
-    picture(dc, &p.bgra, (p.w, p.h), (x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round()), (w, h))
+    fitted(dc, p, side, Shape { x, y, w: side, h: side, r: 0.0 })
 }
 
 impl Bar {

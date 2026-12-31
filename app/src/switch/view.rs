@@ -21,7 +21,6 @@ use window::{Window, big, cross_at, live, small_wall, small_window, title};
 use table::{Said, Search, Table, edges, free};
 use open::Open;
 use super::*;
-use crate::bar::amid;
 use lumbak_compose::{Flight, Mini, Shade, Swing};
 use lumbak_core::edge::Edge;
 use lumbak_core::task_view::{self as plan, Errand, Id, Seat as Place, Step};
@@ -186,9 +185,9 @@ fn show(glass: &Glass, on: bool, kit: &Kit) -> Result<()> {
 fn badge(side: f32, kit: &Kit) -> Result<Surface> {
     let (cross, sign, line) = (Surface::new(kit.painter, side as u32, side as u32)?, Text::glyphs(kit.painter, (side * 0.4).round(), WHITE)?, kit.px(1.0));
     cross.paint(|dc| {
-        fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, Color { A: 90, ..WHITE })?;
+        fill(dc, Shape::of(side, side, side / 2.0), Color { A: 90, ..WHITE })?;
         fill(dc, Shape { x: line, y: line, w: side - 2.0 * line, h: side - 2.0 * line, r: side / 2.0 - line }, Color { A: 255, ..FLOOR })?;
-        amid(dc, &sign, "\u{E711}", (side, side))
+        sign.centred(dc, "\u{E711}", Shape::of(side, side, 0.0))
     })?;
     cross.visual().SetOpacity(0.0)?;
     Ok(cross)

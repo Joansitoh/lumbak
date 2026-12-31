@@ -91,15 +91,15 @@ impl Music {
         left.visual().SetOpacity(0.0)?;
         let arts = [Surface::new(painter, side as u32, side as u32)?, Surface::new(painter, side as u32, side as u32)?];
         for art in &arts {
-            left.visual().Children()?.InsertAtTop(art.visual())?;
+            left.visual().hold(art.visual())?;
         }
         let waves = Waves::few(painter, sound, BARS, px(THICK), px(THICK), px(HIGH), accent::now())?;
         let right = Pin::new(painter, waves.size())?;
-        right.visual().Children()?.InsertAtTop(waves.visual())?;
+        right.visual().hold(waves.visual())?;
         let keys = Surface::new(painter, (px(KEY) * 3.0) as u32, px(KEY) as u32)?;
         keys.visual().SetOpacity(0.0)?;
         keys.place(waves.size().0 + px(AFTER) - px(END) - px(KEY) * 3.0, ((waves.size().1 - px(KEY)) / 2.0).round())?;
-        right.visual().Children()?.InsertAtTop(keys.visual())?;
+        right.visual().hold(keys.visual())?;
         let signs = Text::glyphs(painter, px(SIGN), WHITE)?;
         Ok(Music { stage: Stage::Out, art: None, side: bare, round: 0.0, arts, left, waves, right, keys, signs, over: false, pause: None, words: 0.0, again: false })
     }
@@ -236,7 +236,7 @@ impl Bar {
         }
         self.music.arts.swap(0, 1);
         let [new, old] = &self.music.arts;
-        new.paint(|dc| art.paint(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: round }, icon, size, &self.glyph))?;
+        new.paint(|dc| art.paint(dc, Shape::of(side, side, round), icon, size, &self.glyph))?;
         self.music.waves.tint(art.colour(icon).unwrap_or(accent::now()))?;
         (self.music.art, self.music.round) = (Some(art), round);
         // Out of sight there is nothing to go through.
@@ -288,8 +288,7 @@ impl Bar {
         let (key, signs) = (self.px(KEY), &self.music.signs);
         self.music.keys.paint(|dc| {
             for (i, what) in ["\u{E892}", if playing { "\u{E769}" } else { "\u{E768}" }, "\u{E893}"].into_iter().enumerate() {
-                let (w, h) = signs.measure(what)?;
-                signs.draw(dc, what, key * i as f32 + ((key - w) / 2.0).round(), ((key - h) / 2.0).round(), f32::MAX)?;
+                signs.centred(dc, what, Shape { x: key * i as f32, y: 0.0, w: key, h: key, r: 0.0 })?;
             }
             Ok(())
         })

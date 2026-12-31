@@ -142,7 +142,7 @@ impl Bar {
             let at = Shape { x: x + tw.ceil() + gap, y: y + self.px(2.0), w: self.face.measure(undo)?.0.ceil() + 2.0 * gap, h: self.px(28.0), r: self.form_round(12.0) };
             laying.spots.push((at, Spot::Vault(Act::Undo)));
             laying.piece(key(Bit::Button(undo.into(), false)), at, |dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                fill(dc, at.own(), RAISED)?;
                 self.face.draw(dc, undo, gap, ((at.h - th) / 2.0).round(), f32::MAX)
             })?;
         }
@@ -187,7 +187,7 @@ impl Bar {
         let shows = rows.len().clamp(3, ROWS);
         let high = if rows.is_empty() { px(WRITES) } else { one * shows as f32 + 2.0 * px(PAD) };
         let (at, open) = (Shape { x: x - px(PAD), y, w: w + 2.0 * px(PAD), h: high, r: self.form_round(12.0) }, desk.form.on == slot && edit.busy == Busy::No && edit.leaves.is_none());
-        let own = Shape { x: 0.0, y: 0.0, ..at };
+        let own = at.own();
         laying.spots.push((at, Spot::Vault(Act::Slot(slot))));
         let new = laying.piece(key(Bit::Write(slot, twin)), Shape { w: 1.0, h: 1.0, ..at }, |_| Ok(()))?;
         new.at = at;
@@ -199,7 +199,7 @@ impl Bar {
             let words = Surface::new(painter, room as u32, high as u32)?;
             words.place(px(PAD), 0.0)?;
             let caret = Plate::new(painter, Shape { x: 0.0, y: ((px(WRITES) - px(18.0)) / 2.0).round(), w: px(2.0), h: px(18.0), r: px(1.0) }, self.lit(false))?.hidden()?;
-            words.visual().Children()?.InsertAtTop(caret.visual())?;
+            words.visual().hold(caret.visual())?;
             let inside = new.piece.surface.visual().Children()?;
             inside.InsertAtTop(base.visual())?;
             inside.InsertAtTop(lit.visual())?;
@@ -287,7 +287,7 @@ impl Bar {
         laying.piece(key(Bit::Theirs(edit.time, n, hidden)), Shape { x, y: at.y + ((at.h - high) / 2.0).round().max(0.0), w: room, h: high, r: 0.0 }, |dc| pen.write(dc, what.text(), (0.0, 0.0), room, 6))?;
         laying.spots.push((at, Spot::Vault(Act::Put(Put::Theirs(n)))));
         laying.piece(key(Bit::Press(Act::Put(Put::Theirs(n)), false)), at, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+            fill(dc, at.own(), RAISED)?;
             self.face.draw(dc, take, px(10.0), ((at.h - th) / 2.0).round(), f32::MAX)
         })?;
         Ok(at.y + high.max(at.h))
@@ -440,7 +440,7 @@ impl Bar {
         let (draft, entry) = (&edit.draft, edit.at.and_then(|at| desk.entry(at)));
         // Its circle, as it was, and its name beside it.
         let (side, beside) = (px(FACE), px(FACE + 12.0));
-        let (circle, tag) = (Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, edit.at.map_or(u64::MAX, |at| at.tag));
+        let (circle, tag) = (Shape::of(side, side, side / 2.0), edit.at.map_or(u64::MAX, |at| at.tag));
         laying.piece(key(Bit::Round(tag)), Shape { x, y: px(IN), ..circle }, |dc| match entry {
             Some(entry) => self.vault_face(painter, dc, circle, entry),
             None => self.vault_face(painter, dc, circle, &Item { kind: draft.kind(), ..Item::default() }),
@@ -501,7 +501,7 @@ impl Bar {
         }
         let plate = Plate::new(painter, own, Color { A: 0, ..WHITE })?;
         plate.edge_of(painter, self.px(2.0), self.lit(false))?;
-        part.piece.surface.visual().Children()?.InsertAtTop(plate.visual())?;
+        part.piece.surface.visual().hold(plate.visual())?;
         part.inside = Inside::Dots(plate);
         Ok(())
     }

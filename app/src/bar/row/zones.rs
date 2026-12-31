@@ -79,7 +79,7 @@ impl Bar {
                 let word = Surface::new(painter, w.ceil() as u32 + 2, h.ceil() as u32)?;
                 word.paint(|dc| self.face.draw(dc, name, 0.0, 0.0, f32::MAX))?;
                 word.visual().SetOpacity(0.0)?;
-                plate.visual().Children()?.InsertAtTop(word.visual())?;
+                plate.visual().hold(word.visual())?;
                 self.screen.over(plate.visual())?;
                 Ok(Zone { plate, name: word, named: false })
             };

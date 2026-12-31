@@ -62,8 +62,8 @@ impl Loud {
         }
         let pin = Pin::new(painter, rest)?;
         pin.visual().SetOpacity(0.0)?;
-        pin.visual().Children()?.InsertAtTop(rail.visual())?;
-        pin.visual().Children()?.InsertAtTop(figures.visual())?;
+        pin.visual().hold(rail.visual())?;
+        pin.visual().hold(figures.visual())?;
         Ok(Loud { pin, rest, line: long, held: None, rail, figures, shown: false, told: true, lined: true, worded: false, sign: String::new() })
     }
 
@@ -123,11 +123,7 @@ impl Bar {
         self.faces[0].resize(w as u32, h as u32)?;
         self.faces[0].paint(|dc| {
             match icon {
-                Some(p) => {
-                    let scale = (gw / p.w.max(p.h) as f32).min(1.0);
-                    let (w, h) = ((p.w as f32 * scale).round(), (p.h as f32 * scale).round());
-                    picture(dc, &p.bgra, (p.w, p.h), (at.0 + ((gw - w) / 2.0).round(), at.1 + ((gh - h) / 2.0).round()), (w, h))?;
-                }
+                Some(p) => fitted(dc, p, gw, Shape { x: at.0, y: at.1, w: gw, h: gh, r: 0.0 })?,
                 None => self.glyph.draw(dc, &sign, at.0, at.1, f32::MAX)?,
             }
             if self.loud.worded {

@@ -225,7 +225,7 @@ impl Plan<'_> {
             left = self.filter(typed, takes, true, left, mid)?;
         }
         // (After the switch, which is over it: the first that holds the pointer takes the click.)
-        if !of.fixed() { self.spots.push((Shape { x: 0.0, y: 0.0, w, h: high, r: self.px(16.0) }, Act::Fold(of))); }
+        if !of.fixed() { self.spots.push((Shape::of(w, high, self.px(16.0)), Act::Fold(of))); }
         let start = pad + side + self.px(14.0);
         let room = left - self.px(14.0) - start;
         self.name(name, about, 0.0, high);

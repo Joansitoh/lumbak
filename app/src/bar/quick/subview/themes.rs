@@ -104,11 +104,11 @@ impl Bar {
         if board.hues.is_none() {
             let card = board.stand.piece(inner as u32, long as u32)?;
             card.put(edge, -y)?;
-            card.surface.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: inner, h: long, r: px(ROUND) }, RAISED))?;
+            card.surface.paint(|dc| fill(dc, Shape::of(inner, long, px(ROUND)), RAISED))?;
             let dots = board.stand.within(&card, inner as u32, px(HUES) as u32)?;
             let ring = Plate::new(painter, hue_at(is, px(RING)), Color { A: 0, ..WHITE })?;
             ring.edge(px(2.0), WHITE)?;
-            card.surface.visual().Children()?.InsertAtTop(ring.visual())?;
+            card.surface.visual().hold(ring.visual())?;
             board.hues = Some((card, dots, Vec::new(), own, ring));
         }
         if let Some((_, dots, painted, of, ring)) = &mut board.hues {

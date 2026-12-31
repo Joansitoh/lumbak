@@ -79,13 +79,13 @@ pub struct Joint {
 
 impl Joint {
     pub(in crate::bar) fn new(painter: &Painter) -> Result<Self> {
-        let line = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, QUIET)?.hidden()?;
+        let line = Plate::new(painter, Shape::default(), QUIET)?.hidden()?;
         Ok(Joint { line, day: None, parts: Vec::new(), folded: false, asked: false, week: 0.0, turned: false, at: (0.0, 0.0), rolled: 0.0, water: None, slow: 1.0, cuts: false, aside: false })
     }
 
     /// Its line goes with the signs.
     pub(in crate::bar) fn on(&self, tray: &drawer::Tray) -> Result<()> {
-        tray.ends()[1].Children()?.InsertAtTop(self.line.visual())
+        tray.ends()[1].hold(self.line.visual())
     }
 
     /// Under quick settings so high at the least and by themselves, and the same without their small tiles, in `room` of which it takes `rest` besides its weeks: as it opens, folded if
@@ -436,7 +436,7 @@ impl Bar {
             let home = Home { among: None, greeting: "", date: &day.date, time: "", today: day.today, shown: day.shown, month: &day.month, days: std::array::from_fn(|n| &day.days[n][..]), track: None, cover: None, own: None, played: None, timer: None, part: 0.0, todo: &[], notes: &[], quiet: None, off: None, volume: None };
             shown = day.shown;
             let line = own - edge + px(BEFORE);
-            told.show(Key::Line, (edge, line), (inner, 1.0), String::new(), &mut |dc, _| fill(dc, Shape { x: 0.0, y: 0.0, w: inner, h: 1.0, r: 0.0 }, Color { A: 24, ..WHITE }))?;
+            told.show(Key::Line, (edge, line), (inner, 1.0), String::new(), &mut |dc, _| fill(dc, Shape::of(inner, 1.0, 0.0), Color { A: 24, ..WHITE }))?;
             self.folding_month(&home, (edge, line + px(AFTER), inner), self.joint.week, &day.date, &mut told)?;
         }
         let Told { old, parts, .. } = told;

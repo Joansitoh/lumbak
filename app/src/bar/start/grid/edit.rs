@@ -54,7 +54,7 @@ impl Bar {
             self.fill(painter, start, &mut open, false)?;
         }
         if let Some(mut grid) = open.grid.take() {
-            let nowhere = Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: grid.round };
+            let nowhere = Shape::of(0.0, 0.0, grid.round);
             let (ring, ghost) = (Plate::new(painter, nowhere, Color { A: 0, ..WHITE })?.hidden()?, Plate::new(painter, nowhere, Color { A: 28, ..WHITE })?.hidden()?);
             ring.edge(self.px(2.0), self.accent(false))?;
             grid.roll.hold(ring.visual())?;
@@ -70,7 +70,7 @@ impl Bar {
             let grip = || -> Result<Grip> {
                 let plate = Plate::new(painter, nowhere, WHITE)?.hidden()?;
                 let piece = open.stand.piece(1, 1)?;
-                piece.surface.visual().Children()?.InsertAtTop(plate.visual())?;
+                piece.surface.visual().hold(plate.visual())?;
                 Ok(Grip { piece, plate, shows: false, hot: false })
             };
             let grips = [grip()?, grip()?];

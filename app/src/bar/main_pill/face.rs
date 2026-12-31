@@ -106,8 +106,7 @@ impl Bar {
                 None => {
                     let mut one = [0; 4];
                     let glyph = &*glyph.encode_utf8(&mut one);
-                    let (gw, gh) = self.glyph.measure(glyph)?;
-                    self.glyph.draw(dc, glyph, edge + ((side - gw) / 2.0).round(), ((h - gh) / 2.0).round(), f32::MAX)?
+                    self.glyph.centred(dc, glyph, Shape { x: edge, y: 0.0, w: side, h, r: 0.0 })?
                 }
             }
             self.lines(dc, title, text, x, room)

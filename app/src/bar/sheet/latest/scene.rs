@@ -199,7 +199,7 @@ impl Slide {
             let (top, foot, (x, y), light) = ground(hot);
             let there = Surface::new(painter, w as u32, h as u32)?;
             there.paint(|dc| {
-                shaded(dc, Shape { x: 0.0, y: 0.0, w, h, r: px(20.0) }, &[(0.0, rgb(top)), (1.0, rgb(foot))])?;
+                shaded(dc, Shape::of(w, h, px(20.0)), &[(0.0, rgb(top)), (1.0, rgb(foot))])?;
                 // (All of it inside: its corners are round.)
                 let half = (y.min(STAGE.2 - y) - 2.0, x.min(STAGE.1 - x) - 2.0);
                 let ink = |a| Color { A: a, ..rgb(light) };
@@ -224,7 +224,7 @@ impl Slide {
                     match it.fades {
                         Some((wait, to)) => {
                             let holder = Surface::new(painter, 1, 1)?;
-                            holder.visual().Children()?.InsertAtTop(there.visual())?;
+                            holder.visual().hold(there.visual())?;
                             inside.InsertAtTop(holder.visual())?;
                             if moves { holder.fade_after(wait, to)? } else { holder.visual().SetOpacity(to)? }
                             all.push(holder);

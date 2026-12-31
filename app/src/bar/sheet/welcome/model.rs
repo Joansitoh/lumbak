@@ -147,14 +147,14 @@ impl Model {
         for (at, tint) in miniature(step, chosen, body.scale, body.size.0) {
             let from = if body.moves { Shape { x: body.size.0 / 2.0, w: 1.0, ..at } } else { at };
             let plate = Plate::new(painter, from, tint)?;
-            body.stage.visual().Children()?.InsertAtTop(plate.visual())?;
+            body.stage.visual().hold(plate.visual())?;
             plate.go(at)?;
             shapes.push((plate, tint));
         }
-        let ring = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, Color { A: 0, ..WHITE })?;
+        let ring = Plate::new(painter, Shape::of(1.0, 1.0, 0.0), Color { A: 0, ..WHITE })?;
         ring.edge_of(painter, 2.0 * body.scale, accent::LIVE)?;
         let ring = ring.hidden()?;
-        body.stage.visual().Children()?.InsertAtTop(ring.visual())?;
+        body.stage.visual().hold(ring.visual())?;
         let glow = Self::glow(painter, body, Self::glow_at(body, body.size.0 / 2.0, stands(step).is_some()))?;
         Ok(Self { shapes, ring, glow, accent: accent::now(), lit: false })
     }

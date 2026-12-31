@@ -3,7 +3,7 @@
 //! changes, and one goes down a percent in minutes), when a device is plugged in or out, which Windows does tell, and when
 //! the pointer comes to the pill or its panel opens. With the widget off there is no thread, and no device is asked.
 use crate::bar::Bar;
-use lumbak_compose::{PAINTS, Painter, Result};
+use lumbak_compose::{Painter, Result};
 use lumbak_core::devices::{Device, Kind, ordered};
 use lumbak_core::settings::{Settings, Widget};
 use lumbak_platform::devices as reads;
@@ -11,8 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::thread::Thread;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, PostThreadMessageW, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_QUIT};
+use windows::Win32::UI::WindowsAndMessaging::WM_KEYDOWN;
 
 /// They are asked again after this long, while somebody sees the bar; and when the user looks at them, but if they said it a
 /// moment ago.
@@ -129,12 +128,11 @@ impl Devices {
         bars.iter_mut().try_for_each(|bar| bar.devices(painter, &self.found))?;
         if let (Some((.., posts, _)), Some(bar)) = (step, bars.first()) {
             // By messages to our own window, on the pill and nowhere else.
-            let (h, (x, y)) = (bar.screen.input(), bar.widget_foot(Widget::Devices));
-            let post = |message, w: usize, l: isize| unsafe { _ = PostMessageW(Some(h), message, WPARAM(w), LPARAM(l)) };
+            let (h, at) = (bar.screen.input(), bar.widget_foot(Widget::Devices));
             match posts {
                 Posts::Nothing => {}
-                Posts::Click => [WM_LBUTTONDOWN, WM_LBUTTONUP].into_iter().for_each(|m| post(m, 0, (y as isize) << 16 | x as isize)),
-                Posts::Esc => post(WM_KEYDOWN, 0x1B, 0),
+                Posts::Click => crate::trial::click(h, at),
+                Posts::Esc => crate::trial::send(h, WM_KEYDOWN, 0x1B, (0.0, 0.0)),
             }
         }
         Ok(none() != was || step.is_some())
@@ -234,13 +232,7 @@ const RUN: [Step; 15] = [
 /// The trial's thread: the steps of `RUN` one after another, each said on stderr with what was painted before it; and then
 /// this copy ends.
 fn pretend(tell: fn(usize)) {
-    let from = Instant::now();
-    for (i, (what, _, posts, wait)) in RUN.iter().enumerate() {
-        eprintln!("devices {i} at {:.1} s: {what}, {posts:?}; {} paints so far", from.elapsed().as_secs_f32(), PAINTS.load(Relaxed));
-        tell(i + 1);
-        std::thread::sleep(Duration::from_millis(*wait));
-    }
-    unsafe { _ = PostThreadMessageW(crate::MAIN.load(Relaxed), WM_QUIT, WPARAM(0), LPARAM(0)) };
+    crate::trial::steps_of("devices", RUN.iter().map(|(what, _, posts, wait)| (format!("{what}, {posts:?}"), *wait)), tell);
 }
 
 #[cfg(test)]

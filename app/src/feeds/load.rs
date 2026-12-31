@@ -14,8 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::thread::Thread;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{LPARAM, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WA_INACTIVE, WM_ACTIVATE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
+use windows::Win32::UI::WindowsAndMessaging::{WA_INACTIVE, WM_ACTIVATE, WM_KEYDOWN, WM_MOUSEMOVE};
 
 /// The values the settings want, a bit for each of `Load::ALL` and `EVERY`; and whether a bar is there to show them.
 static WANTED: AtomicU8 = AtomicU8::new(0);
@@ -141,17 +140,15 @@ impl Loads {
         bars.iter_mut().try_for_each(|bar| bar.busy(painter, &self.history, &self.levels))?;
         if let (Some((.., does, _)), Some(bar)) = (step, bars.first()) {
             // By messages to our own window, on the pill and nowhere else.
-            let (h, (x, y)) = (bar.screen.input(), bar.widget_foot(Widget::Load));
-            let at = (y as isize) << 16 | x as isize;
-            let button = bar.head_button().map_or(at, |(_, b)| ((b.y + b.h / 2.0) as isize) << 16 | (b.x + b.w / 2.0) as isize);
-            let post = |message, w: usize, l: isize| unsafe { _ = PostMessageW(Some(h), message, WPARAM(w), LPARAM(l)) };
+            let (h, at) = (bar.screen.input(), bar.widget_foot(Widget::Load));
+            let button = bar.head_button().map_or(at, |(_, b)| (b.x + b.w / 2.0, b.y + b.h / 2.0));
             match does {
                 Does::Nothing | Does::Drives(_) | Does::Turn => {}
-                Does::Click => [WM_LBUTTONDOWN, WM_LBUTTONUP].into_iter().for_each(|m| post(m, 0, at)),
-                Does::Point => post(WM_MOUSEMOVE, 0, button),
-                Does::Tasks => [WM_LBUTTONDOWN, WM_LBUTTONUP].into_iter().for_each(|m| post(m, 0, button)),
-                Does::Esc => post(WM_KEYDOWN, 0x1B, 0),
-                Does::Elsewhere => post(WM_ACTIVATE, WA_INACTIVE as usize, 0),
+                Does::Click => crate::trial::click(h, at),
+                Does::Point => crate::trial::send(h, WM_MOUSEMOVE, 0, button),
+                Does::Tasks => crate::trial::click(h, button),
+                Does::Esc => crate::trial::send(h, WM_KEYDOWN, 0x1B, (0.0, 0.0)),
+                Does::Elsewhere => crate::trial::send(h, WM_ACTIVATE, WA_INACTIVE as usize, (0.0, 0.0)),
             }
         }
         Ok(())

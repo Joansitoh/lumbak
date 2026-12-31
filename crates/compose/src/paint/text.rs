@@ -1,5 +1,6 @@
 //! Letters: a typeface at a size, measured and drawn, and digits that change one by one.
 
+use crate::Holds;
 use super::*;
 
 /// A way of writing: typeface, size, weight and colour. Make it once and keep it.
@@ -121,6 +122,13 @@ impl Text {
         self.ink(dc, &self.layout(text, room)?.0, x, y)
     }
 
+    /// One line, a sign or a word, in the middle of `at`.
+    pub fn centred(&self, dc: &Context, text: &str, at: Shape) -> Result<()> {
+        let (layout, m) = self.layout(text, f32::MAX)?;
+        let (x, y) = at.middle(m.widthIncludingTrailingWhitespace.ceil(), m.height.ceil());
+        self.ink(dc, &layout, x, y)
+    }
+
     /// `text` in as many lines of `room` px as it takes, `lines` at most: past them it ends in an ellipsis.
     fn block(&self, text: &str, room: f32, lines: usize) -> Result<(IDWriteTextLayout, f32)> {
         let (most, (layout, mut m)) = (self.measure("0")?.1 * lines as f32, self.layout(text, room)?);
@@ -207,7 +215,7 @@ impl Digits {
             brush.SetVerticalAlignmentRatio(0.0)?;
             let place = painter.comp.CreateSpriteVisual()?;
             place.SetBrush(&brush)?;
-            holder.Children()?.InsertAtTop(&place)?;
+            holder.hold(&place)?;
             all.push((place, brush));
         }
         Ok(Digits { holder, shown: RefCell::new(vec![(None, 0.0); places]), places: all, cells, high, _strip: strip })

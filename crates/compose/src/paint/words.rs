@@ -1,5 +1,6 @@
 //! Words that light up one after the other over a dim line, as they are sung. Each is a window on the line's own picture,
 //! which the compositor fades in at its time: nothing is painted, and nothing of ours runs meanwhile.
+use crate::Holds;
 use crate::{Painter, Shape, Surface};
 use std::time::Duration;
 use windows::Foundation::TimeSpan;
@@ -28,7 +29,7 @@ impl Words {
             word.SetBrush(&brush)?;
             word.SetSize(Vector2 { X: at.w, Y: at.h })?;
             word.SetOffset(Vector3 { X: at.x, Y: at.y, Z: 0.0 })?;
-            visual.Children()?.InsertAtTop(&word)?;
+            visual.hold(&word)?;
             if !wait.is_zero() {
                 let light = comp.CreateScalarKeyFrameAnimation()?;
                 light.InsertKeyFrame(0.0, 0.0)?;

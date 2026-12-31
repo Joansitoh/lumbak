@@ -284,7 +284,7 @@ impl Bar {
             inside.InsertAtTop(chart.visual())?;
         }
         let pin = Pin::new(painter, size)?;
-        pin.visual().Children()?.InsertAtTop(name.visual())?;
+        pin.visual().hold(name.visual())?;
         if self.grown(widget) && !self.apart() {
             pin.visual().SetOpacity(0.0)?;
         }

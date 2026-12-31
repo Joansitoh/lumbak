@@ -42,7 +42,7 @@ pub(in crate::bar) fn made(chosen: &Settings, strip: Strip, scale: f32, light: b
         let (w, h) = (size.0 as f32, size.1 as f32);
         let of = |v: u32| Color { A: 255, R: (v >> 16) as u8, G: (v >> 8) as u8, B: v as u8 };
         let hues = if light { [0xBFE3F5, 0xF3E6D8, 0xF7C9A8, 0xE9F1F7] } else { [0x141B3C, 0x46306E, 0x9C3F63, 0x1D2C55] };
-        shaded(dc, Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }, &[(0.0, of(hues[0])), (0.55, of(hues[1])), (1.0, of(hues[2]))])?;
+        shaded(dc, Shape::of(w, h, 0.0), &[(0.0, of(hues[0])), (0.55, of(hues[1])), (1.0, of(hues[2]))])?;
         fill(dc, Shape { x: -0.1 * w, y: 0.62 * h, w: 0.7 * w, h: 0.7 * w, r: 0.35 * w }, of(hues[3]))?;
         fill(dc, Shape { x: 0.55 * w, y: -0.35 * w, w: 0.5 * w, h: 0.5 * w, r: 0.25 * w }, Color { A: 90, ..of(hues[2]) })
     })?;

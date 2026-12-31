@@ -100,7 +100,7 @@ impl Bar {
                 None => {
                     let level = Level::new(painter)?;
                     let ring = Ring::new(painter, &level, side, THICK * scale, self.lit(false), crate::bar::widget::REST.into())?;
-                    part.piece.surface.visual().Children()?.InsertAtTop(ring.visual())?;
+                    part.piece.surface.visual().hold(ring.visual())?;
                     part.ring.insert((level, ring))
                 }
             };
@@ -139,7 +139,7 @@ impl Bar {
         let px = move |v: f32| (v * scale).round();
         let (round, high) = (if self.flat() { 0.0 } else { px(PART / 2.0) }, px(PART));
         told.show(Key::Write, (0.0, 0.0), (wide, high), String::new(), &mut |dc, spots| {
-            let at = Shape { x: 0.0, y: 0.0, w: wide, h: high, r: round };
+            let at = Shape::of(wide, high, round);
             fill(dc, at, RAISED)?;
             spots.extend([(at, Spot::Answer(TODO)), (Shape { x: wide - high, w: high, ..at }, Spot::Send(TODO))]);
             Ok(())

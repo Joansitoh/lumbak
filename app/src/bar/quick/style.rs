@@ -313,7 +313,7 @@ pub(super) struct Rail {
 pub(super) fn rail(form: Slide, (scale, flat): (f32, bool), (w, h): (f32, f32)) -> Rail {
     let px = |v: f32| (v * scale).round();
     let (mid, soft) = (h / 2.0, if flat { 0.0 } else { 1.0 });
-    let box_of = |r: f32| Shape { x: 0.0, y: 0.0, w, h, r: r * soft };
+    let box_of = |r: f32| Shape::of(w, h, r * soft);
     match form {
         Slide::Bar => {
             let (before, after, thick) = (px(ICON + 19.0), px(COUNT * 2.6 + 10.0), px(THICK));

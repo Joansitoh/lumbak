@@ -1,10 +1,11 @@
 //! A window like any app's: it has its button and its place in Alt+Tab, it can be minimised, and Windows
 //! gives it its shadow, its round corners and its way of coming and going. What it shows is a tree of
 //! visuals over what is behind, blurred. (The bars' windows are [`Screen`](crate::Screen)s.)
+use crate::Holds;
 use crate::{Engine, effect};
 use windows::UI::Color;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{ContainerVisual, Visual};
+use windows::UI::Composition::ContainerVisual;
 use windows::Win32::Foundation::{COLORREF, HWND, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmFlush, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
@@ -12,7 +13,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, Interface, Param, Result, w};
+use windows::core::{HSTRING, Interface, Result, w};
 use windows_numerics::{Vector2, Vector3};
 
 pub struct Window {
@@ -111,6 +112,12 @@ impl Window {
         unsafe { _ = SetWindowPos(self.hwnd, None, x, y, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSIZE) };
     }
 
+    /// It goes with the hand that has it: so much from where it is, at once. (A spring would lag behind.)
+    pub fn drag(&self, x: f32, y: f32) {
+        let at = self.at();
+        self.put(at.left + x as i32, at.top + y as i32);
+    }
+
     /// It fades away whole, its shadow too, and is hidden. Not as Windows has windows go: that shows a picture of it, which on a
     /// monitor with HDR is far brighter than it was, and still has what was taken out of it a moment before. (Keep it until it
     /// has gone, [`Window::GOES`].)
@@ -144,8 +151,8 @@ impl Window {
     pub const GOES: std::time::Duration = std::time::Duration::from_millis(160);
 
     /// Puts `content` over all it holds; its offset counts from the window's corner.
-    pub fn hold(&self, content: impl Param<Visual>) -> Result<()> {
-        self.root.Children()?.InsertAtTop(content)
+    pub fn hold(&self, content: &impl Interface) -> Result<()> {
+        self.root.hold(content)
     }
 }
 

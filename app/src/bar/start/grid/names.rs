@@ -49,31 +49,31 @@ pub(super) fn told(kind: Kind) -> (&'static str, &'static str) {
     }
 }
 
-/// What a ready-made arrangement is called.
-pub fn styled(style: Option<Style>) -> &'static str {
+/// What a ready-made arrangement is called, and what it is for.
+pub fn styled(style: Option<Style>) -> [&'static str; 2] {
     let say = crate::say::<&'static str>;
     match style {
-        None => say("As it comes", "Como viene"),
-        Some(Style::Balanced) => say("Balanced", "Equilibrado"),
-        Some(Style::Essential) => say("Essential", "Esencial"),
-        Some(Style::Classic) => say("Classic", "Clásico"),
-        Some(Style::Day) => say("My day", "Mi día"),
-        Some(Style::Work) => say("Work", "Trabajo"),
-        Some(Style::Focus) => say("Focus", "Concentración"),
-        Some(Style::Leisure) => say("Leisure", "Ocio"),
-        Some(Style::Control) => say("My PC", "Mi PC"),
-        Some(Style::Development) => say("Development", "Desarrollo"),
-        Some(Style::Minimal) => say("Minimal", "Mínimo"),
-        Some(Style::Compact) => say("Compact", "Compacto"),
-        Some(Style::Column) => say("Column", "Columna"),
-        Some(Style::Launcher) => say("Launcher", "Lanzador"),
-        Some(Style::Files) => say("Files", "Archivos"),
-        Some(Style::Planner) => say("Planner", "Agenda"),
-        Some(Style::Study) => say("Study", "Estudio"),
-        Some(Style::Music) => say("Music", "Música"),
-        Some(Style::Games) => say("Games", "Juegos"),
-        Some(Style::Dashboard) => say("Dashboard", "Todo a la vista"),
-        Some(Style::Panorama) => say("Panorama", "Panorámico"),
+        None => [say("As it comes", "Como viene"), say("lumbak's own menu", "El menú de lumbak")],
+        Some(Style::Balanced) => [say("Balanced", "Equilibrado"), say("Apps, calendar and music", "Aplicaciones, calendario y música")],
+        Some(Style::Essential) => [say("Essential", "Esencial"), say("Your apps and the day", "Tus aplicaciones y el día")],
+        Some(Style::Classic) => [say("Classic", "Clásico"), say("All apps, files and folders", "Todas las aplicaciones, archivos y carpetas")],
+        Some(Style::Day) => [say("My day", "Mi día"), say("Calendar, to do and notifications", "Calendario, tareas y notificaciones")],
+        Some(Style::Work) => [say("Work", "Trabajo"), say("To do, files and folders", "Tareas, archivos y carpetas")],
+        Some(Style::Focus) => [say("Focus", "Concentración"), say("A timer, to do and music", "Temporizador, tareas y música")],
+        Some(Style::Leisure) => [say("Leisure", "Ocio"), say("Music and volume", "Música y volumen")],
+        Some(Style::Control) => [say("My PC", "Mi PC"), say("Load, volume, disk and peripherals", "Carga, volumen, disco y periféricos")],
+        Some(Style::Development) => [say("Development", "Desarrollo"), say("AI usage, load and files", "Uso de IA, carga y archivos")],
+        Some(Style::Minimal) => [say("Minimal", "Mínimo"), say("Your apps and nothing else", "Tus aplicaciones y nada más")],
+        Some(Style::Compact) => [say("Compact", "Compacto"), say("Small: apps, the day and the week", "Pequeño: aplicaciones, el día y la semana")],
+        Some(Style::Column) => [say("Column", "Columna"), say("Narrow, with all the apps in a list", "Estrecho, con todas las aplicaciones en lista")],
+        Some(Style::Launcher) => [say("Launcher", "Lanzador"), say("All the apps, side by side", "Todas las aplicaciones, unas junto a otras")],
+        Some(Style::Files) => [say("Files", "Archivos"), say("Recent files and your folders", "Archivos recientes y tus carpetas")],
+        Some(Style::Planner) => [say("Planner", "Agenda"), say("The month, to do and notifications", "El mes, tareas y notificaciones")],
+        Some(Style::Study) => [say("Study", "Estudio"), say("A timer, to do and your files", "Temporizador, tareas y tus archivos")],
+        Some(Style::Music) => [say("Music", "Música"), say("The song and how loud each app is", "La canción y el volumen de cada aplicación")],
+        Some(Style::Games) => [say("Games", "Juegos"), say("Load, volume and peripherals", "Carga, volumen y periféricos")],
+        Some(Style::Dashboard) => [say("Dashboard", "Todo a la vista"), say("Wide, with a bit of everything", "Ancho, con un poco de todo")],
+        Some(Style::Panorama) => [say("Panorama", "Panorámico"), say("Low and very wide", "Bajo y muy ancho")],
     }
 }
 

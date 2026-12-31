@@ -56,7 +56,7 @@ impl Seen {
         screen.edge = chosen.edge();
         let wall = Surface::new(&painter, size.0 as u32, size.1 as u32)?;
         wall.paint(|dc| {
-            let all = Shape { x: 0.0, y: 0.0, w: size.0 as f32, h: size.1 as f32, r: 0.0 };
+            let all = Shape::of(size.0 as f32, size.1 as f32, 0.0);
             shaded(dc, all, &[(0.0, rgb(0x4395D1)), (1.0, rgb(0x4395D1))])?;
             fill(dc, Shape { x: 560.0, y: 380.0, w: 220.0, h: 400.0, r: 0.0 }, WHITE)?;
             fill(dc, Shape { x: 600.0, y: 420.0, w: 60.0, h: 400.0, r: 0.0 }, rgb(0x303030))

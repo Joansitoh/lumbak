@@ -162,8 +162,8 @@ impl Bar {
                 let text = if high { self.dim.tinted(widget::AMBER) } else { self.dim.clone() };
                 let (holder, count) = (Surface::new(painter, 1, 1)?, Digits::new(painter, &text, "0123456789 °CF", 6)?);
                 holder.place(self.px(HEAT), 0.0)?;
-                holder.visual().Children()?.InsertAtTop(count.visual())?;
-                row.piece.surface.visual().Children()?.InsertAtTop(holder.visual())?;
+                holder.visual().hold(count.visual())?;
+                row.piece.surface.visual().hold(holder.visual())?;
                 if !row.new {
                     holder.visual().SetOpacity(0.0)?;
                     holder.fade(1.0)?;

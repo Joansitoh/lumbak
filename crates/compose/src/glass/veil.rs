@@ -35,7 +35,7 @@ impl Veil {
         let through = Surface::new(painter, w, h)?;
         let white = |much: f32| Color { A: (255.0 * much).round() as u8, R: 255, G: 255, B: 255 };
         let much: Vec<_> = much.iter().map(|(place, much)| (*place, white(*much))).collect();
-        let all = Shape { x: 0.0, y: 0.0, w: w as f32, h: h as f32, r: 0.0 };
+        let all = Shape::of(w as f32, h as f32, 0.0);
         through.paint(|dc| if w > h { paint::washed(dc, all, &much) } else { paint::shaded(dc, all, &much) })?;
         let mask = comp.CreateSurfaceBrushWithSurface(&through.surface)?;
         mask.SetStretch(CompositionStretch::Fill)?;
@@ -94,7 +94,7 @@ mod tests {
     fn it_comes_from_nothing_and_takes_another_colour() -> Result<()> {
         let engine = Engine::new()?;
         let (painter, screen) = (Painter::new(&engine)?, Screen::unseen(&engine, 40, 100, 1.0)?);
-        let all = Shape { x: 0.0, y: 0.0, w: 40.0, h: 100.0, r: 0.0 };
+        let all = Shape::of(40.0, 100.0, 0.0);
         let [white, red, blue] = [(255, 255, 255), (200, 0, 0), (0, 0, 200)].map(|(r, g, b)| Color { A: 255, R: r, G: g, B: b });
         let wall = Veil::new(&painter, all, white, &[(0.0, 1.0), (1.0, 1.0)])?;
         let veil = Veil::new(&painter, all, red, &[(0.0, 0.0), (0.8, 1.0), (1.0, 1.0)])?;

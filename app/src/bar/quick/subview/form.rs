@@ -88,7 +88,7 @@ impl Bar {
     /// A card, under what is on it, from `y` to `end`: once there it goes to another size on its spring. Where the next thing goes.
     pub(super) fn form_card(&self, painter: &Painter, laying: &mut Laying, key: Key, (y, end): (f32, f32)) -> Result<f32> {
         let (x, w) = self.form_room();
-        let own = Shape { x: 0.0, y: 0.0, w, h: end - y, r: self.form_round(CORNER) };
+        let own = Shape::of(w, end - y, self.form_round(CORNER));
         let under = laying.stand.visual().Children()?;
         let part = laying.piece(key, Shape { x, y, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
         if let Inside::Dots(plate) = &part.inside {
@@ -98,7 +98,7 @@ impl Bar {
             if y == 0.0 {
                 self.light_in(&plate)?;
             }
-            visual.Children()?.InsertAtTop(plate.visual())?;
+            visual.hold(plate.visual())?;
             under.Remove(visual)?;
             under.InsertAtBottom(visual)?;
             part.inside = Inside::Dots(plate);
@@ -130,7 +130,7 @@ impl Bar {
         let at = Shape { x, y, w, h: self.px(ROW), r: self.form_round(CORNER) };
         laying.spots.push((at, spot));
         laying.piece(key, at, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+            fill(dc, at.own(), RAISED)?;
             let ((sw, sh), (_, h), (iw, ih), mark) = (self.glyph.measure(sign)?, self.face.measure(text)?, self.quick.style.mark.measure(INTO)?, &self.quick.style.mark);
             self.glyph.draw(dc, sign, (self.px(24.0) - sw / 2.0).round(), ((at.h - sh) / 2.0).round(), f32::MAX)?;
             self.face.draw(dc, text, self.px(42.0), ((at.h - h) / 2.0).round(), w - self.px(42.0 + 30.0))?;
@@ -146,9 +146,9 @@ impl Bar {
 
     /// A letter in a circle of its own colour.
     pub(super) fn form_circle(&self, dc: &Context, at: Shape, (letter, hue): (&str, usize), pen: &Text) -> Result<()> {
-        let ([red, green, blue], (w, h)) = (HUES[hue], pen.measure(letter)?);
+        let [red, green, blue] = HUES[hue];
         fill(dc, at, Color { A: 255, R: red, G: green, B: blue })?;
-        pen.draw(dc, letter, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
+        pen.centred(dc, letter, at)
     }
 
     /// A button so wide; `lit`, in the accent.
@@ -156,7 +156,7 @@ impl Bar {
         let at = Shape { x, y, w, h: self.px(PRESSED), r: self.form_round(12.0) };
         laying.spots.extend(spot.map(|spot| (at, spot)));
         let pen = if lit { self.face.tinted(accent::ink(self.accent(false), accent::WORDS)) } else { self.face.clone() };
-        let own = Shape { x: 0.0, y: 0.0, ..at };
+        let own = at.own();
         let words = |dc: &Context| {
             let (tw, th) = pen.measure(text)?;
             pen.draw(dc, text, ((w - tw.min(w)) / 2.0).round(), ((at.h - th) / 2.0).round(), w)
@@ -206,17 +206,17 @@ impl Bar {
         let (at, left) = (Shape { x, y, w, h: px(WRITES), r }, px(40.0));
         laying.spots.push((at, spot));
         let part = laying.piece(key, at, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+            fill(dc, at.own(), RAISED)?;
             let (gw, gh) = self.glyph.measure(sign)?;
             self.glyph.draw(dc, sign, (px(20.0) - gw / 2.0).round(), ((at.h - gh) / 2.0).round(), f32::MAX)
         })?;
         if part.new {
-            let lit = Plate::new(painter, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 14, ..WHITE })?.hidden()?;
+            let lit = Plate::new(painter, at.own(), Color { A: 14, ..WHITE })?.hidden()?;
             lit.edge_of(painter, px(1.5), self.lit(false))?;
             let words = Surface::new(painter, (w - left - px(12.0)) as u32, at.h as u32)?;
             words.place(left, 0.0)?;
             let caret = Plate::new(painter, Shape { x: 0.0, y: ((at.h - px(18.0)) / 2.0).round(), w: px(2.0), h: px(18.0), r: px(1.0) }, self.lit(false))?.hidden()?;
-            words.visual().Children()?.InsertAtTop(caret.visual())?;
+            words.visual().hold(caret.visual())?;
             let inside = part.piece.surface.visual().Children()?;
             inside.InsertAtTop(lit.visual())?;
             inside.InsertAtTop(words.visual())?;

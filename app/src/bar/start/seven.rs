@@ -441,7 +441,7 @@ impl Bar {
                 let h = sign.measure(FOLDER)?.1;
                 let on = Surface::new(painter, self.px(names[1]) as u32, at.h as u32)?;
                 on.paint(|dc| sign.draw(dc, FOLDER, self.px(ASIDE), ((at.h - h) / 2.0).round(), f32::MAX))?;
-                thing.face.visual().Children()?.InsertAtTop(on.visual())?;
+                thing.face.visual().hold(on.visual())?;
                 Ok(Thing { icon: Some(on), ..thing })
             }
             Key::Used => {
@@ -481,7 +481,7 @@ impl Bar {
         if late {
             icon.enter(0.0, 0.0)?;
         }
-        thing.face.visual().Children()?.InsertAtTop(icon.visual())?;
+        thing.face.visual().hold(icon.visual())?;
         thing.icon = Some(icon);
         Ok(())
     }
@@ -542,14 +542,14 @@ impl Bar {
         let at = Shape { x: more.x.min(seven.at.w - w - seven.px(4.0)), y: more.y - h - seven.px(2.0), w, h, r: 0.0 };
         let view = View::new(painter, w, h)?;
         view.place(at.x, at.y)?;
-        let sheet = Plate::new(painter, Shape { x: 0.0, y: 0.0, ..at }, CLEAR)?.coated(sheet)?;
+        let sheet = Plate::new(painter, at.own(), CLEAR)?.coated(sheet)?;
         let light = light(painter, seven.scale, seven.cut.hot)?;
-        [&sheet, &light.plates[0], &light.plates[1]].into_iter().try_for_each(|p| view.visual().Children()?.InsertAtTop(p.visual()))?;
+        [&sheet, &light.plates[0], &light.plates[1]].into_iter().try_for_each(|p| view.visual().hold(p.visual()))?;
         let mut ways = Ways { at, row, light, _words: Vec::new(), view, _sheet: sheet };
         for (i, (says, _)) in all.iter().enumerate() {
             let (on, line) = (flyout::words(painter, pen, says)?, ways.way(i));
             on.place(inset, line.y + ((line.h - on.size().1 as f32) / 2.0).round())?;
-            ways.view.visual().Children()?.InsertAtTop(on.visual())?;
+            ways.view.visual().hold(on.visual())?;
             ways._words.push(on);
         }
         seven.body.hold(ways.view.visual())?;

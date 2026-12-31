@@ -35,9 +35,7 @@ pub fn has(state: &State, tile: Tile) -> bool {
 pub fn pin(state: &mut State, tile: Tile, on: bool, keep: Option<&std::path::Path>) {
     let id = id_of(tile);
     if on { drawer::put(state, &id, drawer::Group::Bar, None) } else { drawer::drop(state, &id) }
-    if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| state.save(dir))) {
-        eprintln!("lumbak: the tray's icons weren't saved: {e}");
-    }
+    super::keep(keep, "the tray's icons", |dir| state.save(dir));
 }
 
 /// The tiles the user has there, as icons. (Those only our own panel has aren't on a bar of Windows' looks: a click would open nothing.)

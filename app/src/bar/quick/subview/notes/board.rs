@@ -53,7 +53,7 @@ impl Bit {
             none => {
                 let surface = Surface::new(painter, w, h)?;
                 surface.visual().SetOpacity(0.0)?;
-                on.visual().Children()?.InsertAtTop(surface.visual())?;
+                on.visual().hold(surface.visual())?;
                 surface.paint(draw)?;
                 return none.insert(Bit { says, at, surface, seen: false }).goes(at, now);
             }
@@ -105,13 +105,13 @@ impl Written {
     /// It is seen once it is told where it goes (`Bar::lay_field`), so high.
     pub(in crate::bar::quick::subview) fn new(painter: &Painter, on: &Stand, high: f32, scale: f32, raised: Color) -> Result<Written> {
         let (px, all) = (|v: f32| (v * scale).round(), on.visual().Children()?);
-        let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, raised)?.hidden()?;
+        let ground = Plate::new(painter, Shape::default(), raised)?.hidden()?;
         let line = Surface::new(painter, 1, high as u32)?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: ((high - px(18.0)) / 2.0).round(), w: px(2.0).max(1.0), h: px(18.0), r: px(1.0) }, WHITE)?;
         caret.visual().SetOpacity(0.0)?;
         all.InsertAtTop(ground.visual())?;
         all.InsertAtTop(line.visual())?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         Ok(Written { ground, line, caret, says: None })
     }
 
@@ -137,7 +137,7 @@ impl Rolls {
         let (roll, stand) = (view.roll()?, Stand::new(painter, at.w)?);
         stand.visual().SetOpacity(1.0)?;
         roll.hold(stand.visual())?;
-        on.visual().Children()?.InsertAtTop(view.visual())?;
+        on.visual().hold(view.visual())?;
         Ok(Rolls { view, roll, stand, at, long: 0.0 })
     }
 
@@ -228,7 +228,7 @@ impl Board {
         for (hold, side) in holds.iter().zip(&sides) {
             hold.put(0.0, 0.0)?;
             side.visual().SetOpacity(1.0)?;
-            hold.surface.visual().Children()?.InsertAtTop(side.visual())?;
+            hold.surface.visual().hold(side.visual())?;
         }
         let inner = Shape { x: px(EDGE), y: 0.0, w: wide - 2.0 * px(EDGE), h: long, r: px(16.0) * soft };
         let three = wide >= px(WIDE_OPEN);
@@ -236,11 +236,11 @@ impl Board {
         let list = if three { Shape { x: from, w: px(LISTS), ..inner } } else { inner };
         let paper = if three { Shape { x: from + px(LISTS + BETWEEN), w: inner.x + inner.w - from - px(LISTS + BETWEEN), ..inner } } else { inner };
         let places = Places { inner, wide: three, shelf: 0.0, list, paper };
-        let nowhere = Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
+        let nowhere = Shape::default();
         let plate = |side: &Stand, at: Shape, tint: Color, seen: f32| -> Result<Plate> {
             let plate = Plate::new(painter, at, tint)?;
             plate.visual().SetOpacity(seen)?;
-            side.visual().Children()?.InsertAtTop(plate.visual())?;
+            side.visual().hold(plate.visual())?;
             Ok(plate)
         };
         let ground = plate(&sides[1], paper, Color { A: 12, ..WHITE }, 1.0)?;
@@ -248,7 +248,7 @@ impl Board {
         let write = |high: f32| Written::new(painter, &sides[0], high, scale, raised);
         let (search, name) = (write(px(FIND))?, write(px(TAB))?);
         let add_lit = Plate::new(painter, nowhere, lit)?;
-        sides[0].visual().Children()?.InsertAtTop(add_lit.visual())?;
+        sides[0].visual().hold(add_lit.visual())?;
         // (The list starts under the search, which is where `shelf` says: `lay` puts it there.)
         let list = Rolls::new(painter, &sides[0], Shape { h: long - px(FIND + 10.0), ..list })?;
         let text = Rolls::new(painter, &sides[1], Shape { x: paper.x + px(IN), y: px(14.0), w: paper.w - 2.0 * px(IN), h: long - px(14.0) - px(FOOT), r: 0.0 })?;

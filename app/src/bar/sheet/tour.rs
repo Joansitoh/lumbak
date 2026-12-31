@@ -132,7 +132,7 @@ impl Frame {
         for &area in areas {
             let leaf = Leaf::new(painter, plan.take_area(area), area.w, area.h)?;
             leaf.back.place(area.x, area.y)?;
-            back.visual().Children()?.InsertAtTop(leaf.back.visual())?;
+            back.visual().hold(leaf.back.visual())?;
             pieces.push((area, leaf));
         }
         debug_assert!(plan.fills.is_empty() && plan.desks.is_empty() && plan.words.is_empty() && plan.over.is_empty() && plan.moving.is_empty() && plan.dots.is_empty());

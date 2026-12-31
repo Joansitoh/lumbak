@@ -47,8 +47,7 @@ impl Bar {
         let (wide, face, dim) = (edge + inner, &self.face, &self.dim);
         let cell = (inner / 7.0).floor();
         let middle = |dc: &Context, text: &Text, s: &str, x: f32, y: f32, h: f32| -> Result<()> {
-            let (tw, th) = text.measure(s)?;
-            text.draw(dc, s, x + ((cell - tw) / 2.0).round(), y + ((h - th) / 2.0).round(), f32::MAX)
+            text.centred(dc, s, Shape { x, y, w: cell, h, r: 0.0 })
         };
         let (side, name) = (self.day_side((cell, week), of.big), if of.big { &self.title } else { face });
         let inset = |room: f32| ((room - side) / 2.0).round();

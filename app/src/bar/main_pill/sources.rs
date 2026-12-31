@@ -74,9 +74,9 @@ impl Glow {
     pub fn on(painter: &Painter, ground: &Plate) -> Result<Self> {
         let inside = ground.within()?;
         let veil = |much: &[(f32, f32)]| -> Result<Veil> {
-            let veil = Veil::across(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color::default(), much)?;
+            let veil = Veil::across(painter, Shape::default(), Color::default(), much)?;
             veil.fills()?;
-            inside.Children()?.InsertAtTop(veil.visual())?;
+            inside.hold(veil.visual())?;
             Ok(veil)
         };
         Ok(Glow { veils: [veil(&[(0.0, 1.0), (0.22, 0.94), (0.5, 0.55), (0.8, 0.16), (1.0, 0.04)])?, veil(&[(0.0, 0.0), (0.25, 0.1), (0.6, 0.62), (0.85, 0.42), (1.0, 0.3)])?], colours: [(0, 0, 0); 2], of: None })
@@ -280,7 +280,7 @@ impl Bar {
     pub(in crate::bar) fn song_card(&self, painter: &Painter, home: &Home, icons: &mut Icons, (edge, y, inner): (f32, f32, f32), (bare, seen): (bool, bool), (told, deck): (&mut Told, &mut Option<Deck>)) -> Result<()> {
         let Some(track) = home.track else { return Ok(()) };
         let (px, soft) = (|v: f32| self.px(v), self.soft());
-        let card = Shape { x: 0.0, y: 0.0, w: inner, h: px(home::PLAYING), r: px(18.0) * soft };
+        let card = Shape::of(inner, px(home::PLAYING), px(18.0) * soft);
         told.show(Key::Card, (edge, y), (card.w, card.h), String::new(), &mut |_, spots| {
             // (Under all that is on it: the last spot told is the first asked.)
             spots.push((card, home::Spot::Player));
@@ -294,7 +294,7 @@ impl Bar {
         if let Some(under) = ground {
             if !bare {
                 let ground = Plate::new(painter, card, home::RAISED)?;
-                under.Children()?.InsertAtTop(ground.visual())?;
+                under.hold(ground.visual())?;
                 let glow = Glow::on(painter, &ground)?;
                 deck.ground = Some((ground, glow));
             }
@@ -352,7 +352,7 @@ impl Bar {
             (None, Some(lit)) => lit.go(on),
             (Some(part), _) => {
                 let lit = Plate::new(painter, on, WHITE)?;
-                part.piece.surface.visual().Children()?.InsertAtTop(lit.visual())?;
+                part.piece.surface.visual().hold(lit.visual())?;
                 deck.lit = Some(lit);
                 Ok(())
             }

@@ -134,7 +134,7 @@ fn own_face(dc: &Context, ink: Color, (of, on): (&Picture, bool), at: Shape, sid
     let part = side / of.w.max(of.h) as f32;
     let (w, h) = ((of.w as f32 * part).round().max(1.0), (of.h as f32 * part).round().max(1.0));
     let ink = [ink.R, ink.G, ink.B, if on { ink.A } else { IDLE }];
-    picture(dc, &inked(of, ink), (of.w, of.h), (at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round()), (w, h))
+    picture(dc, &inked(of, ink), (of.w, of.h), at.middle(w, h), (w, h))
 }
 
 /// A sign that can turn into another.
@@ -149,9 +149,9 @@ struct Sign {
 impl Sign {
     fn new(painter: &Painter, glyph: &Text, on: &Surface, what: Mark, at: Shape, own: f32) -> Result<Self> {
         let surface = Surface::new(painter, at.w as u32, at.h as u32)?;
-        surface.paint(|dc| what.paint(dc, glyph, Shape { x: 0.0, y: 0.0, ..at }, own))?;
+        surface.paint(|dc| what.paint(dc, glyph, at.own(), own))?;
         surface.place(at.x, at.y)?;
-        on.visual().Children()?.InsertAtTop(surface.visual())?;
+        on.visual().hold(surface.visual())?;
         Ok(Sign { surface, what, at, own })
     }
 
@@ -168,10 +168,7 @@ impl Sign {
 }
 
 fn centred(dc: &Context, glyph: &Text, what: char, at: Shape) -> Result<()> {
-    let mut letters = [0; 4];
-    let what = &*what.encode_utf8(&mut letters);
-    let (w, h) = glyph.measure(what)?;
-    glyph.draw(dc, what, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
+    glyph.centred(dc, &what.to_string(), at)
 }
 
 /// What is painted on a strip. Another of these is another strip.
@@ -294,8 +291,8 @@ impl Bar {
                 let red = Plate::new(painter, own, own_red.map_or(RED, |red| red[1]))?;
                 red.visual().SetOpacity(0.0)?;
                 cross.visual().SetOpacity(0.0)?;
-                cross.visual().Children()?.InsertAtTop(red.visual())?;
-                cross.visual().Children()?.InsertAtTop(mark.visual())?;
+                cross.visual().hold(red.visual())?;
+                cross.visual().hold(mark.visual())?;
                 let (x, y) = self.card_place(i);
                 cross.place(x + at.x, y + at.y)?;
                 glass.hold(cross.visual())?;
@@ -383,7 +380,7 @@ impl Bar {
         })?;
         ground.visual().SetOpacity(0.0)?;
         let inside = ground.visual().Children()?;
-        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 30, ..WHITE })?;
+        let light = Plate::new(painter, Shape::default(), Color { A: 30, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
         inside.InsertAtTop(light.visual())?;
         let sign = |what: Mark, at: Shape| Sign::new(painter, &self.glyph, &ground, what, at, self.px(OWN));

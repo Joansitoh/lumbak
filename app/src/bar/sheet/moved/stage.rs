@@ -60,7 +60,7 @@ impl Stage {
             let clear = |part: u8| Color { A: part, ..tint };
             let side = 256.0;
             let mote = Mote::new(painter, (side, side), at, |dc| {
-                ball(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: 0.0 }, (0.5, 0.5), &[(0.0, clear(200)), (0.25, clear(130)), (0.55, clear(44)), (0.8, clear(10)), (1.0, clear(0))])
+                ball(dc, Shape::of(side, side, 0.0), (0.5, 0.5), &[(0.0, clear(200)), (0.25, clear(130)), (0.55, clear(44)), (0.8, clear(10)), (1.0, clear(0))])
             })?;
             mote.visual().SetOpacity(0.0)?;
             over.InsertAtTop(mote.visual())?;
@@ -98,7 +98,7 @@ impl Stage {
                 if n == 0 {
                     return four(dc, side);
                 }
-                fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side * 0.24 }, Color { A: 236, ..WHITE })?;
+                fill(dc, Shape::of(side, side, side * 0.24), Color { A: 236, ..WHITE })?;
                 draw_mid(dc, &mark, SIGNS[n - 1], (side / 2.0, side / 2.0))
             })?;
             over.InsertAtTop(mote.visual())?;
@@ -127,7 +127,7 @@ impl Stage {
             offer.back.visual().Children()?.InsertAtBottom(card.visual())?;
         }
         let at = part_at(1, scale, size);
-        let close = Frame::new(painter, plan(1, lines, side, &texts, scale, size)?, at, &[Shape { x: 0.0, y: 0.0, ..at }])?;
+        let close = Frame::new(painter, plan(1, lines, side, &texts, scale, size)?, at, &[at.own()])?;
         let leaves = [offer, close];
         leaves[OFFER].back.visual().SetOpacity(if rests { 1.0 } else { 0.0 })?;
         for leaf in &leaves {
@@ -169,7 +169,7 @@ impl Stage {
     }
 
     pub(super) fn show_puppet(&self) -> Result<()> {
-        self.puppet.iter().try_for_each(|puppet| self.all.visual().Children()?.InsertAtTop(puppet.visual()))
+        self.puppet.iter().try_for_each(|puppet| self.all.visual().hold(puppet.visual()))
     }
 
     /// The four glasses go to their places in `row`, and the icons with theirs.

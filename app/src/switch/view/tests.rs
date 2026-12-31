@@ -35,20 +35,20 @@ fn page(dc: &Context, window: isize, at: Shape, by: f32) -> Result<()> {
 pub fn drawn(window: isize, home: Shape, kit: &Kit) -> Result<Flight> {
     let started = Instant::now();
     let surface = Surface::new(kit.painter, home.w as u32, home.h as u32)?;
-    surface.paint(|dc| page(dc, window, Shape { x: 0.0, y: 0.0, ..home }, 1.0))?;
+    surface.paint(|dc| page(dc, window, home.own(), 1.0))?;
     PAINTING.set(PAINTING.get() + started.elapsed());
     // (Over the shadow, as Windows' own are. On a visual of its own, for the surface takes its with it.)
     let comp = surface.visual().Compositor()?;
     let (holder, shown) = (comp.CreateContainerVisual()?, comp.CreateSpriteVisual()?);
     shown.SetBrush(&surface.visual().Brush()?)?;
     shown.SetSize(surface.visual().Size()?)?;
-    holder.Children()?.InsertAtTop(&shown)?;
+    holder.hold(&shown)?;
     Flight::carry(kit.painter, &holder, home)
 }
 
 pub fn small_window(mini: &Mini, window: isize, at: Shape, kit: &Kit) -> Result<Option<Surface>> {
     let surface = Surface::new(kit.painter, at.w as u32, at.h as u32)?;
-    surface.paint(|dc| page(dc, window, Shape { x: 0.0, y: 0.0, ..at }, 0.09))?;
+    surface.paint(|dc| page(dc, window, at.own(), 0.09))?;
     surface.place(at.x, at.y)?;
     mini.hold(surface.visual())?;
     surface.enter(0.0, 0.0)?;
@@ -57,7 +57,7 @@ pub fn small_window(mini: &Mini, window: isize, at: Shape, kit: &Kit) -> Result<
 
 /// The desktop's wallpaper.
 fn paper(dc: &Context, (w, h): (f32, f32), which: usize) -> Result<()> {
-    let all = Shape { x: 0.0, y: 0.0, w, h, r: 0.0 };
+    let all = Shape::of(w, h, 0.0);
     let of = |rgb: u32| Color { A: 255, R: (rgb >> 16) as u8, G: (rgb >> 8) as u8, B: rgb as u8 };
     if which == 2 {
         return fill(dc, all, WHITE);

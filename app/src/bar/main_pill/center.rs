@@ -151,7 +151,7 @@ impl Bar {
     fn back(&self, painter: &Painter, id: u32, (at, solid): (Shape, bool), told: &mut Told) -> Result<()> {
         told.show(Key::Pane(id), (at.x, at.y), (1.0, 1.0), String::new(), &mut |_, _| Ok(()))?;
         let Some(part) = told.parts.last_mut() else { return Ok(()) };
-        let to = Shape { x: 0.0, y: 0.0, ..at };
+        let to = at.own();
         match &mut part.pane {
             Some(pane) => pane.to = to,
             none => *none = Some(Pane { glass: Glass::pane(painter, part.piece.surface.visual(), self.screen.scale, to, if solid { SOLID } else { PANE }, !solid)?, to }),
@@ -171,23 +171,23 @@ impl Bar {
     fn center_foot(&self, painter: &Painter, (wide, y): (f32, f32), clears: bool, told: &mut Told) -> Result<()> {
         let choosing = self.choosing;
         let what = if choosing { crate::say("Done", "Listo") } else { crate::say("Edit widgets", "Editar widgets") };
-        let (px, (w, h), high) = (|v: f32| self.px(v), self.face.measure(what)?, self.px(WORD));
-        let long = w.ceil() + px(32.0);
+        let high = self.px(WORD);
+        let long = self.face.measure(what)?.0 + self.px(32.0);
         let at = Shape { x: ((wide - long) / 2.0).round(), y, w: long, h: high, r: self.round(WORD / 2.0) };
         self.backed(painter, OWN + 1, at, told)?;
         told.show(Key::Choose(choosing), (at.x, y), (long, high), format!("{long}"), &mut |dc, spots| {
-            spots.push((Shape { x: 0.0, y: 0.0, ..at }, Spot::Cards));
-            self.face.draw(dc, what, ((long - w) / 2.0).round(), ((high - h) / 2.0).round(), f32::MAX)
+            spots.push((at.own(), Spot::Cards));
+            self.face.centred(dc, what, at.own())
         })?;
         if !clears {
             return Ok(());
         }
-        let at = Shape { x: at.x + long + px(8.0), w: high, ..at };
+        let at = Shape { x: at.x + long + self.px(8.0), w: high, ..at };
         self.backed(painter, OWN, at, told)?;
         told.show(Key::Clear, (at.x, y), (high, high), String::new(), &mut |dc, spots| {
-            spots.push((Shape { x: 0.0, y: 0.0, ..at }, Spot::Clear));
-            let cross = Text::glyphs(painter, px(11.0), WHITE)?;
-            amid(dc, &cross, "\u{E711}", (high, high))
+            spots.push((at.own(), Spot::Clear));
+            let cross = Text::glyphs(painter, self.px(11.0), WHITE)?;
+            cross.centred(dc, "\u{E711}", Shape::of(high, high, 0.0))
         })
     }
 
@@ -271,7 +271,7 @@ impl Bar {
         told.show(Key::Of(Card::Clock), (0.0, 0.0), (side, side), format!("{hour}:{minute}"), &mut |dc, _| {
             let (r, k) = (side / 2.0, side / 132.0);
             let at = |turn: f32, far: f32| { let (sin, cos) = (turn * std::f32::consts::TAU).sin_cos(); (r + sin * far, r - cos * far) };
-            fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r }, FACE)?;
+            fill(dc, Shape::of(side, side, r), FACE)?;
             let pen = Text::new(painter, 15.0 * k, 500, INK)?;
             for n in 1..=12_u8 {
                 let (what, (x, y)) = (n.to_string(), at(f32::from(n) / 12.0, r - 14.0 * k));
@@ -329,7 +329,7 @@ impl Bar {
                 let tint = if gauge.low { crate::bar::widget::LOW.into() } else { self.lit(true) };
                 let line = Ring::new(painter, &level, ring, THICK * self.screen.scale, tint, crate::bar::widget::REST.into())?;
                 line.place(inside.round(), 0.0)?;
-                part_of.piece.surface.visual().Children()?.InsertAtTop(line.visual())?;
+                part_of.piece.surface.visual().hold(line.visual())?;
                 part_of.ring = Some((level, line));
             }
             if let Some((level, _)) = &part_of.ring {
@@ -345,7 +345,7 @@ impl Bar {
         // (Its rings may come later: it is over them.)
         let rings = told.parts.iter().filter(|part| matches!(part.key, Key::Gauge(of, ..) if of == card)).count();
         told.show(Key::Veil(card, on, rings), (at.x, at.y), (at.w, at.h), String::new(), &mut |dc, spots| {
-            let whole = Shape { x: 0.0, y: 0.0, ..at };
+            let whole = at.own();
             spots.push((whole, Spot::Card(card)));
             if !on {
                 fill(dc, whole, VEIL)?;

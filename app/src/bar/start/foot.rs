@@ -18,7 +18,7 @@ impl Bar {
             return Ok(());
         }
         let rule = Plate::new(painter, self.ruled(open, open.room.wide), Color { A: 26, ..WHITE })?.hidden()?;
-        open.stand.visual().Children()?.InsertAtTop(rule.visual())?;
+        open.stand.visual().hold(rule.visual())?;
         rule.fade(1.0)?;
         open.rule = Some(rule);
         Ok(())
@@ -92,8 +92,7 @@ impl Bar {
                     fill(dc, at, if main { accent } else { RAISED })?;
                 }
                 let text = if main { &ink } else if *named { &word } else { &self.glyph };
-                let (tw, th) = text.measure(what)?;
-                text.draw(dc, what, x + ((w - tw) / 2.0).round(), ((door - th) / 2.0).round(), f32::MAX)?;
+                text.centred(dc, what, Shape { x, y: 0.0, w: *w, h: door, r: 0.0 })?;
                 open.doors.push((Shape { x: left + x, y: -up, ..at }, *pick));
                 x += w + gap;
             }
@@ -117,7 +116,7 @@ impl Bar {
         if open.who.is_some() || start.user.is_empty() {
             return Ok(());
         }
-        let ((gw, gh), (nw, nh)) = (self.glyph.measure("\u{E77B}")?, self.face.measure(&start.user)?);
+        let (nw, nh) = self.face.measure(&start.user)?;
         let (high, name) = (self.px(DOOR), nw.min((open.at.w - self.px(LEAVING)).clamp(self.px(SIGNED.0), self.px(SIGNED.1))));
         let who = open.stand.piece((self.px(NAME) + name) as u32, high as u32)?;
         let up = ((self.px(FOOT) + high) / 2.0).round();
@@ -125,7 +124,7 @@ impl Bar {
         let first = open.doors.iter().take_while(|d| grid::on_shelf(d.1)).count();
         open.doors.insert(first, (Shape { x: self.px(EDGE), y: -up, w: self.px(NAME) + name + self.px(PAD), h: high, r: self.round(DOOR / 2.0) }, Pick::Account));
         who.surface.paint(|dc| {
-            self.glyph.draw(dc, "\u{E77B}", self.px(PAD) + ((self.px(ICON) - gw) / 2.0).round(), ((high - gh) / 2.0).round(), f32::MAX)?;
+            self.glyph.centred(dc, "\u{E77B}", Shape { x: self.px(PAD), y: 0.0, w: self.px(ICON), h: high, r: 0.0 })?;
             self.face.draw(dc, &start.user, self.px(NAME), ((high - nh) / 2.0).round(), name)
         })?;
         who.surface.enter(0.0, 0.0)?;

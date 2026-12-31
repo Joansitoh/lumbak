@@ -29,7 +29,7 @@ impl White {
         };
         let foot = plate(Shape { x: 0.0, y: top, w: wide, h: px(FOOT), r: 0.0 }, GREY)?;
         let line = plate(Shape { x: 0.0, y: top, w: wide, h: thin, r: 0.0 }, LINE)?;
-        let around = plate(Shape { x: 0.0, y: 0.0, w: wide, h: high, r: 0.0 }, Color::default())?;
+        let around = plate(Shape::of(wide, high, 0.0), Color::default())?;
         around.edge(thin, accent)?;
         let link = words(painter, &Text::plain(painter, px(12.0), 400, accent)?, says)?;
         let (w, h) = (link.size().0 as f32, link.size().1 as f32);

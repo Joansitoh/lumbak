@@ -25,11 +25,7 @@ pub struct Room<'a> {
 
 impl Room<'_> {
     fn save(&self, what: &str, save: impl FnOnce(&Path) -> io::Result<()>) {
-        if let Some(dir) = self.data
-            && let Err(e) = std::fs::create_dir_all(dir).and_then(|_| save(dir))
-        {
-            eprintln!("lumbak: {what} weren't saved: {e}");
-        }
+        super::keep(self.data, what, save);
     }
 
     /// The pins or the folders are others: every bar shows them so. (Windows isn't asked for its windows again.)
@@ -258,10 +254,7 @@ pub fn pretend(bar: HWND) {
     let bar = bar.0 as isize;
     lumbak_core::aside::spawn(move || {
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
-        let send = move |message, what: usize, (x, y): (f32, f32)| {
-            let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
-            unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(what), at) };
-        };
+        let send = move |message, what: usize, at: (f32, f32)| crate::trial::send(HWND(bar as _), message, what, at);
         let places = || {
             post(WM_PLACES);
             wait(60);
@@ -348,14 +341,8 @@ pub fn pace(bar: HWND, times: usize) {
     lumbak_core::aside::spawn(move || {
         let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
         let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64() * 1e3 % 1e8);
-        let send = |message, what: usize, (x, y): (f32, f32)| {
-            let at = LPARAM((y as i32 as isize) << 16 | (x as i32 as isize & 0xFFFF));
-            unsafe { _ = PostMessageW(Some(HWND(bar as _)), message, WPARAM(what), at) };
-        };
-        let click = |at| {
-            send(WM_LBUTTONDOWN, 1, at);
-            send(WM_LBUTTONUP, 0, at);
-        };
+        let send = |message, what: usize, at: (f32, f32)| crate::trial::send(HWND(bar as _), message, what, at);
+        let click = |at| crate::trial::click(HWND(bar as _), at);
         let shut = || send(WM_KEYDOWN, ESC, (0.0, 0.0));
         // (What the program does as it starts is not of this.)
         wait(4000);

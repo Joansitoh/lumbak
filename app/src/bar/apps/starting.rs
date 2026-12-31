@@ -32,7 +32,7 @@ impl Bar {
             let ring = Ring::turning(painter, side, self.px(2.0), WHITE.into(), DIM, WAITS)?;
             let (w, h) = tile.size();
             ring.place((w as f32 - side) / 2.0, (h as f32 - side) / 2.0)?;
-            tile.visual().Children()?.InsertAtTop(ring.visual())?;
+            tile.visual().hold(ring.visual())?;
             Some(ring)
         };
         let key = self.shown[n].0.clone();

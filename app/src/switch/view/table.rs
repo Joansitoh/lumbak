@@ -52,7 +52,7 @@ impl Table {
     pub(super) fn new(free: Shape, (head, foot): (f32, f32), kit: &Kit) -> Result<Table> {
         let (painter, screen) = (kit.painter, &kit.bar.screen);
         let (w, h) = screen.size();
-        let all = Shape { x: 0.0, y: 0.0, w, h, r: 0.0 };
+        let all = Shape::of(w, h, 0.0);
         let layer = || Surface::new(painter, 1, 1);
         let (stage, words, faces, top) = (layer()?, layer()?, layer()?, layer()?);
         let floor = Plate::new(painter, all, FLOOR)?.hidden()?;
@@ -65,14 +65,14 @@ impl Table {
             inside.InsertAtTop(wall.visual())?;
             inside.InsertAtTop(shade.visual())?;
         }
-        let mark = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, if mac { Tint::Is(CLEAR_ALL) } else { accent::faint(CHOSEN) })?.hidden()?;
+        let mark = Plate::new(painter, Shape::of(1.0, 1.0, 0.0), if mac { Tint::Is(CLEAR_ALL) } else { accent::faint(CHOSEN) })?.hidden()?;
         mark.edge_of(painter, kit.px(if mac { RING } else { 1.5 }), if mac { accent::LIVE } else { accent::faint(220) })?;
         inside.InsertAtTop(mark.visual())?;
         for layer in [&words, &faces, &top] {
             inside.InsertAtTop(layer.visual())?;
         }
         let cross = badge(kit.px(BADGE), kit)?;
-        top.visual().Children()?.InsertAtTop(cross.visual())?;
+        top.visual().hold(cross.visual())?;
         screen.under(stage.visual())?;
         let table = Table { mac, on: screen.input(), corner: (screen.rect.left as f32, screen.rect.top as f32), free, head, foot, mark, cross, shadow: Shade::new(painter, kit.px(REACH), DARK, kit.bar.round(PICTURE))?, floor, wall, shade, words, faces, _top: top, _stage: stage };
         table.behind(0, 1.0)?;

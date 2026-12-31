@@ -259,18 +259,11 @@ impl Bar {
                 paint(wide, &|dc| fill(dc, Shape { x: centred(dot), y: centred(dot), w: dot, h: dot, r: dot / 2.0 }, self.tint))
             }
             Face::Notification(n) => {
-                let side = self.px(SENDER);
+                let (side, all) = (self.px(SENDER), Shape::of(wide, wide, 0.0));
                 let icon = icons.get(&n.sender, side as u32);
                 paint(wide, &|dc| match icon {
-                    Some(p) => {
-                        let scale = (side / p.w.max(p.h) as f32).min(1.0);
-                        let (w, h) = ((p.w as f32 * scale).round(), (p.h as f32 * scale).round());
-                        picture(dc, &p.bgra, (p.w, p.h), (centred(w), centred(h)), (w, h))
-                    }
-                    None => {
-                        let (w, h) = self.glyph.measure("\u{EA8F}")?;
-                        self.glyph.draw(dc, "\u{EA8F}", centred(w), centred(h), f32::MAX)
-                    }
+                    Some(p) => fitted(dc, p, side, all),
+                    None => self.glyph.centred(dc, "\u{EA8F}", all),
                 })
             }
             Face::Timer { kind, left, paused, .. } => {

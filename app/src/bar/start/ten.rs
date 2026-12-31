@@ -276,9 +276,9 @@ impl Bar {
         }
         let top = px(FIELD) + px(AIR);
         let found = Pane::new(painter, (px(RAIL), top), Room { wide: w - px(RAIL), high: h - top, ..room }, LIT, px(2.0))?;
-        home.visual().Children()?.InsertAtTop(list.view.visual())?;
-        home.visual().Children()?.InsertAtTop(tiles.view.visual())?;
-        hunt.visual().Children()?.InsertAtTop(found.view.visual())?;
+        home.visual().hold(list.view.visual())?;
+        home.visual().hold(tiles.view.visual())?;
+        hunt.visual().hold(found.view.visual())?;
 
         let pens = Pens { name: Text::plain(painter, px(12.0), 400, WHITE)?, typed: Text::plain(painter, px(14.0), 400, WHITE)?, sign: Text::plain_glyphs(painter, px(16.0), WHITE)? };
         let (doors, side) = (Light::new(painter, LIT)?, px(RAIL));
@@ -287,24 +287,22 @@ impl Bar {
         rail.place(0.0, h - side * DOORS.len() as f32)?;
         rail.paint(|dc| {
             DOORS.iter().enumerate().try_for_each(|(i, (sign, _))| {
-                let (w, h) = pens.sign.measure(sign)?;
-                pens.sign.draw(dc, sign, ((side - w) / 2.0).round(), side * i as f32 + ((side - h) / 2.0).round(), f32::MAX)
+                pens.sign.centred(dc, sign, Shape { x: 0.0, y: side * i as f32, w: side, h: side, r: 0.0 })
             })
         })?;
         body.hold(rail.visual())?;
         let strip = Surface::new(painter, (w - side) as u32, px(FIELD) as u32)?;
         strip.place(side, 0.0)?;
         strip.paint(|dc| {
-            let (sw, sh) = pens.sign.measure("\u{E721}")?;
-            pens.sign.draw(dc, "\u{E721}", px(PAD) + ((px(ICON) - sw) / 2.0).round(), ((px(FIELD) - sh) / 2.0).round(), f32::MAX)?;
+            pens.sign.centred(dc, "\u{E721}", Shape { x: px(PAD), y: 0.0, w: px(ICON), h: px(FIELD), r: 0.0 })?;
             fill(dc, Shape { x: 0.0, y: px(FIELD) - px(2.0), w: w - side, h: px(2.0), r: 0.0 }, BLUE)
         })?;
-        hunt.visual().Children()?.InsertAtTop(strip.visual())?;
+        hunt.visual().hold(strip.visual())?;
         let line = Surface::new(painter, (w - side - px(NAME) - px(PAD)) as u32, px(FIELD) as u32)?;
         line.place(px(NAME), 0.0)?;
-        strip.visual().Children()?.InsertAtTop(line.visual())?;
+        strip.visual().hold(line.visual())?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: px(11.0), w: px(1.0), h: px(18.0), r: 0.0 }, WHITE)?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         let over = Stand::new(painter, w)?;
         over.visual().SetOpacity(1.0)?;
         body.hold(over.visual())?;
@@ -427,7 +425,7 @@ impl Bar {
                 let name = start.pin(place.key).map_or("", |p| &p.1);
                 let high = pens.name.measure(name)?.1;
                 thing.face.paint(|dc| {
-                    fill(dc, Shape { x: 0.0, y: 0.0, ..at }, FACE)?;
+                    fill(dc, at.own(), FACE)?;
                     pens.name.draw(dc, name, inset, at.h - high - self.px(6.0), at.w - 2.0 * inset)
                 })?;
                 if let Key::Pin(_) = place.key {
@@ -478,7 +476,7 @@ impl Bar {
             let size = (w + 2.0 * inset, h + self.px(AIR));
             let tip = ten.over.piece(size.0 as u32, size.1 as u32)?;
             tip.surface.paint(|dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, w: size.0, h: size.1, r: 0.0 }, TIP[1])?;
+                fill(dc, Shape::of(size.0, size.1, 0.0), TIP[1])?;
                 fill(dc, Shape { x: 1.0, y: 1.0, w: size.0 - 2.0, h: size.1 - 2.0, r: 0.0 }, TIP[0])?;
                 ten.pens.name.draw(dc, name, inset, self.px(AIR / 2.0), f32::MAX)
             })?;
@@ -504,7 +502,7 @@ impl Bar {
             w = w.max(self.px(NAME) + ten.pens.name.measure(name)?.0 + self.px(PAD));
         }
         let h = 2.0 * pad + row * all.len() as f32;
-        let (whole, at) = (Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }, Shape { x: 0.0, y: (ten.door(door).y - h).max(0.0), w, h, r: 0.0 });
+        let (whole, at) = (Shape::of(w, h, 0.0), Shape { x: 0.0, y: (ten.door(door).y - h).max(0.0), w, h, r: 0.0 });
         let face = ten.over.piece(w as u32, h as u32)?;
         face.put(at.x, -at.y)?;
         face.surface.paint(|dc| {
@@ -512,15 +510,15 @@ impl Bar {
             fill(dc, Shape { x: 1.0, y: 1.0, w: w - 2.0, h: h - 2.0, r: 0.0 }, BOX[0])
         })?;
         let (light, words) = (Light::new(painter, BOX[1])?, Surface::new(painter, w as u32, h as u32)?);
-        light.plates.iter().try_for_each(|p| face.surface.visual().Children()?.InsertAtTop(p.visual()))?;
+        light.plates.iter().try_for_each(|p| face.surface.visual().hold(p.visual()))?;
         words.paint(|dc| {
             all.iter().enumerate().try_for_each(|(i, (sign, name, _))| {
-                let (y, (sw, sh), nh) = (pad + row * i as f32, ten.pens.sign.measure(sign)?, ten.pens.name.measure(name)?.1);
-                ten.pens.sign.draw(dc, sign, ((ten.side - sw) / 2.0).round(), y + ((row - sh) / 2.0).round(), f32::MAX)?;
+                let (y, nh) = (pad + row * i as f32, ten.pens.name.measure(name)?.1);
+                ten.pens.sign.centred(dc, sign, Shape { x: 0.0, y, w: ten.side, h: row, r: 0.0 })?;
                 ten.pens.name.draw(dc, name, ten.side, y + ((row - nh) / 2.0).round(), f32::MAX)
             })
         })?;
-        face.surface.visual().Children()?.InsertAtTop(words.visual())?;
+        face.surface.visual().hold(words.visual())?;
         face.surface.enter(0.0, self.px(8.0))?;
         ten.ways = Some(Ways { door, at, pad, row, light, _words: words, face });
         if keyed { self.ten_choose(ten, Some(Spot::Way(0)), true) } else { Ok(()) }

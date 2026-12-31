@@ -52,9 +52,9 @@ impl Asked {
         let ring = Ring::new(painter, &level, px(RING), px(THICK), accent::LIVE, Color { A: 46, ..WHITE }.into())?;
         let (turns, lights) = (Pin::new(painter, (px(RING), px(RING)))?, Pin::new(painter, (high, high))?);
         turns.visual().SetOpacity(0.0)?;
-        turns.visual().Children()?.InsertAtTop(ring.visual())?;
+        turns.visual().hold(ring.visual())?;
         let light = Plate::new(painter, Shape::default(), Color { A: 30, ..WHITE })?.hidden()?;
-        lights.visual().Children()?.InsertAtTop(light.visual())?;
+        lights.visual().hold(light.visual())?;
         Ok(Asked { turns, lights, level, _ring: ring, shown: false, code: None, light, hot: None, keys: Default::default() })
     }
 
@@ -108,10 +108,8 @@ impl Bar {
             // The first over the rest.
             for (n, icon) in found.enumerate().rev() {
                 let Some(p) = icon else { continue };
-                let scale = (side / p.w.max(p.h) as f32).min(1.0);
-                let (w, h) = ((p.w as f32 * scale).round(), (p.h as f32 * scale).round());
                 let (x, y) = self.pair((self.px(PAD) + step * n as f32, middle(side)));
-                picture(dc, &p.bgra, (p.w, p.h), (x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round()), (w, h))?;
+                home::image(dc, p, x, y, side)?;
             }
             if apps.is_empty() {
                 let (x, y) = self.pair((self.px(PAD), middle(side)));
@@ -121,9 +119,8 @@ impl Bar {
                 self.face.draw(dc, question, after, middle(qh), f32::MAX)?;
             }
             for ((key, word), (ground, ink)) in keys.iter().zip(words).zip(looks) {
-                let (tw, th) = pen.measure(word)?;
                 fill(dc, *key, ground)?;
-                pen.tinted(ink).draw(dc, word, key.x + ((key.w - tw) / 2.0).round(), key.y + ((key.h - th) / 2.0).round(), f32::MAX)?;
+                pen.tinted(ink).centred(dc, word, *key)?;
             }
             Ok(())
         })?;

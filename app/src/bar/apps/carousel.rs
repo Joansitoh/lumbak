@@ -131,7 +131,7 @@ impl Bar {
             let piece = stand.within(&card, side as u32, side as u32)?;
             piece.surface.paint(|dc| {
                 let (gw, gh) = pen.measure(what)?;
-                fill(dc, Shape { x: 0.0, y: 0.0, w: side, h: side, r: side / 2.0 }, tint)?;
+                fill(dc, Shape::of(side, side, side / 2.0), tint)?;
                 pen.draw(dc, what, middle(gw, side), middle(gh, side), f32::MAX)
             })?;
             Ok(piece)
@@ -143,7 +143,7 @@ impl Bar {
         }
         let dots = stand.within(&card, 1, 1)?;
         let lit = Plate::new(painter, lit, WHITE)?;
-        card.surface.visual().Children()?.InsertAtTop(lit.visual())?;
+        card.surface.visual().hold(lit.visual())?;
         Ok(Stage { card, ground: under, holds, arrows, dots, many: 0, lit, wide })
     }
 
@@ -184,7 +184,7 @@ impl Bar {
         let from = middle(apart * all.len() as f32, wide);
         let lit_at = |n: usize| Shape { x: from + apart * n as f32 + middle((3.0 * dot).min(apart), apart), y: px(sizes.dots) + middle(dot, apart), w: (3.0 * dot).min(apart), h: dot, r: dot / 2.0 };
         let arrow = |right: bool| Shape { x: if right { wide - px(SIDE + ARROW) } else { px(SIDE) }, y: px(sizes.top) + middle(px(ARROW), h), w: px(ARROW), h: px(ARROW), r: px(ARROW) / 2.0 };
-        let ground = Shape { x: 0.0, y: 0.0, w: wide, h: high, r: self.round(18.0) };
+        let ground = Shape::of(wide, high, self.round(18.0));
 
         if let Some(painter) = painter.filter(|_| first) {
             one.stage = Some(self.carousel_stage(painter, stand, (wide, high), ground, [arrow(false), arrow(true)], lit_at(now))?);
@@ -232,7 +232,7 @@ impl Bar {
         let mut old = std::mem::take(&mut one.row);
         for at in seen(all.len(), reach) {
             let opacity = if at == 0 { 1.0 } else { FAINT };
-            let drawn = |piece: &Piece| piece.surface.paint(|dc| (told.paint)(dc, all[of(at)], Shape { x: 0.0, y: 0.0, w, h, r: 0.0 }));
+            let drawn = |piece: &Piece| piece.surface.paint(|dc| (told.paint)(dc, all[of(at)], Shape::of(w, h, 0.0)));
             // (One that goes round to the other end is another; and with others in the row, each may move up by one.)
             let same = old.iter().position(|slot| slot.of == all[of(at)] && (slot.at - by == at || by == 0 && (slot.at - at).abs() == 1));
             let slot = if let Some(i) = same {

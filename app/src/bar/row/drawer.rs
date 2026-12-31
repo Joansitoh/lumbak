@@ -192,10 +192,7 @@ const LANDS: u32 = 120;
 /// in, one that goes fades out (they are given back), and only one whose picture is another is painted.
 fn sync(landing: Option<&str>, cells: &mut Vec<Cell>, signs: &[Sign], (size, small): ((f32, f32), f32), swing: Swing, slot: impl Fn(usize) -> Option<(f32, f32)>, new: impl Fn(u32, u32) -> Result<Body>) -> Result<Vec<Body>> {
     let mut before = std::mem::take(cells);
-    let paint = |surface: &Surface, p: &Icon| {
-        let (w, h) = ((p.w as f32).min(small), (p.h as f32).min(small));
-        surface.paint(|dc| picture(dc, &p.bgra, (p.w, p.h), (((size.0 - w) / 2.0).round(), ((size.1 - h) / 2.0).round()), (w, h)))
-    };
+    let paint = |surface: &Surface, p: &Icon| surface.paint(|dc| fitted(dc, p, small, Shape::of(size.0, size.1, 0.0)));
     for (i, sign) in signs.iter().enumerate() {
         let Some(at) = slot(i) else { continue };
         let there = before.iter().position(|c| c.sign.key == sign.key).map(|n| before.swap_remove(n));
@@ -253,9 +250,8 @@ impl Bar {
                         continue;
                     }
                     let c = if c == mac::SEEK { "\u{E721}" } else { &*c.encode_utf8(&mut one) };
-                    let (w, gh) = glyph.measure(c)?;
                     let ((x, y), (cw, ch)) = (self.pair((sign * (i / abreast) as f32, across * (i % abreast) as f32)), self.pair((sign, across)));
-                    glyph.draw(dc, c, x + ((cw - w) / 2.0).round(), y + ((ch - gh) / 2.0).round(), f32::MAX)?;
+                    glyph.centred(dc, c, Shape { x, y, w: cw, h: ch, r: 0.0 })?;
                 }
                 Ok(())
             })?;
@@ -467,9 +463,9 @@ impl Bar {
                         if !word.boxed() {
                             return pen.draw(dc, word.says(), 0.0, 0.0, f32::MAX);
                         }
-                        let ((tw, th), ink) = (pen.measure(word.says())?, pen.colour());
-                        lumbak_compose::dashed(dc, Shape { x: 0.0, y: 0.0, w: at.w.floor(), h: at.h.floor(), r: at.r }, Color { A: ink.A / 3 * 2, ..ink }, self.px(1.0).max(1.0))?;
-                        pen.draw(dc, word.says(), ((at.w - tw) / 2.0).round(), ((at.h - th) / 2.0).round(), f32::MAX)
+                        let ink = pen.colour();
+                        lumbak_compose::dashed(dc, Shape::of(at.w.floor(), at.h.floor(), at.r), Color { A: ink.A / 3 * 2, ..ink }, self.px(1.0).max(1.0))?;
+                        pen.centred(dc, word.says(), at.own())
                     })?;
                     piece.put(at.x, up)?;
                     // (Under the icons, which go across it. And once what was there has gone.)
@@ -570,10 +566,10 @@ impl Bar {
     pub fn drawer(&mut self, engine: &Engine, painter: &Painter) -> Result<()> {
         self.open(Some(Panel::Drawer))?;
         let from = self.arrow_box();
-        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: self.round(ROUND) }, LIGHT)?;
+        let light = Plate::new(painter, Shape::of(0.0, 0.0, self.round(ROUND)), LIGHT)?;
         let light = if self.aero() { light.coated(&flyout::HOT)? } else { light };
         light.visual().SetOpacity(0.0)?;
-        let nowhere = Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 };
+        let nowhere = Shape::default();
         let line = self.aero().then(|| Plate::new(painter, nowhere, flyout::LINK)?.hidden()).transpose()?;
         let glass = self.pane(engine, from, PANE, Kind::Drawer)?;
         glass.appear()?;

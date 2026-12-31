@@ -70,7 +70,7 @@ impl Bar {
         // A new one: its name is written in the same place.
         let naming = desk.on == On::Name;
         let word = crate::say("New notebook", "Nuevo cuaderno");
-        let mut write = Shape { x: 0.0, y: 0.0, w: 0.0, h: px(TAB), r: 0.0 };
+        let mut write = Shape::of(0.0, px(TAB), 0.0);
         if naming {
             write = place(px(190.0));
             if shows {
@@ -140,7 +140,7 @@ impl Bar {
         let ink = self.glyph.tinted(accent::ink(accent, accent::WORDS));
         if board.told { board.add_lit.go(add)? } else { board.add_lit.put(add)? }
         let i = board.thing(0, What::Add, (high, high), format!("{accent:?}"), old, |dc| {
-            amid(dc, &ink, "\u{E710}", (high, high))
+            ink.centred(dc, "\u{E710}", Shape::of(high, high, 0.0))
         })?;
         board.goes(i, add.x, add.y, (0.0, 0.0))?;
         if shows {
@@ -205,7 +205,7 @@ impl Bar {
                         let level = Level::new(painter)?;
                         let ring = Ring::new(painter, &level, px(RING), 2.5 * self.screen.scale, self.lit(true), Color { A: 40, ..WHITE }.into())?;
                         ring.place(0.0, ((dh - px(RING)) / 2.0).round())?;
-                        count.surface.visual().Children()?.InsertAtTop(ring.visual())?;
+                        count.surface.visual().hold(ring.visual())?;
                         none.insert((level, ring))
                     }
                 };
@@ -279,7 +279,7 @@ impl Bar {
             let boxed = !c.word.is_empty();
             let i = board.thing(1, c.what, (at.w, at.h), format!("{}{}", c.sign, c.word), old, |dc| {
                 if boxed {
-                    fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+                    fill(dc, at.own(), RAISED)?;
                 }
                 let mid = |h: f32| ((at.h - h) / 2.0).round();
                 let (gw, gh) = if c.sign.is_empty() { (0.0, 0.0) } else { self.glyph.measure(c.sign)? };

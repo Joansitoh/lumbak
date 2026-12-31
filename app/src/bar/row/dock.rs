@@ -58,7 +58,7 @@ impl Bar {
     pub fn leaves(&self) -> Shape {
         let deep = self.screen.deep();
         let h = if self.out() { deep } else { self.screen.lay(self.ground()).y.clamp(0.0, deep) };
-        self.screen.turn(Shape { x: 0.0, y: 0.0, w: self.screen.long(), h, r: 0.0 })
+        self.screen.turn(Shape::of(self.screen.long(), h, 0.0))
     }
 
     /// Whatever is out of this bar goes back, for the switcher to come.

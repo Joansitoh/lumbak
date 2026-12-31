@@ -131,7 +131,7 @@ impl Card {
             Ok(plate)
         };
         let lit = is_lit(stage);
-        let tint = plate(Shape { x: 0.0, y: 0.0, ..at }, accent::faint(TINT), seen(lit))?;
+        let tint = plate(at.own(), accent::faint(TINT), seen(lit))?;
         tint.edge_of(painter, scale.round().max(1.0), accent::faint(EDGE_OF))?;
         let around = plate(circle, Color { A: 26, ..WHITE }.into(), 1.0)?;
         let full = plate(circle, accent::LIVE, seen(lit))?;
@@ -164,10 +164,9 @@ impl Card {
         // (Smaller than the circle, and as wide as high: it turns around its middle.)
         let side = (30.0 * self.scale).round();
         let pen = Text::glyphs(painter, (19.0 * self.scale).round(), if is_lit(stage) { self.ink } else { WHITE })?;
-        let (w, h) = pen.measure(sign(stage))?;
-        let there = Surface::new(painter, side as u32, side as u32)?;
-        there.paint(|dc| pen.draw(dc, sign(stage), ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX))?;
-        there.place(at.x + ((at.w - side) / 2.0).round(), at.y + ((at.h - side) / 2.0).round())?;
+        let there = stamped(painter, &pen, sign(stage), side)?;
+        let (x, y) = at.middle(side, side);
+        there.place(x, y)?;
         Ok(there)
     }
 
@@ -283,7 +282,8 @@ fn written(painter: &Painter, pen: &Text, what: &str, at: Shape) -> Result<Surfa
     let (w, h) = pen.measure(what)?;
     let there = Surface::new(painter, w.ceil() as u32 + 1, h.ceil() as u32)?;
     there.paint(|dc| pen.draw(dc, what, 0.0, 0.0, f32::MAX))?;
-    there.place(at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round())?;
+    let (x, y) = at.middle(w, h);
+    there.place(x, y)?;
     Ok(there)
 }
 

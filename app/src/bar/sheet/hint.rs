@@ -42,7 +42,7 @@ impl Sheet {
             let w = wide.ceil() + 2.0 * pad;
             let card = Surface::new(painter, w as u32, h as u32)?;
             card.paint(|dc| {
-                fill(dc, Shape { x: 0.0, y: 0.0, w, h, r: body.px(8.0) }, GROUND)?;
+                fill(dc, Shape::of(w, h, body.px(8.0)), GROUND)?;
                 text.draw(dc, says, pad, ((h - tall) / 2.0).round(), f32::MAX)
             })?;
             let (x, y) = place(Shape { x: at.x + side, y: at.y + down, ..*at }, (w, h), body.size, body.px(AWAY));

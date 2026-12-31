@@ -3,6 +3,7 @@
 //!
 //! Those of another virtual desktop have a picture too: Windows cloaks them, and what is cloaked "is still composed"
 //! (`DWMWA_CLOAK`).
+use crate::Holds;
 use crate::flight::show;
 use crate::thumbs::{Print, size, wall};
 use crate::{Engine, Screen, Shape};
@@ -43,8 +44,8 @@ impl Mini {
     }
 
     /// `what` over all there is in it.
-    pub fn hold(&self, what: impl Param<Visual>) -> Result<()> {
-        self.visual.Children()?.InsertAtTop(what)
+    pub fn hold(&self, what: &impl Interface) -> Result<()> {
+        self.visual.hold(what)
     }
 
     /// `what` under all there is in it.
@@ -71,7 +72,7 @@ impl Mini {
         if at.r > 0.0 {
             print.holder.SetClip(&crate::round(&self.comp, at.w, at.h, at.r)?)?;
         }
-        self.visual.Children()?.InsertAtTop(&print.holder)?;
+        self.visual.hold(&print.holder)?;
         self.keep(of, print)
     }
 

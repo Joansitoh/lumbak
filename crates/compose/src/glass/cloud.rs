@@ -1,5 +1,6 @@
 //! What is behind many small glasses at once, blurred in one go and cut to their shapes: each of them reads what is around it to blur it, and
 //! that is most of what a small one costs. The glasses over it only have their colour and their line ([`Glass::pane`](crate::Glass::pane)).
+use crate::Holds;
 use crate::paint::Painter;
 use crate::{Shape, effect, water};
 use std::cell::RefCell;
@@ -23,7 +24,7 @@ impl Cloud {
         let (visual, cut) = (painter.comp.CreateSpriteVisual()?, painter.comp.CreatePathGeometry()?);
         visual.SetBrush(&effect::behind(&painter.comp, blur, 1.5)?)?;
         visual.SetClip(&painter.comp.CreateGeometricClipWithGeometry(&cut)?)?;
-        on.Children()?.InsertAtTop(&visual)?;
+        on.hold(&visual)?;
         Ok(Cloud { visual, cut, factory: unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None)? }, blur, told: RefCell::default() })
     }
 

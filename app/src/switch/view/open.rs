@@ -99,7 +99,7 @@ impl Open {
         for (window, n) in if trial { Vec::new() } else { wins::loose() }.into_iter().filter_map(|w| Some((w, monitors.iter().position(|m| *m == wins::monitor(w))?))) {
             let Some(kit) = room.on(tables[n].on) else { continue };
             if let Some(face) = home(window, kit.bar).and_then(|at| live(window, at, &kit).ok()) {
-                tables[n].faces.visual().Children()?.InsertAtTop(face.visual())?;
+                tables[n].faces.visual().hold(face.visual())?;
                 face.show(Some(1.0), 0.0, 140)?;
                 loose.push(face);
             }
@@ -200,7 +200,7 @@ impl Open {
             let (table, Some(place), Some(card)) = (&self.tables[w.on], w.place, self.list.card(w.window)) else { continue };
             let Some(mut kit) = room.on(table.on) else { continue };
             let label = w.label(card, place, &mut kit)?;
-            table.words.visual().Children()?.InsertAtTop(label.way.visual())?;
+            table.words.visual().hold(label.way.visual())?;
             w.label = Some(label);
             if let Some(face) = &w.face {
                 face.shade(&table.shadow, 200)?;
@@ -412,7 +412,7 @@ impl Open {
         let (table, Some(flight)) = (&self.tables[w.on], w.flight()) else { return Ok(()) };
         flight.visual().Parent()?.Children()?.Remove(flight.visual())?;
         let layer = if w.face.is_some() { &table.faces } else { &table.words };
-        layer.visual().Children()?.InsertAtTop(flight.visual())?;
+        layer.visual().hold(flight.visual())?;
         flight.show(None, 1.0, 160)?;
         w.label.as_ref().map_or(Ok(()), |label| label.way.show(None, 1.0, 160))
     }

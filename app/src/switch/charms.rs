@@ -297,7 +297,7 @@ impl Open {
         // (From out of the screen; but with a bar at that edge, only from a little nearer to it.)
         let away = Shape { x: if free.x + free.w < all.0 { at.x + kit.px(APART) } else { all.0 + kit.px(APART) }, ..at };
         let glass = Self::pane(away, if flat { None } else { Some(PANE) }, kit)?;
-        let mark = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, Color { A: LIT, ..WHITE })?.hidden()?;
+        let mark = Plate::new(painter, Shape::of(1.0, 1.0, 0.0), Color { A: LIT, ..WHITE })?.hidden()?;
         glass.hold(mark.visual())?;
         let cell = Shape { x: 0.0, y: ((at.h - high * ALL.len() as f32) / 2.0).round(), w: wide, h: high, r: 0.0 };
         let sh = sign.measure(Charm::Settings.sign())?.1;

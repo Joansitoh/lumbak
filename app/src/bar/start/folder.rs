@@ -391,7 +391,7 @@ impl Bar {
         if late {
             icon.enter_after(KEPT, 0.0, 0.0)?;
         }
-        thing.face.visual().Children()?.InsertAtTop(icon.visual())?;
+        thing.face.visual().hold(icon.visual())?;
         thing.icon = Some(icon);
         Ok(true)
     }
@@ -408,9 +408,9 @@ impl Bar {
     /// What a pin is made of, for an app of the open folder: its words apart from what holds its icon, for they fade while that
     /// goes from one place to another. `says` is on nothing yet.
     pub(super) fn kept(&self, painter: &Painter, place: &Place, says: Surface) -> Result<Thing> {
-        let (face, plate) = (Surface::new(painter, 1, 1)?, Plate::new(painter, Shape { x: 0.0, y: 0.0, ..place.at }, Color { A: 0, ..WHITE })?);
+        let (face, plate) = (Surface::new(painter, 1, 1)?, Plate::new(painter, place.at.own(), Color { A: 0, ..WHITE })?);
         face.place(place.at.x, place.at.y)?;
-        face.visual().Children()?.InsertAtTop(says.visual())?;
+        face.visual().hold(says.visual())?;
         Ok(Thing { ground: Some(eight::Ground { plate, shine: None, says: Some(says) }), ..Thing::new(place.key, place.at, face) })
     }
 
@@ -498,7 +498,7 @@ impl Bar {
         // (A glass may still grow under it: the scrim is for all it can be.)
         let far = if flat { (0.0, 0.0) } else { (menu.w, 2.0 * menu.h) };
         let scrim = Plate::new(painter, Shape { x: -far.0, y: -menu.h - far.1, w: menu.w + 2.0 * far.0, h: menu.h + 2.0 * far.1, r: 0.0 }, SCRIM)?.hidden()?;
-        over.visual().Children()?.InsertAtTop(scrim.visual())?;
+        over.visual().hold(scrim.visual())?;
         let tint = match () {
             _ if self.windows81() => self.plain(super::super::looks::skin::Kind::Side),
             _ if flat => ten::PANE,
@@ -506,12 +506,12 @@ impl Bar {
         };
         let glass = Glass::within(painter, over.visual(), self.screen.scale, face, tint)?;
         glass.hold(inner.visual())?;
-        let lit = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: self.round(NAMED / 2.0) }, LIT)?.hidden()?;
+        let lit = Plate::new(painter, Shape::of(0.0, 0.0, self.round(NAMED / 2.0)), LIT)?.hidden()?;
         glass.hold(lit.visual())?;
 
         let view = View::new(painter, self.px(MAC.0.0.max(eight::TILE + eight::GAP)) * ABREAST as f32, menu.h.max(laid.shown))?;
         view.place(side, head)?;
-        inner.visual().Children()?.InsertAtTop(view.visual())?;
+        inner.visual().hold(view.visual())?;
         let (roll, light) = (view.roll()?, Light::new(painter, if self.windows81() { eight::AROUND } else { LIGHT })?);
         for plate in &light.plates {
             if flat && !self.windows81() {
@@ -526,12 +526,12 @@ impl Bar {
             }
             (.., Some(pad), _) => {
                 over.place(0.0, menu.h)?;
-                pad.body.visual().Children()?.InsertAtTop(over.visual())?;
+                pad.body.visual().hold(over.visual())?;
             }
-            (.., Some(open)) => open.stand.visual().Children()?.InsertAtTop(over.visual())?,
+            (.., Some(open)) => open.stand.visual().hold(over.visual())?,
             _ => return Ok(()),
         }
-        let (line, caret) = (Surface::new(painter, 1, 1)?, Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, WHITE)?);
+        let (line, caret) = (Surface::new(painter, 1, 1)?, Plate::new(painter, Shape::default(), WHITE)?);
         let mut card = Card {
             folder: start.folding.open.clone().unwrap_or_default(), said: start.open_name().into(), field: None, near: None, pointed: false,
             pin, at: laid.at, shown: laid.shown, full: menu.h.max(laid.shown), long: laid.long, places: laid.places, chosen: None, things: Vec::new(), light,
@@ -766,7 +766,7 @@ impl Bar {
         let (head, size) = (self.px(HEAD), (self.px(CARET.0), self.px(CARET.1)));
         let line = Surface::new(painter, self.card_wide(card) as u32, head as u32)?;
         let caret = Plate::new(painter, Shape { x: 0.0, y: ((head - size.1) / 2.0).round(), w: size.0, h: size.1, r: 0.0 }, WHITE)?.hidden()?;
-        line.visual().Children()?.InsertAtTop(caret.visual())?;
+        line.visual().hold(caret.visual())?;
         card.glass.hold(line.visual())?;
         line.cross(&card.line, TURN)?;
         self.bin((std::mem::replace(&mut card.line, line), std::mem::replace(&mut card.caret, caret)));

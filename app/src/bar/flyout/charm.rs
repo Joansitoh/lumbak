@@ -201,9 +201,9 @@ impl Charm {
         let at = Shape { y: (at.y + self.top).max(0.0), ..at };
         let view = View::new(painter, at.w, at.h)?;
         view.place(at.x, at.y)?;
-        self.front.visual().Children()?.InsertAtTop(view.visual())?;
+        self.front.visual().hold(view.visual())?;
         let on = view.visual().Children()?;
-        let whole = Plate::new(painter, Shape { x: 0.0, y: 0.0, ..at }, ground)?;
+        let whole = Plate::new(painter, at.own(), ground)?;
         whole.edge(px(1.0).max(1.0), accent)?;
         on.InsertAtTop(whole.visual())?;
         let light = Light::new(painter, SHADE)?;
@@ -253,11 +253,9 @@ impl Charm {
         if speaker.says == sign {
             return Ok(None);
         }
-        let (on, pen, mut one) = (Surface::new(painter, side as u32, side as u32)?, Text::plain_glyphs(painter, (16.0 * self.scale).round(), ink)?, [0; 4]);
-        let what = &*sign.encode_utf8(&mut one);
-        on.paint(|dc| amid(dc, &pen, what, (side, side)))?;
+        let on = stamped(painter, &Text::plain_glyphs(painter, (16.0 * self.scale).round(), ink)?, &sign.to_string(), side)?;
         on.place(((at.w - side) / 2.0).round(), ((LINE.1 + SPEAKER / 2.0) * self.scale).round() - side / 2.0)?;
-        view.visual().Children()?.InsertAtTop(on.visual())?;
+        view.visual().hold(on.visual())?;
         let new = speaker.says == ' ';
         change(speaker, sign, on, new).map(Some)
     }
@@ -339,7 +337,7 @@ impl Below for Charm {
         spots.extend(Tile::Settings.page().map(|page| (around(&self.settings, ((self.px(WIDE) - w) / 2.0).round(), middle, self.scale), Spot::Go(page))));
         if let Some(pop) = &self.pop {
             // (Anywhere else puts it away, and does nothing more.)
-            spots.push((Shape { x: 0.0, y: 0.0, w: self.px(WIDE), h: self.tall, r: 0.0 }, Spot::Over(pop.of)));
+            spots.push((Shape::of(self.px(WIDE), self.tall, 0.0), Spot::Over(pop.of)));
         } else if some {
             spots.push((around(&self.clear, self.px(WIDE - SIDE) - self.clear.size().0 as f32, self.px(TOP / 2.0), self.scale), Spot::Clear));
         }

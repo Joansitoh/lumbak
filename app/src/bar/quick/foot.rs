@@ -34,7 +34,7 @@ impl Layout<'_> {
         let Some(gear) = self.laying.parts.iter_mut().find(|part| part.key == Key::Gear) else { return Ok(()) };
         if !matches!(gear.inside, Inside::Dot(_)) {
             let dot = Plate::new(self.painter, at, self.style.accent)?.hidden()?;
-            gear.piece.surface.visual().Children()?.InsertAtTop(dot.visual())?;
+            gear.piece.surface.visual().hold(dot.visual())?;
             gear.inside = Inside::Dot(dot);
         }
         if let Inside::Dot(dot) = &gear.inside { dot.show(if self.offer.is_some() { 1.0 } else { 0.0 }, 260) } else { Ok(()) }
@@ -51,9 +51,8 @@ impl Layout<'_> {
         let at = Shape { x: edge + inner - end, y, w: end, h: px(FOOT), r: px(FOOT / 2.0) };
         self.laying.spots.push((at, Spot::Edit(false)));
         self.laying.piece(Key::Done, at, |dc| {
-            let (ink, (tw, th)) = (face.tinted(style.on), face.measure(done)?);
-            fill(dc, Shape { x: 0.0, y: 0.0, r: at.r * soft, ..at }, style.shade)?;
-            ink.draw(dc, done, ((end - tw) / 2.0).round(), ((at.h - th) / 2.0).round(), f32::MAX)
+                        fill(dc, Shape { x: 0.0, y: 0.0, r: at.r * soft, ..at }, style.shade)?;
+            face.tinted(style.on).centred(dc, done, at.own())
         })?;
         // (The looks of other systems are as those have them.)
         if self.bar.flat() || style.theme.loose {
@@ -66,7 +65,7 @@ impl Layout<'_> {
         self.laying.spots.push((at, Spot::View(Tile::Theme)));
         self.laying.piece(Key::Theme(chosen.clone()), at, |dc| {
             let middle = |h: f32| ((at.h - h) / 2.0).round();
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?;
+            fill(dc, at.own(), RAISED)?;
             glyph.draw(dc, what, px(12.0), middle(gh), f32::MAX)?;
             face.draw(dc, name, px(20.0) + gw, middle(nh), nw + 1.0)?;
             dim.draw(dc, chosen, from, middle(ch), at.w - from - px(12.0))
@@ -79,12 +78,11 @@ impl Layout<'_> {
         let round = self.px(FOOT / 2.0) * self.soft;
         if self.edits {
             let what = crate::say("Edit controls", "Editar controles");
-            let (w, h) = self.style.name.measure(what)?;
-            let long = w.ceil() + 2.0 * self.px(18.0);
+            let long = self.style.name.measure(what)?.0 + 2.0 * self.px(18.0);
             let at = Shape { x: ((wide - long) / 2.0).round(), y, w: long, h: high, r: round };
             self.bar.slab(self.painter, &mut self.laying, loose::FEET + 1, at)?;
             self.laying.spots.push((at, Spot::Edit(true)));
-            self.laying.piece(Key::Pencil, at, |dc| self.style.name.draw(dc, what, ((at.w - w) / 2.0).round(), ((at.h - h) / 2.0).round(), f32::MAX))?;
+            self.laying.piece(Key::Pencil, at, |dc| self.style.name.centred(dc, what, at.own()))?;
         }
         let ends = [(Key::Gear, "\u{E713}", Spot::Settings, air), (Key::Power, "\u{E7E8}", Spot::Leaving, wide - air - side)];
         for (n, (key, what, spot, x)) in ends.into_iter().enumerate() {
@@ -165,7 +163,7 @@ impl Layout<'_> {
         }
         self.laying.spots.push((at, Spot::Edit(true)));
         self.laying.piece(Key::More(fresh.concat(), says), at, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 64, ..shade })?;
+            fill(dc, at.own(), Color { A: 64, ..shade })?;
             for (n, sign) in fresh.iter().enumerate() {
                 glyph.draw(dc, sign, pad + step * n as f32, ((at.h - glyph.measure(sign)?.1) / 2.0).round(), f32::MAX)?;
             }

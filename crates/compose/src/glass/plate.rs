@@ -1,6 +1,7 @@
 //! A plate: a box of one colour with round corners that goes where it is told on springs. What
 //! marks the thing chosen, a switch's knob, the line under an open app. Nothing is painted, ever:
 //! the compositor draws the shape, and moves it.
+use crate::Holds;
 use crate::coat::{self, Coat, pour};
 use crate::glass::Swing;
 use crate::{Painter, Shape, Tint};
@@ -87,7 +88,7 @@ impl Plate {
         inside.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
         let outline = self.visual.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.Geometry()?;
         inside.SetClip(&self.comp.CreateGeometricClipWithGeometry(&outline)?)?;
-        self.visual.Children()?.InsertAtTop(&inside)?;
+        self.visual.hold(&inside)?;
         Ok(inside)
     }
 

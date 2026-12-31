@@ -54,7 +54,7 @@ impl Bar {
         let ((_, th), (_, line), room) = (self.face.measure(what)?, self.dim.measure("0")?, inner - px(WORDS + INSET));
         let top = ((px(NOTE) - th - if quiet.is_some() { line } else { 0.0 }) / 2.0).round();
         told.show(Key::Nothing(what), (edge, y), (inner, px(NOTE)), format!("{top}"), &mut |dc, _| {
-            fill(dc, Shape { x: 0.0, y: 0.0, w: inner, h: px(NOTE), r: px(ROUND) * self.soft() }, RAISED)?;
+            fill(dc, Shape::of(inner, px(NOTE), px(ROUND) * self.soft()), RAISED)?;
             sign(dc, &self.glyph, self.screen.scale, px(INSET + 3.0), px(INSET + 4.0), "\u{EA8F}")?;
             self.face.draw(dc, what, px(WORDS), top, room)
         })?;
@@ -100,7 +100,7 @@ impl Bar {
             told.show(Key::Quiet(quiet), at(0.0), key, format!("{accent:?}"), &mut |dc, spots| {
                 let pen = if quiet { self.glyph.tinted(accent::ink(accent, accent::SIGNS)) } else { self.glyph.clone() };
                 if quiet {
-                    fill(dc, Shape { x: 0.0, y: 0.0, w: key.0, h: key.1, r: px(16.0) * soft }, accent)?;
+                    fill(dc, Shape::of(key.0, key.1, px(16.0) * soft), accent)?;
                 }
                 spots.push((sign(dc, &pen, scale, 0.0, 0.0, "\u{E708}")?, Spot::Tile(Tile::Quiet)));
                 Ok(())

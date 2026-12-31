@@ -121,12 +121,6 @@ pub(in crate::bar) fn shade(picture: Option<&Icon>) -> Color {
     Color { A: 255, R: r, G: g, B: b }
 }
 
-/// A sign in the middle of its place.
-fn mark(dc: &Context, glyph: &Text, at: Shape, what: &str) -> Result<()> {
-    let (w, h) = glyph.measure(what)?;
-    glyph.draw(dc, what, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
-}
-
 impl Bar {
     /// Whether the pill's panel is the big player now.
     pub fn playing(&self) -> bool {
@@ -156,12 +150,12 @@ impl Bar {
         let wide = self.px(WIDE);
         let own = Pieces::of(painter, wide)?;
         let (on, big) = (own.stand.visual(), 4.0 * wide);
-        let (shade, nowhere) = (shade(None), Shape { x: 0.0, y: 0.0, w: wide, h: wide, r: 0.0 });
+        let (shade, nowhere) = (shade(None), Shape::of(wide, wide, 0.0));
         let ground = Plate::new(painter, Shape { x: -big, y: -big, w: 2.0 * big + wide, h: 2.0 * big, r: 0.0 }, shade)?;
-        on.Children()?.InsertAtTop(ground.visual())?;
+        on.hold(ground.visual())?;
         let slot = Glass::slot(painter, on, nowhere)?;
         let melt = Veil::new(painter, nowhere, shade, &[(0.0, 0.0), (0.3, 0.16), (0.62, 0.66), (0.86, 0.96), (0.94, 1.0), (1.0, 1.0)])?;
-        on.Children()?.InsertAtTop(melt.visual())?;
+        on.hold(melt.visual())?;
         own.stand.on(self.glass_of(Panel::Home))?;
         let aside = std::mem::replace(&mut self.home, own);
         self.player = Some(Box::new(Player { aside, now, ground, shade, melt, slot, art: None, sings: false, verses: None, loud: None }));
@@ -366,7 +360,7 @@ impl Bar {
             let (_, lh) = dim.measure("0")?;
             told.show(Key::Along, (edge, from_foot(LINE) - reach / 2.0), (inner, reach / 2.0 + px(TIMES) + lh), played.seeks.to_string(), &mut |_, spots| {
                 if played.seeks {
-                    spots.push((Shape { x: 0.0, y: 0.0, w: inner, h: reach, r: 0.0 }, Spot::Seek));
+                    spots.push((Shape::of(inner, reach, 0.0), Spot::Seek));
                 }
                 Ok(())
             })?;
@@ -391,7 +385,7 @@ impl Bar {
         // (Under all the rest: the cover and the names are its app.)
         if home.track.is_some() {
             let high = if sings { list.y } else { from_foot(LINE) - reach / 2.0 };
-            self.spots.insert(0, (Shape { x: 0.0, y: 0.0, w: wide, h: high, r: 0.0 }, Spot::Bring));
+            self.spots.insert(0, (Shape::of(wide, high, 0.0), Spot::Bring));
         }
         if sings {
             self.spots.insert(0, (list, Spot::Verses));

@@ -161,6 +161,7 @@ impl Painter {
 
 #[cfg(test)]
 mod tests {
+    use crate::Holds;
     use super::*;
 
     /// Taken out of a slide, put where it goes, and let go there: it is there, not where the slide had it.
@@ -169,7 +170,7 @@ mod tests {
         let engine = crate::Engine::new()?;
         let (painter, screen) = (Painter::new(&engine)?, crate::Screen::unseen(&engine, 200, 40, 1.0)?);
         let one = Surface::new(&painter, 10, 40)?;
-        one.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: 10.0, h: 40.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 }))?;
+        one.paint(|dc| fill(dc, Shape::of(10.0, 40.0, 0.0), Color { A: 255, R: 255, G: 255, B: 255 }))?;
         one.place(0.0, 0.0)?;
         screen.over(one.visual())?;
         let seen = |ms| crate::shot(&screen, ms).map(|shot| (0..200).find(|x| shot.at(*x, 20)[0] > 200));
@@ -218,8 +219,8 @@ mod tests {
         assert!(surface.paint(|dc| picture(dc, &[0; 4], (2, 2), (0.0, 0.0), (8.0, 8.0))).is_err());
         // One takes the other's place: the compositor accepts the fades.
         let (other, both) = (Surface::new(&painter, 64, 32)?, painter.comp.CreateSpriteVisual()?);
-        both.Children()?.InsertAtTop(surface.visual())?;
-        both.Children()?.InsertAtTop(other.visual())?;
+        both.hold(surface.visual())?;
+        both.hold(other.visual())?;
         surface.cross(&other, 260)?;
         surface.resize(128, 32)?;
         assert!(!painter.lost());
@@ -252,7 +253,7 @@ mod tests {
     #[test]
     fn a_gradient_goes_from_its_top_to_its_foot() -> Result<()> {
         let (red, blue) = (Color { A: 255, R: 255, G: 0, B: 0 }, Color { A: 255, R: 0, G: 0, B: 255 });
-        let px = offscreen(8, 64, |dc| shaded(dc, Shape { x: 0.0, y: 0.0, w: 8.0, h: 64.0, r: 0.0 }, &[(0.0, red), (1.0, blue)]))?;
+        let px = offscreen(8, 64, |dc| shaded(dc, Shape::of(8.0, 64.0, 0.0), &[(0.0, red), (1.0, blue)]))?;
         let at = |y| px(4, y);
         assert!(at(1)[2] > 245 && at(62)[0] > 245 && at(32)[0].abs_diff(at(32)[2]) < 12, "{:?} {:?} {:?}", at(1), at(32), at(62));
         Ok(())
@@ -261,7 +262,7 @@ mod tests {
     #[test]
     fn a_ball_is_lit_where_it_is_told_and_clear_at_its_corners() -> Result<()> {
         let (white, black) = (Color { A: 255, R: 255, G: 255, B: 255 }, Color { A: 255, R: 0, G: 0, B: 0 });
-        let at = offscreen(40, 40, |dc| ball(dc, Shape { x: 0.0, y: 0.0, w: 40.0, h: 40.0, r: 0.0 }, (0.5, 0.25), &[(0.0, white), (1.0, black)]))?;
+        let at = offscreen(40, 40, |dc| ball(dc, Shape::of(40.0, 40.0, 0.0), (0.5, 0.25), &[(0.0, white), (1.0, black)]))?;
         assert!(at(20, 10)[0] > 240 && at(20, 38)[0] < 30, "{:?} {:?}", at(20, 10), at(20, 38));
         assert_eq!(at(1, 1), [0; 4]);
         Ok(())
@@ -273,7 +274,7 @@ mod tests {
         // 40 x 20: a red band at each end that must not be seen, and green between them.
         let row = |_| (0..40).flat_map(|x| if (10..30).contains(&x) { [0, 255, 0, 255] } else { [0, 0, 255, 255] });
         let bgra: Vec<u8> = (0..20).flat_map(row).collect();
-        let px = offscreen(26, 26, |dc| cover(dc, &bgra, (40, 20), Shape { x: 0.0, y: 0.0, w: 26.0, h: 26.0, r: 7.0 }))?;
+        let px = offscreen(26, 26, |dc| cover(dc, &bgra, (40, 20), Shape::of(26.0, 26.0, 7.0)))?;
         assert_eq!([px(0, 0), px(25, 0), px(0, 25), px(25, 25)], [[0; 4]; 4], "the corners");
         for (x, y) in [(13, 13), (3, 13), (22, 13), (13, 1), (13, 24)] {
             let [b, g, r, a] = px(x, y);

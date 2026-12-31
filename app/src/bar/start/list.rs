@@ -170,7 +170,7 @@ impl Bar {
         if late {
             icon.enter(0.0, 0.0)?;
         }
-        thing.face.visual().Children()?.InsertAtTop(icon.visual())?;
+        thing.face.visual().hold(icon.visual())?;
         thing.icon = Some(icon);
         Ok(())
     }
@@ -207,16 +207,10 @@ impl Bar {
         // (Windows 7's are on white.)
         let ink = if self.aero() { Color { A: 255, R: 0x3A, G: 0x5A, B: 0x80 } } else { WHITE };
         icon.paint(|dc| {
-            let written = |text: &Text, what: &str| -> Result<()> {
-                let (w, h) = text.measure(what)?;
-                text.draw(dc, what, ((side - w) / 2.0).round(), ((side - h) / 2.0).round(), f32::MAX)
-            };
+            let written = |text: &Text, what: &str| text.centred(dc, what, Shape::of(side, side, 0.0));
             match (picture_of, sign) {
-                (Some(p), _) => {
-                    // Never scaled up: an app with only small art is shown at its size, centred.
-                    let (w, h) = ((p.w as f32).min(side), (p.h as f32).min(side));
-                    picture(dc, &p.bgra, (p.w, p.h), (((side - w) / 2.0).round(), ((side - h) / 2.0).round()), (w, h))
-                }
+                // Never scaled up: an app with only small art is shown at its size, centred.
+                (Some(p), _) => fitted(dc, p, side, Shape::of(side, side, 0.0)),
                 (None, Some(sign)) => {
                     if self.is_dock() {
                         self.pad_plate(dc, side)?;

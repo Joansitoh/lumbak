@@ -92,7 +92,7 @@ fn a_piece_stays_under_the_top_of_a_glass_that_hangs() -> Result<()> {
 fn a_stand_goes_on_from_the_left_of_a_glass_that_widens() -> Result<()> {
     let engine = Engine::new()?;
     let stand = Stand::new(&Painter::new(&engine)?, 740.0)?;
-    let glass = |w: f32| Shape { x: 0.0, y: 0.0, w, h: 400.0, r: 28.0 };
+    let glass = |w: f32| Shape::of(w, 400.0, 28.0);
     let (mut wide, mut was) = (Motion::rest(740.0), 740.0);
     for to in [860.0, 800.0, 440.0] {
         let swing = Swing::between(glass(was), glass(to));
@@ -119,7 +119,7 @@ fn a_piece_goes_across_without_a_jump() -> Result<()> {
     let stand = Stand::new(&painter, 360.0)?;
     let piece = stand.piece(10, 10)?;
     piece.put(0.0, 100.0)?;
-    let glass = |h: f32| Shape { x: 0.0, y: 0.0, w: 360.0, h, r: 28.0 };
+    let glass = |h: f32| Shape::of(360.0, h, 28.0);
     let swing = || Swing::between(glass(400.0), glass(468.0));
     piece.go(0.0, 168.0, swing())?;
     assert_eq!(piece.x.borrow().1.value(Instant::now()), 0.0);
@@ -146,7 +146,7 @@ fn a_pin_stays_at_its_end() -> Result<()> {
     pin.tie(&props, Edge::Left, "7")?;
     pin.tie(&props, Edge::Bottom, "Floor(p.h - 33)")?;
     pin.put(9.0 - 150.0)?;
-    let glass = |w: f32| Shape { x: 0.0, y: 0.0, w, h: 40.0, r: 20.0 };
+    let glass = |w: f32| Shape::of(w, 40.0, 20.0);
     let (mut wide, mut was) = (Motion::rest(300.0), 300.0);
     for to in [420.0, 250.0, 333.0] {
         let swing = Swing::between(glass(was), glass(to));

@@ -22,7 +22,7 @@ impl Trial {
         t.bar.screen.rect = RECT { left: -30_000, top: -30_000, right: SIZE.0 - 30_000, bottom: SIZE.1 - 30_000 };
         t.bar.look(if t.bar.chosen.islands_glass == Kind::Liquid { Look::Liquid } else { Look::Glass })?;
         t.wall.paint(|dc| {
-            let all = Shape { x: 0.0, y: 0.0, w: SIZE.0 as f32, h: SIZE.1 as f32, r: 0.0 };
+            let all = Shape::of(SIZE.0 as f32, SIZE.1 as f32, 0.0);
             let c = |v: u32| Color { A: 255, R: (v >> 16) as u8, G: (v >> 8) as u8, B: v as u8 };
             lumbak_compose::shaded(dc, all, &[(0.0, c(0x0E1024)), (0.45, c(0x3A2358)), (0.72, c(0x8A3F66)), (1.0, c(0x1B1530))])?;
             fill(dc, Shape { x: 180.0, y: 90.0, w: 560.0, h: 380.0, r: 10.0 }, c(0x17171C))?;

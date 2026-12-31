@@ -155,7 +155,7 @@ impl Bar {
             })
         })?;
         let light = flyout::light(painter, scale, if listed.is_some() { &BLUE_LIT } else { &flyout::CHOSEN })?;
-        light.plates.iter().try_for_each(|p| ground.surface.visual().Children()?.InsertAtTop(p.visual()))?;
+        light.plates.iter().try_for_each(|p| ground.surface.visual().hold(p.visual()))?;
 
         let rows = plan.rows.into_iter().zip(groups.iter().flatten()).map(|(at, item)| (at, item.act, item.able)).collect();
         let list = List { rows, light: Lamp::Two(light), _page: page, _ground: Some(ground), stand };

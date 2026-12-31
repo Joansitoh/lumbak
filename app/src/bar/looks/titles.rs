@@ -265,7 +265,7 @@ impl Bar {
                     f.word.draw(dc, &says.0, x, middle(f.word.measure(&says.0)?.1), room)
                 })?;
                 on.place(at, 0.0)?;
-                worn.tile.Children()?.InsertAtTop(on.visual())?;
+                worn.tile.hold(on.visual())?;
                 match &old {
                     Some(old) => on.cross(&old.on, TURN)?,
                     None => on.enter(0.0, 0.0)?,

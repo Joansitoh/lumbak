@@ -228,7 +228,7 @@ impl Bar {
         for ((x, y), body) in self.vault_bodies(Some(main)) {
             let part = laying.piece(key(Bit::Column(body.n)), Shape { x, y, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
             if part.new {
-                part.piece.surface.visual().Children()?.InsertAtTop(body.view.visual())?;
+                part.piece.surface.visual().hold(body.view.visual())?;
             }
         }
         Ok(())
@@ -297,17 +297,11 @@ impl Bar {
             if shelf.only == desk.only {
                 let part = laying.piece(key(Bit::Chosen), Shape { x, y: 0.0, w: 1.0, h: 1.0, r: 0.0 }, |_| Ok(()))?;
                 let behind = Shape { x: 0.0, ..at };
-                if let Inside::Dots(plate) = &part.inside {
-                    plate.go(behind)?;
-                } else {
-                    let plate = Plate::new(painter, behind, Color { A: 40, ..WHITE })?;
-                    let own = part.piece.surface.visual();
-                    own.Children()?.InsertAtTop(plate.visual())?;
+                if part.glides(painter, behind, Color { A: 40, ..WHITE })? {
                     // (Under what is written, whenever it came.)
-                    let all = stand.visual().Children()?;
+                    let (all, own) = (stand.visual().Children()?, part.piece.surface.visual());
                     all.Remove(own)?;
                     all.InsertAtBottom(own)?;
-                    part.inside = Inside::Dots(plate);
                 }
             }
             // (What an organisation shares is a step in, under it.)

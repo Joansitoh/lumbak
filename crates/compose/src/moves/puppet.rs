@@ -1,6 +1,7 @@
 //! lumbak's little character (`assets/brand`): a bar with two eyes and a line under it, five shapes of the compositor's that
 //! its gestures move. No picture of it is painted nor kept: it is as sharp at any size, and nothing of ours runs while it
 //! moves. (Its eyes are cut out in the drawings; here they are of the colour of what is behind.)
+use crate::Holds;
 use crate::{Painter, Plate, Shape, Surface, Swing};
 use lumbak_core::gesture::{Gesture, Key};
 use lumbak_core::spring::Spring;
@@ -69,7 +70,7 @@ impl Puppet {
         let foot = Vector3 { X: side / 2.0, Y: FOOT / 32.0 * side, Z: 0.0 };
         figure.stage.visual().SetCenterPoint(foot)?;
         figure.stage.visual().SetOffset(Vector3 { X: -foot.X, Y: -foot.Y, Z: 0.0 })?;
-        bearer.Children()?.InsertAtTop(figure.stage.visual())?;
+        bearer.hold(figure.stage.visual())?;
         let k = at.side / side;
         bearer.SetOffset(Vector3 { X: at.mid, Y: at.foot, Z: 0.0 })?;
         bearer.SetScale(Vector3 { X: k, Y: k, Z: 1.0 })?;
@@ -297,7 +298,7 @@ impl Figure {
         let mut part = |name, parent: &ContainerVisual, x, y| -> Result<ContainerVisual> {
             let base = painter.comp.CreateContainerVisual()?;
             base.SetOffset(Vector3 { X: x * k, Y: y * k, Z: 0.0 })?;
-            parent.Children()?.InsertAtTop(&base)?;
+            parent.hold(&base)?;
             let on = painter.comp.CreateContainerVisual()?;
             if let Some((idle, sleep)) = life && let (Some(keys), Some([asleep, ..])) = (idle.part(name), sleep.part(name)) {
                 let rest = painter.comp.CreateContainerVisual()?;
@@ -325,9 +326,9 @@ impl Figure {
                     on.StartAnimation(what, &e)?;
                 }
             }
-            base.Children()?.InsertAtTop(&on)?;
+            base.hold(&on)?;
             let action = painter.comp.CreateContainerVisual()?;
-            on.Children()?.InsertAtTop(&action)?;
+            on.hold(&action)?;
             parts.push((name, action.clone()));
             Ok(action)
         };
@@ -336,7 +337,7 @@ impl Figure {
         // (A box around the middle of what holds it.)
         let mut put = |on: &ContainerVisual, (w, h): (f32, f32), r: f32, tint: Color| -> Result<()> {
             let plate = Plate::new(painter, Shape { x: -w / 2.0 * k, y: -h / 2.0 * k, w: w * k, h: h * k, r: r * k }, tint)?;
-            on.Children()?.InsertAtTop(plate.visual())?;
+            on.hold(plate.visual())?;
             boxes.push(plate);
             Ok(())
         };
@@ -376,7 +377,7 @@ fn smile(painter: &Painter, on: &ContainerVisual, k: f32, tint: Color) -> Result
         shape.SetStrokeEndCap(CompositionStrokeCap::Round)?;
         visual.Shapes()?.Append(&shape)?;
     }
-    on.Children()?.InsertAtTop(&visual)
+    on.hold(&visual)
 }
 
 struct Mover<'a> {
@@ -442,7 +443,7 @@ mod tests {
         let idle = lumbak_core::gesture::read(include_str!("../../../../assets/brand/transparent/idle.svg"));
         let sleep = lumbak_core::gesture::read(include_str!("../../../../assets/brand/transparent/sleep.svg"));
         let puppet = Puppet::new(&painter, at.side, ground, at, idle.as_ref().zip(sleep.as_ref()))?;
-        all.Children()?.InsertAtTop(puppet.visual())?;
+        all.hold(puppet.visual())?;
         let eyes = |x, name| -> Result<i32> {
             puppet.watch(Some((x, 92.0)))?;
             let frame = seen(&all, 400, 180, 400)?;
@@ -490,7 +491,7 @@ mod tests {
         let idle = lumbak_core::gesture::read(include_str!("../../../../assets/brand/transparent/idle.svg"));
         let sleep = lumbak_core::gesture::read(include_str!("../../../../assets/brand/transparent/sleep.svg"));
         let puppet = Puppet::new(&painter, at.side, Color { A: 255, R: 0, G: 0, B: 0 }, at, idle.as_ref().zip(sleep.as_ref()))?;
-        all.Children()?.InsertAtTop(puppet.visual())?;
+        all.hold(puppet.visual())?;
         // How high an eye is: the most dark there is in a column of the face.
         let high = |name| -> Result<usize> {
             let frame = seen(&all, 400, 180, 420)?;

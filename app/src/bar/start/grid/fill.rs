@@ -4,7 +4,7 @@ use super::*;
 impl Bar {
     /// A grid with those blocks, on that view, and nothing said in them yet.
     pub(in crate::bar::start) fn grid(&self, painter: &Painter, view: &View, laid: Laid) -> Result<Grid> {
-        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?.hidden()?;
+        let light = Plate::new(painter, Shape::default(), Color { A: 22, ..WHITE })?.hidden()?;
         let roll = view.roll()?;
         roll.hold(light.visual())?;
         let (cells, most) = self.cells();
@@ -17,8 +17,8 @@ impl Bar {
 
     pub(super) fn add_tile(&self, painter: &Painter, grid: &mut Grid, block: Block, seen: bool) -> Result<()> {
         let at = grid.place(&block);
-        let (frame, ground) = (Surface::new(painter, 1, 1)?, Plate::new(painter, Shape { x: 0.0, y: 0.0, ..at }, RAISED)?);
-        frame.visual().Children()?.InsertAtTop(ground.visual())?;
+        let (frame, ground) = (Surface::new(painter, 1, 1)?, Plate::new(painter, at.own(), RAISED)?);
+        frame.visual().hold(ground.visual())?;
         frame.place(at.x, at.y)?;
         grid.roll.hold(frame.visual())?;
         if seen {
@@ -38,10 +38,9 @@ impl Bar {
         let cross = Surface::new(painter, px(CROSS) as u32, px(CROSS) as u32)?;
         cross.paint(|dc| {
             // (As that of a tile of the quick settings.)
-            fill(dc, Shape { x: 0.0, y: 0.0, w: px(CROSS), h: px(CROSS), r: px(CROSS / 2.0) * soft }, Color { A: 235, ..WHITE })?;
+            fill(dc, Shape::of(px(CROSS), px(CROSS), px(CROSS / 2.0) * soft), Color { A: 235, ..WHITE })?;
             let sign = self.quick.cross();
-            let (w, h) = sign.measure("\u{E711}")?;
-            sign.draw(dc, "\u{E711}", ((px(CROSS) - w) / 2.0).round(), ((px(CROSS) - h) / 2.0).round(), f32::MAX)
+            sign.centred(dc, "\u{E711}", Shape::of(px(CROSS), px(CROSS), 0.0))
         })?;
         let (grip, side) = (Surface::new(painter, px(CROSS) as u32, px(CROSS) as u32)?, px(CROSS));
         grip.paint(|dc| {
@@ -56,7 +55,7 @@ impl Bar {
         cross.place(tile.at.w - px(CROSS) - (grid.apart * IN / APART).round(), (grid.apart * IN / APART).round())?;
         grip.place(tile.at.w - side, tile.at.h - side)?;
         for mark in [&cross, &grip] {
-            tile.frame.visual().Children()?.InsertAtTop(mark.visual())?;
+            tile.frame.visual().hold(mark.visual())?;
             mark.enter_after(80, 0.0, 0.0)?;
         }
         tile.marks = Some([cross, grip]);

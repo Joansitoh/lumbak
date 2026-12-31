@@ -110,7 +110,7 @@ impl Bar {
 
     /// All of its monitor is for it, while it is in the place of a panel of the bar.
     pub fn docks(&mut self) {
-        self.moors(Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 });
+        self.moors(Shape::of(self.screen.size().0, self.screen.size().1, 0.0));
     }
 
     /// Out of sight, it is for `at` now, off its bar. It is shut: to be told again, and [opened](Bar::opens_view).

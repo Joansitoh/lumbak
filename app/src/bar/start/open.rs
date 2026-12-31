@@ -232,26 +232,25 @@ impl Bar {
         // The field's sign, and what is under it.
         let plate = stand.piece(px(NAME) as u32, px(FIELD) as u32)?;
         plate.put(edge, up)?;
-        let ground = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: room.wide, h: px(FIELD), r: room.round }, RAISED)?;
+        let ground = Plate::new(painter, Shape::of(room.wide, px(FIELD), room.round), RAISED)?;
         plate.surface.visual().Children()?.InsertAtBottom(ground.visual())?;
         let view = View::new(painter, across, full)?;
         view.cut(full - room.high, 0)?;
         view.place(0.0, top - edge)?;
-        plate.surface.visual().Children()?.InsertAtTop(view.visual())?;
+        plate.surface.visual().hold(view.visual())?;
         let looks = Surface::new(painter, px(NAME) as u32, px(FIELD) as u32)?;
-        plate.surface.visual().Children()?.InsertAtTop(looks.visual())?;
+        plate.surface.visual().hold(looks.visual())?;
         looks.paint(|dc| {
             let sign = self.glyph.tinted(Color { A: 168, ..WHITE });
-            let (gw, gh) = sign.measure("\u{E721}")?;
-            sign.draw(dc, "\u{E721}", px(PAD) + ((px(ICON) - gw) / 2.0).round(), ((px(FIELD) - gh) / 2.0).round(), f32::MAX)
+            sign.centred(dc, "\u{E721}", Shape { x: px(PAD), y: 0.0, w: px(ICON), h: px(FIELD), r: 0.0 })
         })?;
         let line = stand.piece((room.wide - px(NAME) - px(PAD)) as u32, px(FIELD) as u32)?;
         line.put(edge + px(NAME), up)?;
         let caret = Plate::new(painter, Shape { x: -px(3.0), y: px(12.0), w: px(2.0), h: px(20.0), r: px(1.0) }, accent::LIVE)?;
-        let glow = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: self.round(DOOR / 2.0) }, LIGHT)?;
+        let glow = Plate::new(painter, Shape::of(0.0, 0.0, self.round(DOOR / 2.0)), LIGHT)?;
         glow.visual().SetOpacity(0.0)?;
-        line.surface.visual().Children()?.InsertAtTop(caret.visual())?;
-        stand.visual().Children()?.InsertAtTop(glow.visual())?;
+        line.surface.visual().hold(caret.visual())?;
+        stand.visual().hold(glow.visual())?;
 
         stand.on(glass.as_ref().unwrap_or(self.glass_of(Panel::Home)))?;
         let page = page(painter, &view, if blocks.is_some() { List::Blocks } else if own { List::All } else { List::Row }, &room)?;

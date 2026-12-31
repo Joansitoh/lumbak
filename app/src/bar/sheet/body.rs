@@ -64,7 +64,7 @@ impl Body {
         let texts = pens(painter, scale, 19.0)?;
         let side_there = Surface::new(painter, side as u32, h as u32)?;
         side_there.paint(|dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, w: side, h, r: 0.0 }, Color { A: 70, R: 0, G: 0, B: 0 })?;
+            fill(dc, Shape::of(side, h, 0.0), Color { A: 70, R: 0, G: 0, B: 0 })?;
             fill(dc, seek::place(scale, mac), Color { A: 26, ..WHITE })
         })?;
         window.hold(side_there.visual())?;
@@ -78,13 +78,13 @@ impl Body {
         }
         let waits = Plate::new(painter, sign_of_new(scale, mac), accent::LIVE)?.hidden()?;
         waits.show(if crate::program::update::waits().is_some() { 1.0 } else { 0.0 }, 1)?;
-        side_there.visual().Children()?.InsertAtTop(waits.visual())?;
+        side_there.visual().hold(waits.visual())?;
         let seek = seek::Line::new(painter, &side_there, scale, mac)?;
 
         let view = View::new(painter, w - side, h - px(HEAD))?;
         view.place(side, px(HEAD))?;
         window.hold(view.visual())?;
-        let thumb = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: px(2.0) }, Color { A: 90, ..WHITE })?;
+        let thumb = Plate::new(painter, Shape::of(0.0, 0.0, px(2.0)), Color { A: 90, ..WHITE })?;
         thumb.visual().SetOpacity(0.0)?;
         window.hold(thumb.visual())?;
         // The buttons at the top, which stay while the pages turn.

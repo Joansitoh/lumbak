@@ -196,25 +196,24 @@ impl Layout<'_> {
         let (_, th) = face.measure(said)?;
         let key = match button {
             Some(what) => {
-                let (w, h) = ink.measure(what)?;
-                let wide = w.ceil() + 2.0 * pad;
+                let wide = ink.measure(what)?.0 + 2.0 * pad;
                 let edge = ((at.h - high) / 2.0).round();
-                Some((*what, (w, h), Shape { x: at.w - edge - wide, y: edge, w: wide, h: high, r: high / 2.0 * soft }))
+                Some((*what, Shape { x: at.w - edge - wide, y: edge, w: wide, h: high, r: high / 2.0 * soft }))
             }
             None => None,
         };
         // (Anywhere else on it leads to where more is told of it.)
         self.laying.spots.push((at, Spot::Updates));
-        if let Some((.., key)) = key {
+        if let Some((_, key)) = key {
             self.laying.spots.push((Shape { x: at.x + key.x, y: at.y + key.y, ..key }, Spot::Update));
         }
-        let end = key.map_or(at.w, |(.., key)| key.x) - air;
+        let end = key.map_or(at.w, |(_, key)| key.x) - air;
         self.laying.piece(Key::Offer(said.clone(), *button), at, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 64, ..style.shade })?;
+            fill(dc, at.own(), Color { A: 64, ..style.shade })?;
             face.draw(dc, said, pad, ((at.h - th) / 2.0).round(), end - pad)?;
-            let Some((what, (w, h), key)) = key else { return Ok(()) };
+            let Some((what, key)) = key else { return Ok(()) };
             fill(dc, key, style.shade)?;
-            ink.draw(dc, what, key.x + ((key.w - w) / 2.0).round(), key.y + ((key.h - h) / 2.0).round(), f32::MAX)
+            ink.centred(dc, what, key)
         }).map(drop)
     }
 
@@ -289,8 +288,8 @@ impl Layout<'_> {
             let mark = self.bar.quick.cross();
             // (macOS' is a line.)
             let what = if self.style.theme.loose { "\u{E738}" } else { "\u{E711}" };
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, Color { A: 235, ..WHITE })?;
-            amid(dc, &mark, what, (at.w, at.h))
+            fill(dc, at.own(), Color { A: 235, ..WHITE })?;
+            mark.centred(dc, what, at.own())
         }).map(drop)
     }
 
@@ -334,8 +333,8 @@ impl Layout<'_> {
         let at = self.shape(Place { h: at.h.min(self.px(CARD)), ..at }, self.style.theme.tiles(section == Section::Wide).round);
         let (dim, what) = (&self.style.state, hollow(section));
         self.laying.piece(Key::Empty(section), at, |dc| {
-            fill(dc, Shape { x: 0.0, y: 0.0, ..at }, HOLLOW)?;
-            amid(dc, dim, what, (at.w, at.h))
+            fill(dc, at.own(), HOLLOW)?;
+            dim.centred(dc, what, at.own())
         }).map(drop)
     }
 
@@ -347,14 +346,6 @@ impl Layout<'_> {
         self.laying.spots.extend((0..pages).map(|n| (Shape { x: at.x + from + gap * n as f32, y: at.y, w: gap, h: gap, r: gap / 2.0 * soft }, spot(n))));
         let at = self.shape(at, 0.0);
         let part = self.laying.piece(key, at, |dc| (0..pages).try_for_each(|n| fill(dc, of(n, dot), Color { A: 70, ..WHITE })))?;
-        match &part.inside {
-            Inside::Dots(now) => now.go(of(page, 2.0 * dot)),
-            _ => {
-                let now = Plate::new(self.painter, of(page, 2.0 * dot), Color { A: 230, ..WHITE })?;
-                part.piece.surface.visual().Children()?.InsertAtTop(now.visual())?;
-                part.inside = Inside::Dots(now);
-                Ok(())
-            }
-        }
+        part.glides(self.painter, of(page, 2.0 * dot), Color { A: 230, ..WHITE }).map(drop)
     }
 }

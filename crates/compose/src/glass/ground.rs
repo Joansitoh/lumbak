@@ -1,5 +1,6 @@
 //! What a panel has of its own between its glass and what it holds: a colour from its top to its foot, and something drawn on it,
 //! faint. It is as big as the glass all the way, and comes and goes with the panel.
+use crate::Holds;
 use crate::{Painter, Surface};
 use std::cell::Cell;
 use windows::Foundation::TimeSpan;
@@ -32,7 +33,7 @@ impl Ground {
             visual.SetBrush(&brush)?;
         }
         if let Some(drawn) = &drawn {
-            visual.Children()?.InsertAtTop(drawn.visual())?;
+            visual.hold(drawn.visual())?;
         }
         visual.SetOpacity(0.0)?;
         Ok(Ground { visual, seen: Cell::new(false), _drawn: drawn })

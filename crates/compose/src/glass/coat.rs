@@ -4,6 +4,7 @@
 //!
 //! All of it is brushes and shapes of the compositor's, tied to the shape of what they are on. Only the shadow's one
 //! corner is painted, once, and it is stretched to any size.
+use crate::Holds;
 use crate::{Painter, Shape, Surface, fill};
 use std::cell::Cell;
 use windows::Foundation::TimeSpan;
@@ -201,7 +202,7 @@ impl Stamp {
     pub fn new(painter: &Painter, round: f32, colour: Color, line: Option<f32>) -> Result<Self> {
         let corner = round.max(line.unwrap_or(0.0)).ceil() + 1.0;
         let side = 2.0 * corner + 1.0;
-        let whole = Shape { x: 0.0, y: 0.0, w: side, h: side, r: round };
+        let whole = Shape::of(side, side, round);
         let corners = Surface::new(painter, side as u32, side as u32)?;
         corners.paint(|dc| match line {
             Some(px) => crate::paint::ring(dc, whole, colour, px),
@@ -263,7 +264,7 @@ impl Glow {
         let light = comp.CreateSpriteVisual()?;
         light.SetSize(Vector2 { X: wide, Y: h })?;
         light.SetBrush(&brush)?;
-        place.Children()?.InsertAtTop(&light)?;
+        place.hold(&light)?;
         Ok(Glow { comp, place, outline, light, stops, wide: Cell::new(wide), seen: Cell::new(0.0) })
     }
 

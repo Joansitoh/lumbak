@@ -7,6 +7,7 @@
 //! Windows update may close: a function of dwmapi known only by its number, and a compositor that is
 //! a DirectComposition device too. Where either is missing, [`Thumb::new`] fails and there is no
 //! picture; the rest of the program works the same.
+use crate::Holds;
 use crate::glass::{DAMPING, PERIOD};
 use crate::{Engine, Screen, Shape, Swing};
 use lumbak_core::spring::Motion;
@@ -134,7 +135,7 @@ impl Print {
             if made.is_null() {
                 return Err(E_FAIL.into());
             }
-            print.holder.Children()?.InsertAtTop(&IUnknown::from_raw(made).cast::<Visual>()?)?;
+            print.holder.hold(&IUnknown::from_raw(made).cast::<Visual>()?)?;
             Ok(print)
         }
     }
@@ -213,7 +214,7 @@ impl Thumb {
     fn print(&self, (w, h): (f32, f32)) -> Result<()> {
         let new = Print::new(&self.comp, self.on, self.of, (w, h))?;
         tie(&self.comp, &self.props, &new.holder.cast()?, h!("Scale"), &format!("Vector3(p.w / {w}, p.h / {h}, 1)"))?;
-        self.frame.Children()?.InsertAtTop(&new.holder)?;
+        self.frame.hold(&new.holder)?;
         let mut prints = self.prints.borrow_mut();
         prints.push(new);
         let before = prints.len().saturating_sub(2);
@@ -311,7 +312,7 @@ mod tests {
         let screen = Screen::unseen(&engine, 800, 600, 1.0)?;
         let of = unsafe { CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("STATIC"), w!("made up"), WS_POPUP, -30_000, -30_000, 400, 300, None, None, None, None)? };
         _ = unsafe { ShowWindow(of, SW_SHOWNOACTIVATE) };
-        let made = Thumb::new(&engine, &screen, of.0 as isize, Shape { x: 0.0, y: 0.0, w: 200.0, h: 200.0, r: 10.0 }).and_then(|thumb| {
+        let made = Thumb::new(&engine, &screen, of.0 as isize, Shape::of(200.0, 200.0, 10.0)).and_then(|thumb| {
             thumb.go(Shape { x: 5.0, y: 5.0, w: 300.0, h: 300.0, r: 20.0 })?;
             Ok((thumb.to().w, thumb.to().h))
         });

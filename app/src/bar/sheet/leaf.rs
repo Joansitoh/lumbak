@@ -10,9 +10,9 @@ pub(super) struct Light {
 impl Light {
     /// Out, over all that `under` holds.
     pub(super) fn new(painter: &Painter, under: &Surface) -> Result<Light> {
-        let plate = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 46, ..WHITE })?;
+        let plate = Plate::new(painter, Shape::default(), Color { A: 46, ..WHITE })?;
         plate.visual().SetOpacity(0.0)?;
-        under.visual().Children()?.InsertAtTop(plate.visual())?;
+        under.visual().hold(plate.visual())?;
         Ok(Light { plate, on: None })
     }
 
@@ -216,7 +216,7 @@ impl Leaf {
             let mut new = Leaf::made(painter, plan, self.back.size().0 as f32, high)?;
             let (there, here) = (new.back.visual(), self.back.visual());
             there.SetOffset(here.Offset()?)?;
-            here.Parent()?.Children()?.InsertAtTop(there)?;
+            here.Parent()?.hold(there)?;
             new.back.cross(&self.back, 220)?;
             // (Both together, or for a moment there would be two knobs.)
             new.tune(&moving, false)?;

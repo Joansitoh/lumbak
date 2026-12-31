@@ -149,11 +149,11 @@ impl Bar {
                 Slide::Block | Slide::Pillar => {
                     let (level, lit) = (Level::new(painter)?, Surface::new(painter, bar.w as u32, bar.h as u32)?);
                     let ink = self.quick.style.fill().1;
-                    lit.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, ..bar }, ink))?;
+                    lit.paint(|dc| fill(dc, bar.own(), ink))?;
                     let seen = if look.form == Slide::Pillar { Reveal::up(painter, &level, &lit)? } else { Reveal::new(painter, &level, &lit)? };
                     if let Some((count, sign)) = &over {
-                        lit.visual().Children()?.InsertAtTop(sign.visual())?;
-                        lit.visual().Children()?.InsertAtTop(count.visual())?;
+                        lit.visual().hold(sign.visual())?;
+                        lit.visual().hold(count.visual())?;
                     }
                     (inside.InsertAtTop(sign.visual())?, inside.InsertAtTop(count.visual())?);
                     inside.InsertAtTop(seen.visual())?;
@@ -240,8 +240,7 @@ impl Bar {
             let (side, high) = (px(ICON), dim.measure(name)?.1);
             let (x, y) = (px(11.0) - (side / 2.0).round(), px(2.0));
             if app.app.is_empty() {
-                let (w, h) = glyph.measure("\u{E770}")?;
-                glyph.draw(dc, "\u{E770}", x + ((side - w) / 2.0).round(), y + ((side - h) / 2.0).round(), f32::MAX)?;
+                glyph.centred(dc, "\u{E770}", Shape { x, y, w: side, h: side, r: 0.0 })?;
             } else {
                 self.app_icon(dc, app.icon.as_ref(), &app.app, (x, y), side)?;
             }

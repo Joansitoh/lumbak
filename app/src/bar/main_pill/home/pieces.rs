@@ -100,9 +100,9 @@ impl Pieces {
     /// For something else than a panel, `wide` px.
     pub fn of(painter: &Painter, wide: f32) -> Result<Self> {
         let stand = Stand::new(painter, wide)?;
-        let light = Plate::new(painter, Shape { x: 0.0, y: 0.0, w: 0.0, h: 0.0, r: 0.0 }, Color { A: 22, ..WHITE })?;
+        let light = Plate::new(painter, Shape::default(), Color { A: 22, ..WHITE })?;
         light.visual().SetOpacity(0.0)?;
-        stand.visual().Children()?.InsertAtTop(light.visual())?;
+        stand.visual().hold(light.visual())?;
         Ok(Pieces { stand, parts: Vec::new(), deck: None, timer: 0, due: None, size: (1.0, 1.0), over: 0.0, under: 0.0, piles: Vec::new(), unfolded: Vec::new(), grown: (0.0, false), whole: Vec::new(), asked: None, near: None, light, hot: None })
     }
 

@@ -160,7 +160,7 @@ impl Bar {
         let start = self.start_at().unwrap_or(pill);
         let drawer = self.tray.at().or(self.folder_at()).unwrap_or(pill); // (one panel at a time)
         // (With the switcher on it, or a pill that can leave the bar in the hand, all of the monitor takes the pointer, for the switcher.)
-        let whole = Shape { x: 0.0, y: 0.0, w: self.screen.size().0, h: self.screen.size().1, r: 0.0 };
+        let whole = Shape::of(self.screen.size().0, self.screen.size().1, 0.0);
         let line = if self.lent || self.gripped() { reach(whole) } else { line };
         let flat = if self.apart() { self.flat_reach() } else { [pill; 3] };
         self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(pill), reach(if self.is_dock() { self.dock_box(self.above()) } else { apps }), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), reach(self.offer_reach().unwrap_or(pill)), line, ground]);

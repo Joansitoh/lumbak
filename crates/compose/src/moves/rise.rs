@@ -1,13 +1,14 @@
 //! What comes up from behind an edge: a square panel of one colour over what is behind it, blurred. It has no rim
 //! and no spring. It rises the last bit and is cut where it comes from, as if the edge were in front of it. On a
 //! screen where all hangs from the top edge it comes down instead; and from a side, sideways.
+use crate::Holds;
 use crate::coat::{Sheet, pour, tie};
 use crate::{Painter, Screen, Shape, effect};
 use lumbak_core::edge::Edge;
 use windows::Foundation::TimeSpan;
 use windows::UI::Color;
-use windows::UI::Composition::{CompositionBrush, CompositionPropertySet, Compositor, InsetClip, ScalarKeyFrameAnimation, SpriteVisual, Visual};
-use windows::core::{HSTRING, Interface, Param, Result, h};
+use windows::UI::Composition::{CompositionBrush, CompositionPropertySet, Compositor, InsetClip, ScalarKeyFrameAnimation, SpriteVisual};
+use windows::core::{HSTRING, Interface, Result, h};
 use windows_numerics::{Vector2, Vector3};
 
 /// The blur's standard deviation, px at 100 %: a glass's.
@@ -52,10 +53,10 @@ impl Rise {
         let colour = comp.CreateSpriteVisual()?;
         colour.SetBrush(&comp.CreateColorBrushWithColor(tint)?)?;
         colour.SetSize(size)?;
-        body.Children()?.InsertAtTop(&behind)?;
-        body.Children()?.InsertAtTop(&colour)?;
-        place.Children()?.InsertAtTop(&body)?;
-        screen.root().Children()?.InsertAtTop(&place)?;
+        body.hold(&behind)?;
+        body.hold(&colour)?;
+        place.hold(&body)?;
+        screen.root().hold(&place)?;
         Ok(Rise { place, clip, body, edge: screen.edge, numbers: None })
     }
 
@@ -92,7 +93,7 @@ impl Rise {
         outline.SetCornerRadius(Vector2 { X: at.r, Y: at.r })?;
         body.SetClip(&comp.CreateGeometricClipWithGeometry(&outline)?)?;
         let numbers = comp.CreatePropertySet()?;
-        for (name, v) in (Shape { x: 0.0, y: 0.0, ..at }).numbers() {
+        for (name, v) in (at.own()).numbers() {
             numbers.InsertScalar(&HSTRING::from(name), v)?;
         }
         for what in [body.cast()?, outline.cast()?] {
@@ -102,7 +103,7 @@ impl Rise {
             tie(comp, &numbers, &place.cast()?, h!("Offset.Y"), &format!("{} - p.h", at.y + at.h))?;
         }
         if let Some(shade) = sheet.shade {
-            place.Children()?.InsertAtTop(&shade.under(comp, &numbers, &body.cast()?)?)?;
+            place.hold(&shade.under(comp, &numbers, &body.cast()?)?)?;
         }
         let pad = (3.0 * sheet.blur * screen.scale).ceil();
         if sheet.tint.A < 255 {
@@ -110,21 +111,21 @@ impl Rise {
             behind.SetBrush(&effect::behind(comp, sheet.blur * screen.scale, 1.0)?)?;
             all(pad, &behind)?;
             behind.SetOffset(Vector3 { X: -pad, Y: -pad, Z: 0.0 })?;
-            body.Children()?.InsertAtTop(&behind)?;
+            body.hold(&behind)?;
         }
         for brush in [comp.CreateColorBrushWithColor(sheet.tint)?.cast::<CompositionBrush>()?, pour(comp, sheet.coat.ramp, sheet.coat.to)?] {
             let over = comp.CreateSpriteVisual()?;
             over.SetBrush(&brush)?;
             all(0.0, &over)?;
-            body.Children()?.InsertAtTop(&over)?;
+            body.hold(&over)?;
         }
         let lines = comp.CreateShapeVisual()?;
         lines.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
         sheet.coat.lines(comp, &numbers, &lines)?;
         sheet.coat.sheet(comp, &numbers, &lines, screen.scale)?;
-        body.Children()?.InsertAtTop(&lines)?;
-        place.Children()?.InsertAtTop(&body)?;
-        screen.root().Children()?.InsertAtTop(&place)?;
+        body.hold(&lines)?;
+        place.hold(&body)?;
+        screen.root().hold(&place)?;
         Ok(Rise { place, clip: comp.CreateInsetClip()?, body, edge: screen.edge, numbers: Some((numbers, at.h)) })
     }
 
@@ -137,18 +138,18 @@ impl Rise {
 
     /// Puts `content` on it as [`hold`](Rise::hold) does, where it is with the height the panel was made with; it goes
     /// along with the panel's foot when that is another.
-    pub fn stick(&self, content: impl Param<Visual>) -> Result<()> {
+    pub fn stick(&self, content: &impl Interface) -> Result<()> {
         let Some((numbers, high)) = &self.numbers else { return self.hold(content) };
         let comp = self.body.Compositor()?;
         let foot = comp.CreateContainerVisual()?;
         tie(&comp, numbers, &foot.cast()?, h!("Offset.Y"), &format!("p.h - {high}"))?;
-        foot.Children()?.InsertAtTop(content)?;
+        foot.hold(content)?;
         self.hold(&foot)
     }
 
     /// Puts `content` on it, over what it holds; its offset counts from the panel's top left corner.
-    pub fn hold(&self, content: impl Param<Visual>) -> Result<()> {
-        self.body.Children()?.InsertAtTop(content)
+    pub fn hold(&self, content: &impl Interface) -> Result<()> {
+        self.body.hold(content)
     }
 
     /// It stands right on the bar: its shadow falls everywhere but there. (A coated one's.)
@@ -163,8 +164,8 @@ impl Rise {
     }
 
     /// Puts `content` over it where it may stand out of a coated one's edges. It comes and goes by itself.
-    pub fn over(&self, content: impl Param<Visual>) -> Result<()> {
-        self.place.Children()?.InsertAtTop(content)
+    pub fn over(&self, content: &impl Interface) -> Result<()> {
+        self.place.hold(content)
     }
 
     /// Come up the last `by` px, or down, or in.
@@ -268,7 +269,7 @@ mod tests {
         let painter = Painter::new(&engine)?;
         let view = View::new(&painter, 300.0, 200.0)?;
         rise(view.visual(), 40.0)?;
-        let plate = Plate::new(&painter, Shape { x: 0.0, y: 0.0, w: 100.0, h: 100.0, r: 0.0 }, Color::default())?;
+        let plate = Plate::new(&painter, Shape::of(100.0, 100.0, 0.0), Color::default())?;
         plate.edge(2.0, Color { A: 128, R: 255, G: 255, B: 255 })
     }
 }

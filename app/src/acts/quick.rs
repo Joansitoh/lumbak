@@ -181,9 +181,7 @@ pub fn card(card: lumbak_core::mac::Card, chosen: &mut Settings, bars: &mut [Bar
 }
 
 fn kept(chosen: &Settings, bars: &mut [Bar], sheet: Option<&mut Sheet>, painter: &Painter, keep: Option<&Path>) -> Result<()> {
-    if let Some(Err(e)) = keep.map(|dir| std::fs::create_dir_all(dir).and_then(|_| chosen.save(dir))) {
-        eprintln!("lumbak: the settings weren't saved: {e}");
-    }
+    super::keep(keep, "the settings", |dir| chosen.save(dir));
     bars.iter_mut().try_for_each(|bar| bar.set(chosen))?;
     sheet.map_or(Ok(()), |open| open.tell(painter, chosen))
 }

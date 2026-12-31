@@ -92,6 +92,7 @@ impl Mote {
 
 #[cfg(test)]
 mod tests {
+    use crate::Holds;
     use super::*;
     use crate::{Engine, fill, Shape, shot::seen};
     use windows::UI::Color;
@@ -104,8 +105,8 @@ mod tests {
         let all = engine.comp.CreateContainerVisual()?;
         all.SetSize(Vector2 { X: 200.0, Y: 100.0 })?;
         let red = Color { A: 255, R: 255, G: 0, B: 0 };
-        let mote = Mote::new(&painter, (20.0, 20.0), Berth::square((30.0, 50.0), 20.0), |dc| fill(dc, Shape { x: 0.0, y: 0.0, w: 20.0, h: 20.0, r: 0.0 }, red))?;
-        all.Children()?.InsertAtTop(mote.visual())?;
+        let mote = Mote::new(&painter, (20.0, 20.0), Berth::square((30.0, 50.0), 20.0), |dc| fill(dc, Shape::of(20.0, 20.0, 0.0), red))?;
+        all.hold(mote.visual())?;
         let is_red = |x, y, ms| Ok::<_, windows::core::Error>(seen(&all, 200, 100, ms)?.at(x, y)[2] > 200);
         assert!(is_red(30, 50, 30)? && !is_red(120, 50, 30)?);
         mote.go(Berth::square((120.0, 50.0), 80.0), Swing::grows())?;

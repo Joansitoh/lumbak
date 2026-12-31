@@ -152,7 +152,7 @@ fn nothing_is_said_of_what_is_still_looked_for() {
 
 #[test]
 fn the_light_stays_on_what_the_user_went_to() {
-    let place = |i| Place { key: Key::Thing(i), at: Shape { x: 0.0, y: 0.0, w: 1.0, h: 1.0, r: 0.0 } };
+    let place = |i| Place { key: Key::Thing(i), at: Shape::of(1.0, 1.0, 0.0) };
     let (was, now) = ([place(1), place(2), place(3)], [place(9), place(1), place(3)]);
     assert_eq!(again(&now, gone_to(&was, Some(2))), Some(2));
     assert_eq!(again(&now, gone_to(&was, Some(1))), None); // it is gone

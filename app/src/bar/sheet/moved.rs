@@ -159,7 +159,7 @@ fn plan<'a>(n: usize, lines: Option<&[String]>, side: f32, texts: &'a [Text; 7],
         let sign = "\u{E711}";
         let wide = plan.wide(Pen::Glyph, sign)?;
         plan.word(Pen::Glyph, sign, ((at.w - wide) / 2.0).round(), at.h / 2.0, f32::MAX)?;
-        plan.spots.push((Shape { x: 0.0, y: 0.0, ..at }, Act::Scene(Ask::Leave)));
+        plan.spots.push((at.own(), Act::Scene(Ask::Leave)));
     }
     Ok(plan)
 }
@@ -362,9 +362,7 @@ impl Scene {
         match *e {
             Event::Move(..) if self.held.is_some() && !trial && unsafe { GetCapture() } != h => self.let_go(painter)?,
             Event::Move(_, x, y) => {
-                if let Some(Held::Window(from_x, from_y)) = self.held {
-                    let at = self.window.at();
-                    self.window.put(at.left + (x - from_x) as i32, at.top + (y - from_y) as i32);
+                if let Some(Held::Window(from_x, from_y)) = self.held {                    self.window.drag(x - from_x, y - from_y);
                 } else {
                     self.point(Some((x, y)))?;
                 }

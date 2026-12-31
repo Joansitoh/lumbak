@@ -51,8 +51,7 @@ pub(super) fn badge(dc: &Context, pen: &Text, entry: &Entry, at: Shape) -> Resul
         Tab::System | Tab::Found => (128, 130, 138),
     };
     fill(dc, at, Color { A: 255, R: r, G: g, B: b })?;
-    let (w, h) = pen.measure(entry.sign)?;
-    pen.draw(dc, entry.sign, at.x + ((at.w - w) / 2.0).round(), at.y + ((at.h - h) / 2.0).round(), f32::MAX)
+    pen.centred(dc, entry.sign, at)
 }
 
 /// The three circles, and over them their signs, which aren't seen yet. (The third does nothing: this window has its size.)
@@ -72,6 +71,6 @@ pub(super) fn circles(painter: &Painter, scale: f32) -> Result<(Surface, Surface
     })?;
     tops.place(first.x, first.y)?;
     signs.visual().SetOpacity(0.0)?;
-    tops.visual().Children()?.InsertAtTop(signs.visual())?;
+    tops.visual().hold(signs.visual())?;
     Ok((tops, signs))
 }

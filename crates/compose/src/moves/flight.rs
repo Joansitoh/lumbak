@@ -1,6 +1,7 @@
 //! What flies: something that is somewhere on the screen and goes elsewhere on springs, growing or shrinking on its way, as a
 //! window's live picture goes from where the window is to its place in the task view. Four springs on the visual itself, in the
 //! compositor; and nothing in it is cut anew on the way: its corners are cut in its own px, and shrink with it.
+use crate::Holds;
 use crate::coat::Shade;
 use crate::glass::Swing;
 use crate::thumbs::{Print, size, wall};
@@ -113,7 +114,7 @@ impl Flight {
         if ms > 0 {
             show(&self.comp, &new.holder.cast()?, Some(0.0), 1.0, 0, ms)?;
         }
-        self.visual.Children()?.InsertAtTop(&new.holder)?;
+        self.visual.hold(&new.holder)?;
         // The one before stays under it: the new one has nothing in it for a refresh.
         let mut prints = self.prints.borrow_mut();
         prints.push(new);
@@ -203,7 +204,7 @@ mod tests {
         let (painter, screen) = (Painter::new(&engine)?, Screen::unseen(&engine, 400, 300, 1.0)?);
         let (home, away) = (Shape { x: 10.0, y: 20.0, w: 200.0, h: 100.0, r: 0.0 }, Shape { x: 300.0, y: 200.0, w: 80.0, h: 40.0, r: 0.0 });
         let box_ = Surface::new(&painter, 200, 100)?;
-        box_.paint(|dc| fill(dc, Shape { x: 0.0, y: 0.0, w: 200.0, h: 100.0, r: 0.0 }, Color { A: 255, R: 255, G: 255, B: 255 }))?;
+        box_.paint(|dc| fill(dc, Shape::of(200.0, 100.0, 0.0), Color { A: 255, R: 255, G: 255, B: 255 }))?;
         let flight = Flight::carry(&painter, box_.visual(), home)?;
         screen.over(flight.visual())?;
         let lit = |shot: &crate::Shot, x: i32, y: i32| shot.at(x, y)[1] > 200;
@@ -225,14 +226,14 @@ mod tests {
     fn its_shadow_is_as_wide_however_small_it_is() -> Result<()> {
         let engine = Engine::new()?;
         let (painter, screen) = (Painter::new(&engine)?, Screen::unseen(&engine, 400, 300, 1.0)?);
-        let whole = Shape { x: 0.0, y: 0.0, w: 400.0, h: 300.0, r: 0.0 };
+        let whole = Shape::of(400.0, 300.0, 0.0);
         let wall = Surface::new(&painter, 400, 300)?;
         wall.paint(|dc| fill(dc, whole, Color { A: 255, R: 255, G: 255, B: 255 }))?;
         screen.under(wall.visual())?;
         let box_ = Surface::new(&painter, 300, 200)?;
         box_.paint(|dc| fill(dc, Shape { w: 300.0, h: 200.0, ..whole }, Color { A: 255, R: 0, G: 0, B: 255 }))?;
         let holder = Surface::new(&painter, 300, 200)?;
-        holder.visual().Children()?.InsertAtTop(box_.visual())?;
+        holder.visual().hold(box_.visual())?;
         let flight = Flight::carry(&painter, holder.visual(), Shape { x: 50.0, y: 50.0, w: 300.0, h: 200.0, r: 0.0 })?;
         flight.shade(&Shade::new(&painter, 12.0, 0.5, 4.0)?, 1)?;
         screen.over(flight.visual())?;
@@ -251,7 +252,7 @@ mod tests {
     fn a_window_with_no_picture_says_so() -> Result<()> {
         let engine = Engine::new()?;
         let screen = Screen::unseen(&engine, 400, 300, 1.0)?;
-        assert!(Flight::window(&engine, &screen, 1, Shape { x: 0.0, y: 0.0, w: 10.0, h: 10.0, r: 0.0 }).is_err());
+        assert!(Flight::window(&engine, &screen, 1, Shape::of(10.0, 10.0, 0.0)).is_err());
         Ok(())
     }
 }
