@@ -302,6 +302,7 @@ fn they_go_up_and_the_widget_has_its_switch() -> Result<()> {
 #[test]
 fn the_parts_that_stay_are_moved_and_not_painted() -> Result<()> {
     use lumbak_compose::PAINTS;
+    let _alone = crate::feeds::ai::alone();
     let engine = Engine::new()?;
     let painter = Painter::new(&engine)?;
     let texts = letters(&painter);
