@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 use std::{env, fs, process, thread};
 
@@ -197,6 +197,7 @@ fn unread() -> MutexGuard<'static, Vec<PathBuf>> {
 
 /// The file `name` in `dir`; empty if there is none.
 pub fn load(dir: &Path, name: &str) -> Table {
+    settle();
     let path = dir.join(name);
     let read = read(&path);
     let mut unread = unread();
@@ -246,6 +247,63 @@ pub fn save<K: AsRef<str>>(dir: &Path, name: &str, values: &[(K, Value)]) -> io:
     replace(&path, write(values).as_bytes())
 }
 
+// ---- Behind
+
+/// What waits to be written, in the order it was said; and whether one is being written now.
+static BEHIND: Mutex<Behind> = Mutex::new(Behind { on: false, busy: false, waits: Vec::new() });
+static TOLD: Condvar = Condvar::new();
+
+struct Behind {
+    on: bool,
+    busy: bool,
+    waits: Vec<(PathBuf, String)>,
+}
+
+fn behind() -> MutexGuard<'static, Behind> {
+    BEHIND.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// From now on what [`save_behind`] is told is written by a thread of its own: the disk may take its time, and nothing of what is on
+/// the screen waits for it. Who ends the program has to [`settle`].
+pub fn write_behind() {
+    if !std::mem::replace(&mut behind().on, true) {
+        crate::aside::spawn(|| loop {
+            let mut all = TOLD.wait_while(behind(), |all| all.waits.is_empty()).unwrap_or_else(|e| e.into_inner());
+            let (path, text) = all.waits.remove(0);
+            all.busy = true;
+            drop(all);
+            if let Err(e) = replace(&path, text.as_bytes()) {
+                eprintln!("lumbak: {} wasn't written: {e}", path.file_name().unwrap_or_default().to_string_lossy());
+            }
+            behind().busy = false;
+            TOLD.notify_all();
+        });
+    }
+}
+
+/// As [`save`], but it only says what is to be written. A file that still waited is written once, as it is now.
+pub fn save_behind<K: AsRef<str>>(dir: &Path, name: &str, values: &[(K, Value)]) -> io::Result<()> {
+    let mut all = behind();
+    if !all.on {
+        drop(all);
+        return save(dir, name, values);
+    }
+    let path = dir.join(name);
+    if unread().contains(&path) {
+        return save(dir, name, values); // (which says why not)
+    }
+    all.waits.retain(|one| one.0 != path);
+    all.waits.push((path, write(values)));
+    drop(all);
+    TOLD.notify_all();
+    Ok(())
+}
+
+/// Until all that waited is written, or a while has gone: the disk of a PC that shuts down may never answer.
+pub fn settle() {
+    _ = TOLD.wait_timeout_while(behind(), Duration::from_secs(3), |all| all.on && (all.busy || !all.waits.is_empty()));
+}
+
 /// The same with any file, whatever is in it. Its folder is made if there is none.
 pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     path.parent().map_or(Ok(()), fs::create_dir_all)?;
@@ -267,6 +325,17 @@ mod tests {
         _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn what_is_written_behind_is_there_once_it_settles_and_is_the_last_that_was_said() {
+        let dir = folder("behind");
+        write_behind();
+        for n in 0..50 { save_behind(&dir, "a.toml", &[("n", Value::Int(n))]).unwrap() }
+        save_behind(&dir, "b.toml", &[("n", Value::Int(7))]).unwrap();
+        settle();
+        assert_eq!((load(&dir, "a.toml").int("n"), load(&dir, "b.toml").int("n")), (Some(49), Some(7)));
+        assert!(fs::read_dir(&dir).unwrap().count() == 2, "nothing half written stays");
     }
 
     #[test]

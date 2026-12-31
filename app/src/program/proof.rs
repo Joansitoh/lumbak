@@ -110,6 +110,7 @@ impl Proof {
     /// They are good: they have run a while, or lumbak ends as it should.
     pub fn over(&mut self) {
         if let (Some(data), Some(_)) = (&self.data, self.since.take()) {
+            lumbak_core::store::settle(); // (they may not be written yet)
             _ = std::fs::remove_dir_all(before(data));
         }
     }

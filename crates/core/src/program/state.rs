@@ -155,7 +155,7 @@ impl State {
     }
 
     pub fn save(&self, dir: &Path) -> io::Result<()> {
-        store::save(dir, FILE, &self.values())
+        store::save_behind(dir, FILE, &self.values())
     }
 
     pub(crate) fn values(&self) -> Vec<(String, Value)> {

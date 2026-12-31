@@ -246,7 +246,7 @@ impl Settings {
     }
 
     pub fn save(&self, dir: &Path) -> io::Result<()> {
-        store::save(dir, FILE, &self.values())
+        store::save_behind(dir, FILE, &self.values())
     }
 
     /// Whether anything was ever written down in `dir`. (To be asked before [`Settings::load`], which puts a file that makes no

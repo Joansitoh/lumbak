@@ -171,6 +171,7 @@ pub fn run() -> Result<()> {
     let Some(args) = Args::read() else { return Ok(()) };
     let mut app = App::begin(args)?;
     let mut m = MSG::default();
+    lumbak_core::store::write_behind();
     while unsafe { GetMessageW(&mut m, None, 0, 0) }.as_bool() {
         let begun = app.args.timing.then(Instant::now);
         lumbak_core::spring::turn_begins();

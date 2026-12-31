@@ -39,6 +39,7 @@ pub fn patience(failed: &mut Vec<Instant>, now: Instant) -> Option<u32> {
 /// Windows' banners, tray and taskbar back, if we took them. Two seconds each at most: past that the guard
 /// puts the banners and the taskbar back.
 pub fn give_back() {
+    lumbak_core::store::settle();
     // (Nor does a password of ours stay in the clipboard.)
     taskbar::within(Duration::from_secs(1), lumbak_platform::clipboard::forget_all);
     if let Some(dir) = TAKEN.get() {
