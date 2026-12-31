@@ -144,7 +144,7 @@ impl App {
             }
             return Ok(());
         }
-        if let (Some(Hit::Pill | Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout), Some(s)) = (self.bars[i].hit(at.0, at.1).map(|hit| if hit == Hit::Notes && self.bars[i].joined() && self.bars[i].opened().is_none() { Hit::System } else { self.bars[i].meant(hit) }), self.heard) {
+        if let Some(s) = self.heard.filter(|_| self.bars[i].is_loud_at(at)) {
             let to = (s.volume + notches * 0.02).clamp(0.0, 1.0);
             self.heard = Some(status::Sound { volume: to, ..s });
             if !self.bars.iter().any(tuned_to) {

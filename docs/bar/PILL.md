@@ -13,6 +13,8 @@ for the moment the face changes by itself; nothing ticks otherwise.
 *What opened a panel shuts it from the same spot* (`app/src/acts/opener.rs`). A pill that has grown into its panel may have left a tile or a button under the pointer:
 until that goes 6 px away, a click there is one more on the pill, and nothing under it lights up.
 
+*The wheel* over the pill is the PC's volume, but not in the panel it opens (`Bar::is_loud_at`).
+
 *The volume keys* are the hook's while the main monitor has the pill to show them (`keys::volume`, told in `settle`): 2 % a press, and
 Windows' own sign doesn't come up over it. With a flat bar, or the bar away, they are Windows' as always.
 

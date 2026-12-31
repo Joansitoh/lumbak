@@ -243,6 +243,28 @@ fn the_month_goes_to_the_clock() -> Result<()> {
     Ok(())
 }
 
+/// The wheel is the PC's volume over the pill, and nowhere in the panel it opens.
+#[test]
+fn the_open_panel_leaves_the_volume_alone() -> Result<()> {
+    for (look, position) in [Look::Islands, Look::Base].into_iter().flat_map(|look| Edge::ALL.map(|edge| (look, edge))) {
+        let of = format!("{look:?} {position:?}");
+        let mut t = Seen::with(Settings { look, position, ..Settings::default() }, 1.0)?;
+        t.bar.say(&Face::Idle(Greeting::Morning), &mut Icons::new(), None)?;
+        t.bar.head(&t.painter, &day(12), &mut Icons::new())?;
+        let middle = |s: Shape| (s.x + s.w / 2.0, s.y + s.h / 2.0);
+        let (pill, status) = (middle(t.bar.shapes()[1]), middle(t.bar.shapes()[3]));
+        assert!(t.bar.is_loud_at(pill) && t.bar.is_loud_at(status), "{of}");
+        t.bar.open(Some(Panel::Home))?;
+        let at = t.bar.panel_at(Panel::Home);
+        let across = (0..20).flat_map(|n| (0..40).map(move |m| (at.x + at.w * (n as f32 + 0.5) / 20.0, at.y + at.h * (m as f32 + 0.5) / 40.0)));
+        assert!(across.clone().any(|p| t.bar.hit(p.0, p.1) == Some(Hit::Pill)), "{of}");
+        assert!(!across.clone().any(|p| t.bar.is_loud_at(p)), "{of}");
+        t.bar.open(None)?;
+        assert!(t.bar.is_loud_at(pill), "{of}");
+    }
+    Ok(())
+}
+
 /// Another month is another piece, under the same arrows; the same one paints nothing.
 #[test]
 fn turning_the_clocks_month_paints_the_month_alone() -> Result<()> {

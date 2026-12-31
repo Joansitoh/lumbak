@@ -16,6 +16,16 @@ impl Bar {
         if self.menu.is_none() { self.beneath(x, y) } else { None }
     }
 
+    /// Whether the wheel there is for how loud the PC is: over the main pill, the status pill and the tray. Not in the panel the main pill
+    /// opens, all of which is still the pill: who goes along it doesn't want another volume.
+    pub fn is_loud_at(&self, (x, y): (f32, f32)) -> bool {
+        match self.hit(x, y).map(|hit| if hit == Hit::Notes && self.joined() && self.opened().is_none() { Hit::System } else { self.meant(hit) }) {
+            Some(Hit::Pill) => self.opened() != Some(Panel::Home),
+            Some(Hit::System | Hit::Sign(_) | Hit::Tray(_) | Hit::Arrow | Hit::Quick(..) | Hit::Flyout) => true,
+            _ => false,
+        }
+    }
+
     /// What is at that point, whether a menu shows or not.
     pub fn beneath(&self, x: f32, y: f32) -> Option<Hit> {
         // With something in the hand there is nothing under it to rest on.

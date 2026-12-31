@@ -59,6 +59,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 
 ### Fixed
 
+- The mouse wheel no longer changes the volume inside the panel that the main pill opens. Over the pill it does, as before.
 - With many notifications, the mouse wheel goes through all of them, and a button under the last one says how many more there are. Before, only those that fit could be seen.
 - A notification over a full-screen game no longer makes it stutter as it comes and goes. The game keeps the screen for itself, and the card looks the same.
 - An icon by the clock whose program shows a window of its own when you rest the pointer on it shows it again, and those that only write their text then have it up to date. Before, nothing came out.
