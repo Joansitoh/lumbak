@@ -21,7 +21,8 @@ pub use act::{Button, Hover, click, dismiss_menu, hover, menu_open};
 pub use promoted::promoted;
 
 use lumbak_core::held;
-use crate::calls;
+use lumbak_core::hide::Monitor;
+use crate::{calls, fullscreen};
 use crate::icons::Icon;
 use crate::taskbar::explorer_tray;
 use crate::wins;
@@ -35,6 +36,7 @@ use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows::Win32::UI::Shell::{QUNS_ACCEPTS_NOTIFICATIONS, QUNS_BUSY};
 use windows::Win32::UI::WindowsAndMessaging::{
     ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EVENT_OBJECT_REORDER, FindWindowW,
     GetMessageW, GetWindowThreadProcessId, HWND_BOTTOM, HWND_BROADCAST, HWND_MESSAGE, HWND_NOTOPMOST, HWND_TOPMOST, InSendMessage,
@@ -533,6 +535,8 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             _ = DestroyWindow(h);
             PostQuitMessage(0);
         },
+        // (With an Explorer there, the answer is its own, below.)
+        MAY_NOTIFY if explorer_tray().is_none() => return LRESULT(may_notify(fullscreen::monitor(fullscreen::front().1))),
         // What else programs and scripts ask the taskbar for (WM_COMMAND: "minimize all", the Run box...) is
         // Explorer's to do. Not the registered ones, broadcast: it has had those itself.
         WM_COMMAND | WM_USER..0xC000 if h.0 as isize != NOTIFY.load(Relaxed) => {
@@ -546,6 +550,16 @@ unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         _ => return unsafe { DefWindowProcW(h, msg, wp, lp) },
     }
     LRESULT(0)
+}
+
+/// What `SHQueryUserNotificationState` sends the taskbar, which chat and mail programs call before they show a notice. Not documented;
+/// what it answers is (`QUNS_*`), and 0 is none of them.
+const MAY_NOTIFY: u32 = 0x4EF;
+
+/// Busy with an app over the whole screen, or notices are welcome.
+// ponytail: Explorer also tells of a locked session, a presentation and exclusive Direct3D; add them if a program minds.
+fn may_notify(front: Monitor) -> isize {
+    (if front == Monitor::Free { QUNS_ACCEPTS_NOTIFICATIONS } else { QUNS_BUSY }).0 as isize
 }
 
 /// A request to the taskbar: ours are read, all go on to Explorer. The answer for its sender.

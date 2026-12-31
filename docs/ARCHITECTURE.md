@@ -262,4 +262,5 @@ that ends at once, at start and when the option changes, and only by the copy in
 `app/src/run/args.rs`: `--take` from the place it is installed in, no `--trial`, no `--data`, a release build): a trial never touches it. With no Explorer yet at
 sign-in nothing is taken, and it is tried again when Explorer says its taskbar is there. With another program's desktop
 (`another_shell` in `crates/platform/src/shell/taskbar.rs`) there is no taskbar to hide: the tray is ours at once and the work areas
-are set by us, and Explorer's taskbar is hidden if it ever comes.
+are set by us, and Explorer's taskbar is hidden if it ever comes. Such a shell may open Windows' settings for us (`shell_opens` in
+`crates/platform/src/shell/open.rs`): without Explorer nobody else can.

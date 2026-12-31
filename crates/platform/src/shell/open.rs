@@ -6,8 +6,8 @@ use windows::Win32::UI::Shell::{
     AO_NONE, ApplicationActivationManager, IApplicationActivationManager, IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SID_STopLevelBrowser, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellExecuteExW,
     ShellWindows,
 };
-use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, GetShellWindow, GetWindowThreadProcessId, SW_SHOWNORMAL};
-use windows::core::{BSTR, HSTRING, Interface, PCWSTR, Result};
+use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, GetPropW, GetShellWindow, GetWindowThreadProcessId, SW_SHOWNORMAL};
+use windows::core::{BSTR, HSTRING, Interface, PCWSTR, Result, w};
 
 /// Open `what`, started in `folder` (empty: where it says itself), off the calling thread: the shell may read a slow disk or wait for the
 /// app. What can't be opened, Windows says.
@@ -15,11 +15,27 @@ pub(crate) fn open(what: &str, folder: &str) {
     let (what, folder) = (what.to_string(), folder.to_string());
     lumbak_core::aside::spawn(move || {
         unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        if what.starts_with("ms-settings:") && by_shell(&what).is_some() {
+            return;
+        }
         // (With no Explorer, or with one that doesn't answer, it is ours to open.)
         if by_explorer(&what, &folder).is_err() {
             by_us(&what, &folder);
         }
     });
+}
+
+/// A shell in Explorer's place that says it opens Windows' own settings: without Explorer they start with no window, and who asked for
+/// them waits for ever. It says so with this property on the shell's window, and is asked with `<its program> /app <link>`.
+pub(crate) fn shell_opens() -> Option<String> {
+    let shell = unsafe { GetShellWindow() };
+    let mut id = 0;
+    unsafe { GetWindowThreadProcessId(shell, Some(&mut id)) };
+    crate::wins::process_exe(id).filter(|_| !unsafe { GetPropW(shell, w!("shell-opens-links")) }.is_invalid())
+}
+
+fn by_shell(link: &str) -> Option<()> {
+    std::process::Command::new(shell_opens()?).args(["/app", link]).spawn().ok().map(drop)
 }
 
 /// The documented way to Explorer: the desktop is one of its windows, and what automates a window of its opens things.

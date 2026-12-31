@@ -135,6 +135,11 @@ fn what_programs_hear() {
 
 /// Only a version 4 icon that didn't ask for the usual tooltip shows its own.
 #[test]
+fn a_notice_waits_for_a_full_screen_app() {
+    assert_eq!([Monitor::Free, Monitor::Taken, Monitor::Called].map(may_notify), [5, 2, 2]);
+}
+
+#[test]
 fn whose_tooltip() {
     let mut icons = Vec::new();
     let n = add(1);

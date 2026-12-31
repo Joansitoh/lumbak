@@ -311,6 +311,10 @@ pub fn start(key: &str) {
         return panel(item);
     }
     let Some(page) = key.strip_prefix(PAGE) else { return wins::launch(key) };
+    // (That shell takes links, and these pages have none: the settings, then.)
+    if crate::open::shell_opens().is_some() {
+        return wins::launch("ms-settings:");
+    }
     // What Windows' own search passes for a page, and for something in it.
     let page = HSTRING::from(format!("page={page}{}", if page.contains("&group=") { "" } else { "&ActivationType=Search" }));
     lumbak_core::aside::spawn(move || unsafe {
