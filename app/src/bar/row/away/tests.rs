@@ -265,3 +265,21 @@ fn how_it_all_moves() -> Result<()> {
     }
     Ok(())
 }
+
+/// A window that fills the monitor beside isn't over the bar of this one, whatever its look and its edge.
+#[test]
+fn the_place_of_a_bar_is_all_on_its_monitor() -> Result<()> {
+    use lumbak_core::settings::Look;
+    for look in [Look::Islands, Look::Base, Look::Windows11, Look::Windows10, Look::Windows81, Look::Windows7, Look::WindowsVista, Look::Macos] {
+        // (What isn't in the row has a place all the same, under the edge: here it is the last, and then the first.)
+        for (position, back) in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right].into_iter().flat_map(|edge| [(edge, false), (edge, true)]) {
+            let mut order = Settings::default().order;
+            order.sort_by_key(|part| Widget::ALL.iter().any(|w| w.0.part() == *part) != back);
+            let t = Seen::with(Settings { look, position, order, ..Settings::default() }, 1.0)?;
+            let (at, all) = (t.bar.stead(), t.bar.screen.rect);
+            assert!(at.left >= all.left && at.top >= all.top && at.right <= all.right && at.bottom <= all.bottom, "{look:?} {position:?}: {at:?}");
+            assert!(at.right > at.left && at.bottom > at.top, "{look:?} {position:?}: {at:?}");
+        }
+    }
+    Ok(())
+}

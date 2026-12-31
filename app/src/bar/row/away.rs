@@ -97,12 +97,15 @@ impl Bar {
 
     /// The place the bar has when it is in, in px of all the screens.
     fn stead(&self) -> windows::Win32::Foundation::RECT {
-        // (From pill to pill: a window at a corner of the screen isn't over those in the middle.)
+        // (From pill to pill: a window at a corner of the screen isn't over those in the middle. What isn't in the row has a box
+        // too, under the edge, and that of the last one is on the monitor beside.)
         let (start, end) = if self.flat() || self.is_menu() {
             (0.0, self.screen.long())
         } else {
-            self.shapes().map(|s| self.screen.lay(s)).iter().filter(|s| s.w > 0.0 && s.h > 0.0).fold((f32::MAX, 0.0f32), |(start, end), s| (start.min(s.x), end.max(s.x + s.w)))
+            self.shapes().iter().zip(self.part_sizes()).filter(|(_, (w, _))| *w > 0.0).map(|(s, _)| self.screen.lay(*s)).fold((f32::MAX, 0.0f32), |(start, end), s| (start.min(s.x), end.max(s.x + s.w)))
         };
+        // (Nor is a row that is longer than its screen.)
+        let (start, end) = (start.max(0.0), end.min(self.screen.long()));
         let (high, foot) = (self.px(self.high()), self.screen.deep() - self.px(self.lift));
         let at = self.screen.turn(Shape { x: start, y: foot - high, w: (end - start).max(0.0), h: high, r: 0.0 });
         let (left, top) = (self.screen.rect.left + at.x as i32, self.screen.rect.top + at.y as i32);

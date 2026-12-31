@@ -13,7 +13,7 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - Matching icons, in Settings › Style: with the macOS and Windows styles, your apps get that system's icons too. With another style you have yours back.
 - Write down what you have to do on a day from the month in the main pill's panel or the clock's: click the day, or the plus beside the month. The day opens over the month, which stays where it is.
 - The Start menu's search finds lumbak's own settings too, and opens them right where they are.
-- Hide the taskbar only when a window covers it: Settings › Bar and apps, Hide automatically, If covered. (#24)
+- Hide the taskbar only when a window covers it: Settings › Bar and apps, Hide automatically, If covered. Each monitor goes by its own windows. (#24)
 - Performance mode, in Settings › Performance: short and simple animations. Panels fade in whole and at once instead of growing, nothing moves by itself, and at rest lumbak gives back to Windows the memory it isn't using.
 - Create a report for GitHub, in Settings › System: a text file with what failed, your PC and your options. It has no accounts nor pinned apps, you can read it first, and it is you who sends it.
 - Take any part of the taskbar but the apps to another edge of the screen: the main pill, the tray, the clock or a widget, in the Windows looks too. Drag it towards an edge and it sticks there, then moves along it from place to place; its panel opens out of there. How many places there are is in Settings. Drag it back, or right click on it, to have it on the taskbar again.
