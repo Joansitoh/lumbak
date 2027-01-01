@@ -160,14 +160,14 @@ impl Bar {
         let [line, ground] = self.edge(row);
         let reach = |s: Shape| RECT { left: s.x as i32, top: s.y as i32, right: (s.x + s.w) as i32, bottom: (s.y + s.h) as i32 };
         let peek = self.peek.as_ref().filter(|p| !p.windows.is_empty()).map_or(pill, |p| p.at);
-        let menu = self.menu.as_ref().map_or(pill, |m| m.at);
+        let menu = |n| self.menu.iter().flat_map(|menu| menu.both()).nth(n).map_or(pill, |m| m.at);
         let start = self.start_at().unwrap_or(pill);
         let drawer = self.tray.at().or(self.folder_at()).unwrap_or(pill); // (one panel at a time)
         // (With the switcher on it, or a pill that can leave the bar in the hand, all of the monitor takes the pointer, for the switcher.)
         let whole = Shape::of(self.screen.size().0, self.screen.size().1, 0.0);
         let line = if self.lent || self.gripped() { reach(whole) } else { line };
         let flat = if self.apart() { self.flat_reach() } else { [pill; 3] };
-        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(pill), reach(if self.is_dock() { self.dock_box(self.above()) } else { apps }), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu), reach(start), reach(drawer), reach(self.offer_reach().unwrap_or(pill)), line, ground]);
+        self.screen.reach(&[reach(flat[0]), reach(flat[1]), reach(flat[2]), reach(load), reach(ai), reach(devices), reach(talk), reach(notes), reach(pill), reach(if self.is_dock() { self.dock_box(self.above()) } else { apps }), reach(status), reach(clock), reach(self.hole().unwrap_or(pill)), reach(peek), reach(menu(0)), reach(menu(1)), reach(start), reach(drawer), reach(self.offer_reach().unwrap_or(pill)), line, ground]);
     }
 
     /// Send the pills where they belong, and take the pointer there.

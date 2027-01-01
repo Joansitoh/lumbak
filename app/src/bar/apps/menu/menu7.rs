@@ -46,25 +46,16 @@ const LINES: [Color; 2] = [rgb(0xE2E3E3), WHITE];
 /// Where all goes: each item, and how high it is.
 struct Plan {
     rows: Vec<Shape>,
-    /// The name's line in a jump list, and the items by it: as many as are unfolded, over it or under it.
-    name: f32,
-    own: Vec<Shape>,
     /// A jump list's band starts there; a plain one's lines between groups are there.
     band: Option<f32>,
     lines: Vec<f32>,
     high: f32,
 }
 
-/// A jump list `w` px wide, with so many items in each group: the last one is on the band, if there is another. And
-/// with so many by the name: over it (`true`), or under it.
-fn jump(px: impl Fn(f32) -> f32, w: f32, groups: &[usize], (own, up): (usize, bool)) -> Plan {
-    let side = px(INSIDE + LIT);
-    let more = unfolds(&px, own);
-    let name = px(INSIDE) + if up { more } else { 0.0 };
-    let first = px(INSIDE) + if up { px(REST) } else { px(TITLE) };
-    let own = (0..own).map(|n| Shape { x: side, y: first + n as f32 * px(STEP), w: w - 2.0 * side, h: px(TALL), r: px(ROUND) }).collect();
-    let mut plan = Plan { rows: Vec::new(), name, own, band: None, lines: Vec::new(), high: 0.0 };
-    let mut y = px(INSIDE + TITLE) + more;
+/// A jump list `w` px wide, with so many items in each group: the last one is on the band, if there is another.
+fn jump(px: impl Fn(f32) -> f32, w: f32, groups: &[usize]) -> Plan {
+    let mut plan = Plan { rows: Vec::new(), band: None, lines: Vec::new(), high: 0.0 };
+    let (side, mut y) = (px(INSIDE + LIT), px(INSIDE + TITLE));
     for (n, many) in groups.iter().enumerate() {
         if n > 0 && n + 1 == groups.len() {
             y += px(REST);
@@ -82,14 +73,9 @@ fn jump(px: impl Fn(f32) -> f32, w: f32, groups: &[usize], (own, up): (usize, bo
     plan
 }
 
-/// How much higher a jump list is with so many items by its name.
-fn unfolds(px: impl Fn(f32) -> f32, own: usize) -> f32 {
-    if own == 0 { 0.0 } else { own as f32 * px(STEP) + px(REST) }
-}
-
 /// A plain one.
 fn plain(px: impl Fn(f32) -> f32, w: f32, groups: &[usize]) -> Plan {
-    let mut plan = Plan { rows: Vec::new(), name: 0.0, own: Vec::new(), band: None, lines: Vec::new(), high: 0.0 };
+    let mut plan = Plan { rows: Vec::new(), band: None, lines: Vec::new(), high: 0.0 };
     let mut y = px(EDGE);
     for (n, many) in groups.iter().enumerate() {
         if n > 0 {
@@ -106,9 +92,9 @@ fn plain(px: impl Fn(f32) -> f32, w: f32, groups: &[usize]) -> Plan {
 }
 
 impl Bar {
-    /// (`more` is what there is behind the name, and `open` whether it shows.)
-    #[expect(clippy::too_many_arguments)]
-    pub(super) fn menu7(&mut self, engine: &Engine, painter: &Painter, point: (f32, f32), about: Option<&About>, groups: &[Vec<Item>], more: Vec<Item>, open: bool) -> Result<()> {
+    /// What one asked for at that point holds, painted; where it goes, and where it comes out of; and what it is on: none, a jump
+    /// list's frame. `more` is what comes out beside the name.
+    pub(super) fn menu7(&self, painter: &Painter, point: (f32, f32), about: Option<&About>, groups: &[Vec<Item>], more: Vec<Item<'static>>) -> Result<(List, (Shape, Shape), Option<Kind>)> {
         let scale = self.screen.scale;
         let px = move |v: f32| (v * scale).round();
         // The windows that are in one button, and the icon of them all.
@@ -121,20 +107,22 @@ impl Bar {
         // (Over something of the bar it says what that is; what is right-clicked in the Start menu stays lit.)
         let title = about.filter(|a| !a.name.is_empty() && !matches!(a.of, Of::Thing(_)) && !self.titled()).map(|a| a.name);
         let (from, end, limits) = if title.is_some() { (INSIDE + NAMES, INSIDE + LIT + 8.0, JUMP) } else if listed.is_some() { (WINDOWS_AT, EDGE + 14.0, PLAIN) } else { (NAME_AT, EDGE + 14.0, PLAIN) };
-        let mut wide: f32 = 0.0;
-        for item in groups.iter().flatten().chain(&more) {
-            wide = wide.max(pen.measure(&item.name)?.0);
-        }
+        let widest = |items: &mut dyn Iterator<Item = &Item>| -> Result<f32> {
+            let mut wide: f32 = 0.0;
+            for item in items {
+                wide = wide.max(pen.measure(&item.name)?.0);
+            }
+            Ok(wide)
+        };
+        let wide = widest(&mut groups.iter().flatten())?;
         let w = (px(from) + wide + px(end)).clamp(px(limits.0), px(limits.1));
         let many: Vec<usize> = groups.iter().map(Vec::len).collect();
-        let round = if title.is_some() { self.curve(Kind::Board) } else { self.curve(Kind::Menu) };
-        let laid = |own| if title.is_some() { jump(px, w, &many, own) } else { plain(px, w, &many) };
-        let plan = laid((0, false));
-        let (at, out) = self.menu_at(point, about, (w, plan.high, round));
-        let high = unfolds(px, more.len());
-        let up = self.opens_up(at, high);
-        let (plan, at) = if open { (laid((more.len(), up)), Shape { y: if up { at.y - high } else { at.y }, h: at.h + high, ..at }) } else { (plan, at) };
+        let plan = if title.is_some() { jump(px, w, &many) } else { plain(px, w, &many) };
         let h = plan.high;
+        let round = if title.is_some() { self.curve(Kind::Board) } else { self.curve(Kind::Menu) };
+        let to = self.menu_at(point, about, (w, h, round));
+        let aside = (px(NAME_AT) + widest(&mut more.iter())? + px(EDGE + 14.0)).clamp(px(PLAIN.0), px(PLAIN.1));
+        let arrow = if self.leftwards(to.0, aside) { LEFT } else { RIGHT };
 
         let stand = Stand::new(painter, w)?;
         // (The light is under the words: they are on a page of their own, over that of what is behind them.)
@@ -159,7 +147,7 @@ impl Bar {
             Ok(())
         })?;
         page.surface.paint(|dc| {
-            groups.iter().flatten().zip(&plan.rows).chain(more.iter().zip(&plan.own)).try_for_each(|(item, at)| {
+            groups.iter().flatten().zip(&plan.rows).try_for_each(|(item, at)| {
                 let (sign, name) = if item.able { (self.glyph.tinted(SIGNED), &pen) } else { (self.glyph.tinted(FAINT), &pen.tinted(FAINT)) };
                 let ((gw, gh), (_, th)) = (sign.measure(item.sign)?, name.measure(&item.name)?);
                 let x = px(if title.is_some() { INSIDE + SIGNS } else { SIGN_AT });
@@ -172,11 +160,11 @@ impl Bar {
             let Some(title) = title else { return Ok(()) };
             let (blue, x, mut room) = (pen.tinted(BLUE), px(INSIDE + SIGNS), w - 2.0 * px(INSIDE + SIGNS));
             let (tw, th) = blue.measure(title)?;
-            let middle = plan.name + px(TITLE / 2.0);
+            let middle = inside + px(TITLE / 2.0);
             if !more.is_empty() {
-                let (sign, what) = (self.glyph.tinted(SIGNED), if up != open { "\u{E70E}" } else { "\u{E70D}" });
-                let (gw, gh) = sign.measure(what)?;
-                sign.draw(dc, what, x + room - gw, middle - (gh / 2.0).round(), f32::MAX)?;
+                let sign = self.glyph.tinted(SIGNED);
+                let (gw, gh) = sign.measure(arrow)?;
+                sign.draw(dc, arrow, x + room - gw, middle - (gh / 2.0).round(), f32::MAX)?;
                 room -= gw + px(6.0);
             }
             blue.draw(dc, title, x, middle - (th / 2.0).round(), room)?;
@@ -186,18 +174,11 @@ impl Bar {
         let light = flyout::light(painter, scale, if listed.is_some() { &BLUE_LIT } else { &flyout::CHOSEN })?;
         light.plates.iter().try_for_each(|p| ground.surface.visual().hold(p.visual()))?;
 
-        let named = Shape { x: px(INSIDE + LIT), y: plan.name + ((px(TITLE) - px(TALL)) / 2.0).round(), w: w - 2.0 * px(INSIDE + LIT), h: px(TALL), r: px(ROUND) };
-        let named = (!more.is_empty()).then_some((named, Act::More, true));
-        let (own, rest) = (plan.own.into_iter().zip(&more), plan.rows.into_iter().zip(groups.iter().flatten()));
-        // (From top to bottom, for the keys.)
-        let mut rows: Vec<Row> = named.into_iter().chain(own.chain(rest).map(|(at, item)| (at, item.act, item.able))).collect();
-        rows.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
-        let list = List { rows, more: None, unfolded: open, light: Lamp::Two(light), _page: page, ground, stand };
-        let framed = title.is_some();
-        self.menu_comes(point, about, (at, out), list, |bar, at| match &bar.flat {
-            Some(f) if framed => f.dye().jump(&f.ground, &bar.screen, at),
-            _ => bar.pane(engine, at, PANE, kind),
-        })
+        let side = px(INSIDE + LIT);
+        let name = (!more.is_empty()).then_some((Shape { x: side, y: inside + ((px(TITLE) - px(TALL)) / 2.0).round(), w: w - 2.0 * side, h: px(TALL), r: px(ROUND) }, Act::More, true));
+        let rows = name.into_iter().chain(plan.rows.into_iter().zip(groups.iter().flatten()).map(|(at, item)| (at, item.act, item.able))).collect();
+        let list = List { rows, more, light: Lamp::Two(light), _page: page, _ground: Some(ground), stand };
+        Ok((list, to, title.is_none().then_some(kind)))
     }
 }
 
@@ -230,10 +211,10 @@ mod tests {
 
     #[test]
     fn the_last_group_is_on_the_band_and_one_alone_is_on_the_sheet() {
-        let plan = jump(|v| v, 261.0, &[3, 2], (0, false));
+        let plan = jump(|v| v, 261.0, &[3, 2]);
         assert_eq!(plan.rows.iter().map(|r| r.y).collect::<Vec<_>>(), [35.0, 57.0, 79.0, 115.0, 137.0]);
         assert_eq!((plan.band, plan.high), (Some(108.0), 159.0 + 5.0 + 7.0));
-        assert_eq!(jump(|v| v, 261.0, &[3], (0, false)).band, None);
+        assert_eq!(jump(|v| v, 261.0, &[3]).band, None);
     }
 
     #[test]

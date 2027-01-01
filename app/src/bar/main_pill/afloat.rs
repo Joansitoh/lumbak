@@ -207,7 +207,7 @@ impl Bar {
     fn reach_afloat(&self) {
         let of = |at: Shape| RECT { left: at.x as i32, top: at.y as i32, right: (at.x + at.w).ceil() as i32, bottom: (at.y + at.h).ceil() as i32 };
         // (And the menu of an entry, wherever it has had room.)
-        let all: Vec<RECT> = [Some(self.at()), self.menu.as_ref().map(|menu| menu.at)].into_iter().flatten().map(of).collect();
+        let all: Vec<RECT> = std::iter::once(self.at()).chain(self.menu.iter().flat_map(|menu| menu.both()).map(|menu| menu.at)).map(of).collect();
         self.screen.reach(&all);
     }
 
