@@ -113,6 +113,7 @@ impl App {
             // them. (Not written down as started: they may say no, and nobody tells us.)
             Ask::Elevate(key) => programs::elevate(key, self.bars[i].screen.input().0 as isize),
             Ask::Place(key) => programs::show_place(key),
+            Ask::Details(key) => programs::details_of(key),
             Ask::Empty => programs::empty_bin(self.bars[i].screen.input().0 as isize),
             Ask::Account => wins::launch("ms-settings:yourinfo"),
             Ask::Open(what) => wins::launch(what),
@@ -139,7 +140,7 @@ impl App {
         }
         // What starts comes to the front by itself, which Windows allows it while we are there: the window
         // that was in front is not brought back before it.
-        self.start_away(i, !matches!(ask, Ask::Start(_) | Ask::Elevate(_) | Ask::Place(_) | Ask::Empty | Ask::Account | Ask::Open(_) | Ask::File(_) | Ask::With(..)))
+        self.start_away(i, !matches!(ask, Ask::Start(_) | Ask::Elevate(_) | Ask::Place(_) | Ask::Details(_) | Ask::Empty | Ask::Account | Ask::Open(_) | Ask::File(_) | Ask::With(..)))
     }
 
     /// The Windows key, alone.

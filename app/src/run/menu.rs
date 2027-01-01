@@ -73,6 +73,8 @@ impl App {
                 self.bars[i].press(None)?;
                 self.bars[i].act_at(x, y)
             }
+            // (Its name's right click is Windows' own way in there; anywhere else on it, it does nothing.)
+            Event::Menu(_, x, y) if self.bars[i].act_at(x, y) == Some(Act::More) => Some(Act::More),
             Event::Key(_, 0x1B /* Esc */) if self.bars[i].menu_shown() => {
                 self.dismiss()?;
                 None
@@ -83,9 +85,21 @@ impl App {
         match act {
             None => {}
             Some(Act::Word(words::Do::Ask(action))) => self.bars[i].word_asks(&self.engine, &self.painter, action)?,
+            Some(Act::More) => {
+                if let (Some(app), Some(on)) = (&self.about, self.bars[i].menu_over()) {
+                    let name = folders::called(app);
+                    let about = About { on, name: &name, of: self.of_app(app) };
+                    self.bars[i].menu_more(&self.engine, &self.painter, &about)?;
+                }
+            }
             Some(act) => self.act(i, act)?,
         }
         Ok(true)
+    }
+
+    /// An app of the bar, as its menu is about it.
+    fn of_app<'a>(&self, app: &'a wins::Button) -> Of<'a> {
+        Of::App(app, state::is_pinned(&self.pins, &app.app), self.start.can(&app.app))
     }
 
     fn act(&mut self, i: usize, act: Act) -> Result<()> {
@@ -282,7 +296,7 @@ impl App {
         };
         self.opened = Some((h, before));
         let name = app.as_ref().map(|(_, b)| folders::called(b)).unwrap_or_default();
-        let over = app.as_ref().map(|(on, app)| About { on: *on, name: &name, of: Of::App(app, state::is_pinned(&self.pins, &app.app)) });
+        let over = app.as_ref().map(|(on, app)| About { on: *on, name: &name, of: self.of_app(app) });
         let over = over.or_else(|| match beneath {
             Some(Hit::Widget(widget)) if widget != Widget::Notes => Some(About::widget(widget)),
             Some(Hit::Tasks) => Some(About::widget(Widget::Load)),

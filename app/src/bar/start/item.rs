@@ -65,6 +65,7 @@ pub fn asks(what: Do, key: &str) -> Option<Ask> {
         Do::Open => Some(Ask::Start(key.to_string())),
         Do::Elevate => Some(Ask::Elevate(key.to_string())),
         Do::Place => Some(Ask::Place(key.to_string())),
+        Do::Details => Some(Ask::Details(key.to_string())),
         Do::Uninstall => Some(Ask::Open(INSTALLED)),
         Do::Empty => Some(Ask::Empty),
         _ => None,
@@ -96,7 +97,7 @@ pub fn keep(what: Do, key: &str, pins: &mut State) {
 
 impl Start {
     /// What the shell can do with that app.
-    fn can(&self, key: &str) -> offers::Can {
+    pub fn can(&self, key: &str) -> offers::Can {
         self.index.find(key).map_or_else(|| programs::can(key), |i| self.index.entries()[i].can)
     }
 

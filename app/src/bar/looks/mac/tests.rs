@@ -227,7 +227,7 @@ fn looks(scale: f32, light: bool) -> Result<()> {
         looked_at(&t, &name("dock-peek"))?;
         t.bar.peek(&t.engine, &t.painter, None, &[])?;
         let music = apps()[3].clone();
-        t.bar.menu(&t.engine, &t.painter, (t.bar.middle(Hit::App(3)), dock.y + dock.h / 2.0), Some(&menu::About { on: Hit::App(3), name: "Music", of: menu::Of::App(&music, true) }))?;
+        t.bar.menu(&t.engine, &t.painter, (t.bar.middle(Hit::App(3)), dock.y + dock.h / 2.0), Some(&menu::About { on: Hit::App(3), name: "Music", of: menu::Of::App(&music, true, Default::default()) }))?;
         let row = t.bar.acts()[1].1;
         t.bar.point(Some((row.x + 30.0, row.y + 10.0)))?;
         looked_at(&t, &name("dock-menu"))?;

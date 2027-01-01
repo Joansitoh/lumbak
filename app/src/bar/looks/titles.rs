@@ -403,7 +403,7 @@ mod tests {
         trial.bar.point_menu(Some((acts[1].1.x + 20.0, acts[1].1.y + 8.0)))?;
         trial.seen("vista-list")?;
         // What a right click brings is a plain sheet, over a window's button too.
-        trial.bar.menu(&trial.engine, &trial.painter, (x, y), Some(&About { on: Hit::App(3), name: "Notes", of: Of::App(&app, true) }))?;
+        trial.bar.menu(&trial.engine, &trial.painter, (x, y), Some(&About { on: Hit::App(3), name: "Notes", of: Of::App(&app, true, Default::default()) }))?;
         trial.seen("vista-menu")?;
         Ok(())
     }

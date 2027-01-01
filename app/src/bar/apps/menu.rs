@@ -64,6 +64,8 @@ pub enum Act {
     Close,
     /// Cut its processes, with nothing asked of them: what was not saved is lost.
     End,
+    /// What can be done with the program itself shows by its name, or goes ([`More`]).
+    More,
     /// To its icon's place in the settings.
     Icon,
     /// The folder is no more: its apps are on the bar.
@@ -142,8 +144,8 @@ pub struct About<'a> {
 
 #[derive(Clone, Copy)]
 pub enum Of<'a> {
-    /// An app or a folder, and whether it is pinned.
-    App(&'a Button, bool),
+    /// An app or a folder, whether it is pinned, and what the shell can do with it.
+    App(&'a Button, bool, offers::Can),
     /// The windows that are in one button of Windows Vista's bar.
     Windows(&'a Button),
     Widget(Widget),
@@ -159,6 +161,26 @@ impl About<'_> {
     pub fn widget(widget: Widget) -> Self {
         About { on: Hit::Widget(widget), name: sheet::widgets::told(widget).1, of: Of::Widget(widget) }
     }
+}
+
+/// What can be done with the program itself, as Windows' jump lists have it behind the app's name: nothing of what
+/// nobody knows how to start.
+fn of_program(of: Of) -> Vec<Item<'static>> {
+    let Of::App(b, _, can) = of else { return Vec::new() };
+    if folders::is(&b.app) || ["proc:", "hwnd:"].iter().any(|p| b.app.starts_with(p)) {
+        return Vec::new();
+    }
+    // (Where a document or a folder is, its menu says already.)
+    let (can, placed) = if is_file(&b.app) { (offers::Can::of_file(&b.app, false), true) } else { (can, false) };
+    [(can.elevate, offers::Do::Elevate), (can.place && !placed, offers::Do::Place), (can.place, offers::Do::Details)].into_iter().filter(|one| one.0).map(|(_, what)| {
+        let (sign, name) = start::told(what);
+        Item { act: Act::Thing(what), sign, name: name.into(), able: true }
+    }).collect()
+}
+
+/// It is pinned by its path and is no program: a document, a folder.
+fn is_file(app: &str) -> bool {
+    std::path::Path::new(app).is_absolute() && !app.to_ascii_lowercase().ends_with(".exe")
 }
 
 /// What the menu offers, in groups: the things of what it is about, or the bar's, which may be `locked`. With `end`
@@ -179,7 +201,7 @@ fn groups(of: Option<Of>, locked: bool, end: bool, dock: bool) -> Vec<Vec<Item>>
         ]]).collect();
     };
     let (b, pinned) = match of {
-        Of::App(b, pinned) => (b, pinned),
+        Of::App(b, pinned, _) => (b, pinned),
         Of::Windows(b) => return vec![b.windows.iter().map(|w| Item { act: Act::Window(w.hwnd), sign: "", name: (&w.title[..]).into(), able: true }).collect()],
         Of::Widget(widget) => return vec![
             vec![item(Act::Configure(widget), "\u{E713}", crate::say("Configure…", "Configurar…"), true)],
@@ -242,7 +264,7 @@ fn groups(of: Option<Of>, locked: bool, end: bool, dock: bool) -> Vec<Vec<Item>>
         all.push(vec![item(Act::Close, "\u{E711}", crate::say("Close window", "Cerrar ventana"), true)]);
     }
     // A document or a folder that is pinned: where it is.
-    if std::path::Path::new(&b.app).is_absolute() && !b.app.to_ascii_lowercase().ends_with(".exe") {
+    if is_file(&b.app) {
         let (sign, name) = start::told(offers::Do::Place);
         all[0].insert(2, item(Act::Thing(offers::Do::Place), sign, name, true));
     }
@@ -265,7 +287,7 @@ fn docked(b: &Button, pinned: bool, end: bool) -> Vec<Vec<Item<'_>>> {
     all.push(vec![if none { item(Act::New, "\u{E8A7}", crate::say("Open", "Abrir"), named) } else { item(Act::New, "\u{E78B}", crate::say("New window", "Nueva ventana"), named) }]);
     let mut own = vec![if pinned { item(Act::Unpin, "\u{E77A}", crate::say("Remove from the Dock", "Eliminar del Dock"), true) } else { item(Act::Pin, "\u{E718}", crate::say("Keep in the Dock", "Mantener en el Dock"), named) }];
     own.push(item(Act::Icon, "\u{E8B9}", crate::say("Customize icon…", "Personalizar icono…"), !b.app.starts_with("hwnd:")));
-    if std::path::Path::new(&b.app).is_absolute() && !b.app.to_ascii_lowercase().ends_with(".exe") {
+    if is_file(&b.app) {
         let (sign, name) = start::told(offers::Do::Place);
         own.push(item(Act::Thing(offers::Do::Place), sign, name, true));
     }
@@ -294,22 +316,55 @@ fn place((w, h): (f32, f32), (x, y): (f32, f32), over: f32, (wide, high): (f32, 
 }
 
 /// The item the keys go to from `hot`: the next one down, or up, that can be done, and around.
-fn step(rows: &[(Shape, Act, bool)], hot: Option<usize>, down: bool) -> Option<usize> {
+fn step(rows: &[Row], hot: Option<usize>, down: bool) -> Option<usize> {
     let n = rows.len();
     let from = hot.unwrap_or(if down { n.saturating_sub(1) } else { 0 });
     (1..=n).map(|k| if down { (from + k) % n } else { (from + n - k) % n }).find(|i| rows[*i].2)
 }
 
+/// An item: its box in the menu, what it does, and whether it can be done.
+type Row = (Shape, Act, bool);
+
+/// What can be done with the program itself, by its name on top of the menu: folded behind an arrow, which the whole
+/// name is the key of. It unfolds away from the bar, over the name, so that neither the name nor anything under it
+/// moves from the pointer; under the name where there is no room over it (a bar at the top).
+struct More {
+    items: Vec<Item<'static>>,
+    /// The items with it folded; its own, for when it isn't; and how much higher the menu is then.
+    folded: Vec<Row>,
+    own: Vec<Row>,
+    high: f32,
+    up: bool,
+    /// Its picture, unfolded; that of the name; and the arrow in that one.
+    open: Option<Piece>,
+    head: Piece,
+    arrow: Piece,
+}
+
+impl More {
+    /// The items as they are now, and the place of the name among them.
+    fn rows(&self) -> (Vec<Row>, usize) {
+        if self.open.is_none() {
+            return (self.folded.clone(), 0);
+        }
+        let (name, rest) = self.folded.split_at(1);
+        let down = |rows: &[Row]| rows.iter().map(|(s, act, able)| (Shape { y: s.y + self.high, ..*s }, *act, *able)).collect::<Vec<_>>();
+        if self.up { ([self.own.clone(), down(&self.folded)].concat(), self.own.len()) } else { ([name.to_vec(), self.own.clone(), down(rest)].concat(), 0) }
+    }
+}
+
 /// What the glass holds: one picture, standing on its foot so that it doesn't move while the glass
 /// grows around it, and the light on it.
 struct List {
-    /// Each item: its box in the picture, what it does, and whether it can be done.
-    rows: Vec<(Shape, Act, bool)>,
+    rows: Vec<Row>,
+    more: Option<More>,
+    /// Of Windows 7's, which is painted whole: that shows.
+    unfolded: bool,
     // In the order they go.
     light: Lamp,
     _page: Piece,
-    /// What is under the words, if that is apart.
-    _ground: Option<Piece>,
+    /// What is under the words.
+    ground: Piece,
     stand: Stand,
 }
 
@@ -325,6 +380,8 @@ pub(in crate::bar) struct Menu {
     pub at: Shape,
     /// Where it came out of, and goes back to.
     from: Shape,
+    /// Where it was asked for, and over what.
+    asked: ((f32, f32), Option<Hit>),
     /// The item the light is under, whether it is pressed, and when the light last went out.
     hot: Option<usize>,
     pressed: bool,
@@ -407,24 +464,35 @@ impl Bar {
             let next = groups.remove(1);
             groups[0].extend(next);
         }
+        // (The Dock says no name, and Windows Vista's menus neither: there, as there, they are among the rest.)
+        let mut more = about.filter(|a| !a.name.is_empty() && !self.is_dock()).map(|a| of_program(a.of)).unwrap_or_default();
+        if self.titled() && !more.is_empty() {
+            groups.push(std::mem::take(&mut more));
+        }
         if self.aero() {
-            return self.menu7(engine, painter, (x, y), about, &groups);
+            return self.menu7(engine, painter, (x, y), about, &groups, more, false);
         }
         let mac = self.mac.is_some();
         let (curve, edge) = if mac { (MAC.1, MAC.2) } else { (ROUND, EDGE) };
-        let (side, tall) = if self.flat() { (0.0, px(if self.windows81() { marks81::ITEM } else { FLAT_ROW })) } else { (px(edge), px(if mac { MAC.0 } else { ROW })) };
+        let tall = self.menu_row();
+        let side = if self.flat() { 0.0 } else { px(edge) };
         let ink = self.ink(Kind::Menu);
         let (label, head) = (self.dim.tinted(ink), self.face.tinted(ink));
+        let named = |dc: &Context, name: &str, room: f32| {
+            let high = self.face.measure(name)?.1;
+            head.draw(dc, name, px(EDGE + PAD), px(EDGE) + ((px(HEAD) - high) / 2.0).round(), room)
+        };
 
         // (The Dock's of an app doesn't say whose it is.)
         let headed = about.is_some_and(|a| !a.name.is_empty() && !(self.is_dock() && matches!(a.of, Of::App(..))));
 
         // As wide as its widest name, within limits.
         let mut wide = match about {
-            Some(a) if headed => self.face.measure(a.name)?.0 - px(SIGN + PAD), // (it starts where the glyphs do)
+            // (It starts where the glyphs do, and the arrow has the end.)
+            Some(a) if headed => self.face.measure(a.name)?.0 - if more.is_empty() { px(SIGN + PAD) } else { 0.0 },
             _ => 0.0,
         };
-        for item in groups.iter().flatten() {
+        for item in groups.iter().flatten().chain(&more) {
             let (name, keys) = parted(&item.name);
             let keys = if keys.is_empty() { 0.0 } else { px(28.0) + label.measure(keys)?.0 };
             wide = (label.measure(name)?.0 + keys).max(wide);
@@ -432,7 +500,11 @@ impl Bar {
         let start = px(EDGE + PAD);
         let w = (start + px(SIGN + PAD) + wide + px(EDGE + PAD + 4.0)).clamp(px(WIDE.0), px(WIDE.1));
         let (mut rows, mut lines, mut down) = (Vec::new(), Vec::new(), px(edge));
+        let row = |y: f32, h: f32| Shape { x: side, y, w: w - 2.0 * side, h, r: self.round(curve) };
         if headed {
+            if !more.is_empty() {
+                rows.push((row(down, px(HEAD)), Act::More, true));
+            }
             down += px(HEAD);
         }
         for (n, group) in groups.iter().enumerate() {
@@ -441,57 +513,175 @@ impl Bar {
                 down += px(GAP);
             }
             for item in group {
-                rows.push((Shape { x: side, y: down, w: w - 2.0 * side, h: tall, r: self.round(curve) }, item.act, item.able));
+                rows.push((row(down, tall), item.act, item.able));
                 down += tall;
             }
         }
         let h = down + px(edge);
 
+        let round = self.round(edge + curve);
+        let (at, from) = self.menu_at((x, y), about, (w, h, round));
+
         let stand = Stand::new(painter, w)?;
-        // (The accent is under the words.)
-        let ground = if mac { Some(stand.piece(1, 1)?) } else { None };
-        ground.as_ref().map_or(Ok(()), |ground| ground.put(0.0, h))?;
+        // (The light is under the words, on what stays where the menu is whatever unfolds in it.)
+        let ground = stand.piece(1, 1)?;
+        ground.put(0.0, h)?;
         let page = stand.piece(w as u32, h as u32)?;
         page.put(0.0, h)?;
         stand.tall(h, None)?;
         page.surface.paint(|dc| {
-            if let Some(about) = about.filter(|_| headed) {
-                let th = self.face.measure(about.name)?.1;
-                head.draw(dc, about.name, start, px(EDGE) + ((px(HEAD) - th) / 2.0).round(), w - 2.0 * start)?;
+            if let Some(about) = about.filter(|_| headed && more.is_empty()) {
+                named(dc, about.name, w - 2.0 * start)?;
             }
-            for y in &lines {
-                fill(dc, Shape { x: start, y: *y, w: w - 2.0 * start, h: 1.0, r: 0.0 }, Color { A: 26, ..ink })?;
-            }
-            for (item, (at, ..)) in groups.iter().flatten().zip(&rows) {
-                let ends = !mac && matches!(item.act, Act::Close | Act::End | Act::Quit);
-                let (what, keys) = parted(&item.name);
-                let (sign, name) = match (item.able, ends) {
-                    (false, _) => (self.glyph.tinted(Color { A: OFF, ..ink }), &label.tinted(Color { A: OFF, ..ink })),
-                    // (On white the red of the dark ones would hardly be seen.)
-                    (true, true) if ink == WHITE => (self.glyph.tinted(ENDS), &label),
-                    (true, _) => (self.glyph.tinted(Color { A: 210, ..ink }), &label),
-                };
-                let ((gw, gh), (_, th)) = (sign.measure(item.sign)?, name.measure(what)?);
-                sign.draw(dc, item.sign, start + ((px(SIGN) - gw) / 2.0).round(), at.y + ((at.h - gh) / 2.0).round(), f32::MAX)?;
-                let x = start + px(SIGN + PAD);
-                let y = at.y + ((at.h - th) / 2.0).round();
-                name.draw(dc, what, x, y, w - x - px(EDGE + 4.0))?;
-                if !keys.is_empty() {
-                    let keyed = label.tinted(Color { A: 130, ..ink });
-                    keyed.draw(dc, keys, (w - px(EDGE + PAD) - keyed.measure(keys)?.0).round(), y, f32::MAX)?;
-                }
-            }
-            Ok(())
+            lines.iter().try_for_each(|y| self.menu_line(dc, *y, w))?;
+            self.menu_items(dc, groups.iter().flatten().zip(rows.iter().filter(|row| row.1 != Act::More)), w)
         })?;
         let light = Plate::new(painter, rows[0].0, if mac { Tint::Live(lumbak_compose::Accent::Own, LIT) } else { Color { A: LIGHT, ..ink }.into() })?;
         light.visual().SetOpacity(0.0)?;
-        ground.as_ref().unwrap_or(&page).surface.visual().hold(light.visual())?;
-        let list = List { rows, light: Lamp::One(light, if mac { 1.0 } else { RESTING }), _page: page, _ground: ground, stand };
-        self.menu_comes((x, y), about, (w, h, self.round(edge + curve)), list, |bar, from| bar.pane(engine, from, PANE, Kind::Menu))
+        ground.surface.visual().hold(light.visual())?;
+        let more = about.filter(|_| !more.is_empty()).map(|about| {
+            let (many, high) = (more.len() as f32, more.len() as f32 * tall + px(GAP));
+            let up = self.opens_up(at, high);
+            let piece = stand.piece(w as u32, (px(edge) + px(HEAD)) as u32)?;
+            piece.put(0.0, h)?;
+            let (room, sign) = (px(SIGN), self.glyph.tinted(Color { A: 170, ..ink }));
+            piece.surface.paint(|dc| named(dc, about.name, w - 2.0 * start - room - px(4.0)))?;
+            // (It points to where they come out.)
+            let (arrow, what) = (stand.within(&piece, room as u32, room as u32)?, if up { "\u{E70E}" } else { "\u{E70D}" });
+            arrow.put(w - start - room, -(px(edge) + ((px(HEAD) - room) / 2.0).round()))?;
+            let (gw, gh) = sign.measure(what)?;
+            arrow.surface.paint(|dc| sign.draw(dc, what, ((room - gw) / 2.0).round(), ((room - gh) / 2.0).round(), f32::MAX))?;
+            let first = if up { px(edge) } else { px(edge) + px(HEAD) + px(GAP) };
+            let own = (0..many as usize).zip(&more).map(|(n, item)| (row(first + n as f32 * tall, tall), item.act, item.able)).collect();
+            Ok::<_, windows::core::Error>(More { items: more, folded: rows.clone(), own, high, up, open: None, head: piece, arrow })
+        }).transpose()?;
+        let list = List { rows, more, unfolded: false, light: Lamp::One(light, if mac { 1.0 } else { RESTING }), _page: page, ground, stand };
+        self.menu_comes((x, y), about, (at, from), list, |bar, from| bar.pane(engine, from, PANE, Kind::Menu))
     }
 
-    /// It comes, `w` x `h` px with such corners, on what `glass` makes; or the one that shows goes there and says this.
-    fn menu_comes(&mut self, (x, y): (f32, f32), about: Option<&About>, (w, h, round): (f32, f32, f32), list: List, glass: impl FnOnce(&Bar, Shape) -> Result<Glass>) -> Result<()> {
+    /// How high an item is.
+    fn menu_row(&self) -> f32 {
+        self.px(if self.windows81() { marks81::ITEM } else if self.flat() { FLAT_ROW } else if self.mac.is_some() { MAC.0 } else { ROW })
+    }
+
+    /// The line between two groups of a menu `w` px wide.
+    fn menu_line(&self, dc: &Context, y: f32, w: f32) -> Result<()> {
+        let start = self.px(EDGE + PAD);
+        fill(dc, Shape { x: start, y, w: w - 2.0 * start, h: 1.0, r: 0.0 }, Color { A: 26, ..self.ink(Kind::Menu) })
+    }
+
+    /// The signs and the names of those items, each in its box.
+    fn menu_items<'a, 'b: 'a>(&self, dc: &Context, items: impl Iterator<Item = (&'a Item<'b>, &'a Row)>, w: f32) -> Result<()> {
+        let (px, ink, mac) = (|v: f32| self.px(v), self.ink(Kind::Menu), self.mac.is_some());
+        let (label, start) = (self.dim.tinted(ink), px(EDGE + PAD));
+        for (item, (at, ..)) in items {
+            let ends = !mac && matches!(item.act, Act::Close | Act::End | Act::Quit);
+            let (what, keys) = parted(&item.name);
+            let (sign, name) = match (item.able, ends) {
+                (false, _) => (self.glyph.tinted(Color { A: OFF, ..ink }), &label.tinted(Color { A: OFF, ..ink })),
+                // (On white the red of the dark ones would hardly be seen.)
+                (true, true) if ink == WHITE => (self.glyph.tinted(ENDS), &label),
+                (true, _) => (self.glyph.tinted(Color { A: 210, ..ink }), &label),
+            };
+            let ((gw, gh), (_, th)) = (sign.measure(item.sign)?, name.measure(what)?);
+            sign.draw(dc, item.sign, start + ((px(SIGN) - gw) / 2.0).round(), at.y + ((at.h - gh) / 2.0).round(), f32::MAX)?;
+            let x = start + px(SIGN + PAD);
+            let y = at.y + ((at.h - th) / 2.0).round();
+            name.draw(dc, what, x, y, w - x - px(EDGE + 4.0))?;
+            if !keys.is_empty() {
+                let keyed = label.tinted(Color { A: 130, ..ink });
+                keyed.draw(dc, keys, (w - px(EDGE + PAD) - keyed.measure(keys)?.0).round(), y, f32::MAX)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether what unfolds in the menu that is `at` goes over the name, `high` px of it: always off a bar at the
+    /// bottom, which it stands on.
+    fn opens_up(&self, at: Shape, high: f32) -> bool {
+        self.screen.edge == Edge::Bottom || at.y + at.h + high > (self.screen.rect.bottom - self.screen.rect.top) as f32 - self.px(AIR)
+    }
+
+    /// What can be done with the program itself unfolds by its name, or folds: the name and its arrow stay where they are.
+    pub fn menu_more(&mut self, engine: &Engine, painter: &Painter, about: &About) -> Result<()> {
+        let Some(menu) = &self.menu else { return Ok(()) };
+        let point = menu.asked.0;
+        // (Windows 7's are painted whole, and one comes as the other goes.)
+        if self.aero() {
+            if menu.list.unfolded {
+                self.menu(engine, painter, point, Some(about))?;
+            } else {
+                let groups = groups(Some(about.of), false, self.chosen.end_task, false);
+                self.menu7(engine, painter, point, Some(about), &groups, of_program(about.of), true)?;
+            }
+            return self.point_menu(self.pointer);
+        }
+        let Some(more) = &menu.list.more else { return Ok(()) };
+        let (opens, high, up, tall, w) = (more.open.is_none(), more.high, more.up, menu.at.h, menu.at.w);
+        // (Its picture's top is where its first thing is: an item, or the line under the name.)
+        let first = more.own[0].0.y - if up { 0.0 } else { self.px(GAP) };
+        let piece = opens.then(|| {
+            let piece = menu.list.stand.piece(w as u32, high as u32)?;
+            let line = if up { high - self.px(GAP) } else { 0.0 } + (self.px(GAP) / 2.0).floor();
+            let rows: Vec<Row> = more.own.iter().map(|(s, act, able)| (Shape { y: s.y - first, ..*s }, *act, *able)).collect();
+            piece.surface.paint(|dc| {
+                self.menu_line(dc, line, w)?;
+                self.menu_items(dc, more.items.iter().zip(&rows), w)
+            })?;
+            Ok::<_, windows::core::Error>(piece)
+        }).transpose()?;
+
+        let Some(menu) = &mut self.menu else { return Ok(()) };
+        let by = if opens { high } else { -high };
+        menu.at = Shape { y: menu.at.y - if up { by } else { 0.0 }, h: menu.at.h + by, ..menu.at };
+        menu.glass.go(menu.at)?;
+        let (list, swing, to) = (&mut menu.list, menu.glass.swing(), tall + by);
+        list.stand.tall(to, Some(swing))?;
+        let Some(more) = &mut list.more else { return Ok(()) };
+        // What is over the foot stays; the rest goes as much further from it as the foot goes from the name.
+        if up {
+            list.ground.put(0.0, to)?;
+        } else {
+            list.ground.go(0.0, to, swing)?;
+            more.head.go(0.0, to, swing)?;
+        }
+        more.arrow.surface.turn(if opens { 180.0 } else { 0.0 })?;
+        let old = match piece {
+            Some(piece) => {
+                if up {
+                    piece.put(0.0, to - first)?;
+                } else {
+                    piece.put(0.0, tall - first)?;
+                    piece.go(0.0, to - first, swing)?;
+                }
+                piece.surface.visual().SetOpacity(0.0)?;
+                arrive(piece.surface.visual())?;
+                more.open = Some(piece);
+                None
+            }
+            None => {
+                let old = more.open.take();
+                if let Some(old) = &old {
+                    if !up {
+                        old.go(0.0, to - first, swing)?;
+                    }
+                    leave(old.surface.visual())?;
+                }
+                old
+            }
+        };
+        let (rows, name) = more.rows();
+        list.rows = rows;
+        if let (Some(_), Lamp::One(light, _)) = (menu.hot, &list.light) {
+            light.put(list.rows[name].0)?;
+            menu.hot = Some(name);
+        }
+        old.into_iter().for_each(|old| self.bin(old));
+        self.lay()
+    }
+
+    /// Where the menu asked for at that point goes, `w` x `h` px with such corners; and where it comes out of.
+    fn menu_at(&self, (x, y): (f32, f32), about: Option<&About>, (w, h, round): (f32, f32, f32)) -> (Shape, Shape) {
         let px = |v: f32| self.px(v);
         // Over an app it is over the middle of its icon, wherever in it the click was. A widget's is on the click, as
         // the bar's: a widget is wide, and its middle may be far from the pointer. So is one of the Start menu's things.
@@ -508,8 +698,12 @@ impl Bar {
         let corner = place((long, high), (along, deep), self.screen.lay(apps).y - self.above(), (self.screen.long(), self.screen.deep()), if self.aero() { px(AIR) } else { self.apart_by(AIR) });
         let at = self.screen.turn(Shape { x: corner.0, y: corner.1, w: long, h: high, r: round });
         let from = if self.flat() { self.low(at, flat::UP_LITTLE) } else { self.screen.turn(Shape { x: along - px(self.slot() / 2.0), y: deep - px(12.0), w: px(self.slot()), h: px(24.0), r: px(12.0) }) };
-        let from = word.map_or(from, |word| Shape { y: at.y - px(6.0), w: at.w, h: px(24.0), r: round, x: at.x.min(word.x) });
+        (at, word.map_or(from, |word| Shape { y: at.y - px(6.0), w: at.w, h: px(24.0), r: round, x: at.x.min(word.x) }))
+    }
 
+    /// It comes there, on what `glass` makes; or the one that shows goes there and says this.
+    fn menu_comes(&mut self, point: (f32, f32), about: Option<&About>, (at, from): (Shape, Shape), list: List, glass: impl FnOnce(&Bar, Shape) -> Result<Glass>) -> Result<()> {
+        let asked = (point, about.map(|a| a.on));
         // (Windows 7's doesn't go about: another comes in its place.)
         let seven = self.aero();
         if let Some(old) = self.menu.take_if(|_| seven) {
@@ -523,13 +717,13 @@ impl Bar {
                 let old = std::mem::replace(&mut menu.list, list);
                 leave(old.stand.visual())?;
                 self.bin(old);
-                Menu { at, from, hot: None, pressed: false, out: None, ..menu }
+                Menu { at, from, asked, hot: None, pressed: false, out: None, ..menu }
             }
             None => {
                 let glass = glass(self, from)?;
                 glass.appear()?;
                 list.stand.on(&glass)?;
-                Menu { at, from, hot: None, pressed: false, out: None, list, glass }
+                Menu { at, from, asked, hot: None, pressed: false, out: None, list, glass }
             }
         };
         if seven { rise(menu.list.stand.visual(), 0.0)? } else { arrive(menu.list.stand.visual())? }
@@ -538,6 +732,11 @@ impl Bar {
         // The light in the bar stays under the app this is about, and under no other.
         self.shine(about.and_then(|a| if let Hit::App(n) = a.on { Some(n + 1) } else { None }))?;
         self.lay()
+    }
+
+    /// What the menu that shows is over.
+    pub fn menu_over(&self) -> Option<Hit> {
+        self.menu.as_ref().and_then(|menu| menu.asked.1)
     }
 
     pub fn menu_shown(&self) -> bool {
@@ -615,7 +814,7 @@ mod tests {
 
     /// What can be done, in order.
     fn acts(app: Option<(&Button, bool)>) -> Vec<Act> {
-        groups(app.map(|(b, pinned)| Of::App(b, pinned)), false, true, false).into_iter().flatten().filter(|i| i.able).map(|i| i.act).collect()
+        groups(app.map(|(b, pinned)| Of::App(b, pinned, offers::Can::default())), false, true, false).into_iter().flatten().filter(|i| i.able).map(|i| i.act).collect()
     }
 
     #[test]
@@ -674,7 +873,7 @@ mod tests {
 
     #[test]
     fn a_task_can_be_ended_only_with_a_window_and_if_the_user_wants_it() {
-        let ends = |windows: &[bool], end| groups(Some(Of::App(&button("a.exe", windows), false)), false, end, false).into_iter().flatten().filter(|i| i.act == Act::End).count();
+        let ends = |windows: &[bool], end| groups(Some(Of::App(&button("a.exe", windows), false, offers::Can::default())), false, end, false).into_iter().flatten().filter(|i| i.act == Act::End).count();
         assert_eq!([ends(&[], true), ends(&[false], true), ends(&[false, true], true), ends(&[false], false)], [0, 1, 1, 0]);
     }
 
@@ -686,15 +885,61 @@ mod tests {
     }
 
     #[test]
+    fn behind_the_name_is_what_can_be_done_with_the_program_itself() {
+        use offers::{Can, Do};
+        let of = |app: &str, can| of_program(Of::App(&button(app, &[]), true, can)).iter().map(|item| item.act).collect::<Vec<_>>();
+        let whole = Can { elevate: true, place: true, uninstall: true, empty: false };
+        assert_eq!(of(r"C:\Made up\a.exe", whole), [Do::Elevate, Do::Place, Do::Details].map(Act::Thing));
+        // One from the Store is in no folder of the user's; and where a document is, its menu says already.
+        assert_eq!(of(r"shell:AppsFolder\Made.Up_123!App", Can { place: false, ..whole }), [Act::Thing(Do::Elevate)]);
+        assert_eq!(of(r"C:\Made up\Notes.txt", whole), [Act::Thing(Do::Details)]);
+        for app in ["proc:a.exe", "hwnd:7", "folder:1\na.exe\nb.exe"] {
+            assert!(of(app, whole).is_empty(), "{app}");
+        }
+    }
+
+    /// In every look that says the name, at every edge: what unfolds leaves the name and its arrow where they were, and all is on the screen.
+    #[test]
+    fn the_name_stays_where_it_is_as_the_rest_unfolds() -> Result<()> {
+        use crate::bar::seen::{Seen, looked_at};
+        use lumbak_core::settings::Look;
+        let can = offers::Can { elevate: true, place: true, ..Default::default() };
+        for look in [Look::Islands, Look::Base, Look::Windows10, Look::Windows81, Look::Windows7] {
+            for top in [false, true] {
+                let mut t = Seen::new(look, top, 1.0)?;
+                let (app, was) = (button(r"C:\Made up\1.exe", &[false]), format!("menu-more-{look:?}{}", if top { "-top" } else { "" }));
+                let about = About { on: Hit::App(1), name: "An app", of: Of::App(&app, true, can) };
+                let y = if top { 20.0 } else { crate::bar::seen::SIZE.1 as f32 - 20.0 };
+                t.bar.menu(&t.engine, &t.painter, (150.0, y), Some(&about))?;
+                let name = |t: &Seen| t.bar.acts().into_iter().find(|a| a.0 == Act::More).map(|a| a.1).expect("it has a name");
+                let (at, folded, whole) = (name(&t), t.bar.acts(), t.bar.menu.as_ref().unwrap().at);
+                t.bar.point(Some((at.x + at.w - 14.0, at.y + at.h / 2.0)))?;
+                looked_at(&t, &was)?;
+                t.bar.menu_more(&t.engine, &t.painter, &about)?;
+                let (now, all) = (name(&t), t.bar.menu.as_ref().unwrap().at);
+                assert_eq!((now.x, now.y, now.w, now.h), (at.x, at.y, at.w, at.h), "{was}");
+                assert!(all.h > whole.h && all.y > 0.0 && all.y + all.h < crate::bar::seen::SIZE.1 as f32, "{was}");
+                let acts: Vec<Act> = t.bar.acts().iter().map(|a| a.0).collect();
+                assert!([offers::Do::Elevate, offers::Do::Place, offers::Do::Details].iter().all(|what| acts.contains(&Act::Thing(*what))), "{was}: {acts:?}");
+                looked_at(&t, &format!("{was}-open"))?;
+                t.bar.menu_more(&t.engine, &t.painter, &about)?;
+                let same = |a: &[(Act, Shape)], b: &[(Act, Shape)]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.0 == b.0 && a.1.y == b.1.y);
+                assert!(same(&folded, &t.bar.acts()), "{was}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_folder_is_named_and_made_ones_own_and_apart_from_that_undone() {
-        let groups: Vec<Vec<Act>> = groups(Some(Of::App(&button("folder:1\na.exe\nb.exe", &[false, false]), false)), false, false, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
+        let groups: Vec<Vec<Act>> = groups(Some(Of::App(&button("folder:1\na.exe\nb.exe", &[false, false]), false, offers::Can::default())), false, false, false).iter().map(|g| g.iter().map(|i| i.act).collect()).collect();
         assert_eq!(groups, [vec![Act::Rename, Act::Icon], vec![Act::Undo]]);
     }
 
     /// Its windows first, and Quit the last; one that isn't open has only what opens it and what the Dock does with it.
     #[test]
     fn the_docks_menu_has_a_macs_order() {
-        let of = |windows: &[bool], pinned| groups(Some(Of::App(&button("a.exe", windows), pinned)), false, false, true).iter().map(|g| g.iter().map(|i| i.act).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let of = |windows: &[bool], pinned| groups(Some(Of::App(&button("a.exe", windows), pinned, offers::Can::default())), false, false, true).iter().map(|g| g.iter().map(|i| i.act).collect::<Vec<_>>()).collect::<Vec<_>>();
         let open = of(&[false, false], false);
         assert!(open[0].iter().all(|act| matches!(act, Act::Window(_))) && open[0].len() == 2);
         assert_eq!(open[1..], [vec![Act::New], vec![Act::Pin, Act::Icon], vec![Act::Minimize, Act::Close]]);

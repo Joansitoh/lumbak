@@ -171,6 +171,8 @@ pub enum Ask {
     /// The same as administrator: Windows asks the user. And show where it is, in its folder.
     Elevate(String),
     Place(String),
+    /// And what Windows says of that app.
+    Details(String),
     /// The user's page in Windows' settings.
     Account,
     /// Open that: a folder of the user's, or Windows' settings.

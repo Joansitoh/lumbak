@@ -384,12 +384,40 @@ pub fn show_place(key: &str) {
     }
     let key = key.to_string();
     lumbak_core::aside::spawn(move || {
-        // (One with arguments is another thing that this exe does: a console's many.)
-        let its = |lnk: &PathBuf| lnk.to_str().and_then(wins::link).is_some_and(|l| !l.args && canonical_app(&l.target).eq_ignore_ascii_case(&key));
-        let file = shortcuts().into_iter().find(its).unwrap_or_else(|| PathBuf::from(&key));
         unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        with(&file.to_string_lossy(), |item| _ = unsafe { SHOpenFolderAndSelectItems(item, None, 0) });
+        with(&file_of(&key), |item| _ = unsafe { SHOpenFolderAndSelectItems(item, None, 0) });
     });
+}
+
+/// Windows' own window with what there is to say of an app: of its shortcut, as its taskbar has it; without one, of its
+/// exe. (The Apps folder has no such window of its own.) Off the calling thread.
+pub fn details_of(key: &str) {
+    if !opens(key) {
+        return;
+    }
+    let key = key.to_string();
+    lumbak_core::aside::spawn(move || {
+        unsafe { _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        details(&file_of(&key));
+    });
+}
+
+/// The shortcut that starts that app, in the Start menu's folders; without one, its exe. Reads the disk.
+fn file_of(key: &str) -> String {
+    let id = key.strip_prefix(APPS);
+    let its = |lnk: &PathBuf| lnk.to_str().and_then(wins::link).is_some_and(|l| match id {
+        Some(id) => l.id.is_some_and(|own| own.eq_ignore_ascii_case(id)),
+        // (One with arguments is another thing that this exe does: a console's many.)
+        None => !l.args && canonical_app(&l.target).eq_ignore_ascii_case(key),
+    });
+    if let Some(lnk) = shortcuts().into_iter().find(its) {
+        return lnk.to_string_lossy().into_owned();
+    }
+    let target = || {
+        let item: IShellItem2 = unsafe { SHCreateItemFromParsingName(&HSTRING::from(key), None) }.ok()?;
+        taken(unsafe { item.GetString(&PKEY_Link_TargetParsingPath) })
+    };
+    id.and_then(|_| target()).unwrap_or_else(|| key.to_string())
 }
 
 /// Open the folder that file or folder is in, with it chosen. Off the calling thread.
@@ -474,6 +502,11 @@ mod tests {
     fn only_what_names_an_app_is_ever_asked_of_the_shell() {
         assert!(opens(r"C:\Tools\a.exe") && opens(r"shell:AppsFolder\MSEdge"));
         assert!(!opens("proc:a.exe") && !opens("hwnd:7") && !opens("page:SettingsPageDisplay") && !opens(""));
+    }
+
+    #[test]
+    fn an_app_with_no_shortcut_is_its_own_file() {
+        assert_eq!(file_of(r"C:\Made up\a.exe"), r"C:\Made up\a.exe");
     }
 
     #[test]

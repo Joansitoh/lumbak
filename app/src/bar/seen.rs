@@ -286,7 +286,7 @@ fn nothing_is_used_once_what_held_it_is_gone() {
                     30 | 31 => {
                         let about = Button { app: Seen::app(1), windows: vec![Win { hwnd: 2, title: "one".into(), app: Seen::app(1), minimized: false }], recent: 0 };
                         let on = Hit::App(0);
-                        let about = menu::About { on, name: "An app", of: menu::Of::App(&about, true) };
+                        let about = menu::About { on, name: "An app", of: menu::Of::App(&about, true, Default::default()) };
                         ("menu".into(), if dice(3) == 0 { t.bar.menu_away() } else { t.bar.menu(&t.engine, &t.painter, at, (dice(2) == 0).then_some(&about)) })
                     }
                     32 | 33 => ("start".into(), t.bar.start(&t.engine, &t.painter, &mut start, &[])),

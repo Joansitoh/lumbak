@@ -31,6 +31,8 @@ since the release before it ([how](CONTRIBUTING.md#versions-and-releases)).
 - The charms bar of Windows 8: Win+C brings Search, Start, Devices and Settings in from the right edge. Turn it off in Settings › Keyboard shortcuts.
 - In the Windows 10, 8.1, 7 and Vista looks, new notifications come as they did there: Windows 10's box by the clock, 8.1's in the top corner, and the balloons of 7 and Vista. Windows' own are hidden meanwhile.
 
+- Run as administrator, Open file location and Properties for an app of the taskbar: the arrow beside its name in the menu of a right click, or a right click on the name, as in Windows. (#29)
+
 ### Improved
 
 - The button that writes something down beside the month is a button that says so, Add, in your accent, and the box you write in says that it is one.
